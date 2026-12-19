@@ -197,13 +197,13 @@ struct DownloadsView: View {
     /// inside. Rendering is the shared dual-color capsule so the
     /// label stays readable across the fill boundary in both
     /// appearances; while the engine probes routes the capsule
-    /// reads 测速中… instead of a bare 0%.
+    /// reads 连接中… instead of a bare 0%.
     private func progressCapsule(_ progress: Double, speed: Double = 0, height: CGFloat = 22, preparing: Bool = false) -> some View {
         let clamped = min(max(progress, 0), 1)
         let speedText = Format.speed(speed)
         let text: String
         if preparing {
-            text = clamped > 0 ? "\(Int(clamped * 100))% · 测速中" : "测速中…"
+            text = clamped > 0 ? "\(Int(clamped * 100))% · 连接中" : "连接中…"
         } else {
             text = speedText.isEmpty ? "\(Int(clamped * 100))%" : "\(Int(clamped * 100))% · \(speedText)"
         }

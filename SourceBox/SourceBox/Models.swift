@@ -1211,7 +1211,7 @@ enum AppInstallState: Equatable {
         case .notInstalled: return "安装"
         case .installed: return "已安装"
         case .updateAvailable: return "更新"
-        case .preparing: return "测速中…"
+        case .preparing: return "连接中…"
         case .downloading: return "下载中"
         case .paused: return "已暂停"
         case .queued: return "等待中"

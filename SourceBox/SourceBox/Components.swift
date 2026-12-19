@@ -667,7 +667,7 @@ struct StatePillButton: View {
     /// the engine speed-tests routes before the first byte.
     private func preparingCapsule(progress: Double) -> some View {
         let clamped = min(max(progress, 0), 1)
-        let text = clamped > 0 ? "\(Int(clamped * 100))% · 测速中" : "测速中…"
+        let text = clamped > 0 ? "\(Int(clamped * 100))% · 连接中" : "连接中…"
         return ProgressCapsuleView(progress: clamped, text: text, width: clamped > 0 ? 122 : 84, height: 30)
     }
 

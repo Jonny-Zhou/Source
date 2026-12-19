@@ -319,9 +319,9 @@ final class DownloadEngine: NSObject, ObservableObject {
     @Published private(set) var jobs: [DownloadJob] = []
     @Published private(set) var progress: [UUID: Double] = [:]
     @Published private(set) var speeds: [UUID: Double] = [:]
-    /// Jobs still probing routes / speed-testing before workers
+    /// Jobs still connecting (direct-route probe) before workers
     /// start. Set synchronously at enqueue so the tapped capsule
-    /// flips to 测速中… in the same turn, never lingering on
+    /// flips to 连接中… in the same turn, never lingering on
     /// 更新/安装 while the probe runs.
     @Published private(set) var preparingJobIDs: Set<UUID> = []
     /// Transient in-progress status shown on the download card
@@ -962,43 +962,52 @@ final class DownloadEngine: NSObject, ObservableObject {
         var viable: [Int]
     }
 
-    /// Probes every candidate concurrently. The direct route
-    /// wins unless a mirror is at least 2x faster: mirrors are
-    /// a fallback for broken direct routes, not the default —
-    /// a mirror that answers a 1-byte probe can still stall
-    /// real segments. Returns the best result plus every
-    /// viable candidate, or the most informative HTTP error
-    /// when every candidate failed at HTTP level.
+    /// Direct-first probing (1.0.34): the direct route is
+    /// probed alone and, when it answers usable, workers start
+    /// immediately — no waiting on mirror speed tests before
+    /// the first byte. Speed comes from the ramp (connections
+    /// added while downloading, slow ones stall-dropped), not
+    /// from picking a route up front. Mirrors are probed only
+    /// when the direct route fails to answer usable; mid-
+    /// download rotation still probe-gates each mirror before
+    /// switching, so listing every candidate as viable here
+    /// cannot wedge the job on a dead mirror. When every
+    /// candidate fails at HTTP level the direct result is
+    /// returned so the job fails with its status code.
     private func probeCandidates(_ candidates: [URL]) async -> ProbeOutcome {
         guard !candidates.isEmpty else { return ProbeOutcome(best: nil, viable: []) }
-        if candidates.count == 1 {
-            let result = await probeOne(candidates[0], index: 0)
-            return ProbeOutcome(best: result, viable: result.map { $0.status < 400 ? [0] : [] } ?? [])
+        let allIndices = Array(candidates.indices)
+        let direct = await probeOne(candidates[0], index: 0)
+        if let direct, direct.status < 400 {
+            return ProbeOutcome(best: direct, viable: allIndices)
         }
+        guard candidates.count > 1 else {
+            return ProbeOutcome(best: direct, viable: [])
+        }
+        // Direct route unusable: race the mirrors, first usable
+        // answer wins (ranged answers preferred as they arrive).
         return await withTaskGroup(of: ProbeResult?.self) { group in
-            for (index, candidate) in candidates.enumerated() {
-                group.addTask { await self.probeOne(candidate, index: index) }
+            for index in 1..<candidates.count {
+                group.addTask { await self.probeOne(candidates[index], index: index) }
             }
-            var results: [ProbeResult] = []
+            var fallback: ProbeResult?
+            var bestError = direct
             for await result in group {
-                if let result { results.append(result) }
-            }
-            let viable = results.filter { $0.status < 400 }.map { $0.index }.sorted()
-            let ranged = results.filter { $0.acceptRanges && $0.length > 0 && $0.status < 400 }
-            if let direct = ranged.first(where: { $0.index == 0 }) {
-                let contenders = ranged.filter { $0.index == 0 || $0.elapsed < direct.elapsed * 0.5 }
-                if let best = contenders.min(by: { $0.elapsed < $1.elapsed }) {
-                    return ProbeOutcome(best: best, viable: viable)
+                guard let result else { continue }
+                if result.status < 400 {
+                    if result.acceptRanges && result.length > 0 {
+                        group.cancelAll()
+                        return ProbeOutcome(best: result, viable: allIndices)
+                    }
+                    if fallback == nil { fallback = result }
+                } else if bestError == nil {
+                    bestError = result
                 }
             }
-            if let best = ranged.min(by: { $0.elapsed < $1.elapsed }) {
-                return ProbeOutcome(best: best, viable: viable)
+            if let fallback {
+                return ProbeOutcome(best: fallback, viable: allIndices)
             }
-            let ok = results.filter { $0.status < 400 }
-            if let best = ok.min(by: { $0.elapsed < $1.elapsed }) {
-                return ProbeOutcome(best: best, viable: viable)
-            }
-            return ProbeOutcome(best: results.min(by: { $0.index < $1.index }), viable: viable)
+            return ProbeOutcome(best: bestError, viable: [])
         }
     }
 
@@ -1020,9 +1029,6 @@ final class DownloadEngine: NSObject, ObservableObject {
         }
         let finalURL = walked.finalURL
         let rangeResponse = walked.response
-        let headWalked = await withGrace(seconds: 1, headTask)
-        let headResponse = headWalked?.response
-        let elapsed = Date().timeIntervalSince(started)
         let status = rangeResponse.statusCode
         var length: Int64 = -1
         var acceptRanges = false
@@ -1037,6 +1043,18 @@ final class DownloadEngine: NSObject, ObservableObject {
             acceptRanges = (rangeResponse.value(forHTTPHeaderField: "Accept-Ranges") ?? "")
                 .lowercased().contains("bytes")
         }
+        // 1.0.34: when the Range leg already settled length and
+        // range support, don't wait on HEAD at all — validators
+        // it might add are optional (resume comparison only
+        // fires when both sides carry them). HEAD is awaited
+        // (1s grace) only to fill a missing length.
+        var headResponse: HTTPURLResponse?
+        if length > 0 {
+            headTask.cancel()
+        } else {
+            headResponse = await withGrace(seconds: 1, headTask)?.response
+        }
+        let elapsed = Date().timeIntervalSince(started)
         if length <= 0, let headResponse, headResponse.statusCode == 200 {
             length = headResponse.expectedContentLength
             if !acceptRanges {
