@@ -73,7 +73,7 @@ struct FilesView: View {
         }
         .fileExporter(
             isPresented: Binding(get: { exportItem != nil }, set: { if !$0 { exportItem = nil } }),
-            document: exportItem.map { FileDocument(url: $0.url) },
+            document: exportItem.map { ExportFileDocument(url: $0.url) },
             contentType: .data,
             defaultFilename: exportItem?.url.lastPathComponent
         ) { _ in
@@ -108,7 +108,7 @@ struct ActivityView: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
-struct FileDocument: FileDocument {
+struct ExportFileDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
     var url: URL
     init(url: URL) { self.url = url }
