@@ -1163,6 +1163,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.1",
+          "buildVersion": "8",
+          "date": "2026-12-19T20:41:37Z",
+          "localizedDescription": "更新时间：2026-12-20 04:39\n优化：全应用统一强调色，Dock、分类、菜单、速度线跟随强调色设置\n优化：菜单图标统一线条风格，删除图标与文字同为红色\n优化：保存到相册与保存到文件文案图标统一\n优化：无下载时速度卡收起，存储明细完整显示\n优化：文件操作菜单贴合按钮，标题与圆角统一",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 566695,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.0",
           "buildVersion": "7",
           "date": "2026-12-19T20:24:39Z",
@@ -1280,11 +1297,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.0",
-      "versionDate": "2026-12-19T20:24:39Z",
-      "versionDescription": "更新时间：2026-12-20 04:20\n更新：文件菜单新增「保存到相册」，视频和图片可直接存入系统相册\n优化：下载与文件合并为一页，进行中任务在上、已完成文件在下，Dock 精简为下载/浏览器/设置三栏",
+      "version": "1.4.1",
+      "versionDate": "2026-12-19T20:41:37Z",
+      "versionDescription": "更新时间：2026-12-20 04:39\n优化：全应用统一强调色，Dock、分类、菜单、速度线跟随强调色设置\n优化：菜单图标统一线条风格，删除图标与文字同为红色\n优化：保存到相册与保存到文件文案图标统一\n优化：无下载时速度卡收起，存储明细完整显示\n优化：文件操作菜单贴合按钮，标题与圆角统一",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 555772,
+      "size": 566695,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
