@@ -1,4 +1,106 @@
 import Foundation
+import SwiftUI
+
+/// File category for icons / filters / storage stats.
+/// Colors follow the FluxDown kind palette; IPA uses
+/// FluxGo's icon-K teal.
+enum FileKind: String, CaseIterable, Identifiable {
+    case ipa
+    case video
+    case audio
+    case image
+    case archive
+    case document
+    case program
+    case other
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .ipa: return "IPA"
+        case .video: return "视频"
+        case .audio: return "音频"
+        case .image: return "图片"
+        case .archive: return "压缩包"
+        case .document: return "文档"
+        case .program: return "程序"
+        case .other: return "其他"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .ipa: return Color(red: 0.07, green: 0.68, blue: 0.65)
+        case .video: return Color(red: 0.69, green: 0.32, blue: 0.87)
+        case .audio: return Color(red: 1.0, green: 0.18, blue: 0.33)
+        case .image: return Color(red: 1.0, green: 0.58, blue: 0.0)
+        case .archive: return Color(red: 0.64, green: 0.52, blue: 0.37)
+        case .document: return Color(red: 0.23, green: 0.51, blue: 0.96)
+        case .program: return Color(red: 0.20, green: 0.78, blue: 0.35)
+        case .other: return Color(red: 0.56, green: 0.56, blue: 0.58)
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .ipa: return "app.badge"
+        case .video: return "film"
+        case .audio: return "music.note"
+        case .image: return "photo"
+        case .archive: return "archivebox"
+        case .document: return "doc.text"
+        case .program: return "terminal"
+        case .other: return "doc"
+        }
+    }
+
+    static func of(fileName: String) -> FileKind {
+        let ext = (fileName as NSString).pathExtension.lowercased()
+        switch ext {
+        case "ipa": return .ipa
+        case "mp4", "mov", "mkv", "avi", "m4v", "webm", "flv", "ts": return .video
+        case "mp3", "m4a", "wav", "flac", "aac", "ogg": return .audio
+        case "jpg", "jpeg", "png", "gif", "heic", "webp", "bmp": return .image
+        case "zip", "rar", "7z", "tar", "gz", "xz", "bz2": return .archive
+        case "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "epub", "csv": return .document
+        case "apk", "dmg", "pkg", "exe", "msi", "deb", "iso": return .program
+        default: return .other
+        }
+    }
+}
+
+/// Accent presets (FluxDown-style). Default teal matches
+/// icon K; blue is the FluxDown blue.
+enum AccentPreset: String, CaseIterable, Identifiable {
+    case teal, blue, green, purple, pink, orange, indigo
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .teal: return "青"
+        case .blue: return "蓝"
+        case .green: return "绿"
+        case .purple: return "紫"
+        case .pink: return "粉"
+        case .orange: return "橙"
+        case .indigo: return "靛"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .teal: return Color(red: 0.07, green: 0.68, blue: 0.65)
+        case .blue: return Color(red: 0.04, green: 0.52, blue: 1.0)
+        case .green: return Color(red: 0.20, green: 0.78, blue: 0.35)
+        case .purple: return Color(red: 0.69, green: 0.32, blue: 0.87)
+        case .pink: return Color(red: 1.0, green: 0.18, blue: 0.33)
+        case .orange: return Color(red: 1.0, green: 0.58, blue: 0.0)
+        case .indigo: return Color(red: 0.35, green: 0.34, blue: 0.84)
+        }
+    }
+}
 
 enum DownloadState: String, Codable {
     case waiting
@@ -61,6 +163,11 @@ enum AppSettings {
     static let notificationsKey = "fluxgo.notifications"
     static let appearanceKey = "fluxgo.appearance"
     static let browserUAKey = "fluxgo.browserUA"
+    static let accentKey = "fluxgo.accent"
+
+    static var accent: AccentPreset {
+        AccentPreset(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .teal
+    }
 
     static var maxConnections: Int {
         let value = UserDefaults.standard.integer(forKey: maxConnectionsKey)

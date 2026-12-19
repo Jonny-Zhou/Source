@@ -721,6 +721,29 @@ struct BrowserView: View {
                     resolvingOverlay
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if model.hasPage && !model.sniffed.isEmpty {
+                    Button {
+                        model.sniff(openSheet: true)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "waveform.path.ecg.magnifyingglass")
+                                .font(.footnote.weight(.semibold))
+                            Text("\(model.sniffed.count)")
+                                .font(.footnote.weight(.bold))
+                                .monospacedDigit()
+                        }
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .glassEffect(.regular.interactive(), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 14)
+                    .padding(.bottom, 12)
+                    .accessibilityLabel("嗅探到 \(model.sniffed.count) 个链接")
+                }
+            }
             bottomBar
         }
         .navigationTitle(model.pageTitle.isEmpty ? "浏览器" : model.pageTitle)
@@ -810,14 +833,15 @@ struct BrowserView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Color(.secondarySystemBackground), in: Capsule())
             Button("前往") {
                 model.loadAddress()
                 addressFocused = false
             }
             .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
             .controlSize(.small)
         }
         .padding(.horizontal, 12)
@@ -825,45 +849,35 @@ struct BrowserView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 4) {
-            barButton("chevron.left", enabled: model.canGoBack) { model.goBack() }
-            barButton("chevron.right", enabled: model.canGoForward) { model.goForward() }
-            barButton(model.isLoading ? "xmark" : "arrow.clockwise") { model.reload() }
-            Menu {
-                ForEach(BrowserUAMode.allCases) { mode in
-                    Button {
-                        model.setUAMode(mode)
-                    } label: {
-                        if model.uaMode == mode {
-                            Label(mode.title, systemImage: "checkmark")
-                        } else {
-                            Text(mode.title)
-                        }
-                    }
-                }
-            } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "iphone.gen3")
-                    Text(model.uaMode.title).font(.caption2)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
+        HStack(spacing: 10) {
+            HStack(spacing: 2) {
+                barButton("chevron.left", enabled: model.canGoBack) { model.goBack() }
+                barButton("chevron.right", enabled: model.canGoForward) { model.goForward() }
+                barButton(model.isLoading ? "xmark" : "arrow.clockwise") { model.reload() }
             }
+            Picker("设备模式", selection: Binding(
+                get: { model.uaMode },
+                set: { model.setUAMode($0) }
+            )) {
+                ForEach(BrowserUAMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 190)
             Button {
                 model.sniff(openSheet: true)
             } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "waveform.path.ecg.magnifyingglass")
-                    Text(model.sniffed.isEmpty ? "嗅探" : "嗅探 \(model.sniffed.count)").font(.caption2)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
+                Image(systemName: "waveform.path.ecg.magnifyingglass")
+                    .frame(width: 36, height: 32)
             }
             .disabled(!model.hasPage)
+            .accessibilityLabel("嗅探链接")
             barButton("clock.arrow.circlepath") { model.showHistory = true }
+                .frame(width: 36)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .background(.bar)
     }
 
@@ -1062,7 +1076,7 @@ struct OTASheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
 
                 Button {
                     onDownload()
@@ -1072,6 +1086,7 @@ struct OTASheet: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
                 .controlSize(.large)
 
                 Button("复制直链") {

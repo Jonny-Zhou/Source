@@ -12,6 +12,15 @@ import UserNotifications
 final class DownloadManager: ObservableObject {
     @Published private(set) var tasks: [DownloadTask] = []
     @Published var speeds: [UUID: Double] = [:]
+    /// Per-task chunk fill snapshots for the segment map
+    /// (engine read-only export; empty = single-stream).
+    @Published var segments: [UUID: [DownloadSegment]] = [:]
+    /// Aggregate speed across tasks + 60-sample history
+    /// (1s ticks) for the downloads header chart.
+    @Published private(set) var totalSpeed: Double = 0
+    @Published private(set) var speedHistory: [Double] = []
+    @Published private(set) var peakSpeed: Double = 0
+    private var speedTimer: Timer?
 
     static let appGroup = "group.com.jonny.fluxgo"
     static let pendingURLKey = "fluxgo.pendingURL"
@@ -68,6 +77,23 @@ final class DownloadManager: ObservableObject {
         }
         if changed { persist() }
         checkPendingSharedURL()
+        speedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.sampleTotalSpeed() }
+        }
+    }
+
+    private func sampleTotalSpeed() {
+        let total = speeds.values.reduce(0, +)
+        totalSpeed = total
+        peakSpeed = max(peakSpeed, total)
+        speedHistory.append(total)
+        if speedHistory.count > 60 {
+            speedHistory.removeFirst(speedHistory.count - 60)
+        }
+    }
+
+    var downloadingCount: Int {
+        tasks.filter { $0.state == .downloading || $0.state == .waiting }.count
     }
 
     // MARK: Intake
@@ -164,6 +190,7 @@ final class DownloadManager: ObservableObject {
         discardEngineJobs(destination: fileURL(for: task))
         tasks.remove(at: index)
         speeds[id] = nil
+        segments[id] = nil
         persist()
     }
 
@@ -172,6 +199,7 @@ final class DownloadManager: ObservableObject {
         try? FileManager.default.removeItem(at: fileURL(for: tasks[index]))
         discardEngineJobs(destination: fileURL(for: tasks[index]))
         tasks.remove(at: index)
+        segments[id] = nil
         persist()
     }
 
@@ -212,6 +240,9 @@ final class DownloadManager: ObservableObject {
         tasks[index].bytesWritten = progress.bytesWritten
         if progress.totalBytes > 0 { tasks[index].totalBytes = progress.totalBytes }
         speeds[id] = progress.speed
+        segments[id] = progress.segments
+        totalSpeed = speeds.values.reduce(0, +)
+        peakSpeed = max(peakSpeed, totalSpeed)
         if Date().timeIntervalSince(lastPersist) > 2 {
             lastPersist = Date()
             persist()
@@ -230,6 +261,10 @@ final class DownloadManager: ObservableObject {
         } else {
             tasks[index].state = .completed
             tasks[index].finishedAt = Date()
+            if var segs = segments[id] {
+                for i in segs.indices { segs[i].fraction = 1; segs[i].isActive = false }
+                segments[id] = segs
+            }
             notifyCompletion(tasks[index])
             if tasks[index].totalBytes > 0 {
                 tasks[index].bytesWritten = tasks[index].totalBytes

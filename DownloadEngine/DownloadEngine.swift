@@ -40,6 +40,18 @@
 import Foundation
 import UIKit
 
+/// One chunk's fill state, for segment-map progress UI
+/// (FluxGo 1.2.0 精装修）. Read-only export: computed
+/// from the job's chunk table at report time; it never
+/// feeds back into download decisions.
+public struct DownloadSegment: Sendable, Equatable {
+    /// 0...1 of this chunk safely on disk.
+    public var fraction: Double
+    /// A foreground worker or background task is
+    /// currently carrying this chunk.
+    public var isActive: Bool
+}
+
 /// One progress report from the engine.
 public struct DownloadProgress: Sendable {
     public var bytesWritten: Int64
@@ -47,6 +59,10 @@ public struct DownloadProgress: Sendable {
     public var totalBytes: Int64
     /// Bytes per second over a rolling two-second window.
     public var speed: Double
+    /// Per-chunk fill snapshot for segment-map UI.
+    /// Empty for single-stream downloads (UI falls back
+    /// to a plain progress capsule).
+    public var segments: [DownloadSegment] = []
     public var fraction: Double {
         totalBytes > 0 ? min(1, Double(bytesWritten) / Double(totalBytes)) : 0
     }
@@ -173,6 +189,22 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             guard total > 0 else { return false }
             return chunkBytes.enumerated().allSatisfy { index, bytes in
                 bytes >= chunkRange(index).end - chunkRange(index).start + 1
+            }
+        }
+
+        /// Per-chunk fill snapshot for segment-map UI.
+        /// Caller must hold `lock`. Single-chunk jobs
+        /// (single-stream fallback) report no segments.
+        func segmentSnapshotLocked() -> [DownloadSegment] {
+            guard total > 0, chunkBytes.count > 1 else { return [] }
+            return chunkBytes.enumerated().map { index, bytes in
+                let range = chunkRange(index)
+                let size = max(1, range.end - range.start + 1)
+                let active = foregroundTasks[index] != nil || backgroundChunks.contains(index)
+                return DownloadSegment(
+                    fraction: min(1, max(0, Double(bytes) / Double(size))),
+                    isActive: active && bytes < size
+                )
             }
         }
     }
@@ -432,14 +464,17 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
     private func reportProgress(_ job: Job, force: Bool = false) {
         let bytes = job.downloadedBytes
         job.lock.lock()
-        let progress = job.meter.report(bytes: bytes, total: job.total)
+        var progress = job.meter.report(bytes: bytes, total: job.total)
+        let segments = job.segmentSnapshotLocked()
+        progress?.segments = segments
         let callback = job.onProgress
         job.lock.unlock()
         guard let callback else { return }
         if let progress {
             Task { @MainActor in callback(progress) }
         } else if force {
-            let snapshot = DownloadProgress(bytesWritten: bytes, totalBytes: job.total, speed: 0)
+            var snapshot = DownloadProgress(bytesWritten: bytes, totalBytes: job.total, speed: 0)
+            snapshot.segments = segments
             Task { @MainActor in callback(snapshot) }
         }
     }
@@ -1129,7 +1164,8 @@ extension DownloadEngine: URLSessionDownloadDelegate {
             job.lock.unlock()
             let bytes = job.downloadedBytes + inFlight
             job.lock.lock()
-            let progress = job.meter.report(bytes: bytes, total: job.total)
+            var progress = job.meter.report(bytes: bytes, total: job.total)
+            progress?.segments = job.segmentSnapshotLocked()
             let callback = job.onProgress
             job.lock.unlock()
             if let progress, let callback {

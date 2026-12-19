@@ -13,39 +13,53 @@ struct SettingsView: View {
     @AppStorage(AppSettings.notificationsKey) private var notifications = true
     @AppStorage(AppSettings.appearanceKey) private var appearance = "system"
     @AppStorage(AppSettings.browserUAKey) private var browserUA = "iphone"
+    @AppStorage(AppSettings.accentKey) private var accentRaw = AccentPreset.teal.rawValue
     @State private var showClearWebData = false
     @State private var webDataCleared = false
 
     var body: some View {
         List {
             Section("下载") {
-                Picker("最大连接数", selection: $maxConnections) {
-                    Text("4").tag(4)
-                    Text("8").tag(8)
-                    Text("16").tag(16)
-                    Text("24").tag(24)
-                    Text("32").tag(32)
-                }
-                .onChange(of: maxConnections) { _, value in
-                    DownloadEngine.maxConnections = value
-                }
-                Toggle("仅 Wi-Fi 下载", isOn: $wifiOnly)
-                Toggle("下载完成通知", isOn: $notifications)
-                    .onChange(of: notifications) { _, value in
-                        if value {
-                            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-                        }
+                settingRow(icon: "antenna.radiowaves.left.and.right", color: .blue, title: "最大连接数") {
+                    Picker("", selection: $maxConnections) {
+                        Text("4").tag(4)
+                        Text("8").tag(8)
+                        Text("16").tag(16)
+                        Text("24").tag(24)
+                        Text("32").tag(32)
                     }
+                    .labelsHidden()
+                    .onChange(of: maxConnections) { _, value in
+                        DownloadEngine.maxConnections = value
+                    }
+                }
+                settingRow(icon: "wifi", color: .green, title: "仅 Wi-Fi 下载") {
+                    Toggle("", isOn: $wifiOnly).labelsHidden()
+                }
+                settingRow(icon: "bell.badge.fill", color: .red, title: "下载完成通知") {
+                    Toggle("", isOn: $notifications)
+                        .labelsHidden()
+                        .onChange(of: notifications) { _, value in
+                            if value {
+                                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+                            }
+                        }
+                }
             }
 
             Section("浏览器") {
-                Picker("默认设备模式", selection: $browserUA) {
-                    Text("iPhone").tag("iphone")
-                    Text("桌面").tag("desktop")
-                    Text("Android").tag("android")
+                settingRow(icon: "iphone.gen3", color: .purple, title: "默认设备模式") {
+                    Picker("", selection: $browserUA) {
+                        Text("iPhone").tag("iphone")
+                        Text("桌面").tag("desktop")
+                        Text("Android").tag("android")
+                    }
+                    .labelsHidden()
                 }
-                Button("清除浏览数据", role: .destructive) {
+                Button(role: .destructive) {
                     showClearWebData = true
+                } label: {
+                    settingLabel(icon: "trash.fill", color: .red, title: "清除浏览数据")
                 }
                 Text("iPhone 模式会触发分发站的安装链接并自动解析；桌面 / Android 模式让站点给出直链。浏览器页底部也可随时切换。")
                     .font(.footnote)
@@ -53,44 +67,73 @@ struct SettingsView: View {
             }
 
             Section("外观") {
-                Picker("外观", selection: $appearance) {
-                    Text("跟随系统").tag("system")
-                    Text("浅色").tag("light")
-                    Text("深色").tag("dark")
+                settingRow(icon: "circle.lefthalf.filled", color: .indigo, title: "外观") {
+                    Picker("", selection: $appearance) {
+                        Text("跟随系统").tag("system")
+                        Text("浅色").tag("light")
+                        Text("深色").tag("dark")
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
                 }
-                .pickerStyle(.segmented)
+                VStack(alignment: .leading, spacing: 10) {
+                    settingLabel(icon: "paintpalette.fill", color: .pink, title: "强调色")
+                    HStack(spacing: 14) {
+                        ForEach(AccentPreset.allCases) { preset in
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    accentRaw = preset.rawValue
+                                }
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(preset.color)
+                                        .frame(width: 30, height: 30)
+                                    if accentRaw == preset.rawValue {
+                                        Image(systemName: "checkmark")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(.white)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("强调色\(preset.label)")
+                        }
+                        Spacer()
+                    }
+                    .padding(.leading, 40)
+                }
+                .padding(.vertical, 4)
             }
 
             Section("存储") {
-                HStack {
-                    Text("已完成文件")
-                    Spacer()
+                settingRow(icon: "folder.fill", color: .orange, title: "已完成文件") {
                     Text(Format.bytes(completedBytes)).foregroundStyle(.secondary)
                 }
-                HStack {
-                    Text("未完成缓存")
-                    Spacer()
+                settingRow(icon: "clock.arrow.circlepath", color: .gray, title: "未完成缓存") {
                     Text(Format.bytes(partialBytes)).foregroundStyle(.secondary)
                 }
-                Button("清除未完成缓存", role: .destructive) {
+                Button(role: .destructive) {
                     showClearCache = true
+                } label: {
+                    settingLabel(icon: "trash.fill", color: .red, title: "清除未完成缓存")
                 }
             }
 
             Section("诊断") {
-                Button("分享日志") {
+                Button {
                     let log = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                         .appending(path: "Logs/FluxGo.log")
                     if FileManager.default.fileExists(atPath: log.path) {
                         shareLog = ShareItem(url: log)
                     }
+                } label: {
+                    settingLabel(icon: "doc.text.magnifyingglass", color: .teal, title: "分享日志")
                 }
             }
 
             Section("关于") {
-                HStack {
-                    Text("版本")
-                    Spacer()
+                settingRow(icon: "info.circle.fill", color: .blue, title: "版本") {
                     Text(versionText).foregroundStyle(.secondary)
                 }
                 Text("FluxGo 是专注下载的工具：多连接加速、分块断点续传、后台下载；内置浏览器可拦截安装链接并解析出真实下载地址。下载引擎与 zContainer / SourceBox 共用同一套方案。")
@@ -130,6 +173,31 @@ struct SettingsView: View {
         }
         .alert("浏览数据已清除", isPresented: $webDataCleared) {
             Button("好", role: .cancel) {}
+        }
+    }
+
+    // MARK: Rows
+
+    private func settingLabel(icon: String, color: Color, title: String) -> some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 7)
+                .fill(color)
+                .frame(width: 28, height: 28)
+                .overlay {
+                    Image(systemName: icon)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+            Text(title)
+                .foregroundStyle(.primary)
+        }
+    }
+
+    private func settingRow<Accessory: View>(icon: String, color: Color, title: String, @ViewBuilder accessory: () -> Accessory) -> some View {
+        HStack(spacing: 12) {
+            settingLabel(icon: icon, color: color, title: title)
+            Spacer()
+            accessory()
         }
     }
 
