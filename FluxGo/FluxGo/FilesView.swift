@@ -10,7 +10,6 @@ import UniformTypeIdentifiers
 /// DownloadsView; the kind filter is shared by both.
 struct CompletedFilesSection: View {
     @EnvironmentObject private var manager: DownloadManager
-    @Environment(\.appAccent) private var accent
     let kindFilter: FileKind?
     @State private var shareItem: ShareItem?
     @State private var exportItem: ShareItem?
@@ -28,7 +27,7 @@ struct CompletedFilesSection: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(group.title)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(.secondary)
                         ForEach(group.tasks) { task in
                             fileRow(task)
                         }
@@ -58,10 +57,11 @@ struct CompletedFilesSection: View {
 
     private var sectionHeader: some View {
         HStack(spacing: 6) {
-            Circle().fill(accent).frame(width: 8, height: 8)
+            Image(systemName: "folder.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
             Text("已完成文件")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
             Text("\(manager.completedTasks.count)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -88,7 +88,7 @@ struct CompletedFilesSection: View {
             legend
         }
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Radius.card))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var segmentedBar: some View {
@@ -109,29 +109,19 @@ struct CompletedFilesSection: View {
     }
 
     private var legend: some View {
-        // One full row per category: dot + label + full
-        // size (the wrapping flow cut sizes mid-number).
-        VStack(spacing: 5) {
+        FlowLayout(spacing: 10) {
             ForEach(kindTotals, id: \.kind) { entry in
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     Circle().fill(entry.kind.color).frame(width: 7, height: 7)
-                    Text(entry.kind.label)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(Format.bytes(entry.bytes))
-                        .font(.caption)
-                        .monospacedDigit()
+                    Text("\(entry.kind.label) \(Format.bytes(entry.bytes))")
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             }
             if kindTotals.isEmpty {
-                HStack {
-                    Text("暂无文件")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
+                Text("暂无文件")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -188,11 +178,11 @@ struct CompletedFilesSection: View {
         let kind = FileKind.of(fileName: task.fileName)
         return HStack(spacing: 12) {
             KindIcon(kind: kind)
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(task.fileName)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
-                HStack(alignment: .center, spacing: 6) {
+                HStack(spacing: 6) {
                     Text(kind.label)
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6)
@@ -212,18 +202,16 @@ struct CompletedFilesSection: View {
             Menu {
                 fileActions(task)
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(accent)
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
+                Image(systemName: "ellipsis.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
             }
-            .accessibilityLabel("文件操作")
         }
         .padding(13)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Radius.card))
-        // No long-press context menu: it floated mid-screen
-        // over the headers. The … Menu anchors to its button.
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .contextMenu {
+            fileActions(task)
+        }
     }
 
     @ViewBuilder
@@ -290,7 +278,7 @@ struct CompletedFilesSection: View {
             Spacer()
         }
         .padding(13)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Radius.card))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
     }
 }
 

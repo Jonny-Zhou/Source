@@ -42,7 +42,6 @@ struct RootView: View {
             .animation(.spring(duration: 0.35), value: manager.downloadingCount)
         }
         .tint(accent)
-        .environment(\.appAccent, accent)
         .onAppear {
             browser.onDownloadStarted = { selectedTab = 0 }
         }
@@ -73,7 +72,6 @@ struct RootView: View {
 struct FloatingDock: View {
     @Binding var selectedTab: Int
     @EnvironmentObject private var manager: DownloadManager
-    @Environment(\.appAccent) private var accent
 
     private struct Item {
         let tag: Int
@@ -121,12 +119,12 @@ struct FloatingDock: View {
                 Text(item.title)
                     .font(.caption2.weight(selected ? .semibold : .regular))
             }
-            .foregroundStyle(selected ? accent : Color.secondary)
+            .foregroundStyle(selected ? Color.accentColor : Color.secondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
             .background {
                 if selected {
-                    Capsule().fill(accent.opacity(0.16))
+                    Capsule().fill(Color.accentColor.opacity(0.16))
                 }
             }
             .contentShape(Capsule())
@@ -171,7 +169,6 @@ struct StatusPill: View {
 /// file actions). The kind chips filter both sections.
 struct DownloadsView: View {
     @EnvironmentObject private var manager: DownloadManager
-    @Environment(\.appAccent) private var accent
     @State private var linkText = ""
     @State private var clipboardCandidate: URL?
     @State private var showInvalid = false
@@ -205,15 +202,8 @@ struct DownloadsView: View {
             .padding(.bottom, 20)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("")
+        .navigationTitle("FluxGo")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text("FluxGo")
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-            }
-        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshClipboard() }
         }
@@ -226,10 +216,6 @@ struct DownloadsView: View {
     }
 
     // MARK: Pieces
-
-    private var hasLinkText: Bool {
-        !linkText.trimmingCharacters(in: .whitespaces).isEmpty
-    }
 
     private var linkInput: some View {
         HStack(spacing: 8) {
@@ -256,19 +242,16 @@ struct DownloadsView: View {
             .padding(.vertical, 11)
             .background(Color(.secondarySystemGroupedBackground), in: Capsule())
             Button("下载") { submitLink() }
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 11)
-                .background(hasLinkText ? accent : Color(.secondarySystemGroupedBackground), in: Capsule())
-                .foregroundStyle(hasLinkText ? Color.white : Color.secondary)
-                .disabled(!hasLinkText)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .disabled(linkText.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
 
     private func clipboardBanner(_ candidate: URL) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "doc.on.clipboard.fill")
-                .foregroundStyle(accent)
+                .foregroundStyle(Color.accentColor)
             Text("剪贴板有链接：\(candidate.host ?? candidate.absoluteString)")
                 .font(.footnote)
                 .lineLimit(1)
@@ -289,7 +272,7 @@ struct DownloadsView: View {
             .buttonStyle(.plain)
         }
         .padding(12)
-        .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: Radius.card))
+        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var kindChips: some View {
@@ -315,7 +298,7 @@ struct DownloadsView: View {
                 .font(.footnote.weight(selected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(selected ? accent : Color(.secondarySystemGroupedBackground), in: Capsule())
+                .background(selected ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
                 .foregroundStyle(selected ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
@@ -325,14 +308,14 @@ struct DownloadsView: View {
         VStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .stroke(accent.opacity(0.18), lineWidth: 14)
+                    .stroke(Color.accentColor.opacity(0.18), lineWidth: 14)
                     .frame(width: 132, height: 132)
                 Circle()
-                    .stroke(accent.opacity(0.32), lineWidth: 10)
+                    .stroke(Color.accentColor.opacity(0.32), lineWidth: 10)
                     .frame(width: 96, height: 96)
                 Image(systemName: "arrow.down")
                     .font(.system(size: 34, weight: .bold))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(Color.accentColor)
             }
             .padding(.top, 36)
             Text(manager.tasks.isEmpty ? "暂无下载任务" : "这个类别下暂无任务")
@@ -374,7 +357,7 @@ struct DownloadsView: View {
         let paused = filteredActive.filter { $0.state == .paused }
         let failed = filteredActive.filter { $0.state == .failed }
         var result: [TaskGroup] = []
-        if !downloading.isEmpty { result.append(TaskGroup(title: "下载中", dotColor: accent, tasks: downloading)) }
+        if !downloading.isEmpty { result.append(TaskGroup(title: "下载中", dotColor: .accentColor, tasks: downloading)) }
         if !paused.isEmpty { result.append(TaskGroup(title: "已暂停", dotColor: .orange, tasks: paused)) }
         if !failed.isEmpty { result.append(TaskGroup(title: "失败", dotColor: .red, tasks: failed)) }
         return result
@@ -424,11 +407,6 @@ struct DownloadsView: View {
 
 struct SpeedCard: View {
     @EnvironmentObject private var manager: DownloadManager
-    @Environment(\.appAccent) private var accent
-
-    private var isIdle: Bool {
-        manager.downloadingCount == 0 && manager.totalSpeed == 0
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -436,7 +414,7 @@ struct SpeedCard: View {
                 Text(Format.speed(manager.totalSpeed))
                     .font(.title2.weight(.bold))
                     .monospacedDigit()
-                    .foregroundStyle(manager.totalSpeed > 0 ? accent : Color.secondary)
+                    .foregroundStyle(manager.totalSpeed > 0 ? Color.accentColor : Color.secondary)
                 Text(manager.downloadingCount > 0 ? "\(manager.downloadingCount) 个任务下载中" : "当前无下载")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -448,22 +426,19 @@ struct SpeedCard: View {
                         .monospacedDigit()
                 }
             }
-            // Idle: no chart — the flat zero line left a
-            // large empty area under the speed readout.
-            if !isIdle {
             Chart {
                 ForEach(Array(manager.speedHistory.enumerated()), id: \.offset) { index, value in
                     AreaMark(
                         x: .value("t", index),
                         y: .value("speed", value)
                     )
-                    .foregroundStyle(accent.opacity(0.22))
+                    .foregroundStyle(Color.accentColor.opacity(0.22))
                     .interpolationMethod(.catmullRom)
                     LineMark(
                         x: .value("t", index),
                         y: .value("speed", value)
                     )
-                    .foregroundStyle(accent)
+                    .foregroundStyle(Color.accentColor)
                     .lineStyle(StrokeStyle(lineWidth: 2))
                     .interpolationMethod(.catmullRom)
                 }
@@ -471,11 +446,9 @@ struct SpeedCard: View {
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
             .frame(height: 54)
-            }
         }
         .padding(14)
-        .animation(.easeInOut(duration: 0.2), value: isIdle)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Radius.card))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
     }
 }
 
@@ -483,7 +456,6 @@ struct SpeedCard: View {
 
 struct TaskCard: View {
     @EnvironmentObject private var manager: DownloadManager
-    @Environment(\.appAccent) private var accent
     let task: DownloadTask
 
     private var speed: Double { manager.speeds[task.id] ?? 0 }
@@ -507,7 +479,7 @@ struct TaskCard: View {
             ProgressRingButton(task: task)
         }
         .padding(13)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Radius.card))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
         .contextMenu {
             switch task.state {
             case .resolving:
@@ -521,7 +493,6 @@ struct TaskCard: View {
             case .completed:
                 EmptyView()
             }
-            Divider()
             Button(role: .destructive) {
                 if task.state == .completed {
                     manager.deleteCompleted(task.id)
@@ -541,10 +512,10 @@ struct TaskCard: View {
             case .resolving:
                 ProgressView().controlSize(.mini)
                 Text("抖音解析中…")
-                    .foregroundStyle(accent)
+                    .foregroundStyle(Color.accentColor)
             case .downloading, .waiting:
                 Text("\(Format.speed(speed)) · \(Format.eta(remaining: max(0, task.totalBytes - task.bytesWritten), speed: speed))")
-                    .foregroundStyle(accent)
+                    .foregroundStyle(Color.accentColor)
             case .paused:
                 Text("已暂停")
                     .foregroundStyle(.orange)
@@ -582,7 +553,7 @@ struct KindIcon: View {
     let kind: FileKind
 
     var body: some View {
-        RoundedRectangle(cornerRadius: Radius.inner)
+        RoundedRectangle(cornerRadius: 12)
             .fill(kind.color.opacity(0.16))
             .frame(width: 44, height: 44)
             .overlay {
@@ -598,7 +569,6 @@ struct KindIcon: View {
 /// translucent. Single-stream tasks fall back to a
 /// plain capsule bar.
 struct SegmentMapView: View {
-    @Environment(\.appAccent) private var accent
     let segments: [DownloadSegment]
     let fraction: Double
     let state: DownloadState
@@ -651,7 +621,7 @@ struct SegmentMapView: View {
 
     private var barColor: Color {
         switch state {
-        case .resolving, .downloading, .waiting: return accent
+        case .resolving, .downloading, .waiting: return .accentColor
         case .paused: return .orange
         case .failed: return .red
         case .completed: return .green
@@ -663,7 +633,6 @@ struct SegmentMapView: View {
 /// control (pause / resume / retry / done).
 struct ProgressRingButton: View {
     @EnvironmentObject private var manager: DownloadManager
-    @Environment(\.appAccent) private var accent
     let task: DownloadTask
 
     var body: some View {
@@ -706,7 +675,7 @@ struct ProgressRingButton: View {
 
     private var ringColor: Color {
         switch task.state {
-        case .resolving, .downloading, .waiting: return accent
+        case .resolving, .downloading, .waiting: return .accentColor
         case .paused: return .orange
         case .failed: return .red
         case .completed: return .green

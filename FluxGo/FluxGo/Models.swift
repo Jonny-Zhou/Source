@@ -102,43 +102,15 @@ enum AccentPreset: String, CaseIterable, Identifiable {
     }
 }
 
-/// The one app accent, injected by RootView from the
-/// accent setting. Every accent-tinted surface (Dock,
-/// chips, menus, charts, buttons) reads this instead of
-/// Color.accentColor, which resolves to the system blue
-/// and split the UI into blue + teal. Category hues
-/// (FileKind.color) stay on category surfaces only:
-/// kind icon, kind badge, storage segment + legend dot.
-private struct AppAccentKey: EnvironmentKey {
-    static let defaultValue: Color = AccentPreset.teal.color
-}
-
-extension EnvironmentValues {
-    var appAccent: Color {
-        get { self[AppAccentKey.self] }
-        set { self[AppAccentKey.self] = newValue }
-    }
-}
-
-/// Unified corner-radius scale: cards 16, inner tiles 12,
-/// small tiles 8; pills and the Dock stay capsules.
-enum Radius {
-    static let card: CGFloat = 16
-    static let inner: CGFloat = 12
-    static let small: CGFloat = 8
-}
-
-/// One menu row, unified across every menu in the app:
-/// outline SF Symbol in a fixed-width slot (equal row
-/// height and icon–text alignment), normal rows accent
-/// icon + primary text, destructive rows red icon AND
-/// red text. The system Label let the destructive icon
-/// keep the accent tint while its text went red.
+/// One menu row with unified format: outline SF Symbol
+/// in a fixed-width slot; normal rows accent icon +
+/// primary text, destructive rows red icon AND red text
+/// (the system Label kept the accent icon on 删除 while
+/// its text went red).
 struct MenuRowLabel: View {
     let title: String
     let systemImage: String
     var destructive = false
-    @Environment(\.appAccent) private var accent
 
     var body: some View {
         Label {
@@ -147,7 +119,7 @@ struct MenuRowLabel: View {
         } icon: {
             Image(systemName: systemImage)
                 .font(.body.weight(.regular))
-                .foregroundStyle(destructive ? Color.red : accent)
+                .foregroundStyle(destructive ? Color.red : Color.accentColor)
                 .frame(width: 24, alignment: .center)
         }
     }

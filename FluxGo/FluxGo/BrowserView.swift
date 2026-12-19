@@ -702,7 +702,6 @@ struct BrowserWebView: UIViewRepresentable {
 
 struct BrowserView: View {
     @EnvironmentObject private var manager: DownloadManager
-    @Environment(\.appAccent) private var accent
     @ObservedObject var model: BrowserModel
     @FocusState private var addressFocused: Bool
 
@@ -734,7 +733,7 @@ struct BrowserView: View {
                                 .font(.footnote.weight(.bold))
                                 .monospacedDigit()
                         }
-                        .foregroundStyle(accent)
+                        .foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .glassEffect(.regular.interactive(), in: Capsule())
@@ -747,16 +746,8 @@ struct BrowserView: View {
             }
             bottomBar
         }
-        .navigationTitle("")
+        .navigationTitle(model.pageTitle.isEmpty ? "浏览器" : model.pageTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text(model.pageTitle.isEmpty ? "浏览器" : model.pageTitle)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-            }
-        }
         .overlay(alignment: .top) {
             if let toast = model.toastText {
                 Text(toast)
@@ -925,7 +916,7 @@ struct BrowserView: View {
                                 Spacer()
                             }
                             .padding(10)
-                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: Radius.inner))
+                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
                         }
                         .buttonStyle(.plain)
                     }
@@ -942,7 +933,7 @@ struct BrowserView: View {
             Text("正在解析安装链接…").font(.footnote)
         }
         .padding(20)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Radius.card))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var sniffSheet: some View {
@@ -970,10 +961,9 @@ struct BrowserView: View {
                             HStack(spacing: 6) {
                                 Text(link.kind)
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(accent)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(accent.opacity(0.15), in: Capsule())
+                                    .background(Color.accentColor.opacity(0.15), in: Capsule())
                                 if !link.text.isEmpty {
                                     Text(link.text).font(.footnote).lineLimit(1)
                                 }
@@ -1056,14 +1046,14 @@ struct OTASheet: View {
                     AsyncImage(url: iconURL) { image in
                         image.resizable().scaledToFit()
                     } placeholder: {
-                        RoundedRectangle(cornerRadius: Radius.card)
+                        RoundedRectangle(cornerRadius: 18)
                             .fill(Color(.secondarySystemBackground))
                             .overlay { Image(systemName: "app").foregroundStyle(.secondary) }
                     }
                     .frame(width: 84, height: 84)
-                    .clipShape(RoundedRectangle(cornerRadius: Radius.card))
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
                 } else {
-                    RoundedRectangle(cornerRadius: Radius.card)
+                    RoundedRectangle(cornerRadius: 18)
                         .fill(Color(.secondarySystemBackground))
                         .frame(width: 84, height: 84)
                         .overlay { Image(systemName: "app").foregroundStyle(.secondary) }
@@ -1086,7 +1076,7 @@ struct OTASheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: Radius.card))
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
 
                 Button {
                     onDownload()
