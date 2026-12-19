@@ -1163,6 +1163,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.2",
+          "buildVersion": "10",
+          "date": "2026-12-19T20:52:38Z",
+          "localizedDescription": "FluxGo 1.4.2：界面紧凑化、智能入口、文件滑动操作与预览、浏览器清除",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 588781,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.1",
           "buildVersion": "9",
           "date": "2026-12-19T20:42:03Z",
@@ -1314,11 +1331,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.1",
-      "versionDate": "2026-12-19T20:42:03Z",
-      "versionDescription": "更新时间：2026-12-20 04:40\n优化：保存到相册与保存到文件文案图标统一\n优化：删除图标与文字同为红色",
+      "version": "1.4.2",
+      "versionDate": "2026-12-19T20:52:38Z",
+      "versionDescription": "FluxGo 1.4.2：界面紧凑化、智能入口、文件滑动操作与预览、浏览器清除",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 557576,
+      "size": 588781,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
