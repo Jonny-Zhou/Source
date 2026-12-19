@@ -1380,8 +1380,8 @@
         {
           "version": "1.0.0",
           "buildVersion": "1",
-          "date": "2026-12-19T18:38:34Z",
-          "localizedDescription": "更新时间：2026-12-20 02:38\n修复：\n- 文件页图标颜色写法与新版 SwiftUI 不兼容，已修正",
+          "date": "2026-12-19T18:41:26Z",
+          "localizedDescription": "更新时间：2026-12-20 02:40\n更新：\n- FluxGo 独立下载应用：粘贴链接、分享菜单接收链接、剪贴板链接提示\n- 下载列表：进度、速度、剩余时间，暂停/继续/取消，分块断点续传，后台下载\n- 文件页：分享、保存到「文件」、删除；底部三栏 下载/文件/设置\n- 设置：最大连接数、仅 Wi-Fi 下载、下载完成通知、外观（跟随系统/浅色/深色）",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
           "size": 309748,
           "minOSVersion": "26.0",
@@ -1402,8 +1402,8 @@
         "privacy": {}
       },
       "version": "1.0.0",
-      "versionDate": "2026-12-19T18:38:34Z",
-      "versionDescription": "更新时间：2026-12-20 02:38\n修复：\n- 文件页图标颜色写法与新版 SwiftUI 不兼容，已修正",
+      "versionDate": "2026-12-19T18:41:26Z",
+      "versionDescription": "更新时间：2026-12-20 02:40\n更新：\n- FluxGo 独立下载应用：粘贴链接、分享菜单接收链接、剪贴板链接提示\n- 下载列表：进度、速度、剩余时间，暂停/继续/取消，分块断点续传，后台下载\n- 文件页：分享、保存到「文件」、删除；底部三栏 下载/文件/设置\n- 设置：最大连接数、仅 Wi-Fi 下载、下载完成通知、外观（跟随系统/浅色/深色）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
       "size": 309748,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
