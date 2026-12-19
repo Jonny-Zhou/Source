@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.14",
+  "latest": "1.0.15",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,19 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "16",
+      "date": "2026-12-20T05:30:00+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.15/ZCDroid-1.0.15.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "没声明方向的应用（unspecified，如 MarcoTV 主界面）改为跟随窗口形状：表面随窗口缩放、应用按真安卓方式重排布局，横屏窗口下全宽横屏呈现，不再固定在启动方向压成竖条。声明方向的应用不变：竖屏应用永远竖屏呈现（横屏窗口下正立居中留边，永不拉伸、永不横置）；横屏应用永远横屏呈现（竖屏窗口下拉伸填满兜底，转动设备即真横屏）；声明 sensor/fullSensor 的应用跟随设备旋转。运行时 setRequestedOrientation 按同一规则映射，释放（unspecified）回到清单分类。含此前全部修复。",
+      "patches": [
+        "0001-progressbar-indeterminate-null"
+      ],
+      "sha256": "233f9ea5c20e9960399169eac93a20c5d3450512640527edc483e7224a92b544",
+      "size": 54990829,
+      "version": "1.0.15"
+    },
     {
       "build": "15",
       "date": "2026-12-20T05:05:00+08:00",

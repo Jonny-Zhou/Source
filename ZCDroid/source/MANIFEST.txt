@@ -1,4 +1,4 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 6eed372，核心 1.0.14）
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ b5118f4，核心 1.0.15）
 # 共 3641 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
