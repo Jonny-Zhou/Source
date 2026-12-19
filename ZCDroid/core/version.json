@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.13",
+  "latest": "1.0.14",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,19 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "15",
+      "date": "2026-12-20T05:05:00+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.14/ZCDroid-1.0.14.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "方向策略统一为一条规则——应用保持自己支持的方向：竖屏应用永远竖屏呈现（横屏窗口下正立居中留边，永不拉伸、永不横置）；横屏应用永远横屏呈现（竖屏窗口下拉伸填满兜底，转动设备即真横屏，触摸按拉伸比例精确映射）；只有声明 sensor/fullSensor 的应用跟随设备旋转；没声明方向的应用固定在启动方向。运行时 setRequestedOrientation 按同一规则映射，释放（unspecified）回到清单分类，播放器退出横屏不再卡住。含此前全部修复。",
+      "patches": [
+        "0001-progressbar-indeterminate-null"
+      ],
+      "sha256": "d37c4bdce33b6e8048f844220c5ea80b33f579f4b450504a762124642de4e113",
+      "size": 54990696,
+      "version": "1.0.14"
+    },
     {
       "build": "14",
       "date": "2026-12-20T04:44:00+08:00",

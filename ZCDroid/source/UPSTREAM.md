@@ -17,8 +17,8 @@ ZC Droid 核心是**源码组件**，不是模块：核心以最小客体包形�
 
 ## 完整树与发布
 
-- 完整可构建树：[Jonny-Zhou/Husk](https://github.com/Jonny-Zhou/Husk)（fork），当前头 `8a2c261`（核心 1.0.12）。本目录增量与该头一致；核心继续演进时，先更新 fork，再同步增量到本目录。
-- 核心包二进制：GitHub Releases `zcdroid-<version>`，资产 `ZCDroid-<version>.ipa`。已发布 1.0.0–1.0.9，索引见 `../core/releases/README.md`，更新清单见 `../core/version.json`。
+- 完整可构建树：[Jonny-Zhou/Husk](https://github.com/Jonny-Zhou/Husk)（fork），当前头 `6eed372`（核心 1.0.14）。本目录增量与该头一致；核心继续演进时，先更新 fork，再同步增量到本目录。
+- 核心包二进制：GitHub Releases `zcdroid-<version>`，资产 `ZCDroid-<version>.ipa`。已发布 1.0.0–1.0.14，索引见 `../core/releases/README.md`，更新清单见 `../core/version.json`。
 - 核心版本号独立于 ZC 本体；ZC 最低版本要求见 version.json 的 `minimumZCVersion`。
 
 ## 同步规则
