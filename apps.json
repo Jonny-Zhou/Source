@@ -1368,6 +1368,45 @@
       },
       "version": "1.3",
       "size": 188690883
+    },
+    {
+      "bundleIdentifier": "com.jonny.fluxgo",
+      "developerName": "Jonny",
+      "localizedDescription": "只做下载的工具：多连接加速、分块断点续传、后台下载，粘贴链接或从分享菜单接收链接即可下载。",
+      "tintColor": "#0A84FF",
+      "screenshotURLs": [],
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-19T18:38:34Z",
+          "localizedDescription": "更新时间：2026-12-20 02:38\n修复：\n- 文件页图标颜色写法与新版 SwiftUI 不兼容，已修正",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 309748,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        }
+      ],
+      "name": "FluxGo",
+      "subtitle": "极速下载工具",
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {}
+      },
+      "version": "1.0.0",
+      "versionDate": "2026-12-19T18:38:34Z",
+      "versionDescription": "更新时间：2026-12-20 02:38\n修复：\n- 文件页图标颜色写法与新版 SwiftUI 不兼容，已修正",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+      "size": 309748,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     }
   ],
   "news": []
