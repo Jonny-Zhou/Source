@@ -1163,6 +1163,21 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.3.0",
+          "buildVersion": "6",
+          "date": "2026-12-19T20:10:29Z",
+          "localizedDescription": "FluxGo 1.3.0：抖音无水印解析",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 543436,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.2.1",
           "buildVersion": "5",
           "date": "2026-12-19T19:22:17Z",
@@ -1246,11 +1261,11 @@
         ],
         "privacy": {}
       },
-      "version": "1.2.1",
-      "versionDate": "2026-12-19T19:22:17Z",
-      "versionDescription": "更新时间：2026-12-20 03:22\n修复：\n- 底部悬浮 Dock 下方多出一层原生栏，改为手动切页，只保留一个悬浮 Dock",
+      "version": "1.3.0",
+      "versionDate": "2026-12-19T20:10:29Z",
+      "versionDescription": "FluxGo 1.3.0：抖音无水印解析",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 505554,
+      "size": 543436,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
