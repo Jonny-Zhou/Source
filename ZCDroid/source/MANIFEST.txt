@@ -1,4 +1,4 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ f736142，核心 1.0.7）
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 6ddca17，核心 1.0.11）
 # 共 3641 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
@@ -2561,7 +2561,7 @@
   src/java-framework/src/android/annotation/SuppressLint.java
   src/java-framework/src/android/annotation/TargetApi.java
   src/java-framework/src/android/app/ActionBar.java
-  src/java-framework/src/android/app/Activity.java
+* src/java-framework/src/android/app/Activity.java
   src/java-framework/src/android/app/ActivityManager.java
   src/java-framework/src/android/app/ActivityOptions.java
   src/java-framework/src/android/app/ActivityThread.java
@@ -3464,7 +3464,7 @@
   src/translation-layer-next/husk-tl-opensles.c
   src/translation-layer-next/husk-tl-python.c
   src/translation-layer-next/husk-tl-sdl-apps.c
-  src/translation-layer-next/husk-tl-sdl.c
+* src/translation-layer-next/husk-tl-sdl.c
   src/translation-layer-next/husk-tl-sdl.h
   src/translation-layer-next/husk-tl-servicemanager.c
   src/translation-layer-next/husk-tl-servicemanager.h

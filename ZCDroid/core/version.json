@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.10",
+  "latest": "1.0.11",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,19 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "12",
+      "date": "2026-12-20T02:10:00+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.11/ZCDroid-1.0.11.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "横屏误判修复：方向以启动活动的声明为准（此前取清单里第一个声明方向的活动，TV 类应用的播放页横屏声明会把整个应用钉成横屏，手机版应用竖屏用不了）；未声明方向的应用按手机模式跟随窗口（竖屏窗口竖屏、转横屏全屏），方向锁定只对真锁定的应用生效；横屏锁定应用在竖屏窗口里正立留边显示（不再横躺），转到横屏全屏，表面像素尺寸不变。崩溃诊断：日志新增心跳与死亡标记（fsync 落盘），进程被系统杀掉时下次启动能从 zcdroid-prev.log 界定死亡时间与内存占用。含此前全部修复。",
+      "patches": [
+        "0001-progressbar-indeterminate-null"
+      ],
+      "sha256": "e6f47206377933320a317291a6e0826f406a7e5dc4ea20b3836e68e4a296bd10",
+      "size": 54979838,
+      "version": "1.0.11"
+    },
     {
       "build": "11",
       "date": "2026-12-20T01:45:00+08:00",
