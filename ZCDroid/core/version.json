@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.5",
+  "latest": "1.0.6",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,19 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "7",
+      "date": "2026-12-19T23:38:09+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.6/ZCDroid-1.0.6.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "ICU 数据裁剪修复：此前裁剪误删 langInfo.res 等补充数据，凡启动时碰 Calendar/SimpleDateFormat 的应用（阅读、TV、应用市场、计算器等）都会因 LocaleData 初始化失败退出；现只裁剪语言数据并加必需项门禁。含此前全部修复。",
+      "patches": [
+        "0001-progressbar-indeterminate-null"
+      ],
+      "sha256": "add92e6eba85d0c46023ef485b6c7b46dec471f5e3f83d0824424502214efe70",
+      "size": 54954627,
+      "version": "1.0.6"
+    },
     {
       "build": "6",
       "date": "2026-12-19T22:07:00+08:00",
