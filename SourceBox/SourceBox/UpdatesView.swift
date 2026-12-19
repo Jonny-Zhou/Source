@@ -148,12 +148,21 @@ struct UpdatesView: View {
                     }
                     if !store.ignoredUpdates.isEmpty {
                         DisclosureGroup {
-                            LazyVStack(spacing: 10) {
-                                ForEach(store.ignoredUpdates) { entry in
-                                    ignoredRow(entry)
+                            if layout == .banner {
+                                LazyVStack(spacing: 10) {
+                                    ForEach(store.ignoredUpdates) { entry in
+                                        ignoredRow(entry)
+                                    }
                                 }
+                                .padding(.top, 8)
+                            } else {
+                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                                    ForEach(store.ignoredUpdates) { entry in
+                                        ignoredCell(entry)
+                                    }
+                                }
+                                .padding(.top, 8)
                             }
-                            .padding(.top, 8)
                         } label: {
                             Text("已忽略（\(store.ignoredUpdates.count)）")
                                 .font(.headline)
@@ -203,6 +212,41 @@ struct UpdatesView: View {
             .buttonStyle(.plain)
         }
         .padding(10)
+        .appCardStyle(cornerRadius: 18)
+    }
+
+    /// Grid-mode twin of ignoredRow: same content and 恢复 action,
+    /// laid out for the two-column grid so 已忽略 follows the
+    /// display-mode setting like every other section.
+    private func ignoredCell(_ entry: CatalogApp) -> some View {
+        let best = entry.bestEntry
+        let reason = store.isIgnored(entry)
+            ? "已忽略此应用"
+            : "已跳过 \(store.skippedVersion(entry) ?? best.latest?.version ?? "")"
+        return VStack(spacing: 6) {
+            AppIconView(iconURL: best.app.iconURL, name: best.app.name, tint: best.app.tintColor ?? best.sourceTint, size: 44, cornerRadius: 11)
+            VStack(spacing: 1) {
+                Text(entry.app.name)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                Text(reason)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Button("恢复") {
+                store.unignoreApp(entry)
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(Color(red: 0.88, green: 0.93, blue: 1.0), in: Capsule())
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 8)
         .appCardStyle(cornerRadius: 18)
     }
 
