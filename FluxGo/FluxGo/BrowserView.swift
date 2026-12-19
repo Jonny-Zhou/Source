@@ -90,6 +90,10 @@ final class BrowserModel: ObservableObject {
     @Published var history: [BrowserHistoryItem] = []
     @Published var otaInfo: OTAResolver.ManifestInfo?
     @Published var pendingDownload: PendingDownload?
+    /// 待处理的描述文件（.mobileconfig）地址。
+    /// 商店类分发页常用描述文件取 UDID（超级签名流程）：
+    /// 描述文件必须交给系统安装，下载成文件会断流程。
+    @Published var pendingProfile: URL?
     @Published var resolving = false
     @Published var errorText: String?
     @Published var toastText: String?
@@ -202,11 +206,30 @@ final class BrowserModel: ObservableObject {
         Task { @MainActor in
             defer { resolving = false }
             do {
-                otaInfo = try await OTAResolver.resolve(manifestURL: manifestURL, referer: referer)
+                let cookie = await cookieHeader(for: manifestURL)
+                otaInfo = try await OTAResolver.resolve(manifestURL: manifestURL,
+                                                        referer: referer,
+                                                        cookieHeader: cookie,
+                                                        browserUserAgent: uaMode.userAgent)
             } catch {
                 errorText = error.localizedDescription
             }
         }
+    }
+
+    /// 描述文件：交给系统安装（打开 Safari 走系统描述文件流程），
+    /// 装完回到本页刷新即可继续站点的 UDID 流程。
+    func installProfile() {
+        guard let url = pendingProfile else { return }
+        pendingProfile = nil
+        UIApplication.shared.open(url)
+        showToast("已交给系统安装描述文件，装完回来刷新页面")
+    }
+
+    func downloadProfileAsFile() {
+        guard let url = pendingProfile else { return }
+        pendingProfile = nil
+        confirmDownload(url: url, suggestedName: nil)
     }
 
     func confirmDownload(url: URL, suggestedName: String?) {
@@ -244,20 +267,43 @@ final class BrowserModel: ObservableObject {
         if let referer {
             headers["Referer"] = referer.absoluteString
         }
-        if let webView, let host = url.host {
-            let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
-            let pairs = cookies.filter { cookie in
-                let domain = cookie.domain.hasPrefix(".") ? String(cookie.domain.dropFirst()) : cookie.domain
-                return host == domain || host.hasSuffix("." + domain)
-            }.map { "\($0.name)=\($0.value)" }
-            if !pairs.isEmpty {
-                headers["Cookie"] = pairs.joined(separator: "; ")
-            }
+        if let cookie = await cookieHeader(for: url) {
+            headers["Cookie"] = cookie
         }
         return headers
     }
 
+    /// 浏览器里该域名下的 Cookie 拼成请求头（清单拉取与引擎下载共用）。
+    func cookieHeader(for url: URL) async -> String? {
+        guard let webView, let host = url.host else { return nil }
+        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+        let pairs = cookies.filter { cookie in
+            let domain = cookie.domain.hasPrefix(".") ? String(cookie.domain.dropFirst()) : cookie.domain
+            return host == domain || host.hasSuffix("." + domain)
+        }.map { "\($0.name)=\($0.value)" }
+        return pairs.isEmpty ? nil : pairs.joined(separator: "; ")
+    }
+
     // MARK: 嗅探
+
+    private var sniffGeneration = 0
+
+    /// 页面加载完立即嗅探，并延迟再扫两次：
+    /// SPA 类分发页（JS 动态渲染）的安装按钮常在加载后异步出现，
+    /// 只在 didFinish 扫一次会漏。
+    func sniffSoon() {
+        sniffGeneration += 1
+        let generation = sniffGeneration
+        sniff(openSheet: false)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard generation == sniffGeneration else { return }
+            sniff(openSheet: false)
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard generation == sniffGeneration else { return }
+            sniff(openSheet: false)
+        }
+    }
 
     func sniff(openSheet: Bool) {
         guard let webView else { return }
@@ -289,6 +335,7 @@ final class BrowserModel: ObservableObject {
         guard scheme == "http" || scheme == "https" else { return nil }
         let ext = url.pathExtension.lowercased()
         if ext == "plist" { return "安装清单" }
+        if ext == "mobileconfig" { return "描述文件" }
         if downloadExtensions.contains(ext) { return "直链" }
         return nil
     }
@@ -432,6 +479,11 @@ struct BrowserWebView: UIViewRepresentable {
                     Task { @MainActor in model.resolveManifest(url) }
                     return
                 }
+                if ext == "mobileconfig" {
+                    decisionHandler(.cancel)
+                    Task { @MainActor in model.pendingProfile = url }
+                    return
+                }
                 if BrowserModel.downloadExtensions.contains(ext) {
                     decisionHandler(.cancel)
                     Task { @MainActor in model.confirmDownload(url: url, suggestedName: nil) }
@@ -469,6 +521,11 @@ struct BrowserWebView: UIViewRepresentable {
                 Task { @MainActor in model.resolveManifest(url) }
                 return
             }
+            if ext == "mobileconfig" || navigationResponse.response.mimeType?.lowercased() == "application/x-apple-aspen-config" {
+                decisionHandler(.cancel)
+                Task { @MainActor in model.pendingProfile = url }
+                return
+            }
             var suggestedName: String?
             if let http = navigationResponse.response as? HTTPURLResponse,
                let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
@@ -493,7 +550,7 @@ struct BrowserWebView: UIViewRepresentable {
                 if let url = webView.url, url.scheme == "http" || url.scheme == "https" {
                     model.recordHistory(url: url, title: webView.title ?? "")
                 }
-                model.sniff(openSheet: false)
+                model.sniffSoon()
             }
         }
 
@@ -562,6 +619,8 @@ struct BrowserWebView: UIViewRepresentable {
                         Task { @MainActor in
                             if link.pathExtension.lowercased() == "plist" {
                                 self?.model.resolveManifest(link)
+                            } else if link.pathExtension.lowercased() == "mobileconfig" {
+                                self?.model.pendingProfile = link
                             } else {
                                 self?.model.confirmDownload(url: link, suggestedName: nil)
                             }
@@ -707,6 +766,16 @@ struct BrowserView: View {
             if let pending = model.pendingDownload {
                 Text(pending.url.absoluteString)
             }
+        }
+        .confirmationDialog("这是描述文件",
+                            isPresented: Binding(get: { model.pendingProfile != nil },
+                                                 set: { if !$0 { model.pendingProfile = nil } }),
+                            titleVisibility: .visible) {
+            Button("安装描述文件") { model.installProfile() }
+            Button("下载文件") { model.downloadProfileAsFile() }
+            Button("取消", role: .cancel) { model.pendingProfile = nil }
+        } message: {
+            Text("分发站常用描述文件获取设备 UDID。安装后回到本页刷新，即可继续下载。")
         }
         .alert("出错了", isPresented: Binding(get: { model.errorText != nil },
                                               set: { if !$0 { model.errorText = nil } })) {
@@ -868,6 +937,8 @@ struct BrowserView: View {
                             model.handleInstallURL(link.url)
                         } else if link.kind == "安装清单" {
                             model.resolveManifest(link.url)
+                        } else if link.kind == "描述文件" {
+                            model.pendingProfile = link.url
                         } else {
                             model.confirmDownload(url: link.url, suggestedName: nil)
                         }

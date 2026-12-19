@@ -79,10 +79,45 @@ enum OTAResolver {
     }
 
     /// 拉取并解析 OTA 清单，返回应用信息与 IPA 直链。
-    static func resolve(manifestURL: URL, referer: URL?) async throws -> ManifestInfo {
+    /// 两段尝试：先 appstored UA（参考实现的做法，部分站按 UA 放行）；
+    /// 失败再用浏览器 UA + 页面 Cookie 重试（部分站的清单按登录态/会话放行，
+    /// 如商店类分发页先走 UDID/令牌流程再给清单）。
+    static func resolve(manifestURL: URL, referer: URL?,
+                        cookieHeader: String? = nil,
+                        browserUserAgent: String? = nil) async throws -> ManifestInfo {
+        var lastError: ResolveError = .badManifest
+        let attempts: [(ua: String, cookie: String?)] = [
+            (manifestUserAgent, cookieHeader),
+            (browserUserAgent ?? manifestUserAgent, cookieHeader)
+        ]
+        for (index, attempt) in attempts.enumerated() {
+            if index == 1, browserUserAgent == nil { break }
+            do {
+                let data = try await fetchManifest(manifestURL: manifestURL,
+                                                   userAgent: attempt.ua,
+                                                   cookieHeader: attempt.cookie,
+                                                   referer: referer)
+                if let info = parseManifest(data: data, manifestURL: manifestURL) {
+                    return info
+                }
+                lastError = .badManifest
+            } catch let error as ResolveError {
+                lastError = error
+            } catch {
+                lastError = .fetchFailed(error.localizedDescription)
+            }
+        }
+        throw lastError
+    }
+
+    private static func fetchManifest(manifestURL: URL, userAgent: String,
+                                      cookieHeader: String?, referer: URL?) async throws -> Data {
         var request = URLRequest(url: manifestURL)
-        request.setValue(manifestUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
+        if let cookieHeader, !cookieHeader.isEmpty {
+            request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+        }
         if let referer {
             request.setValue(referer.absoluteString, forHTTPHeaderField: "Referer")
         }
@@ -92,23 +127,17 @@ enum OTAResolver {
         let session = URLSession(configuration: config)
         defer { session.finishTasksAndInvalidate() }
 
-        let data: Data
         do {
             let (body, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 throw ResolveError.fetchFailed("HTTP \(http.statusCode)")
             }
-            data = body
+            return body
         } catch let error as ResolveError {
             throw error
         } catch {
             throw ResolveError.fetchFailed(error.localizedDescription)
         }
-
-        guard let info = parseManifest(data: data, manifestURL: manifestURL) else {
-            throw ResolveError.badManifest
-        }
-        return info
     }
 
     /// 解析清单 plist：items[0].assets 中
