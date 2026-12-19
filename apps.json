@@ -1380,25 +1380,25 @@
       "bundleIdentifier": "app.reiko.zcontainer",
       "developerName": "Jonny",
       "subtitle": "桌面式容器应用",
-      "version": "2.0.0.34",
-      "versionDate": "2026-12-19T22:09:25Z",
+      "version": "2.0.0.35",
+      "versionDate": "2026-12-19T23:32:29Z",
       "versionDescription": "更新时间：2026-12-20 01:23\n更新：\n- 屏幕边缘返回：左右边缘滑动返回，覆盖桌面、设置与客体应用，设置→通用可开关\n- 全局下载引擎：核心、IPA、更新、词表等全部下载统一走一套引擎，点下即下、多连接边下边加速、断点续传、后台下载不断速\n- 安卓底部导航栏：APK 窗口底部加返回/主页/最近任务三键，ZCDroid 设置可开关；安卓边缘滑动返回移除\n优化：\n- ZCDroid 核心更新不再弹 Face ID：核心为内置客体，更新走原地换包\n- JIT 首次使用的 DDI 改走全局下载引擎预下载\n- 更新弹窗说明超过 6 行折叠显示，可展开滚动，安装按钮始终可见\n修复：\n- 切后台后下载变慢：下载任务交接系统后台会话继续全速下载\n- 设置→添加 App 先闪回桌面再出文件选择器：选择器直接在设置页上打开\n- 点设置等分层图标时图标下出现黑色方块：内缩图稿图标裁剪后遮罩",
       "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-      "localizedDescription": "更新时间：2026-12-20 06:09\n更新：\n- 新增小窗模式：应用窗口左上角绿色按钮点按进入小窗，可拖动、缩放，再点绿色按钮回全屏\n- 快捷栏 + 号：单击打开另一个应用，长按与当前应用分屏\n- 快捷栏主页键双击进入后台卡片管理：左右滑动卡片，上滑关闭应用",
+      "localizedDescription": "更新时间：2026-12-20 07:32\n更新：\n- 安卓导航栏下移贴近屏幕底部，应用内容顶部上移，状态栏与导航栏随应用边缘颜色沉浸显示\n修复：\n- 深色图标没了：深色与染色图标恢复，深色模式下图标随系统变深\n- 摇一摇隐藏快捷栏后侧边小耳朵还在：摇一摇时小耳朵一起隐藏，再摇恢复\n- 安卓导航栏最近任务键改打开后台卡片管理；运行中打开另一个 APK 改为先停当前再启动，不再闪退；切回前台时安卓应用画面恢复，不再黑屏\n- 设置打开/关闭动画去掉窗口边缘的框线\n- 新装应用自动填补桌面空位：优先放进第一个有空位的页面，不再一律排到最后\n- APK 图标统一：统一圆角与字形大小，已装的 APK 图标自动重新统一\n- 默认桌面布局：二合一 Dock 为设置、SideStore、Muse、微信；独立版为设置、AltStore、Muse、微信，其余按名称排序（新装与还原桌面时生效）",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
       "category": "utilities",
-      "size": 13826286,
+      "size": 13893169,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/main/screenshots/1.png"
       ],
       "versions": [
         {
-          "version": "2.0.0.34",
-          "date": "2026-12-19T22:09:25Z",
-          "localizedDescription": "更新时间：2026-12-20 06:09\n更新：\n- 新增小窗模式：应用窗口左上角绿色按钮点按进入小窗，可拖动、缩放，再点绿色按钮回全屏\n- 快捷栏 + 号：单击打开另一个应用，长按与当前应用分屏\n- 快捷栏主页键双击进入后台卡片管理：左右滑动卡片，上滑关闭应用",
+          "version": "2.0.0.35",
+          "date": "2026-12-19T23:32:29Z",
+          "localizedDescription": "更新时间：2026-12-20 07:32\n更新：\n- 安卓导航栏下移贴近屏幕底部，应用内容顶部上移，状态栏与导航栏随应用边缘颜色沉浸显示\n修复：\n- 深色图标没了：深色与染色图标恢复，深色模式下图标随系统变深\n- 摇一摇隐藏快捷栏后侧边小耳朵还在：摇一摇时小耳朵一起隐藏，再摇恢复\n- 安卓导航栏最近任务键改打开后台卡片管理；运行中打开另一个 APK 改为先停当前再启动，不再闪退；切回前台时安卓应用画面恢复，不再黑屏\n- 设置打开/关闭动画去掉窗口边缘的框线\n- 新装应用自动填补桌面空位：优先放进第一个有空位的页面，不再一律排到最后\n- APK 图标统一：统一圆角与字形大小，已装的 APK 图标自动重新统一\n- 默认桌面布局：二合一 Dock 为设置、SideStore、Muse、微信；独立版为设置、AltStore、Muse、微信，其余按名称排序（新装与还原桌面时生效）",
           "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-          "size": 13826286,
+          "size": 13893169,
           "minOSVersion": "17.0",
           "appPermissions": {
             "entitlements": [
@@ -1453,11 +1453,11 @@
           "track": "stable",
           "releases": [
             {
-              "version": "2.0.0.34",
-              "date": "2026-12-19T22:09:25Z",
-              "localizedDescription": "更新时间：2026-12-20 06:09\n更新：\n- 新增小窗模式：应用窗口左上角绿色按钮点按进入小窗，可拖动、缩放，再点绿色按钮回全屏\n- 快捷栏 + 号：单击打开另一个应用，长按与当前应用分屏\n- 快捷栏主页键双击进入后台卡片管理：左右滑动卡片，上滑关闭应用",
+              "version": "2.0.0.35",
+              "date": "2026-12-19T23:32:29Z",
+              "localizedDescription": "更新时间：2026-12-20 07:32\n更新：\n- 安卓导航栏下移贴近屏幕底部，应用内容顶部上移，状态栏与导航栏随应用边缘颜色沉浸显示\n修复：\n- 深色图标没了：深色与染色图标恢复，深色模式下图标随系统变深\n- 摇一摇隐藏快捷栏后侧边小耳朵还在：摇一摇时小耳朵一起隐藏，再摇恢复\n- 安卓导航栏最近任务键改打开后台卡片管理；运行中打开另一个 APK 改为先停当前再启动，不再闪退；切回前台时安卓应用画面恢复，不再黑屏\n- 设置打开/关闭动画去掉窗口边缘的框线\n- 新装应用自动填补桌面空位：优先放进第一个有空位的页面，不再一律排到最后\n- APK 图标统一：统一圆角与字形大小，已装的 APK 图标自动重新统一\n- 默认桌面布局：二合一 Dock 为设置、SideStore、Muse、微信；独立版为设置、AltStore、Muse、微信，其余按名称排序（新装与还原桌面时生效）",
               "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-              "size": 13826286,
+              "size": 13893169,
               "minOSVersion": "17.0"
             }
           ]
