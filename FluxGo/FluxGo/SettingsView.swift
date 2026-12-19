@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UserNotifications
+import WebKit
 
 struct SettingsView: View {
     @EnvironmentObject private var manager: DownloadManager
@@ -11,6 +12,9 @@ struct SettingsView: View {
     @AppStorage(AppSettings.wifiOnlyKey) private var wifiOnly = false
     @AppStorage(AppSettings.notificationsKey) private var notifications = true
     @AppStorage(AppSettings.appearanceKey) private var appearance = "system"
+    @AppStorage(AppSettings.browserUAKey) private var browserUA = "iphone"
+    @State private var showClearWebData = false
+    @State private var webDataCleared = false
 
     var body: some View {
         List {
@@ -32,6 +36,20 @@ struct SettingsView: View {
                             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
                         }
                     }
+            }
+
+            Section("浏览器") {
+                Picker("默认设备模式", selection: $browserUA) {
+                    Text("iPhone").tag("iphone")
+                    Text("桌面").tag("desktop")
+                    Text("Android").tag("android")
+                }
+                Button("清除浏览数据", role: .destructive) {
+                    showClearWebData = true
+                }
+                Text("iPhone 模式会触发分发站的安装链接并自动解析；桌面 / Android 模式让站点给出直链。浏览器页底部也可随时切换。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             Section("外观") {
@@ -75,7 +93,7 @@ struct SettingsView: View {
                     Spacer()
                     Text(versionText).foregroundStyle(.secondary)
                 }
-                Text("FluxGo 是只做下载的工具：多连接加速、分块断点续传、后台下载。下载引擎与 zContainer / SourceBox 共用同一套方案。")
+                Text("FluxGo 是专注下载的工具：多连接加速、分块断点续传、后台下载；内置浏览器可拦截安装链接并解析出真实下载地址。下载引擎与 zContainer / SourceBox 共用同一套方案。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -95,6 +113,22 @@ struct SettingsView: View {
             Text("已暂停和失败任务的断点数据会被删除，下次下载从头开始。已完成文件不受影响。")
         }
         .alert("已清除", isPresented: $cacheCleared) {
+            Button("好", role: .cancel) {}
+        }
+        .confirmationDialog("清除浏览数据？", isPresented: $showClearWebData, titleVisibility: .visible) {
+            Button("清除", role: .destructive) {
+                let store = WKWebsiteDataStore.default()
+                store.fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { records in
+                    store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), for: records) {
+                        Task { @MainActor in webDataCleared = true }
+                    }
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("浏览器的 Cookie 和缓存会被删除，历史记录保留。")
+        }
+        .alert("浏览数据已清除", isPresented: $webDataCleared) {
             Button("好", role: .cancel) {}
         }
     }

@@ -18,6 +18,9 @@ struct DownloadTask: Identifiable, Codable, Equatable {
     var createdAt: Date
     var finishedAt: Date?
     var errorMessage: String?
+    /// 浏览器拦截下载时带的请求头（UA/Referer/Cookie），
+    /// 续传时一并带上；普通粘贴链接为空。
+    var headers: [String: String]?
 
     var url: URL? { URL(string: urlString) }
     var fraction: Double {
@@ -57,6 +60,7 @@ enum AppSettings {
     static let wifiOnlyKey = "fluxgo.wifiOnly"
     static let notificationsKey = "fluxgo.notifications"
     static let appearanceKey = "fluxgo.appearance"
+    static let browserUAKey = "fluxgo.browserUA"
 
     static var maxConnections: Int {
         let value = UserDefaults.standard.integer(forKey: maxConnectionsKey)
@@ -66,6 +70,11 @@ enum AppSettings {
     static var notifications: Bool {
         UserDefaults.standard.object(forKey: notificationsKey) as? Bool ?? true
     }
+}
+
+extension Notification.Name {
+    /// fluxgo://browse?url= 深链：切到浏览器页打开。
+    static let fluxGoBrowseURL = Notification.Name("fluxgo.browseURL")
 }
 
 enum LinkParser {

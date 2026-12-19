@@ -110,6 +110,9 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         /// Bytes safely on disk per chunk index.
         var chunkBytes: [Int64]
         var finished: Bool
+        /// Extra request headers (browser downloads carry
+        /// UA/Referer/Cookie); nil for plain downloads.
+        var headers: [String: String]?
     }
 
     private final class Job: @unchecked Sendable {
@@ -121,6 +124,9 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         var finalURL: URL?
         var finished = false
         var cancelled = false
+        /// Request headers for every connection of this
+        /// job; refreshed when download() re-requests.
+        var headers: [String: String] = [:]
         var failure: Error?
         var continuations: [CheckedContinuation<Void, Error>] = []
         var running = false
@@ -238,9 +244,10 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
     public func download(
         from url: URL,
         to destination: URL,
+        headers: [String: String] = [:],
         onProgress: (@MainActor (DownloadProgress) -> Void)? = nil
     ) async throws {
-        let job = try jobFor(url: url, destination: destination)
+        let job = try jobFor(url: url, destination: destination, headers: headers)
         job.onProgress = onProgress
         if job.finished {
             if FileManager.default.fileExists(atPath: destination.path) {
@@ -298,6 +305,18 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         return true
     }
 
+    /// Applies the job's extra headers (browser UA /
+    /// Referer / Cookie) to a request. Range and
+    /// Accept-Encoding are set by callers after this.
+    private func applyHeaders(_ request: inout URLRequest, job: Job) {
+        job.lock.lock()
+        let headers = job.headers
+        job.lock.unlock()
+        for (field, value) in headers {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
+    }
+
     // MARK: Job bookkeeping
 
     /// Drops job records for a destination (one-shot
@@ -314,13 +333,19 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         }
     }
 
-    private func jobFor(url: URL, destination: URL) throws -> Job {
+    private func jobFor(url: URL, destination: URL, headers: [String: String] = [:]) throws -> Job {
         let key = "\(url.absoluteString)|\(destination.path)"
         let id = String(key.hashValue.magnitude, radix: 16) + "-" + UUID().uuidString.prefix(8)
         lock.lock()
         defer { lock.unlock() }
         // Resume: an unfinished job for this pair wins.
         for job in jobs.values where job.record.url == url.absoluteString && job.record.destination == destination.path {
+            if !headers.isEmpty {
+                job.lock.lock()
+                job.headers = headers
+                job.lock.unlock()
+                persist(job)
+            }
             return job
         }
         let fm = FileManager.default
@@ -331,6 +356,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
                 if let record = loadRecord(in: dir),
                    record.url == url.absoluteString, record.destination == destination.path {
                     let job = Job(record: record, directory: dir)
+                    job.headers = headers.isEmpty ? (record.headers ?? [:]) : headers
                     jobs[record.id] = job
                     return job
                 }
@@ -341,9 +367,11 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         let record = JobRecord(
             id: id, url: url.absoluteString, finalURL: nil,
             destination: destination.path, total: -1,
-            chunkSize: Self.chunkSize, chunkBytes: [], finished: false
+            chunkSize: Self.chunkSize, chunkBytes: [], finished: false,
+            headers: headers.isEmpty ? nil : headers
         )
         let job = Job(record: record, directory: directory)
+        job.headers = headers
         jobs[id] = job
         persist(job)
         return job
@@ -362,6 +390,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         record.finalURL = job.finalURL?.absoluteString
         record.chunkBytes = job.chunkBytes
         record.finished = job.finished
+        record.headers = job.headers.isEmpty ? nil : job.headers
         job.lock.unlock()
         guard let data = try? JSONEncoder().encode(record) else { return }
         try? data.write(to: job.directory.appending(path: "job.json", directoryHint: .notDirectory), options: .atomic)
@@ -381,6 +410,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             lock.unlock()
             let job = known ?? Job(record: record, directory: dir)
             if known == nil {
+                job.headers = record.headers ?? [:]
                 // A crash mid-append can leave the record
                 // ahead of the files; the files are truth.
                 job.lock.lock()
@@ -600,6 +630,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         job: Job, url: URL, chunk: Int, from: Int64, to: Int64, probing: Bool
     ) async throws -> (Int, URL, Int64, Int64) {
         var request = URLRequest(url: url)
+        applyHeaders(&request, job: job)
         request.setValue("bytes=\(from)-\(to)", forHTTPHeaderField: "Range")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.timeoutInterval = 60
@@ -676,6 +707,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
     /// skipping `skip` bytes already on disk.
     private func streamPlain(job: Job, url: URL, skip: Int64) async throws {
         var request = URLRequest(url: url)
+        applyHeaders(&request, job: job)
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.timeoutInterval = 60
         let state = StreamState()
@@ -914,6 +946,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
     private func makeBackgroundTask(job: Job, chunk: Int, from: Int64, to: Int64) {
         guard let url = job.finalURL ?? URL(string: job.record.url) else { return }
         var request = URLRequest(url: url)
+        applyHeaders(&request, job: job)
         request.setValue("bytes=\(from)-\(to)", forHTTPHeaderField: "Range")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         let task = backgroundSession.downloadTask(with: request)

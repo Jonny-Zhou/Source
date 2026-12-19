@@ -1,0 +1,1022 @@
+import SwiftUI
+import UIKit
+import WebKit
+
+// MARK: - UA 模式
+
+/// 浏览器设备伪装模式。IPA 分发站按 UA 判断设备：
+/// iPhone 模式触发站点的安装链接（itms-services），
+/// 桌面 / Android 模式让站点给出直链或桌面版页面。
+enum BrowserUAMode: String, CaseIterable, Identifiable {
+    case iphone
+    case desktop
+    case android
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .iphone: return "iPhone"
+        case .desktop: return "桌面"
+        case .android: return "Android"
+        }
+    }
+
+    var userAgent: String {
+        switch self {
+        case .iphone:
+            return "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"
+        case .desktop:
+            return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+        case .android:
+            return "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        }
+    }
+
+    /// JS 侧 navigator.platform 伪装值（站点常用 JS 判设备）。
+    var platform: String {
+        switch self {
+        case .iphone: return "iPhone"
+        case .desktop: return "MacIntel"
+        case .android: return "Linux armv8l"
+        }
+    }
+
+    var maxTouchPoints: Int {
+        switch self {
+        case .iphone, .android: return 5
+        case .desktop: return 0
+        }
+    }
+}
+
+// MARK: - 模型
+
+struct BrowserHistoryItem: Codable, Identifiable {
+    var id: String { urlString }
+    var urlString: String
+    var title: String
+    var date: Date
+}
+
+struct SniffedLink: Identifiable {
+    var id: String { url.absoluteString }
+    var url: URL
+    var text: String
+    var kind: String
+}
+
+struct PendingDownload: Identifiable {
+    var id: String { url.absoluteString }
+    var url: URL
+    var fileName: String
+    var referer: URL?
+}
+
+@MainActor
+final class BrowserModel: ObservableObject {
+    @Published var addressText = ""
+    @Published var pageTitle = ""
+    @Published var currentURL: URL?
+    @Published var canGoBack = false
+    @Published var canGoForward = false
+    @Published var isLoading = false
+    @Published var progress: Double = 0
+    @Published var uaMode: BrowserUAMode
+    @Published var hasPage = false
+    @Published var sniffed: [SniffedLink] = []
+    @Published var showSniff = false
+    @Published var showHistory = false
+    @Published var history: [BrowserHistoryItem] = []
+    @Published var otaInfo: OTAResolver.ManifestInfo?
+    @Published var pendingDownload: PendingDownload?
+    @Published var resolving = false
+    @Published var errorText: String?
+    @Published var toastText: String?
+
+    weak var webView: WKWebView?
+    var onDownloadStarted: (() -> Void)?
+    /// WebView 还没创建时先存着（深链冷启动），创建后立即打开。
+    var pendingURL: URL?
+
+    private static let historyKey = "fluxgo.browserHistory"
+    private var toastTask: Task<Void, Never>?
+
+    /// 拦截的下载扩展名（导航到这些地址直接转下载）。
+    static let downloadExtensions: Set<String> = [
+        "ipa", "zip", "dmg", "pkg", "apk", "rar", "7z",
+        "tar", "gz", "xz", "mobileconfig", "mp4", "mov",
+        "mp3", "m4a", "deb", "exe", "msi", "iso"
+    ]
+    static let downloadMIMETypes: Set<String> = [
+        "application/octet-stream",
+        "application/zip",
+        "application/x-zip-compressed",
+        "application/x-apple-aspen-config",
+        "application/vnd.android.package-archive",
+        "application/x-apple-diskimage",
+        "application/x-iso9660-image"
+    ]
+
+    init() {
+        let stored = UserDefaults.standard.string(forKey: AppSettings.browserUAKey)
+        uaMode = BrowserUAMode(rawValue: stored ?? "") ?? .iphone
+        loadHistory()
+    }
+
+    // MARK: 导航
+
+    func loadAddress() {
+        let text = addressText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if text.lowercased().hasPrefix("itms-services://") || text.lowercased().hasPrefix("itms://"),
+           let url = URL(string: text) {
+            handleInstallURL(url)
+            return
+        }
+        let url: URL?
+        if text.contains("://") {
+            url = URL(string: text)
+        } else if text.contains("."), !text.contains(" ") {
+            url = URL(string: "https://" + text)
+        } else {
+            let query = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
+            url = URL(string: "https://www.bing.com/search?q=" + query)
+        }
+        guard let url else {
+            errorText = "网址无效。"
+            return
+        }
+        load(url)
+    }
+
+    func load(_ url: URL) {
+        hasPage = true
+        addressText = url.absoluteString
+        if let webView {
+            webView.load(URLRequest(url: url))
+        } else {
+            pendingURL = url
+        }
+    }
+
+    func goBack() { webView?.goBack() }
+    func goForward() { webView?.goForward() }
+    func reload() {
+        if isLoading { webView?.stopLoading() } else { webView?.reload() }
+    }
+
+    func setUAMode(_ mode: BrowserUAMode) {
+        uaMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: AppSettings.browserUAKey)
+        applyUA()
+        showToast("已切换为\(mode.title)模式")
+        webView?.reload()
+    }
+
+    func applyUA() {
+        guard let webView else { return }
+        webView.customUserAgent = uaMode.userAgent
+        let controller = webView.configuration.userContentController
+        controller.removeAllUserScripts()
+        let script = """
+        Object.defineProperty(navigator, 'platform', {get: function(){ return '\(uaMode.platform)'; }});
+        Object.defineProperty(navigator, 'maxTouchPoints', {get: function(){ return \(uaMode.maxTouchPoints); }});
+        """
+        controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+    }
+
+    // MARK: 下载拦截
+
+    func handleInstallURL(_ url: URL) {
+        guard let manifest = OTAResolver.manifestURL(fromInstallURL: url) else {
+            errorText = OTAResolver.ResolveError.noManifestURL.errorDescription
+            return
+        }
+        resolveManifest(manifest)
+    }
+
+    func resolveManifest(_ manifestURL: URL) {
+        resolving = true
+        let referer = currentURL
+        Task { @MainActor in
+            defer { resolving = false }
+            do {
+                otaInfo = try await OTAResolver.resolve(manifestURL: manifestURL, referer: referer)
+            } catch {
+                errorText = error.localizedDescription
+            }
+        }
+    }
+
+    func confirmDownload(url: URL, suggestedName: String?) {
+        let name = suggestedName.flatMap { $0.isEmpty ? nil : $0 } ?? LinkParser.suggestedFileName(for: url)
+        pendingDownload = PendingDownload(url: url, fileName: name, referer: currentURL)
+    }
+
+    func startDownload(_ pending: PendingDownload, manager: DownloadManager) {
+        pendingDownload = nil
+        Task { @MainActor in
+            let headers = await downloadHeaders(for: pending.url, referer: pending.referer)
+            manager.add(url: pending.url, fileName: pending.fileName, headers: headers)
+            showToast("已开始下载：\(pending.fileName)")
+            onDownloadStarted?()
+        }
+    }
+
+    func startOTADownload(_ info: OTAResolver.ManifestInfo, manager: DownloadManager) {
+        otaInfo = nil
+        Task { @MainActor in
+            let headers = await downloadHeaders(for: info.ipaURL, referer: info.manifestURL)
+            manager.add(url: info.ipaURL, fileName: OTAResolver.ipaFileName(for: info), headers: headers)
+            showToast("已开始下载：\(info.title)")
+            onDownloadStarted?()
+        }
+    }
+
+    /// 给引擎的请求头：浏览器 UA + Referer + 该域名的 Cookie，
+    /// 与网页里点下载时的请求保持一致（部分站点按 Cookie/UA 放行）。
+    func downloadHeaders(for url: URL, referer: URL?) async -> [String: String] {
+        var headers: [String: String] = [
+            "User-Agent": uaMode.userAgent,
+            "Accept-Language": "zh-CN,zh;q=0.9"
+        ]
+        if let referer {
+            headers["Referer"] = referer.absoluteString
+        }
+        if let webView, let host = url.host {
+            let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+            let pairs = cookies.filter { cookie in
+                let domain = cookie.domain.hasPrefix(".") ? String(cookie.domain.dropFirst()) : cookie.domain
+                return host == domain || host.hasSuffix("." + domain)
+            }.map { "\($0.name)=\($0.value)" }
+            if !pairs.isEmpty {
+                headers["Cookie"] = pairs.joined(separator: "; ")
+            }
+        }
+        return headers
+    }
+
+    // MARK: 嗅探
+
+    func sniff(openSheet: Bool) {
+        guard let webView else { return }
+        webView.evaluateJavaScript(Self.sniffScript) { [weak self] result, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                var links: [SniffedLink] = []
+                if let json = result as? String,
+                   let data = json.data(using: .utf8),
+                   let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: String]] {
+                    for entry in raw {
+                        guard let urlString = entry["url"],
+                              let url = URL(string: urlString),
+                              let kind = Self.classify(url) else { continue }
+                        links.append(SniffedLink(url: url, text: entry["text"] ?? "", kind: kind))
+                    }
+                }
+                self.sniffed = links
+                if openSheet {
+                    self.showSniff = true
+                }
+            }
+        }
+    }
+
+    static func classify(_ url: URL) -> String? {
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme.hasPrefix("itms") { return "安装链接" }
+        guard scheme == "http" || scheme == "https" else { return nil }
+        let ext = url.pathExtension.lowercased()
+        if ext == "plist" { return "安装清单" }
+        if downloadExtensions.contains(ext) { return "直链" }
+        return nil
+    }
+
+    private static let sniffScript = """
+    (function(){
+      var out=[]; var seen={};
+      function add(u,t){ try{ var a=document.createElement('a'); a.href=u; var h=a.href;
+        if(h && !seen[h]){ seen[h]=1; out.push({url:h, text:(t||'').trim().slice(0,80)}); } }catch(e){} }
+      document.querySelectorAll('a[href]').forEach(function(a){ add(a.href, a.innerText||a.textContent); });
+      document.querySelectorAll('iframe[src]').forEach(function(f){ add(f.src, 'iframe'); });
+      var html=document.documentElement.innerHTML;
+      var re=/(itms-services:\\/\\/[^\\s"'<>]+|https?:\\/\\/[^\\s"'<>]+\\.(?:ipa|plist|zip|mobileconfig)(?:\\?[^\\s"'<>]*)?)/gi;
+      var m; while((m=re.exec(html))!==null){ add(m[1].replace(/&amp;/g,'&'), '页面源码'); }
+      return JSON.stringify(out.slice(0,120));
+    })()
+    """
+
+    // MARK: 历史
+
+    func recordHistory(url: URL, title: String) {
+        let item = BrowserHistoryItem(urlString: url.absoluteString, title: title.isEmpty ? (url.host ?? url.absoluteString) : title, date: Date())
+        history.removeAll { $0.urlString == item.urlString }
+        history.insert(item, at: 0)
+        if history.count > 100 { history = Array(history.prefix(100)) }
+        saveHistory()
+    }
+
+    func clearHistory() {
+        history = []
+        saveHistory()
+    }
+
+    private func loadHistory() {
+        guard let data = UserDefaults.standard.data(forKey: Self.historyKey),
+              let decoded = try? JSONDecoder().decode([BrowserHistoryItem].self, from: data) else { return }
+        history = decoded
+    }
+
+    private func saveHistory() {
+        if let data = try? JSONEncoder().encode(history) {
+            UserDefaults.standard.set(data, forKey: Self.historyKey)
+        }
+    }
+
+    func showToast(_ text: String) {
+        toastText = text
+        toastTask?.cancel()
+        toastTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { toastText = nil }
+        }
+    }
+}
+
+// MARK: - WebView 封装
+
+struct BrowserWebView: UIViewRepresentable {
+    @ObservedObject var model: BrowserModel
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(model: model)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
+        webView.allowsBackForwardNavigationGestures = true
+        context.coordinator.attach(webView)
+        model.webView = webView
+        model.applyUA()
+        if let pending = model.pendingURL {
+            model.pendingURL = nil
+            webView.load(URLRequest(url: pending))
+        }
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        let model: BrowserModel
+        private var observations: [NSKeyValueObservation] = []
+
+        init(model: BrowserModel) {
+            self.model = model
+        }
+
+        func attach(_ webView: WKWebView) {
+            observations = [
+                webView.observe(\.estimatedProgress) { [weak self] view, _ in
+                    Task { @MainActor in self?.model.progress = view.estimatedProgress }
+                },
+                webView.observe(\.canGoBack) { [weak self] view, _ in
+                    Task { @MainActor in self?.model.canGoBack = view.canGoBack }
+                },
+                webView.observe(\.canGoForward) { [weak self] view, _ in
+                    Task { @MainActor in self?.model.canGoForward = view.canGoForward }
+                },
+                webView.observe(\.url) { [weak self] view, _ in
+                    Task { @MainActor in
+                        self?.model.currentURL = view.url
+                        if let url = view.url, url.scheme == "http" || url.scheme == "https" {
+                            self?.model.addressText = url.absoluteString
+                        }
+                    }
+                },
+                webView.observe(\.title) { [weak self] view, _ in
+                    Task { @MainActor in self?.model.pageTitle = view.title ?? "" }
+                },
+                webView.observe(\.isLoading) { [weak self] view, _ in
+                    Task { @MainActor in self?.model.isLoading = view.isLoading }
+                }
+            ]
+        }
+
+        // MARK: 导航拦截
+
+        func webView(_ webView: WKWebView,
+                     decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.allow)
+                return
+            }
+            let scheme = url.scheme?.lowercased() ?? ""
+            if scheme.hasPrefix("itms") {
+                decisionHandler(.cancel)
+                Task { @MainActor in model.handleInstallURL(url) }
+                return
+            }
+            if scheme == "http" || scheme == "https" {
+                let ext = url.pathExtension.lowercased()
+                if ext == "plist" {
+                    decisionHandler(.cancel)
+                    Task { @MainActor in model.resolveManifest(url) }
+                    return
+                }
+                if BrowserModel.downloadExtensions.contains(ext) {
+                    decisionHandler(.cancel)
+                    Task { @MainActor in model.confirmDownload(url: url, suggestedName: nil) }
+                    return
+                }
+                if navigationAction.targetFrame == nil {
+                    decisionHandler(.cancel)
+                    webView.load(navigationAction.request)
+                    return
+                }
+                decisionHandler(.allow)
+                return
+            }
+            if scheme == "about" || scheme == "data" || scheme == "blob" || scheme == "javascript" {
+                decisionHandler(.allow)
+                return
+            }
+            // 其他 App 链接：能打开就交给系统，打不开就忽略。
+            decisionHandler(.cancel)
+            if UIApplication.shared.canOpenURL(url) {
+                UIApplication.shared.open(url)
+            }
+        }
+
+        func webView(_ webView: WKWebView,
+                     decidePolicyFor navigationResponse: WKNavigationResponse,
+                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            guard let url = navigationResponse.response.url else {
+                decisionHandler(.allow)
+                return
+            }
+            let ext = url.pathExtension.lowercased()
+            if ext == "plist" {
+                decisionHandler(.cancel)
+                Task { @MainActor in model.resolveManifest(url) }
+                return
+            }
+            var suggestedName: String?
+            if let http = navigationResponse.response as? HTTPURLResponse,
+               let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
+               disposition.lowercased().contains("attachment") {
+                suggestedName = Self.fileName(fromDisposition: disposition)
+                decisionHandler(.cancel)
+                Task { @MainActor in model.confirmDownload(url: url, suggestedName: suggestedName) }
+                return
+            }
+            let mime = navigationResponse.response.mimeType?.lowercased() ?? ""
+            if BrowserModel.downloadMIMETypes.contains(mime) || !navigationResponse.canShowMIMEType {
+                decisionHandler(.cancel)
+                Task { @MainActor in model.confirmDownload(url: url, suggestedName: suggestedName) }
+                return
+            }
+            decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            Task { @MainActor in
+                model.hasPage = true
+                if let url = webView.url, url.scheme == "http" || url.scheme == "https" {
+                    model.recordHistory(url: url, title: webView.title ?? "")
+                }
+                model.sniff(openSheet: false)
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            report(error)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            report(error)
+        }
+
+        private func report(_ error: Error) {
+            let nsError = error as NSError
+            // 被拦截取消的导航会报 cancelled / frame load interrupted，不是真错误。
+            if nsError.code == NSURLErrorCancelled || nsError.code == 102 { return }
+            Task { @MainActor in model.errorText = error.localizedDescription }
+        }
+
+        private static func fileName(fromDisposition disposition: String) -> String? {
+            // filename*=UTF-8''name.ipa 或 filename="name.ipa"
+            if let range = disposition.range(of: "filename*=", options: .caseInsensitive) {
+                var tail = String(disposition[range.upperBound...])
+                if let semi = tail.firstIndex(of: ";") { tail = String(tail[..<semi]) }
+                tail = tail.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
+                if let idx = tail.range(of: "''") {
+                    tail = String(tail[idx.upperBound...])
+                }
+                return tail.removingPercentEncoding ?? tail
+            }
+            if let range = disposition.range(of: "filename=", options: .caseInsensitive) {
+                var tail = String(disposition[range.upperBound...])
+                if let semi = tail.firstIndex(of: ";") { tail = String(tail[..<semi]) }
+                return tail.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
+            }
+            return nil
+        }
+
+        // MARK: UI 代理
+
+        func webView(_ webView: WKWebView,
+                     createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction,
+                     windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url {
+                webView.load(URLRequest(url: url))
+            }
+            return nil
+        }
+
+        func webView(_ webView: WKWebView,
+                     contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo,
+                     completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) {
+            guard let link = elementInfo.linkURL else {
+                completionHandler(nil)
+                return
+            }
+            let config = UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+                var actions: [UIAction] = []
+                let scheme = link.scheme?.lowercased() ?? ""
+                if scheme.hasPrefix("itms") {
+                    actions.append(UIAction(title: "解析安装链接", image: UIImage(systemName: "arrow.down.app")) { _ in
+                        Task { @MainActor in self?.model.handleInstallURL(link) }
+                    })
+                } else if BrowserModel.classify(link) != nil {
+                    actions.append(UIAction(title: "下载此链接", image: UIImage(systemName: "arrow.down.circle")) { _ in
+                        Task { @MainActor in
+                            if link.pathExtension.lowercased() == "plist" {
+                                self?.model.resolveManifest(link)
+                            } else {
+                                self?.model.confirmDownload(url: link, suggestedName: nil)
+                            }
+                        }
+                    })
+                }
+                actions.append(UIAction(title: "打开链接", image: UIImage(systemName: "safari")) { _ in
+                    Task { @MainActor in self?.model.load(link) }
+                })
+                actions.append(UIAction(title: "复制链接", image: UIImage(systemName: "doc.on.doc")) { _ in
+                    UIPasteboard.general.string = link.absoluteString
+                })
+                return UIMenu(children: actions)
+            }
+            completionHandler(config)
+        }
+
+        func webView(_ webView: WKWebView,
+                     runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping () -> Void) {
+            presentAlert(title: nil, message: message, actions: [("好", .default, { completionHandler() })])
+        }
+
+        func webView(_ webView: WKWebView,
+                     runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (Bool) -> Void) {
+            presentAlert(title: nil, message: message, actions: [
+                ("取消", .cancel, { completionHandler(false) }),
+                ("好", .default, { completionHandler(true) })
+            ])
+        }
+
+        func webView(_ webView: WKWebView,
+                     runJavaScriptTextInputPanelWithPrompt prompt: String,
+                     defaultText: String?,
+                     initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (String?) -> Void) {
+            guard let presenter = Self.topViewController() else {
+                completionHandler(nil)
+                return
+            }
+            let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+            alert.addTextField { $0.text = defaultText }
+            alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in completionHandler(nil) })
+            alert.addAction(UIAlertAction(title: "好", style: .default) { _ in
+                completionHandler(alert.textFields?.first?.text)
+            })
+            presenter.present(alert, animated: true)
+        }
+
+        private func presentAlert(title: String?, message: String, actions: [(String, UIAlertAction.Style, () -> Void)]) {
+            guard let presenter = Self.topViewController() else {
+                actions.first?.2()
+                return
+            }
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            for (label, style, handler) in actions {
+                alert.addAction(UIAlertAction(title: label, style: style) { _ in handler() })
+            }
+            presenter.present(alert, animated: true)
+        }
+
+        private static func topViewController() -> UIViewController? {
+            let scene = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive }
+            var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
+            while let presented = top?.presentedViewController {
+                top = presented
+            }
+            return top
+        }
+    }
+}
+
+// MARK: - 浏览器页
+
+struct BrowserView: View {
+    @EnvironmentObject private var manager: DownloadManager
+    @ObservedObject var model: BrowserModel
+    @FocusState private var addressFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            addressBar
+            if model.isLoading {
+                ProgressView(value: model.progress)
+                    .progressViewStyle(.linear)
+            }
+            ZStack {
+                BrowserWebView(model: model)
+                if !model.hasPage {
+                    startPage
+                }
+                if model.resolving {
+                    resolvingOverlay
+                }
+            }
+            bottomBar
+        }
+        .navigationTitle(model.pageTitle.isEmpty ? "浏览器" : model.pageTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay(alignment: .top) {
+            if let toast = model.toastText {
+                Text(toast)
+                    .font(.footnote.weight(.medium))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: model.toastText)
+        .sheet(item: $model.otaInfo) { info in
+            OTASheet(info: info) {
+                model.startOTADownload(info, manager: manager)
+            }
+        }
+        .sheet(isPresented: $model.showSniff) {
+            sniffSheet
+        }
+        .sheet(isPresented: $model.showHistory) {
+            historySheet
+        }
+        .confirmationDialog("下载此文件？",
+                            isPresented: Binding(get: { model.pendingDownload != nil },
+                                                 set: { if !$0 { model.pendingDownload = nil } }),
+                            titleVisibility: .visible) {
+            if let pending = model.pendingDownload {
+                Button("下载 \(pending.fileName)") {
+                    model.startDownload(pending, manager: manager)
+                }
+                Button("复制链接") {
+                    UIPasteboard.general.string = pending.url.absoluteString
+                    model.pendingDownload = nil
+                }
+            }
+            Button("取消", role: .cancel) { model.pendingDownload = nil }
+        } message: {
+            if let pending = model.pendingDownload {
+                Text(pending.url.absoluteString)
+            }
+        }
+        .alert("出错了", isPresented: Binding(get: { model.errorText != nil },
+                                              set: { if !$0 { model.errorText = nil } })) {
+            Button("好", role: .cancel) { model.errorText = nil }
+        } message: {
+            Text(model.errorText ?? "")
+        }
+    }
+
+    private var addressBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: model.currentURL?.scheme == "https" ? "lock.fill" : "globe")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("输入网址或搜索", text: $model.addressText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .submitLabel(.go)
+                    .focused($addressFocused)
+                    .onSubmit {
+                        model.loadAddress()
+                        addressFocused = false
+                    }
+                if !model.addressText.isEmpty {
+                    Button {
+                        model.addressText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+            Button("前往") {
+                model.loadAddress()
+                addressFocused = false
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 4) {
+            barButton("chevron.left", enabled: model.canGoBack) { model.goBack() }
+            barButton("chevron.right", enabled: model.canGoForward) { model.goForward() }
+            barButton(model.isLoading ? "xmark" : "arrow.clockwise") { model.reload() }
+            Menu {
+                ForEach(BrowserUAMode.allCases) { mode in
+                    Button {
+                        model.setUAMode(mode)
+                    } label: {
+                        if model.uaMode == mode {
+                            Label(mode.title, systemImage: "checkmark")
+                        } else {
+                            Text(mode.title)
+                        }
+                    }
+                }
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "iphone.gen3")
+                    Text(model.uaMode.title).font(.caption2)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+            }
+            Button {
+                model.sniff(openSheet: true)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "waveform.path.ecg.magnifyingglass")
+                    Text(model.sniffed.isEmpty ? "嗅探" : "嗅探 \(model.sniffed.count)").font(.caption2)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+            }
+            .disabled(!model.hasPage)
+            barButton("clock.arrow.circlepath") { model.showHistory = true }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(.bar)
+    }
+
+    private func barButton(_ icon: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+        }
+        .disabled(!enabled)
+    }
+
+    private var startPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("浏览器")
+                        .font(.title2.weight(.bold))
+                    Text("打开 IPA 分发站，点「安装」会被拦截并解析出真实下载链接。站点按设备给不同页面时，用底部按钮切换 iPhone / 桌面 / Android 模式。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if !model.history.isEmpty {
+                    Text("最近访问")
+                        .font(.subheadline.weight(.semibold))
+                    ForEach(model.history.prefix(8)) { item in
+                        Button {
+                            if let url = URL(string: item.urlString) { model.load(url) }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "globe").foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title).lineLimit(1).foregroundStyle(.primary)
+                                    Text(item.urlString).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                            }
+                            .padding(10)
+                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(.systemBackground))
+    }
+
+    private var resolvingOverlay: some View {
+        VStack(spacing: 10) {
+            ProgressView()
+            Text("正在解析安装链接…").font(.footnote)
+        }
+        .padding(20)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var sniffSheet: some View {
+        NavigationStack {
+            List {
+                if model.sniffed.isEmpty {
+                    Text("当前页面没有发现下载或安装链接。先点站点的下载/安装按钮，或切换设备模式后刷新再嗅探。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(model.sniffed) { link in
+                    Button {
+                        model.showSniff = false
+                        if link.kind == "安装链接" {
+                            model.handleInstallURL(link.url)
+                        } else if link.kind == "安装清单" {
+                            model.resolveManifest(link.url)
+                        } else {
+                            model.confirmDownload(url: link.url, suggestedName: nil)
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(link.kind)
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.accentColor.opacity(0.15), in: Capsule())
+                                if !link.text.isEmpty {
+                                    Text(link.text).font(.footnote).lineLimit(1)
+                                }
+                            }
+                            Text(link.url.absoluteString)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("嗅探结果")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { model.showSniff = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var historySheet: some View {
+        NavigationStack {
+            List {
+                ForEach(model.history) { item in
+                    Button {
+                        model.showHistory = false
+                        if let url = URL(string: item.urlString) { model.load(url) }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.title).lineLimit(1).foregroundStyle(.primary)
+                            Text(item.urlString).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+                .onDelete { offsets in
+                    model.history.remove(atOffsets: offsets)
+                    model.clearHistorySave()
+                }
+            }
+            .navigationTitle("历史记录")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if !model.history.isEmpty {
+                        Button("清空", role: .destructive) { model.clearHistory() }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { model.showHistory = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+extension BrowserModel {
+    func clearHistorySave() {
+        // 删除单条后落盘（clearHistory 已处理全清）。
+        if let data = try? JSONEncoder().encode(history) {
+            UserDefaults.standard.set(data, forKey: "fluxgo.browserHistory")
+        }
+    }
+}
+
+// MARK: - OTA 确认页
+
+struct OTASheet: View {
+    let info: OTAResolver.ManifestInfo
+    var onDownload: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                if let iconURL = info.iconURL {
+                    AsyncImage(url: iconURL) { image in
+                        image.resizable().scaledToFit()
+                    } placeholder: {
+                        RoundedRectangle(cornerRadius: 18)
+                            .fill(Color(.secondarySystemBackground))
+                            .overlay { Image(systemName: "app").foregroundStyle(.secondary) }
+                    }
+                    .frame(width: 84, height: 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                } else {
+                    RoundedRectangle(cornerRadius: 18)
+                        .fill(Color(.secondarySystemBackground))
+                        .frame(width: 84, height: 84)
+                        .overlay { Image(systemName: "app").foregroundStyle(.secondary) }
+                }
+                VStack(spacing: 6) {
+                    Text(info.title).font(.title3.weight(.semibold))
+                    if let version = info.version {
+                        Text("版本 \(version)").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let bundleID = info.bundleID {
+                        Text(bundleID).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("IPA 直链").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(info.ipaURL.absoluteString)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+
+                Button {
+                    onDownload()
+                    dismiss()
+                } label: {
+                    Label("下载 IPA", systemImage: "arrow.down.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+
+                Button("复制直链") {
+                    UIPasteboard.general.string = info.ipaURL.absoluteString
+                }
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle("安装链接已解析")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}

@@ -39,7 +39,11 @@ struct FluxGoApp: App {
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
             if let value = components?.queryItems?.first(where: { $0.name == "url" })?.value,
                let target = LinkParser.extractURL(from: value) {
-                manager.add(url: target)
+                if url.host == "browse" {
+                    NotificationCenter.default.post(name: .fluxGoBrowseURL, object: target)
+                } else {
+                    manager.add(url: target)
+                }
             }
             return
         }

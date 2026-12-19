@@ -267,6 +267,7 @@ jobs:
           src["apps"] = apps
           app["name"] = "FluxGo"
           app["subtitle"] = "极速下载工具"
+          app["localizedDescription"] = "专注下载的工具：多连接加速、分块断点续传、后台下载；内置浏览器可拦截安装链接并解析出真实下载地址。粘贴链接或从分享菜单接收链接也可下载。"
           app["appPermissions"] = permissions
 
           versions = app.get("versions", [])

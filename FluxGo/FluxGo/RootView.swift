@@ -3,27 +3,47 @@ import UIKit
 
 struct RootView: View {
     @EnvironmentObject private var manager: DownloadManager
+    @StateObject private var browser = BrowserModel()
+    @State private var selectedTab = 0
     @State private var linkText = ""
     @State private var clipboardCandidate: URL?
     @State private var showInvalid = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             NavigationStack {
                 downloadsTab
             }
             .tabItem { Label("下载", systemImage: "arrow.down.circle") }
+            .tag(0)
+
+            NavigationStack {
+                BrowserView(model: browser)
+            }
+            .tabItem { Label("浏览器", systemImage: "safari") }
+            .tag(1)
 
             NavigationStack {
                 FilesView()
             }
             .tabItem { Label("文件", systemImage: "folder") }
+            .tag(2)
 
             NavigationStack {
                 SettingsView()
             }
             .tabItem { Label("设置", systemImage: "gearshape") }
+            .tag(3)
+        }
+        .onAppear {
+            browser.onDownloadStarted = { selectedTab = 0 }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .fluxGoBrowseURL)) { note in
+            if let url = note.object as? URL {
+                selectedTab = 1
+                browser.load(url)
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshClipboard() }

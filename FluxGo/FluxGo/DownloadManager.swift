@@ -73,12 +73,13 @@ final class DownloadManager: ObservableObject {
     // MARK: Intake
 
     @discardableResult
-    func add(url: URL) -> DownloadTask {
-        let name = uniqueFileName(LinkParser.suggestedFileName(for: url))
+    func add(url: URL, fileName: String? = nil, headers: [String: String] = [:]) -> DownloadTask {
+        let name = uniqueFileName(fileName ?? LinkParser.suggestedFileName(for: url))
         let task = DownloadTask(
             id: UUID(), urlString: url.absoluteString, fileName: name,
             state: .waiting, bytesWritten: 0, totalBytes: -1,
-            createdAt: Date(), finishedAt: nil, errorMessage: nil
+            createdAt: Date(), finishedAt: nil, errorMessage: nil,
+            headers: headers.isEmpty ? nil : headers
         )
         tasks.insert(task, at: 0)
         persist()
@@ -119,9 +120,10 @@ final class DownloadManager: ObservableObject {
         tasks[index].errorMessage = nil
         persist()
         let destination = fileURL(for: tasks[index])
+        let headers = tasks[index].headers ?? [:]
         running[id] = Task { [weak self] in
             do {
-                try await DownloadEngine.shared.download(from: url, to: destination) { progress in
+                try await DownloadEngine.shared.download(from: url, to: destination, headers: headers) { progress in
                     self?.apply(progress, to: id)
                 }
                 self?.finish(id, error: nil)
