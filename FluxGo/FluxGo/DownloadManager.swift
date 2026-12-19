@@ -76,6 +76,10 @@ final class DownloadManager: ObservableObject {
             changed = true
         }
         if changed { persist() }
+        // 解析中途被杀掉的抖音任务，重启后重新解析。
+        for task in tasks where task.state == .resolving {
+            resolveDouyin(task.id)
+        }
         checkPendingSharedURL()
         speedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sampleTotalSpeed() }
@@ -93,10 +97,80 @@ final class DownloadManager: ObservableObject {
     }
 
     var downloadingCount: Int {
-        tasks.filter { $0.state == .downloading || $0.state == .waiting }.count
+        tasks.filter { $0.state == .downloading || $0.state == .waiting || $0.state == .resolving }.count
     }
 
     // MARK: Intake
+
+    /// Intake for user-supplied links: Douyin links go
+    /// through the no-watermark resolver first (placeholder
+    /// task in .resolving), everything else downloads direct.
+    @discardableResult
+    func addSmart(url: URL) -> DownloadTask {
+        guard DouyinLink.isDouyin(url) else { return add(url: url) }
+        let task = DownloadTask(
+            id: UUID(), urlString: url.absoluteString, fileName: "抖音作品",
+            state: .resolving, bytesWritten: 0, totalBytes: -1,
+            createdAt: Date(), finishedAt: nil, errorMessage: nil,
+            headers: nil
+        )
+        tasks.insert(task, at: 0)
+        persist()
+        resolveDouyin(task.id)
+        return task
+    }
+
+    private func resolveDouyin(_ id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }),
+              let url = tasks[index].url else { return }
+        tasks[index].state = .resolving
+        tasks[index].errorMessage = nil
+        persist()
+        Task { [weak self] in
+            do {
+                let media = try await DouyinResolver.resolve(url)
+                self?.applyDouyin(media, to: id)
+            } catch {
+                guard let self, let i = self.tasks.firstIndex(where: { $0.id == id }) else { return }
+                self.tasks[i].state = .failed
+                self.tasks[i].errorMessage = error.localizedDescription
+                FluxLog.write("douyin resolve failed: \(error.localizedDescription)")
+                self.persist()
+            }
+        }
+    }
+
+    private func applyDouyin(_ media: DouyinMedia, to id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let baseTitle = media.title.isEmpty ? "抖音作品" : media.title
+        let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|")
+        var stem = baseTitle.components(separatedBy: illegal).joined(separator: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if stem.count > 60 { stem = String(stem.prefix(60)) }
+        if stem.isEmpty { stem = "抖音作品" }
+        if media.isAlbum {
+            // First image takes over the placeholder task;
+            // the rest become their own tasks.
+            let first = media.urls[0]
+            tasks[index].urlString = first.absoluteString
+            tasks[index].fileName = uniqueFileName("\(stem)-1.jpg")
+            tasks[index].headers = media.headers
+            tasks[index].state = .waiting
+            persist()
+            start(id)
+            for (offset, imageURL) in media.urls.dropFirst().enumerated() {
+                add(url: imageURL, fileName: "\(stem)-\(offset + 2).jpg", headers: media.headers)
+            }
+        } else {
+            tasks[index].urlString = media.urls[0].absoluteString
+            tasks[index].fileName = uniqueFileName("\(stem).mp4")
+            tasks[index].headers = media.headers
+            tasks[index].state = .waiting
+            persist()
+            start(id)
+        }
+        FluxLog.write("douyin resolved: \(media.author) \(media.qualityLabel) album=\(media.isAlbum)")
+    }
 
     @discardableResult
     func add(url: URL, fileName: String? = nil, headers: [String: String] = [:]) -> DownloadTask {
@@ -118,7 +192,7 @@ final class DownloadManager: ObservableObject {
               let pending = defaults.string(forKey: Self.pendingURLKey),
               let url = LinkParser.extractURL(from: pending) else { return }
         defaults.removeObject(forKey: Self.pendingURLKey)
-        add(url: url)
+        addSmart(url: url)
     }
 
     func clipboardURL() -> URL? {
@@ -176,6 +250,14 @@ final class DownloadManager: ObservableObject {
     }
 
     func retry(_ id: UUID) {
+        // A failed Douyin placeholder still carries the
+        // original share link: re-resolve instead of
+        // handing the share page to the engine.
+        if let task = tasks.first(where: { $0.id == id }),
+           let url = task.url, DouyinLink.isDouyin(url) {
+            resolveDouyin(id)
+            return
+        }
         start(id)
     }
 

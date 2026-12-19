@@ -42,13 +42,13 @@ struct FluxGoApp: App {
                 if url.host == "browse" {
                     NotificationCenter.default.post(name: .fluxGoBrowseURL, object: target)
                 } else {
-                    manager.add(url: target)
+                    manager.addSmart(url: target)
                 }
             }
             return
         }
         if let target = LinkParser.extractURL(from: url.absoluteString) {
-            manager.add(url: target)
+            manager.addSmart(url: target)
         }
     }
 }

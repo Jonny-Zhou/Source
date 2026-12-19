@@ -16,6 +16,7 @@
 		AA0000000000000000000106 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000007 /* SettingsView.swift */; };
 		AA0000000000000000000107 /* BrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000008 /* BrowserView.swift */; };
 		AA0000000000000000000108 /* OTAResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000009 /* OTAResolver.swift */; };
+		AA0000000000000000000109 /* DouyinResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000010 /* DouyinResolver.swift */; };
 		AA0000000000000000000150 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000050 /* Assets.xcassets */; };
 		AA0000000000000000000200 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000A1 /* ShareViewController.swift */; };
 		AA0000000000000000000210 /* ShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000A3 /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -55,6 +56,7 @@
 		AA0000000000000000000007 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000008 /* BrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000009 /* OTAResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OTAResolver.swift; sourceTree = "<group>"; };
+		AA0000000000000000000010 /* DouyinResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyinResolver.swift; sourceTree = "<group>"; };
 		AA0000000000000000000050 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA0000000000000000000051 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA0000000000000000000052 /* FluxGo.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FluxGo.entitlements; sourceTree = "<group>"; };
@@ -104,6 +106,7 @@
 				AA0000000000000000000007 /* SettingsView.swift */,
 				AA0000000000000000000008 /* BrowserView.swift */,
 				AA0000000000000000000009 /* OTAResolver.swift */,
+				AA0000000000000000000010 /* DouyinResolver.swift */,
 				AA0000000000000000000050 /* Assets.xcassets */,
 				AA0000000000000000000051 /* Info.plist */,
 				AA0000000000000000000052 /* FluxGo.entitlements */,
@@ -238,6 +241,7 @@
 				AA0000000000000000000106 /* SettingsView.swift in Sources */,
 				AA0000000000000000000107 /* BrowserView.swift in Sources */,
 				AA0000000000000000000108 /* OTAResolver.swift in Sources */,
+				AA0000000000000000000109 /* DouyinResolver.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -310,7 +314,7 @@
 				CODE_SIGN_ENTITLEMENTS = FluxGo/FluxGo.entitlements;
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -319,7 +323,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.fluxgo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -336,7 +340,7 @@
 				CODE_SIGN_ENTITLEMENTS = FluxGo/FluxGo.entitlements;
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -345,7 +349,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.fluxgo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -360,7 +364,7 @@
 				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
@@ -369,7 +373,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.fluxgo.ShareExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -385,7 +389,7 @@
 				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
@@ -394,7 +398,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.fluxgo.ShareExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

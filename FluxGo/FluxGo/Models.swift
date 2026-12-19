@@ -108,6 +108,8 @@ enum DownloadState: String, Codable {
     case paused
     case completed
     case failed
+    /// 抖音链接解析中：占位任务，解析成功后换成直链开下。
+    case resolving
 }
 
 struct DownloadTask: Identifiable, Codable, Equatable {

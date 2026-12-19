@@ -251,7 +251,7 @@ struct DownloadsView: View {
                 .lineLimit(1)
             Spacer()
             Button("下载") {
-                manager.add(url: candidate)
+                manager.addSmart(url: candidate)
                 clipboardCandidate = nil
             }
             .font(.footnote.weight(.semibold))
@@ -337,7 +337,7 @@ struct DownloadsView: View {
     }
 
     private var groups: [TaskGroup] {
-        let downloading = filteredTasks.filter { $0.state == .downloading || $0.state == .waiting }
+        let downloading = filteredTasks.filter { $0.state == .downloading || $0.state == .waiting || $0.state == .resolving }
         let paused = filteredTasks.filter { $0.state == .paused }
         let failed = filteredTasks.filter { $0.state == .failed }
         let completed = filteredTasks.filter { $0.state == .completed }
@@ -374,7 +374,7 @@ struct DownloadsView: View {
             showInvalid = true
             return
         }
-        manager.add(url: url)
+        manager.addSmart(url: url)
         linkText = ""
         clipboardCandidate = nil
     }
@@ -468,6 +468,8 @@ struct TaskCard: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
         .contextMenu {
             switch task.state {
+            case .resolving:
+                EmptyView()
             case .downloading, .waiting:
                 Button { manager.pause(task.id) } label: { Label("暂停", systemImage: "pause") }
             case .paused:
@@ -493,6 +495,10 @@ struct TaskCard: View {
     private var statusLine: some View {
         HStack(spacing: 6) {
             switch task.state {
+            case .resolving:
+                ProgressView().controlSize(.mini)
+                Text("抖音解析中…")
+                    .foregroundStyle(Color.accentColor)
             case .downloading, .waiting:
                 Text("\(Format.speed(speed)) · \(Format.eta(remaining: max(0, task.totalBytes - task.bytesWritten), speed: speed))")
                     .foregroundStyle(Color.accentColor)
@@ -601,7 +607,7 @@ struct SegmentMapView: View {
 
     private var barColor: Color {
         switch state {
-        case .downloading, .waiting: return .accentColor
+        case .resolving, .downloading, .waiting: return .accentColor
         case .paused: return .orange
         case .failed: return .red
         case .completed: return .green
@@ -618,6 +624,7 @@ struct ProgressRingButton: View {
     var body: some View {
         Button {
             switch task.state {
+            case .resolving: break
             case .downloading, .waiting: manager.pause(task.id)
             case .paused: manager.resume(task.id)
             case .failed: manager.retry(task.id)
@@ -644,6 +651,7 @@ struct ProgressRingButton: View {
 
     private var centerIcon: String {
         switch task.state {
+        case .resolving: return "hourglass"
         case .downloading, .waiting: return "pause.fill"
         case .paused: return "play.fill"
         case .failed: return "arrow.clockwise"
@@ -653,7 +661,7 @@ struct ProgressRingButton: View {
 
     private var ringColor: Color {
         switch task.state {
-        case .downloading, .waiting: return .accentColor
+        case .resolving, .downloading, .waiting: return .accentColor
         case .paused: return .orange
         case .failed: return .red
         case .completed: return .green
@@ -662,6 +670,7 @@ struct ProgressRingButton: View {
 
     private var accessibilityText: String {
         switch task.state {
+        case .resolving: return "解析中 \(task.fileName)"
         case .downloading, .waiting: return "暂停 \(task.fileName)"
         case .paused: return "继续 \(task.fileName)"
         case .failed: return "重试 \(task.fileName)"
