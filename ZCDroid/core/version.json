@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.8",
+  "latest": "1.0.10",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,19 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "11",
+      "date": "2026-12-20T01:45:00+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.10/ZCDroid-1.0.10.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "修复 1.0.9 横屏回归：恢复 1.0.8 的方向钉死——竖屏应用场景锁定竖屏，永远正立显示（1.0.9 放开方向后竖屏应用会跟着转屏、窗口尺寸来回翻转导致画面转圈）。横屏应用在竖屏窗口里旋转填满，转到横屏窗口后同尺寸表面正立填满，旋转不改变表面像素尺寸、不触发引擎 resize。保留 1.0.9 的后台恢复与宿主导航栏返回入口。含此前全部修复。",
+      "patches": [
+        "0001-progressbar-indeterminate-null"
+      ],
+      "sha256": "6e9d2d216a4199a845a87d40b7248cf213f72cac54e8f7afdc9b11fdbbe88715",
+      "size": 54973338,
+      "version": "1.0.10"
+    },
     {
       "build": "10",
       "date": "2026-12-20T01:31:04+08:00",
