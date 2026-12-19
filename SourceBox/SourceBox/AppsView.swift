@@ -342,16 +342,17 @@ struct CatalogRow: View {
     @State private var pendingUninstall: InstalledApp?
 
     var body: some View {
-        HStack(spacing: 10) {
-            AppIconView(iconURL: entry.app.iconURL, name: entry.app.name, tint: entry.app.tintColor ?? entry.sourceTint, size: 50, cornerRadius: 12)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 12) {
+            AppIconView(iconURL: entry.app.iconURL, name: entry.app.name, tint: entry.app.tintColor ?? entry.sourceTint, size: 56, cornerRadius: 14)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(entry.app.name)
                     .font(.system(size: 16, weight: .semibold))
                     .lineLimit(1)
-                Text(subtitle)
+                Text(versionLine)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                SourceChip(text: entry.sourceSummary, tint: entry.bestEntry.sourceTint)
                 if let message = store.installState(for: entry, downloads: downloads).failureMessage {
                     Text(message)
                         .font(.system(size: 11))
@@ -362,8 +363,8 @@ struct CatalogRow: View {
             Spacer()
             EntryActionButton(entry: entry)
         }
-        .padding(10)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(12)
+        .appCardStyle()
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture { showDetail = true }
         .contextMenu {
@@ -429,10 +430,12 @@ struct CatalogRow: View {
         }
     }
 
-    private var subtitle: String {
+    /// Version + size line; the source rides its own chip so the
+    /// hierarchy stays name → version → source.
+    private var versionLine: String {
         let best = entry.bestEntry
-        guard let latest = best.latest else { return entry.sourceSummary }
-        var text = "\(latest.version) · \(Format.bytes(latest.size)) · \(entry.sourceSummary)"
+        guard let latest = best.latest else { return "暂无版本" }
+        var text = "\(latest.version) · \(Format.bytes(latest.size))"
         if let junkReason = entry.junkReason {
             text += " · 已过滤（\(junkReason)）"
         }
@@ -449,16 +452,17 @@ struct CatalogGridCell: View {
     @State private var pendingUninstall: InstalledApp?
 
     var body: some View {
-        VStack(spacing: 6) {
-            AppIconView(iconURL: entry.app.iconURL, name: entry.app.name, tint: entry.app.tintColor ?? entry.sourceTint, size: 48, cornerRadius: 12)
-            VStack(spacing: 1) {
+        VStack(spacing: 7) {
+            AppIconView(iconURL: entry.app.iconURL, name: entry.app.name, tint: entry.app.tintColor ?? entry.sourceTint, size: 54, cornerRadius: 13)
+            VStack(spacing: 2) {
                 Text(entry.app.name)
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
-                Text(subtitle)
+                Text(versionLine)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                SourceChip(text: entry.sourceSummary, tint: entry.bestEntry.sourceTint)
                 if let message = store.installState(for: entry, downloads: downloads).failureMessage {
                     Text(message)
                         .font(.system(size: 10))
@@ -469,10 +473,10 @@ struct CatalogGridCell: View {
             }
             EntryActionButton(entry: entry)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 158)
+        .padding(.vertical, 12)
         .padding(.horizontal, 8)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .appCardStyle()
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture { showDetail = true }
         .contextMenu {
@@ -538,10 +542,12 @@ struct CatalogGridCell: View {
         }
     }
 
-    private var subtitle: String {
+    /// Version + size line; the source rides its own chip so the
+    /// hierarchy stays name → version → source.
+    private var versionLine: String {
         let best = entry.bestEntry
-        guard let latest = best.latest else { return entry.sourceSummary }
-        var text = "\(latest.version) · \(Format.bytes(latest.size)) · \(entry.sourceSummary)"
+        guard let latest = best.latest else { return "暂无版本" }
+        var text = "\(latest.version) · \(Format.bytes(latest.size))"
         if let junkReason = entry.junkReason {
             text += " · 已过滤（\(junkReason)）"
         }

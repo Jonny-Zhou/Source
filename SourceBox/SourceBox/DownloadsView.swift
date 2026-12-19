@@ -162,7 +162,7 @@ struct DownloadsView: View {
             .buttonStyle(.plain)
         }
         .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .appCardStyle(cornerRadius: 18)
     }
 
     private func checkClipboard() {
@@ -261,7 +261,7 @@ struct DownloadsView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .appCardStyle()
     }
 
     private func failedCell(_ job: DownloadJob) -> some View {
@@ -287,7 +287,7 @@ struct DownloadsView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .appCardStyle()
     }
 
     private func completedCell(_ job: DownloadJob) -> some View {
@@ -319,7 +319,7 @@ struct DownloadsView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .appCardStyle()
     }
 
     private func sectionTitle(_ title: String) -> some View {
@@ -366,7 +366,7 @@ struct DownloadsView: View {
             }
         }
         .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .appCardStyle()
     }
 
     private func failedRow(_ job: DownloadJob) -> some View {
@@ -398,7 +398,7 @@ struct DownloadsView: View {
             }
         }
         .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .appCardStyle()
     }
 
     private func completedRow(_ job: DownloadJob) -> some View {
@@ -435,7 +435,7 @@ struct DownloadsView: View {
             }
         }
         .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .appCardStyle()
     }
 
     private func dispatchBadge(_ job: DownloadJob) -> some View {

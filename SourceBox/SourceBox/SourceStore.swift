@@ -327,6 +327,27 @@ final class SourceStore: ObservableObject {
     /// identity, and this map joins the two.
     private(set) var bidAliases: [String: String] = [:]
 
+    // GitHub update channel (GitHubUpdates.swift). The toggle is
+    // persisted; disabled means zero GitHub traffic and no GitHub
+    // rows on the 更新 page.
+    @Published var githubUpdatesEnabled: Bool = false {
+        didSet {
+            guard githubUpdatesEnabled != oldValue else { return }
+            UserDefaults.standard.set(githubUpdatesEnabled, forKey: Self.githubEnabledKey)
+            if githubUpdatesEnabled {
+                startGitHubCheck(force: false)
+            } else {
+                stopGitHubCheck()
+            }
+        }
+    }
+    @Published var githubUpdates: [CatalogApp] = []
+    @Published var githubChecking = false
+    @Published var githubStatusText = ""
+    @Published var githubLastCheckedAt: Date?
+    var githubTask: Task<Void, Never>?
+    var githubCache = GitHubCache()
+
     static let defaultSourceURL = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/apps.json"
     private let cacheTTL: TimeInterval = 6 * 60 * 60
     private let recordsKey = "sourcebox.records.v1"
@@ -512,6 +533,7 @@ final class SourceStore: ObservableObject {
         loadRecords()
         loadDispatchRecords()
         loadBIDAliases()
+        loadGitHubState()
         loadMetadata()
         if !UserDefaults.standard.bool(forKey: seededKey) {
             UserDefaults.standard.set(true, forKey: seededKey)
@@ -671,7 +693,7 @@ final class SourceStore: ObservableObject {
     /// already sit in `ignoredUpdates`, and junk-labeled entries never
     /// count even when the user opted to show filtered entries.
     var badgeUpdateCount: Int {
-        cachedUpdates.filter { $0.junkReason == nil }.count
+        visibleUpdates.filter { $0.junkReason == nil }.count
     }
 
     var upToDate: [CatalogApp] {
@@ -2083,6 +2105,7 @@ final class SourceStore: ObservableObject {
     /// badges and counts move live. Pull-to-refresh
     /// (refreshAll force) remains the manual override.
     func autoRefreshIfNeeded() {
+        githubAutoCheckIfNeeded()
         guard autoRefreshTask == nil else { return }
         autoRefreshTask = Task { @MainActor in
             defer { autoRefreshTask = nil }

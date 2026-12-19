@@ -863,23 +863,84 @@ struct SortToggleButton: View {
 /// higher than the first cut. The -12 top padding cancels the
 /// TabTopAnchor (1pt) + stack spacing (12) that precede the header
 /// in each page's VStack.
-struct PageHeader<Trailing: View>: View {
+struct PageHeader<Leading: View, Trailing: View>: View {
     var title: String
+    @ViewBuilder var leading: () -> Leading
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                leading()
                 Spacer()
                 trailing()
             }
-            .frame(height: 42)
+            .frame(minHeight: 42)
             Text(title)
                 .font(.system(size: 38, weight: .bold))
                 .padding(.top, 4)
                 .padding(.bottom, 3)
         }
         .padding(.top, -12)
+    }
+}
+
+extension PageHeader where Leading == EmptyView {
+    init(title: String, @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.title = title
+        self.leading = { EmptyView() }
+        self.trailing = trailing
+    }
+}
+
+// MARK: - App card style
+
+/// Shared app-card surface: grouped fill with a hairline rim and a
+/// soft shadow, matching the liquid-glass Dock language without
+/// per-card material sampling cost in long lists.
+struct AppCardStyle: ViewModifier {
+    var cornerRadius: CGFloat = 22
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                    }
+                    .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
+            }
+    }
+}
+
+extension View {
+    func appCardStyle(cornerRadius: CGFloat = 22) -> some View {
+        modifier(AppCardStyle(cornerRadius: cornerRadius))
+    }
+}
+
+/// Small source label on app cards: tint dot + source name in a
+/// quiet capsule, so the serving source reads at a glance without
+/// competing with the app name.
+struct SourceChip: View {
+    var text: String
+    var tint: String?
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(Color(hex: tint))
+                .frame(width: 6, height: 6)
+            Text(text)
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Color.primary.opacity(0.06), in: Capsule())
     }
 }
 

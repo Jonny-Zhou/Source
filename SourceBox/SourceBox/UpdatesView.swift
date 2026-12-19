@@ -1,5 +1,45 @@
 import SwiftUI
 
+/// GitHub update-channel switch on the 更新 page header's left,
+/// aligned with the layout button on the right. Green capsule when
+/// enabled, gray when disabled, with a small annotation under it.
+struct GitHubUpdateToggle: View {
+    @EnvironmentObject private var store: SourceStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                    store.githubUpdatesEnabled.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(store.githubUpdatesEnabled ? Color.white : Color.secondary.opacity(0.6))
+                        .frame(width: 7, height: 7)
+                    Text("GitHub更新")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .foregroundStyle(store.githubUpdatesEnabled ? Color.white : Color.secondary)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(
+                    store.githubUpdatesEnabled ? Color.green : Color.primary.opacity(0.08),
+                    in: Capsule()
+                )
+                .overlay {
+                    Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                }
+            }
+            .buttonStyle(.plain)
+            Text("自动在 GitHub 检查已安装应用的更新")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+}
+
 struct UpdatesView: View {
     @EnvironmentObject private var store: SourceStore
     @EnvironmentObject private var downloads: DownloadEngine
@@ -16,8 +56,34 @@ struct UpdatesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     TabTopAnchor()
-                    PageHeader(title: "更新") {
+                    PageHeader(title: "更新", leading: {
+                        GitHubUpdateToggle()
+                    }) {
                         LayoutToggleButton()
+                    }
+                    if store.githubChecking {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("正在检查 GitHub…")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    } else if store.githubUpdatesEnabled, !store.githubStatusText.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.green)
+                            Text(store.githubStatusText)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 4)
                     }
                     if !store.refreshing.isEmpty {
                         HStack(spacing: 8) {
@@ -32,25 +98,26 @@ struct UpdatesView: View {
                         .padding(.vertical, 8)
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    if store.updates.isEmpty {
+                    if store.visibleUpdates.isEmpty {
                         EmptyStateView(symbol: "checkmark.circle", title: "已是最新", message: "容器里已安装的软件没有可用更新")
                     } else {
-                        BigActionButton(title: "全部更新（\(store.updates.count)）") {
-                            for entry in store.updates {
-                                if let latest = entry.latest {
-                                    downloads.enqueue(app: entry, version: latest)
+                        BigActionButton(title: "全部更新（\(store.visibleUpdates.count)）") {
+                            for entry in store.visibleUpdates {
+                                let target = entry.bestEntry
+                                if let latest = target.latest {
+                                    downloads.enqueue(app: target, version: latest)
                                 }
                             }
                         }
                         if layout == .banner {
                             LazyVStack(spacing: 12) {
-                                ForEach(store.updates) { entry in
+                                ForEach(store.visibleUpdates) { entry in
                                     updateRow(entry)
                                 }
                             }
                         } else {
                             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                                ForEach(store.updates) { entry in
+                                ForEach(store.visibleUpdates) { entry in
                                     updateCell(entry)
                                 }
                             }
@@ -100,6 +167,10 @@ struct UpdatesView: View {
             .navigationBarHidden(true)
             .refreshable {
                 await store.refreshAll(force: true)
+                store.startGitHubCheck(force: true)
+            }
+            .task {
+                store.githubAutoCheckIfNeeded()
             }
             .tabRetapScroll(retapCount: retapCount)
         }
@@ -132,7 +203,7 @@ struct UpdatesView: View {
             .buttonStyle(.plain)
         }
         .padding(10)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .appCardStyle(cornerRadius: 18)
     }
 
     private func ignoreMenu(_ entry: CatalogApp) -> some View {
@@ -160,7 +231,7 @@ struct UpdatesView: View {
         let best = entry.bestEntry
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                AppIconView(iconURL: best.app.iconURL, name: best.app.name, tint: best.app.tintColor ?? best.sourceTint, size: 52)
+                AppIconView(iconURL: best.app.iconURL, name: best.app.name, tint: best.app.tintColor ?? best.sourceTint, size: 54, cornerRadius: 13)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.app.name)
                         .font(.system(size: 16, weight: .semibold))
@@ -168,6 +239,18 @@ struct UpdatesView: View {
                     Text("\(installed?.version ?? "?") → \(best.latest?.version ?? "?") · \(Format.bytes(best.latest?.size))")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        SourceChip(text: best.sourceName, tint: best.sourceTint)
+                        if store.isGitHubEntry(entry) {
+                            Text("GitHub")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Color(red: 0.14, green: 0.16, blue: 0.18), in: Capsule())
+                        }
+                    }
                 }
                 Spacer()
                 EntryActionButton(entry: entry)
@@ -192,7 +275,7 @@ struct UpdatesView: View {
             }
         }
         .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .appCardStyle()
     }
 
     private func updateCell(_ entry: CatalogApp) -> some View {
@@ -200,7 +283,7 @@ struct UpdatesView: View {
         let best = entry.bestEntry
         return VStack(spacing: 6) {
             AppIconView(iconURL: best.app.iconURL, name: best.app.name, tint: best.app.tintColor ?? best.sourceTint, size: 48, cornerRadius: 12)
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 Text(entry.app.name)
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
@@ -211,6 +294,7 @@ struct UpdatesView: View {
                 Text(Format.bytes(best.latest?.size))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                SourceChip(text: best.sourceName, tint: best.sourceTint)
                 if let message = store.installState(for: entry, downloads: downloads).failureMessage {
                     Text(message)
                         .font(.system(size: 10))
@@ -227,6 +311,6 @@ struct UpdatesView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
         .padding(.horizontal, 8)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .appCardStyle()
     }
 }

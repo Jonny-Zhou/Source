@@ -19,6 +19,7 @@
 		000000000000000000000109 /* UpdatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000A /* UpdatesView.swift */; };
 		00000000000000000000010A /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000B /* DownloadsView.swift */; };
 		00000000000000000000010B /* LinkDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000C /* LinkDownload.swift */; };
+		00000000000000000000010C /* GitHubUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000D /* GitHubUpdates.swift */; };
 		000000000000000000000150 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000050 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -35,6 +36,7 @@
 		00000000000000000000000A /* UpdatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesView.swift; sourceTree = "<group>"; };
 		00000000000000000000000B /* DownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsView.swift; sourceTree = "<group>"; };
 		00000000000000000000000C /* LinkDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkDownload.swift; sourceTree = "<group>"; };
+		00000000000000000000000D /* GitHubUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubUpdates.swift; sourceTree = "<group>"; };
 		000000000000000000000050 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		000000000000000000000051 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		000000000000000000000052 /* SourceBox.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SourceBox.entitlements; sourceTree = "<group>"; };
@@ -75,6 +77,7 @@
 				00000000000000000000000A /* UpdatesView.swift */,
 				00000000000000000000000B /* DownloadsView.swift */,
 				00000000000000000000000C /* LinkDownload.swift */,
+				00000000000000000000000D /* GitHubUpdates.swift */,
 				000000000000000000000050 /* Assets.xcassets */,
 				000000000000000000000051 /* Info.plist */,
 				000000000000000000000052 /* SourceBox.entitlements */,
@@ -171,6 +174,7 @@
 				000000000000000000000109 /* UpdatesView.swift in Sources */,
 				00000000000000000000010A /* DownloadsView.swift in Sources */,
 				00000000000000000000010B /* LinkDownload.swift in Sources */,
+				00000000000000000000010C /* GitHubUpdates.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -227,7 +231,7 @@
 				CODE_SIGN_ENTITLEMENTS = SourceBox/SourceBox.entitlements;
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 39;
+				CURRENT_PROJECT_VERSION = 40;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -236,7 +240,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.35;
+				MARKETING_VERSION = 1.0.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.sourcebox;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -253,7 +257,7 @@
 				CODE_SIGN_ENTITLEMENTS = SourceBox/SourceBox.entitlements;
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 39;
+				CURRENT_PROJECT_VERSION = 40;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -262,7 +266,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.35;
+				MARKETING_VERSION = 1.0.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.sourcebox;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

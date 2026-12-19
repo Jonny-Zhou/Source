@@ -377,6 +377,27 @@ struct AltApp: Codable, Sendable, Identifiable {
     var id: String { bundleIdentifier }
     var latest: AltVersion? { versions.first }
 
+    /// Direct construction for synthesized entries (GitHub update
+    /// checks build catalog rows without a source payload).
+    init(name: String, bundleIdentifier: String, developerName: String? = nil,
+         subtitle: String? = nil, localizedDescription: String? = nil,
+         iconURL: String? = nil, tintColor: String? = nil, category: String? = nil,
+         versions: [AltVersion], screenshotURLs: [String] = [],
+         locked: Bool = false, isStoreApp: Bool = false) {
+        self.name = name
+        self.bundleIdentifier = bundleIdentifier
+        self.developerName = developerName
+        self.subtitle = subtitle
+        self.localizedDescription = localizedDescription
+        self.iconURL = iconURL
+        self.tintColor = tintColor
+        self.category = category
+        self.versions = versions
+        self.screenshotURLs = screenshotURLs
+        self.locked = locked
+        self.isStoreApp = isStoreApp
+    }
+
     /// Stable synthesized bundle ID for store apps without one. Derived from
     /// name + icon + version + size so same-name variants in one store keep
     /// distinct IDs, while the same entry keeps its ID across refreshes.
