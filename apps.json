@@ -112,6 +112,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.34",
+          "buildVersion": "38",
+          "date": "2026-12-19T16:00:40Z",
+          "localizedDescription": "SourceBox 1.0.34：下载直连先行，边下边爬坡",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1658905,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.33",
           "buildVersion": "37",
           "date": "2026-12-19T13:54:26Z",
@@ -690,11 +708,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.33",
-      "versionDate": "2026-12-19T13:54:26Z",
-      "versionDescription": "更新时间：2026-12-19 21:52\n\n修复\n- 切后台后下载不再停止：后台继续下载，回前台自动衔接进度\n- 后台下载出错自动重试，不用回前台才恢复",
+      "version": "1.0.34",
+      "versionDate": "2026-12-19T16:00:40Z",
+      "versionDescription": "SourceBox 1.0.34：下载直连先行，边下边爬坡",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1661278,
+      "size": 1658905,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
