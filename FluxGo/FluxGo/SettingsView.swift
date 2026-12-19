@@ -136,7 +136,7 @@ struct SettingsView: View {
                 settingRow(icon: "info.circle.fill", color: .blue, title: "版本") {
                     Text(versionText).foregroundStyle(.secondary)
                 }
-                Text("FluxGo 是专注下载的工具：多连接加速、分块断点续传、后台下载；内置浏览器可拦截安装链接并解析出真实下载地址。下载引擎与 zContainer / SourceBox 共用同一套方案。")
+                Text("FluxGo 是专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接并解析出真实下载地址。下载引擎与 zContainer / SourceBox 共用同一套方案。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

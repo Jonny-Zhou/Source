@@ -123,6 +123,9 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles' "$PLIST" >/dev/null || { echo "::error::Missing CFBundleIconFiles"; exit 1; }
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
           file "$APP/$EXEC"
+          PHOTO_DESC=$(/usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryAddUsageDescription' "$PLIST")
+          [ -n "$PHOTO_DESC" ] || { echo "::error::Missing NSPhotoLibraryAddUsageDescription"; exit 1; }
+          grep -a -q "保存到相册" "$APP/$EXEC" || { echo "::error::Binary missing 保存到相册"; exit 1; }
           EXT_PLIST=$(find "$APP/PlugIns" -maxdepth 2 -name Info.plist | head -1)
           EXT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$EXT_PLIST")
           EXT_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$EXT_PLIST")
@@ -228,11 +231,13 @@ jobs:
 
           # AltStore refuses installs whose source omits permissions
           # the IPA declares; declare them at app and version level
-          # on every publish (entitlements 1 / privacy 2, measured
-          # from the IPA in the 2026-12-19 all-apps fix).
+          # on every publish (entitlements 1 / privacy 1: photo
+          # add-only for 保存到相册, added in 1.4.0).
           permissions = {
               "entitlements": ["com.apple.security.application-groups"],
-              "privacy": {},
+              "privacy": {
+                  "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
+              },
           }
 
           entry = {
@@ -267,7 +272,7 @@ jobs:
           src["apps"] = apps
           app["name"] = "FluxGo"
           app["subtitle"] = "极速下载工具"
-          app["localizedDescription"] = "专注下载的工具：多连接加速、分块断点续传、后台下载；内置浏览器可拦截安装链接并解析出真实下载地址。粘贴链接或从分享菜单接收链接也可下载。"
+          app["localizedDescription"] = "专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接并解析出真实下载地址。粘贴链接或从分享菜单接收链接也可下载。"
           app["appPermissions"] = permissions
 
           versions = app.get("versions", [])

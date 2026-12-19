@@ -20,14 +20,13 @@ struct RootView: View {
             // Manual page switch instead of TabView: a TabView
             // keeps its own (iOS 26 floating) tab-bar container
             // alive even with the tab bar hidden, which showed
-            // as a second bar under the Dock. All four pages
+            // as a second bar under the Dock. All three pages
             // stay in the hierarchy so their state survives
             // switching, exactly like TabView did.
             ZStack {
                 page(0) { NavigationStack { DownloadsView() } }
                 page(1) { NavigationStack { BrowserView(model: browser) } }
-                page(2) { NavigationStack { FilesView() } }
-                page(3) { NavigationStack { SettingsView() } }
+                page(2) { NavigationStack { SettingsView() } }
             }
             // Keep list content clear of the floating Dock.
             .safeAreaPadding(.bottom, 96)
@@ -83,8 +82,7 @@ struct FloatingDock: View {
     private let items = [
         Item(tag: 0, title: "下载", icon: "arrow.down.circle.fill"),
         Item(tag: 1, title: "浏览器", icon: "safari.fill"),
-        Item(tag: 2, title: "文件", icon: "folder.fill"),
-        Item(tag: 3, title: "设置", icon: "gearshape.fill"),
+        Item(tag: 2, title: "设置", icon: "gearshape.fill"),
     ]
 
     var body: some View {
@@ -164,8 +162,11 @@ struct StatusPill: View {
     }
 }
 
-// MARK: - Downloads tab
+// MARK: - Downloads tab (merged with files)
 
+/// One page for everything: active downloads on top,
+/// completed files below (storage bar, date grouping,
+/// file actions). The kind chips filter both sections.
 struct DownloadsView: View {
     @EnvironmentObject private var manager: DownloadManager
     @State private var linkText = ""
@@ -182,13 +183,18 @@ struct DownloadsView: View {
                 if let candidate = clipboardCandidate {
                     clipboardBanner(candidate)
                 }
-                kindChips
-                if filteredTasks.isEmpty {
+                if !manager.tasks.isEmpty {
+                    kindChips
+                }
+                if manager.tasks.isEmpty {
+                    emptyState
+                } else if filteredActive.isEmpty && filteredCompleted.isEmpty {
                     emptyState
                 } else {
-                    ForEach(groups, id: \.title) { group in
+                    ForEach(activeGroups, id: \.title) { group in
                         groupSection(group)
                     }
+                    CompletedFilesSection(kindFilter: kindFilter)
                 }
             }
             .padding(.horizontal, 16)
@@ -314,7 +320,7 @@ struct DownloadsView: View {
             .padding(.top, 36)
             Text(manager.tasks.isEmpty ? "暂无下载任务" : "这个类别下暂无任务")
                 .font(.headline)
-            Text("粘贴链接，或去浏览器打开分发站拦截下载。")
+            Text("粘贴链接开始下载，完成后文件会出现在这里；也可以去浏览器打开分发站拦截下载。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -336,16 +342,24 @@ struct DownloadsView: View {
         return manager.tasks.filter { FileKind.of(fileName: $0.fileName) == kindFilter }
     }
 
-    private var groups: [TaskGroup] {
-        let downloading = filteredTasks.filter { $0.state == .downloading || $0.state == .waiting || $0.state == .resolving }
-        let paused = filteredTasks.filter { $0.state == .paused }
-        let failed = filteredTasks.filter { $0.state == .failed }
-        let completed = filteredTasks.filter { $0.state == .completed }
+    /// Non-completed tasks (rendered as task cards above
+    /// the completed-files section).
+    private var filteredActive: [DownloadTask] {
+        filteredTasks.filter { $0.state != .completed }
+    }
+
+    private var filteredCompleted: [DownloadTask] {
+        filteredTasks.filter { $0.state == .completed }
+    }
+
+    private var activeGroups: [TaskGroup] {
+        let downloading = filteredActive.filter { $0.state == .downloading || $0.state == .waiting || $0.state == .resolving }
+        let paused = filteredActive.filter { $0.state == .paused }
+        let failed = filteredActive.filter { $0.state == .failed }
         var result: [TaskGroup] = []
         if !downloading.isEmpty { result.append(TaskGroup(title: "下载中", dotColor: .accentColor, tasks: downloading)) }
         if !paused.isEmpty { result.append(TaskGroup(title: "已暂停", dotColor: .orange, tasks: paused)) }
         if !failed.isEmpty { result.append(TaskGroup(title: "失败", dotColor: .red, tasks: failed)) }
-        if !completed.isEmpty { result.append(TaskGroup(title: "已完成", dotColor: .green, tasks: completed)) }
         return result
     }
 

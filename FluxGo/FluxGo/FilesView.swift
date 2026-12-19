@@ -1,40 +1,40 @@
 import SwiftUI
 import UIKit
+import Photos
 import UniformTypeIdentifiers
 
-struct FilesView: View {
+/// Completed-files section of the merged downloads page:
+/// storage bar, date grouping and per-file actions
+/// (share / save to Photos / save to Files / delete).
+/// Active downloads render above this section in
+/// DownloadsView; the kind filter is shared by both.
+struct CompletedFilesSection: View {
     @EnvironmentObject private var manager: DownloadManager
+    let kindFilter: FileKind?
     @State private var shareItem: ShareItem?
     @State private var exportItem: ShareItem?
-    @State private var kindFilter: FileKind?
+    @State private var photoAlert: PhotoSaveAlert?
+    @State private var savingIDs: Set<UUID> = []
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                storageCard
-                kindChips
-                if filtered.isEmpty {
-                    emptyState
-                } else {
-                    ForEach(dateGroups, id: \.title) { group in
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(group.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            ForEach(group.tasks) { task in
-                                fileRow(task)
-                            }
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader
+            storageCard
+            if filtered.isEmpty {
+                completedEmpty
+            } else {
+                ForEach(dateGroups, id: \.title) { group in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(group.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(group.tasks) { task in
+                            fileRow(task)
                         }
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
         }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("文件")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareItem) { item in
             ActivityView(url: item.url)
         }
@@ -45,6 +45,30 @@ struct FilesView: View {
             defaultFilename: exportItem?.url.lastPathComponent
         ) { _ in
             exportItem = nil
+        }
+        .alert(item: $photoAlert) { alert in
+            Alert(
+                title: Text(alert.title),
+                message: Text(alert.message),
+                dismissButton: .default(Text("好"))
+            )
+        }
+    }
+
+    private var sectionHeader: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "folder.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+            Text("已完成文件")
+                .font(.subheadline.weight(.semibold))
+            Text("\(manager.completedTasks.count)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+            Spacer()
         }
     }
 
@@ -116,36 +140,7 @@ struct FilesView: View {
             .sorted { $0.bytes > $1.bytes }
     }
 
-    // MARK: Chips + rows
-
-    private var kindChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(title: "全部", kind: nil)
-                ForEach(FileKind.allCases) { kind in
-                    if manager.completedTasks.contains(where: { FileKind.of(fileName: $0.fileName) == kind }) {
-                        chip(title: kind.label, kind: kind)
-                    }
-                }
-            }
-            .padding(.vertical, 2)
-        }
-    }
-
-    private func chip(title: String, kind: FileKind?) -> some View {
-        let selected = kindFilter == kind
-        return Button {
-            withAnimation(.easeInOut(duration: 0.15)) { kindFilter = kind }
-        } label: {
-            Text(title)
-                .font(.footnote.weight(selected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(selected ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
-                .foregroundStyle(selected ? Color.white : Color.primary)
-        }
-        .buttonStyle(.plain)
-    }
+    // MARK: Rows
 
     private var filtered: [DownloadTask] {
         guard let kindFilter else { return manager.completedTasks }
@@ -200,22 +195,12 @@ struct FilesView: View {
                 }
             }
             Spacer()
+            if savingIDs.contains(task.id) {
+                ProgressView()
+                    .controlSize(.small)
+            }
             Menu {
-                Button {
-                    shareItem = ShareItem(url: manager.fileURL(for: task))
-                } label: {
-                    Label("分享", systemImage: "square.and.arrow.up")
-                }
-                Button {
-                    exportItem = ShareItem(url: manager.fileURL(for: task))
-                } label: {
-                    Label("保存到「文件」", systemImage: "folder.badge.plus")
-                }
-                Button(role: .destructive) {
-                    manager.deleteCompleted(task.id)
-                } label: {
-                    Label("删除", systemImage: "trash")
-                }
+                fileActions(task)
             } label: {
                 Image(systemName: "ellipsis.circle.fill")
                     .font(.title3)
@@ -225,46 +210,161 @@ struct FilesView: View {
         .padding(13)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
         .contextMenu {
+            fileActions(task)
+        }
+    }
+
+    @ViewBuilder
+    private func fileActions(_ task: DownloadTask) -> some View {
+        let kind = FileKind.of(fileName: task.fileName)
+        Button {
+            shareItem = ShareItem(url: manager.fileURL(for: task))
+        } label: {
+            Label("分享", systemImage: "square.and.arrow.up")
+        }
+        if kind == .video || kind == .image {
             Button {
-                shareItem = ShareItem(url: manager.fileURL(for: task))
+                saveToPhotos(task)
             } label: {
-                Label("分享", systemImage: "square.and.arrow.up")
+                Label("保存到相册", systemImage: "photo.badge.plus")
             }
-            Button {
-                exportItem = ShareItem(url: manager.fileURL(for: task))
-            } label: {
-                Label("保存到「文件」", systemImage: "folder.badge.plus")
-            }
-            Button(role: .destructive) {
-                manager.deleteCompleted(task.id)
-            } label: {
-                Label("删除", systemImage: "trash")
+            .disabled(savingIDs.contains(task.id))
+        }
+        Button {
+            exportItem = ShareItem(url: manager.fileURL(for: task))
+        } label: {
+            Label("保存到「文件」", systemImage: "folder.badge.plus")
+        }
+        Divider()
+        Button(role: .destructive) {
+            manager.deleteCompleted(task.id)
+        } label: {
+            Label("删除", systemImage: "trash")
+        }
+    }
+
+    private func saveToPhotos(_ task: DownloadTask) {
+        guard !savingIDs.contains(task.id) else { return }
+        savingIDs.insert(task.id)
+        let url = manager.fileURL(for: task)
+        let kind = FileKind.of(fileName: task.fileName)
+        Task { @MainActor in
+            let result = await PhotoLibrarySaver.save(url: url, kind: kind)
+            savingIDs.remove(task.id)
+            switch result {
+            case .success:
+                FluxLog.write("photo save ok: \(task.fileName)")
+                photoAlert = PhotoSaveAlert(
+                    title: "已保存到相册",
+                    message: task.fileName
+                )
+            case .failure(let error):
+                FluxLog.write("photo save failed: \(task.fileName) \(error.localizedDescription)")
+                photoAlert = PhotoSaveAlert(
+                    title: "保存失败",
+                    message: error.localizedDescription
+                )
             }
         }
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .stroke(Color.accentColor.opacity(0.18), lineWidth: 14)
-                    .frame(width: 132, height: 132)
-                Circle()
-                    .stroke(Color.accentColor.opacity(0.32), lineWidth: 10)
-                    .frame(width: 96, height: 96)
-                Image(systemName: "folder")
-                    .font(.system(size: 32, weight: .bold))
-                    .foregroundStyle(Color.accentColor)
-            }
-            .padding(.top, 36)
-            Text(manager.completedTasks.isEmpty ? "暂无文件" : "这个类别下暂无文件")
-                .font(.headline)
-            Text("下载完成的文件会出现在这里。")
+    private var completedEmpty: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "tray")
+                .foregroundStyle(.secondary)
+            Text(manager.completedTasks.isEmpty ? "暂无已完成文件，下载完成后会出现在这里。" : "这个类别下暂无已完成文件。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            Spacer()
         }
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 40)
+        .padding(13)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+struct PhotoSaveAlert: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+}
+
+/// Saves downloaded media into the system photo library
+/// with add-only authorization (the app never reads the
+/// library). Unsupported containers (mkv/webm/…) fail
+/// with an honest message instead of a silent no-op.
+enum PhotoLibrarySaver {
+    enum SaveError: LocalizedError {
+        case missingFile
+        case unsupportedVideo(String)
+        case denied
+        case restricted
+        case system(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .missingFile:
+                return "文件已不存在，可能已被删除。"
+            case .unsupportedVideo(let ext):
+                return "相册不支持 \(ext) 格式的视频，可以先「保存到「文件」」再用播放器打开。"
+            case .denied:
+                return "相册权限未开启。请到系统设置 > 隐私与安全性 > 照片中允许 FluxGo 添加照片，再重试。"
+            case .restricted:
+                return "此设备限制了相册访问，无法保存。"
+            case .system(let message):
+                return "系统保存失败：\(message)"
+            }
+        }
+    }
+
+    /// Containers the photo library accepts for video.
+    private static let photoVideoExtensions: Set<String> = ["mp4", "mov", "m4v"]
+
+    static func save(url: URL, kind: FileKind) async -> Result<Void, SaveError> {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return .failure(.missingFile)
+        }
+        if kind == .video {
+            let ext = url.pathExtension.lowercased()
+            guard photoVideoExtensions.contains(ext) else {
+                return .failure(.unsupportedVideo(ext.isEmpty ? "未知" : ext))
+            }
+        }
+        let status = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        switch status {
+        case .authorized, .limited:
+            break
+        case .notDetermined:
+            let granted = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard granted == .authorized || granted == .limited else {
+                return .failure(granted == .restricted ? .restricted : .denied)
+            }
+        case .restricted:
+            return .failure(.restricted)
+        default:
+            return .failure(.denied)
+        }
+        return await performSave(url: url, kind: kind)
+    }
+
+    private static func performSave(url: URL, kind: FileKind) async -> Result<Void, SaveError> {
+        await withCheckedContinuation { continuation in
+            var created = false
+            PHPhotoLibrary.shared().performChanges({
+                if kind == .video {
+                    created = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) != nil
+                } else {
+                    created = PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url) != nil
+                }
+            }) { success, error in
+                if success && created {
+                    continuation.resume(returning: .success(()))
+                } else if let error {
+                    continuation.resume(returning: .failure(.system(error.localizedDescription)))
+                } else {
+                    continuation.resume(returning: .failure(.system("相册未接受这个文件。")))
+                }
+            }
+        }
     }
 }
 
