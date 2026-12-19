@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.9",
+  "latest": "1.0.8",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
