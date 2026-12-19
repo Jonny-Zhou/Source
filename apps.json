@@ -1344,25 +1344,25 @@
       "bundleIdentifier": "app.reiko.zcontainer",
       "developerName": "Jonny",
       "subtitle": "桌面式容器应用",
-      "version": "2.0.0.32",
-      "versionDate": "2026-12-19T21:00:23Z",
+      "version": "2.0.0.33",
+      "versionDate": "2026-12-19T21:47:47Z",
       "versionDescription": "更新时间：2026-12-20 01:23\n更新：\n- 屏幕边缘返回：左右边缘滑动返回，覆盖桌面、设置与客体应用，设置→通用可开关\n- 全局下载引擎：核心、IPA、更新、词表等全部下载统一走一套引擎，点下即下、多连接边下边加速、断点续传、后台下载不断速\n- 安卓底部导航栏：APK 窗口底部加返回/主页/最近任务三键，ZCDroid 设置可开关；安卓边缘滑动返回移除\n优化：\n- ZCDroid 核心更新不再弹 Face ID：核心为内置客体，更新走原地换包\n- JIT 首次使用的 DDI 改走全局下载引擎预下载\n- 更新弹窗说明超过 6 行折叠显示，可展开滚动，安装按钮始终可见\n修复：\n- 切后台后下载变慢：下载任务交接系统后台会话继续全速下载\n- 设置→添加 App 先闪回桌面再出文件选择器：选择器直接在设置页上打开\n- 点设置等分层图标时图标下出现黑色方块：内缩图稿图标裁剪后遮罩",
       "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-      "localizedDescription": "更新时间：2026-12-20 05:00\n修复：\n- 设置里左滑直接退出到系统桌面：左右边缘返回功能整体移除，恢复系统原生返回手势\n- 每次冷启动先黑屏约一秒再显示桌面：桌面快照保存与读取修复，首帧直接呈现桌面\n- 安卓导航栏（返回/主页/最近任务）不显示：显隐判定修复，打开 APK 窗口默认显示",
+      "localizedDescription": "更新时间：2026-12-20 05:47\n修复：\n- 安卓导航栏（返回/主页/最近任务）不显示：核心窗口识别修复，打开 APK 默认显示，原生窗口模式同样显示\n- 搜索页右侧模糊没铺满、露出清晰壁纸：模糊层全屏铺满\n- 安卓应用闪退后不再自动恢复：恢复计数修复，闪退后自动重开\n- 桌面滑动掉帧、安卓应用运行时卡顿：快照与壁纸的后台工作不再抢滑动帧",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
       "category": "utilities",
-      "size": 13743606,
+      "size": 13762394,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/main/screenshots/1.png"
       ],
       "versions": [
         {
-          "version": "2.0.0.32",
-          "date": "2026-12-19T21:00:23Z",
-          "localizedDescription": "更新时间：2026-12-20 05:00\n修复：\n- 设置里左滑直接退出到系统桌面：左右边缘返回功能整体移除，恢复系统原生返回手势\n- 每次冷启动先黑屏约一秒再显示桌面：桌面快照保存与读取修复，首帧直接呈现桌面\n- 安卓导航栏（返回/主页/最近任务）不显示：显隐判定修复，打开 APK 窗口默认显示",
+          "version": "2.0.0.33",
+          "date": "2026-12-19T21:47:47Z",
+          "localizedDescription": "更新时间：2026-12-20 05:47\n修复：\n- 安卓导航栏（返回/主页/最近任务）不显示：核心窗口识别修复，打开 APK 默认显示，原生窗口模式同样显示\n- 搜索页右侧模糊没铺满、露出清晰壁纸：模糊层全屏铺满\n- 安卓应用闪退后不再自动恢复：恢复计数修复，闪退后自动重开\n- 桌面滑动掉帧、安卓应用运行时卡顿：快照与壁纸的后台工作不再抢滑动帧",
           "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-          "size": 13743606,
+          "size": 13762394,
           "minOSVersion": "17.0",
           "appPermissions": {
             "entitlements": [
@@ -1417,11 +1417,11 @@
           "track": "stable",
           "releases": [
             {
-              "version": "2.0.0.32",
-              "date": "2026-12-19T21:00:23Z",
-              "localizedDescription": "更新时间：2026-12-20 05:00\n修复：\n- 设置里左滑直接退出到系统桌面：左右边缘返回功能整体移除，恢复系统原生返回手势\n- 每次冷启动先黑屏约一秒再显示桌面：桌面快照保存与读取修复，首帧直接呈现桌面\n- 安卓导航栏（返回/主页/最近任务）不显示：显隐判定修复，打开 APK 窗口默认显示",
+              "version": "2.0.0.33",
+              "date": "2026-12-19T21:47:47Z",
+              "localizedDescription": "更新时间：2026-12-20 05:47\n修复：\n- 安卓导航栏（返回/主页/最近任务）不显示：核心窗口识别修复，打开 APK 默认显示，原生窗口模式同样显示\n- 搜索页右侧模糊没铺满、露出清晰壁纸：模糊层全屏铺满\n- 安卓应用闪退后不再自动恢复：恢复计数修复，闪退后自动重开\n- 桌面滑动掉帧、安卓应用运行时卡顿：快照与壁纸的后台工作不再抢滑动帧",
               "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-              "size": 13743606,
+              "size": 13762394,
               "minOSVersion": "17.0"
             }
           ]
