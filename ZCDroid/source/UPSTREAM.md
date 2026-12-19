@@ -7,7 +7,7 @@ ZC Droid 核心是**源码组件**，不是模块：核心以最小客体包形�
 核心完整源码 = Husk 上游 + 本目录的 ZC Droid 增量：
 
 - 上游：[Leviidev/Husk](https://github.com/Leviidev/Husk)，钉住提交 `a1c8039`（Merge pull request #310）。GPL-2.0，许可文本见 `../LICENSE-HUSK-GPL-2.0.txt`，署名见 `../NOTICE.md`。
-- 增量：本目录下 72 个文件（相对上游 `a1c8039` 新增 39、修改 33、删除 0），路径与上游仓一致，覆盖即得核心源码。增量内容：
+- 增量：本目录下 127 个文件（相对上游 `a1c8039`，含核心 1.0.16 微信基准轮新增框架类），路径与上游仓一致，覆盖即得核心源码。增量内容：
   - `src/app/ZCDroid/`：核心客体本体（启动、launch.json 契约、窗口与触摸、双边缘返回、日志、官方安卓图标）。
   - `src/translation-layer/husk-tl-load.c`、`src/translation-layer-next/`、`src/ios-jit/husk-ios-jit.c`：转译层与 JIT 区域修复（真双映射判定、弱引用保活符号、原生引擎 KEYCODE_BACK 入口）。
   - `src/java-framework/src/android/widget/ProgressBar.java`：框架缺口补丁（indeterminate 空指针）。

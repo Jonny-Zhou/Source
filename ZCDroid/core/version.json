@@ -1,230 +1,243 @@
 {
-  "bundleIdentifier": "com.jonny.zcdroid",
-  "displayName": "ZC Droid",
-  "latest": "1.0.15",
-  "name": "ZC Droid",
-  "releaseTemplate": {
-    "build": "5",
-    "date": "YYYY-MM-DDTHH:mm:ss+08:00",
-    "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.3/ZCDroid-1.0.3.ipa",
-    "minimumZCVersion": "2.0.0.25",
-    "notes": "更新说明",
-    "patches": [],
-    "sha256": "9b91b84e6818d0e1175db7f820edd1d5a04f3ecf0a39966f74480d2ff79ed358",
-    "size": 54726909,
-    "version": "1.0.3"
+ "bundleIdentifier": "com.jonny.zcdroid",
+ "displayName": "ZC Droid",
+ "latest": "1.0.16",
+ "name": "ZC Droid",
+ "releaseTemplate": {
+  "build": "5",
+  "date": "YYYY-MM-DDTHH:mm:ss+08:00",
+  "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.3/ZCDroid-1.0.3.ipa",
+  "minimumZCVersion": "2.0.0.25",
+  "notes": "更新说明",
+  "patches": [],
+  "sha256": "9b91b84e6818d0e1175db7f820edd1d5a04f3ecf0a39966f74480d2ff79ed358",
+  "size": 54726909,
+  "version": "1.0.3"
+ },
+ "releases": [
+  {
+   "build": "17",
+   "date": "2026-12-20T05:45:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.16/ZCDroid-1.0.16.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "微信基准轮：补齐微信启动路径缺失的框架类——android.system.Os 全套（stat/access/open/read/write/lseek/fsync/statvfs，文件检查与缓存走通）、android.icu 最小实现（日期/数字格式化、BreakIterator、Calendar/ULocale/TimeZone）、RenderNode、ServiceManager、AnimationHandler、AndroidHttpClient、SSLSockets 等占位与注解。微信 8.0.81 arm64 包静态核查：220 个 arm64 库、崩溃上报库为 arm64（不再走 32 位转译路径）、CSO 压缩库由微信 Java 侧解压后按路径加载、签名自检走核心真证书。含此前全部修复：没声明方向的应用跟随窗口形状（MarcoTV 横屏全宽）、转屏原生窗口同步缩放、崩溃上报库无操作、权限假授权、崩溃诊断。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "345ad5422cdd9630b99f4e4f265a5e9c2cfc3b44a57e987326ec2e306ec933be",
+   "size": 55037445,
+   "version": "1.0.16"
   },
-  "releases": [
-    {
-      "build": "16",
-      "date": "2026-12-20T05:30:00+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.15/ZCDroid-1.0.15.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "没声明方向的应用（unspecified，如 MarcoTV 主界面）改为跟随窗口形状：表面随窗口缩放、应用按真安卓方式重排布局，横屏窗口下全宽横屏呈现，不再固定在启动方向压成竖条。声明方向的应用不变：竖屏应用永远竖屏呈现（横屏窗口下正立居中留边，永不拉伸、永不横置）；横屏应用永远横屏呈现（竖屏窗口下拉伸填满兜底，转动设备即真横屏）；声明 sensor/fullSensor 的应用跟随设备旋转。运行时 setRequestedOrientation 按同一规则映射，释放（unspecified）回到清单分类。含此前全部修复。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "233f9ea5c20e9960399169eac93a20c5d3450512640527edc483e7224a92b544",
-      "size": 54990829,
-      "version": "1.0.15"
-    },
-    {
-      "build": "15",
-      "date": "2026-12-20T05:05:00+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.14/ZCDroid-1.0.14.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "方向策略统一为一条规则——应用保持自己支持的方向：竖屏应用永远竖屏呈现（横屏窗口下正立居中留边，永不拉伸、永不横置）；横屏应用永远横屏呈现（竖屏窗口下拉伸填满兜底，转动设备即真横屏，触摸按拉伸比例精确映射）；只有声明 sensor/fullSensor 的应用跟随设备旋转；没声明方向的应用固定在启动方向。运行时 setRequestedOrientation 按同一规则映射，释放（unspecified）回到清单分类，播放器退出横屏不再卡住。含此前全部修复。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "d37c4bdce33b6e8048f844220c5ea80b33f579f4b450504a762124642de4e113",
-      "size": 54990696,
-      "version": "1.0.14"
-    },
-    {
-      "build": "14",
-      "date": "2026-12-20T04:44:00+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.13/ZCDroid-1.0.13.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "旋转呈现修复：Java 应用转屏时原生窗口与表面同步缩放，2048 转屏不再缩到右下角裁切；跟随设备方向的应用按界面方向正立居中呈现，竖屏锁定应用任何窗口下都正立居中。崩溃上报库（微信 NativeCrash、Bugly、xCrash）原生方法缺失时改为无操作，微信启动不再因 libwechatcrash 注册缺失闪退（应用内无崩溃上报，其余功能照常）。含此前全部修复。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "6f46a3e5482ad9dbfa61137e164118d92e3249754fdf373930db31e72e885770",
-      "size": 54989617,
-      "version": "1.0.13"
-    },
-    {
-      "build": "13",
-      "date": "2026-12-20T02:18:00+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.12/ZCDroid-1.0.12.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "权限假授权：全部运行时权限默认通过（检查、请求、AppOps 与通知/精确闹钟/全文件访问/悬浮窗/电池优化豁免/写设置等特殊门禁一律放行），应用不再因权限流程卡住或闪退。敏感数据只给假空：通讯录、短信/彩信、通话记录、日历返回空数据（列齐全、写入报成功但不保存），绝不读取手机真实数据；IMEI/IMSI/ICCID 与 Android ID 为假但稳定的值，电话号码留空。定位：ZC 已获 iOS 定位授权时给真坐标，未授权时无定位（应用按定位关闭处理）。已装应用列表只含 ZCD 已装的 APK 与核心系统包桩，不含 iOS 应用。含此前全部修复。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "62372411a51823dc24d4f2bbc15cd9f87de63a4cb7b128657977ddd5aa347188",
-      "size": 54989670,
-      "version": "1.0.12"
-    },
-    {
-      "build": "12",
-      "date": "2026-12-20T02:10:00+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.11/ZCDroid-1.0.11.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "横屏误判修复：方向以启动活动的声明为准（此前取清单里第一个声明方向的活动，TV 类应用的播放页横屏声明会把整个应用钉成横屏，手机版应用竖屏用不了）；未声明方向的应用按手机模式跟随窗口（竖屏窗口竖屏、转横屏全屏），方向锁定只对真锁定的应用生效；横屏锁定应用在竖屏窗口里正立留边显示（不再横躺），转到横屏全屏，表面像素尺寸不变。崩溃诊断：日志新增心跳与死亡标记（fsync 落盘），进程被系统杀掉时下次启动能从 zcdroid-prev.log 界定死亡时间与内存占用。含此前全部修复。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "e6f47206377933320a317291a6e0826f406a7e5dc4ea20b3836e68e4a296bd10",
-      "size": 54979838,
-      "version": "1.0.11"
-    },
-    {
-      "build": "11",
-      "date": "2026-12-20T01:45:00+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.10/ZCDroid-1.0.10.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "修复 1.0.9 横屏回归：恢复 1.0.8 的方向钉死——竖屏应用场景锁定竖屏，永远正立显示（1.0.9 放开方向后竖屏应用会跟着转屏、窗口尺寸来回翻转导致画面转圈）。横屏应用在竖屏窗口里旋转填满，转到横屏窗口后同尺寸表面正立填满，旋转不改变表面像素尺寸、不触发引擎 resize。保留 1.0.9 的后台恢复与宿主导航栏返回入口。含此前全部修复。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "6e9d2d216a4199a845a87d40b7248cf213f72cac54e8f7afdc9b11fdbbe88715",
-      "size": 54973338,
-      "version": "1.0.10"
-    },
-    {
-      "build": "10",
-      "date": "2026-12-20T01:31:04+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.9/ZCDroid-1.0.9.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "横屏呈现修复：方向只由宿主决定，核心不再请求场景旋转。横屏应用在竖屏窗口里按手机实际转向旋转填满，转到横屏窗口后同尺寸表面正立填满（旋转不改变表面像素尺寸）；竖屏锁定应用在横屏窗口里居中留黑边正立显示；触摸按呈现模式逆映射。后台恢复：应用切到后台一段时间后回来不再罢工——回到前台时重新认领 JIT、恢复引擎、强制重报表面尺寸与安全区，并监测帧计数，未恢复时自动暂停/恢复循环重试。新增宿主导航栏返回入口 zcdroid://back（单次防抖 KEYCODE_BACK）。含此前全部修复。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "7de616e0d5b7d76ddb707aa59c2b3df201f6b912e9f7e3d34f22a775900a83ee",
-      "size": 54971026,
-      "version": "1.0.9"
-    },
-    {
-      "build": "9",
-      "date": "2026-12-20T00:50:43+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.8/ZCDroid-1.0.8.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "中文语言与系统外观：应用按手机语言显示中文（launch.json 新增可选 locale），跟随系统浅色/深色（新增可选 appearance）。圆角裁切修复（卡片不再直角）。横屏应用旋转呈现铺满全屏，窗口尺寸变化时应用收到配置变更；TV 应用按电视模式布局。状态栏安全区正确上报（顶栏不再压在 iOS 状态栏下）。快速切换应用时 JIT 等待串行重试（最长约 40 秒）。播放中返回的销毁时序按安卓延后（修复 TV 应用返回崩溃）。屏幕边缘返回已移除（系统返回按钮不受影响，edgeBack 字段忽略）。含此前全部修复。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "4f6bdb9b241c183939a28a18ca9faa94e26c867ef429b6fe022e61246e05a28f",
-      "size": 54964627,
-      "version": "1.0.8"
-    },
-    {
-      "build": "8",
-      "date": "2026-12-19T23:47:28+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.7/ZCDroid-1.0.7.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "屏幕边缘返回（双边缘）：左/右边缘向内滑松手即发送安卓 KEYCODE_BACK。Java/Flutter 走原有返回通道；原生引擎（Unity/Cocos/SDL/GameActivity/UE4·NativeActivity/Godot/GameMaker）新增返回入口，经各引擎既有按键注入路径下发。GTA 无返回入口，该引擎不装边缘手势。浮窗模式下顶部拖动条与右下角缩放区不触发返回。launch.json 新增可选 edgeBack 开关（缺省开）。含此前全部修复。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "9866261659d6053ff751450d68c7fb2b4a04a97188ec639e80fa71a3383a7705",
-      "size": 54956854,
-      "version": "1.0.7"
-    },
-    {
-      "build": "7",
-      "date": "2026-12-19T23:38:09+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.6/ZCDroid-1.0.6.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "ICU 数据裁剪修复：此前裁剪误删 langInfo.res 等补充数据，凡启动时碰 Calendar/SimpleDateFormat 的应用（阅读、TV、应用市场、计算器等）都会因 LocaleData 初始化失败退出；现只裁剪语言数据并加必需项门禁。含此前全部修复。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "add92e6eba85d0c46023ef485b6c7b46dec471f5e3f83d0824424502214efe70",
-      "size": 54954627,
-      "version": "1.0.6"
-    },
-    {
-      "build": "6",
-      "date": "2026-12-19T22:07:00+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.5/ZCDroid-1.0.5.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "JIT 区域查找修复：单二进制下翻译层按名查找不到已建立的双映射（符号被裁剪且未导出），引擎误报无可执行内存；改为弱直接引用并导出符号。日志镜像改写宿主 Documents/Logs。",
-      "patches": [],
-      "sha256": "974b7b7906d1b559845241ac446c343fa2ab9fd2dc9bed32ebde24c6332564ce",
-      "size": 54715708,
-      "version": "1.0.5"
-    },
-    {
-      "build": "5",
-      "date": "2026-12-19T21:47:40+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.4/ZCDroid-1.0.4.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "JIT 门控真修复（只认双映射、失败可重试）；日志回环修复；启动屏显示 APK 图标与名称；官方安卓图标（浅色绿底/深色版）。",
-      "patches": [],
-      "sha256": "d032e696dd4f2f5a4ae028afe777352ef8e5d2650b30b431841e731e1806ad00",
-      "size": 54713002,
-      "version": "1.0.4"
-    },
-    {
-      "build": "4",
-      "date": "2026-12-19T21:24:47+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.3/ZCDroid-1.0.3.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "日志封顶：zcdroid.log、镜像日志与 zcdroid-native.log 各上限 4 MB 自动轮转，连续重复行折叠为重复计数，旧版百 MB 级 prev 日志启动时裁到尾部 1 MB。含 1.0.2 全部修复（JIT 门控、package 校验、运行中切换、损坏文案、splits 警告、日志镜像）。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "9b91b84e6818d0e1175db7f820edd1d5a04f3ecf0a39966f74480d2ff79ed358",
-      "size": 54726909,
-      "version": "1.0.3"
-    },
-    {
-      "build": "3",
-      "date": "2026-12-19T21:16:54+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.2/ZCDroid-1.0.2.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "恢复 JIT 门控（启动前等待 JIT 就绪），修复应用启动即退出；package 校验、运行中切换、损坏配置文案、splits 警告；日志镜像到 ZCModules/ZCDroid/Logs。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "b88a9b570be11ede140fbff7f075d20ab50abb546b2cb6cc7459ee1850b368d0",
-      "size": 54720974,
-      "version": "1.0.2"
-    },
-    {
-      "build": "2",
-      "date": "2026-12-19T20:40:22+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.1/ZCDroid-1.0.1.ipa",
-      "minimumZCVersion": "2.0.0.25",
-      "notes": "修复启动路径与 ZC .25 对齐：启动配置改读 Documents/ZCModules/ZCDroid/launch.json（旧路径保留兜底），APK 与数据目录按 ZC .25 的 ZCModules/ZCDroid/Apps/<包名>/ 暂存布局解析；core-manifest.json 只列数据文件（dex×2、ICU、framework-res.apk）的 sha256，Mach-O 不再入清单（ZC 重签名会改其字节、哈希必然失效）。未经真机测试，待 ZC 窗口内验证。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "bd0c2641e8f839f46f604b33fe15b5d00f5c72dc071ff8acf6aaff43f10cc514",
-      "size": 54716276,
-      "version": "1.0.1"
-    },
-    {
-      "build": "1",
-      "date": "2026-12-19T19:45:00+08:00",
-      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.0/ZCDroid-1.0.0.ipa",
-      "minimumZCVersion": "2.0.0.24",
-      "notes": "首个核心版：Husk 转译层极简客体（不含 QEMU/PS4 与外壳），打入补丁 0001 修复 Material 进度指示器崩溃；ICU 与字体已瘦身。未经真机测试，待 ZC 窗口内验证窗口/触摸/JIT。",
-      "patches": [
-        "0001-progressbar-indeterminate-null"
-      ],
-      "sha256": "3bb82456d58353a62a0dbe84303cee0c6885f4b114e040b8c3e555b38ede6512",
-      "size": 54715475,
-      "version": "1.0.0"
-    }
-  ],
-  "schemaVersion": 1,
-  "status": "released",
-  "updateChannel": {
-    "assetNameTemplate": "ZCDroid-{version}.ipa",
-    "manifestURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/ZCDroid/core/version.json",
-    "releaseTagPrefix": "zcdroid-"
+  {
+   "build": "16",
+   "date": "2026-12-20T05:30:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.15/ZCDroid-1.0.15.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "没声明方向的应用（unspecified，如 MarcoTV 主界面）改为跟随窗口形状：表面随窗口缩放、应用按真安卓方式重排布局，横屏窗口下全宽横屏呈现，不再固定在启动方向压成竖条。声明方向的应用不变：竖屏应用永远竖屏呈现（横屏窗口下正立居中留边，永不拉伸、永不横置）；横屏应用永远横屏呈现（竖屏窗口下拉伸填满兜底，转动设备即真横屏）；声明 sensor/fullSensor 的应用跟随设备旋转。运行时 setRequestedOrientation 按同一规则映射，释放（unspecified）回到清单分类。含此前全部修复。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "233f9ea5c20e9960399169eac93a20c5d3450512640527edc483e7224a92b544",
+   "size": 54990829,
+   "version": "1.0.15"
+  },
+  {
+   "build": "15",
+   "date": "2026-12-20T05:05:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.14/ZCDroid-1.0.14.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "方向策略统一为一条规则——应用保持自己支持的方向：竖屏应用永远竖屏呈现（横屏窗口下正立居中留边，永不拉伸、永不横置）；横屏应用永远横屏呈现（竖屏窗口下拉伸填满兜底，转动设备即真横屏，触摸按拉伸比例精确映射）；只有声明 sensor/fullSensor 的应用跟随设备旋转；没声明方向的应用固定在启动方向。运行时 setRequestedOrientation 按同一规则映射，释放（unspecified）回到清单分类，播放器退出横屏不再卡住。含此前全部修复。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "d37c4bdce33b6e8048f844220c5ea80b33f579f4b450504a762124642de4e113",
+   "size": 54990696,
+   "version": "1.0.14"
+  },
+  {
+   "build": "14",
+   "date": "2026-12-20T04:44:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.13/ZCDroid-1.0.13.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "旋转呈现修复：Java 应用转屏时原生窗口与表面同步缩放，2048 转屏不再缩到右下角裁切；跟随设备方向的应用按界面方向正立居中呈现，竖屏锁定应用任何窗口下都正立居中。崩溃上报库（微信 NativeCrash、Bugly、xCrash）原生方法缺失时改为无操作，微信启动不再因 libwechatcrash 注册缺失闪退（应用内无崩溃上报，其余功能照常）。含此前全部修复。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "6f46a3e5482ad9dbfa61137e164118d92e3249754fdf373930db31e72e885770",
+   "size": 54989617,
+   "version": "1.0.13"
+  },
+  {
+   "build": "13",
+   "date": "2026-12-20T02:18:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.12/ZCDroid-1.0.12.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "权限假授权：全部运行时权限默认通过（检查、请求、AppOps 与通知/精确闹钟/全文件访问/悬浮窗/电池优化豁免/写设置等特殊门禁一律放行），应用不再因权限流程卡住或闪退。敏感数据只给假空：通讯录、短信/彩信、通话记录、日历返回空数据（列齐全、写入报成功但不保存），绝不读取手机真实数据；IMEI/IMSI/ICCID 与 Android ID 为假但稳定的值，电话号码留空。定位：ZC 已获 iOS 定位授权时给真坐标，未授权时无定位（应用按定位关闭处理）。已装应用列表只含 ZCD 已装的 APK 与核心系统包桩，不含 iOS 应用。含此前全部修复。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "62372411a51823dc24d4f2bbc15cd9f87de63a4cb7b128657977ddd5aa347188",
+   "size": 54989670,
+   "version": "1.0.12"
+  },
+  {
+   "build": "12",
+   "date": "2026-12-20T02:10:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.11/ZCDroid-1.0.11.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "横屏误判修复：方向以启动活动的声明为准（此前取清单里第一个声明方向的活动，TV 类应用的播放页横屏声明会把整个应用钉成横屏，手机版应用竖屏用不了）；未声明方向的应用按手机模式跟随窗口（竖屏窗口竖屏、转横屏全屏），方向锁定只对真锁定的应用生效；横屏锁定应用在竖屏窗口里正立留边显示（不再横躺），转到横屏全屏，表面像素尺寸不变。崩溃诊断：日志新增心跳与死亡标记（fsync 落盘），进程被系统杀掉时下次启动能从 zcdroid-prev.log 界定死亡时间与内存占用。含此前全部修复。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "e6f47206377933320a317291a6e0826f406a7e5dc4ea20b3836e68e4a296bd10",
+   "size": 54979838,
+   "version": "1.0.11"
+  },
+  {
+   "build": "11",
+   "date": "2026-12-20T01:45:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.10/ZCDroid-1.0.10.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "修复 1.0.9 横屏回归：恢复 1.0.8 的方向钉死——竖屏应用场景锁定竖屏，永远正立显示（1.0.9 放开方向后竖屏应用会跟着转屏、窗口尺寸来回翻转导致画面转圈）。横屏应用在竖屏窗口里旋转填满，转到横屏窗口后同尺寸表面正立填满，旋转不改变表面像素尺寸、不触发引擎 resize。保留 1.0.9 的后台恢复与宿主导航栏返回入口。含此前全部修复。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "6e9d2d216a4199a845a87d40b7248cf213f72cac54e8f7afdc9b11fdbbe88715",
+   "size": 54973338,
+   "version": "1.0.10"
+  },
+  {
+   "build": "10",
+   "date": "2026-12-20T01:31:04+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.9/ZCDroid-1.0.9.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "横屏呈现修复：方向只由宿主决定，核心不再请求场景旋转。横屏应用在竖屏窗口里按手机实际转向旋转填满，转到横屏窗口后同尺寸表面正立填满（旋转不改变表面像素尺寸）；竖屏锁定应用在横屏窗口里居中留黑边正立显示；触摸按呈现模式逆映射。后台恢复：应用切到后台一段时间后回来不再罢工——回到前台时重新认领 JIT、恢复引擎、强制重报表面尺寸与安全区，并监测帧计数，未恢复时自动暂停/恢复循环重试。新增宿主导航栏返回入口 zcdroid://back（单次防抖 KEYCODE_BACK）。含此前全部修复。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "7de616e0d5b7d76ddb707aa59c2b3df201f6b912e9f7e3d34f22a775900a83ee",
+   "size": 54971026,
+   "version": "1.0.9"
+  },
+  {
+   "build": "9",
+   "date": "2026-12-20T00:50:43+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.8/ZCDroid-1.0.8.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "中文语言与系统外观：应用按手机语言显示中文（launch.json 新增可选 locale），跟随系统浅色/深色（新增可选 appearance）。圆角裁切修复（卡片不再直角）。横屏应用旋转呈现铺满全屏，窗口尺寸变化时应用收到配置变更；TV 应用按电视模式布局。状态栏安全区正确上报（顶栏不再压在 iOS 状态栏下）。快速切换应用时 JIT 等待串行重试（最长约 40 秒）。播放中返回的销毁时序按安卓延后（修复 TV 应用返回崩溃）。屏幕边缘返回已移除（系统返回按钮不受影响，edgeBack 字段忽略）。含此前全部修复。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "4f6bdb9b241c183939a28a18ca9faa94e26c867ef429b6fe022e61246e05a28f",
+   "size": 54964627,
+   "version": "1.0.8"
+  },
+  {
+   "build": "8",
+   "date": "2026-12-19T23:47:28+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.7/ZCDroid-1.0.7.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "屏幕边缘返回（双边缘）：左/右边缘向内滑松手即发送安卓 KEYCODE_BACK。Java/Flutter 走原有返回通道；原生引擎（Unity/Cocos/SDL/GameActivity/UE4·NativeActivity/Godot/GameMaker）新增返回入口，经各引擎既有按键注入路径下发。GTA 无返回入口，该引擎不装边缘手势。浮窗模式下顶部拖动条与右下角缩放区不触发返回。launch.json 新增可选 edgeBack 开关（缺省开）。含此前全部修复。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "9866261659d6053ff751450d68c7fb2b4a04a97188ec639e80fa71a3383a7705",
+   "size": 54956854,
+   "version": "1.0.7"
+  },
+  {
+   "build": "7",
+   "date": "2026-12-19T23:38:09+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.6/ZCDroid-1.0.6.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "ICU 数据裁剪修复：此前裁剪误删 langInfo.res 等补充数据，凡启动时碰 Calendar/SimpleDateFormat 的应用（阅读、TV、应用市场、计算器等）都会因 LocaleData 初始化失败退出；现只裁剪语言数据并加必需项门禁。含此前全部修复。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "add92e6eba85d0c46023ef485b6c7b46dec471f5e3f83d0824424502214efe70",
+   "size": 54954627,
+   "version": "1.0.6"
+  },
+  {
+   "build": "6",
+   "date": "2026-12-19T22:07:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.5/ZCDroid-1.0.5.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "JIT 区域查找修复：单二进制下翻译层按名查找不到已建立的双映射（符号被裁剪且未导出），引擎误报无可执行内存；改为弱直接引用并导出符号。日志镜像改写宿主 Documents/Logs。",
+   "patches": [],
+   "sha256": "974b7b7906d1b559845241ac446c343fa2ab9fd2dc9bed32ebde24c6332564ce",
+   "size": 54715708,
+   "version": "1.0.5"
+  },
+  {
+   "build": "5",
+   "date": "2026-12-19T21:47:40+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.4/ZCDroid-1.0.4.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "JIT 门控真修复（只认双映射、失败可重试）；日志回环修复；启动屏显示 APK 图标与名称；官方安卓图标（浅色绿底/深色版）。",
+   "patches": [],
+   "sha256": "d032e696dd4f2f5a4ae028afe777352ef8e5d2650b30b431841e731e1806ad00",
+   "size": 54713002,
+   "version": "1.0.4"
+  },
+  {
+   "build": "4",
+   "date": "2026-12-19T21:24:47+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.3/ZCDroid-1.0.3.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "日志封顶：zcdroid.log、镜像日志与 zcdroid-native.log 各上限 4 MB 自动轮转，连续重复行折叠为重复计数，旧版百 MB 级 prev 日志启动时裁到尾部 1 MB。含 1.0.2 全部修复（JIT 门控、package 校验、运行中切换、损坏文案、splits 警告、日志镜像）。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "9b91b84e6818d0e1175db7f820edd1d5a04f3ecf0a39966f74480d2ff79ed358",
+   "size": 54726909,
+   "version": "1.0.3"
+  },
+  {
+   "build": "3",
+   "date": "2026-12-19T21:16:54+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.2/ZCDroid-1.0.2.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "恢复 JIT 门控（启动前等待 JIT 就绪），修复应用启动即退出；package 校验、运行中切换、损坏配置文案、splits 警告；日志镜像到 ZCModules/ZCDroid/Logs。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "b88a9b570be11ede140fbff7f075d20ab50abb546b2cb6cc7459ee1850b368d0",
+   "size": 54720974,
+   "version": "1.0.2"
+  },
+  {
+   "build": "2",
+   "date": "2026-12-19T20:40:22+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.1/ZCDroid-1.0.1.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "修复启动路径与 ZC .25 对齐：启动配置改读 Documents/ZCModules/ZCDroid/launch.json（旧路径保留兜底），APK 与数据目录按 ZC .25 的 ZCModules/ZCDroid/Apps/<包名>/ 暂存布局解析；core-manifest.json 只列数据文件（dex×2、ICU、framework-res.apk）的 sha256，Mach-O 不再入清单（ZC 重签名会改其字节、哈希必然失效）。未经真机测试，待 ZC 窗口内验证。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "bd0c2641e8f839f46f604b33fe15b5d00f5c72dc071ff8acf6aaff43f10cc514",
+   "size": 54716276,
+   "version": "1.0.1"
+  },
+  {
+   "build": "1",
+   "date": "2026-12-19T19:45:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.0/ZCDroid-1.0.0.ipa",
+   "minimumZCVersion": "2.0.0.24",
+   "notes": "首个核心版：Husk 转译层极简客体（不含 QEMU/PS4 与外壳），打入补丁 0001 修复 Material 进度指示器崩溃；ICU 与字体已瘦身。未经真机测试，待 ZC 窗口内验证窗口/触摸/JIT。",
+   "patches": [
+    "0001-progressbar-indeterminate-null"
+   ],
+   "sha256": "3bb82456d58353a62a0dbe84303cee0c6885f4b114e040b8c3e555b38ede6512",
+   "size": 54715475,
+   "version": "1.0.0"
   }
+ ],
+ "schemaVersion": 1,
+ "status": "released",
+ "updateChannel": {
+  "assetNameTemplate": "ZCDroid-{version}.ipa",
+  "manifestURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/ZCDroid/core/version.json",
+  "releaseTagPrefix": "zcdroid-"
+ }
 }
