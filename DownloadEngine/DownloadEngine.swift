@@ -88,7 +88,13 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
 
     private static let chunkSize: Int64 = 4 * 1024 * 1024
     private static let initialWorkers = 4
-    private static let maxWorkers = 16
+    /// Host-configurable connection ceiling (FluxGo
+    /// 设置→最大连接数). Clamped 4...32; the ramp still
+    /// starts at 4 and only grows while throughput holds.
+    public static var maxConnections: Int = 16 {
+        didSet { maxConnections = min(32, max(4, maxConnections)) }
+    }
+    private static var maxWorkers: Int { maxConnections }
     private static let stallSeconds: TimeInterval = 15
     private static let chunkAttempts = 5
 

@@ -1,0 +1,320 @@
+import Foundation
+import UIKit
+import Network
+import UserNotifications
+
+/// Task queue over the canonical DownloadEngine.
+/// Pause = cancel the calling task (engine keeps chunks
+/// on disk); resume re-requests the same URL+destination
+/// pair and the engine continues from the stopped byte.
+/// Cancel = cancel + drop the partial file and job state.
+@MainActor
+final class DownloadManager: ObservableObject {
+    @Published private(set) var tasks: [DownloadTask] = []
+    @Published var speeds: [UUID: Double] = [:]
+
+    static let appGroup = "group.com.jonny.fluxgo"
+    static let pendingURLKey = "fluxgo.pendingURL"
+
+    private var running: [UUID: Task<Void, Never>] = [:]
+    private var lastPersist = Date.distantPast
+    private let pathMonitor = NWPathMonitor()
+    private var onWiFi = true
+
+    private var documents: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+    var filesDirectory: URL {
+        documents.appending(path: "Downloads", directoryHint: .isDirectory)
+    }
+    private var storeFile: URL {
+        documents.appending(path: "tasks.json", directoryHint: .notDirectory)
+    }
+
+    init() {
+        try? FileManager.default.createDirectory(at: filesDirectory, withIntermediateDirectories: true)
+        load()
+        DownloadEngine.logger = { line in
+            FluxLog.write(line)
+        }
+        DownloadEngine.maxConnections = AppSettings.maxConnections
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let wifi = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
+            Task { @MainActor in
+                guard let self else { return }
+                let wasWiFi = self.onWiFi
+                self.onWiFi = wifi
+                if AppSettings.wifiOnly {
+                    if !wifi {
+                        for task in self.tasks where task.state == .downloading {
+                            self.pause(task.id)
+                        }
+                    } else if !wasWiFi {
+                        for task in self.tasks where task.state == .paused {
+                            self.start(task.id)
+                        }
+                    }
+                }
+            }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "fluxgo.path"))
+        // Anything that was mid-flight when the process died
+        // comes back paused; the engine reconciles its own
+        // chunk state on the next request.
+        var changed = false
+        for i in tasks.indices where tasks[i].state == .downloading || tasks[i].state == .waiting {
+            tasks[i].state = .paused
+            changed = true
+        }
+        if changed { persist() }
+        checkPendingSharedURL()
+    }
+
+    // MARK: Intake
+
+    @discardableResult
+    func add(url: URL) -> DownloadTask {
+        let name = uniqueFileName(LinkParser.suggestedFileName(for: url))
+        let task = DownloadTask(
+            id: UUID(), urlString: url.absoluteString, fileName: name,
+            state: .waiting, bytesWritten: 0, totalBytes: -1,
+            createdAt: Date(), finishedAt: nil, errorMessage: nil
+        )
+        tasks.insert(task, at: 0)
+        persist()
+        start(task.id)
+        return task
+    }
+
+    func checkPendingSharedURL() {
+        guard let defaults = UserDefaults(suiteName: Self.appGroup),
+              let pending = defaults.string(forKey: Self.pendingURLKey),
+              let url = LinkParser.extractURL(from: pending) else { return }
+        defaults.removeObject(forKey: Self.pendingURLKey)
+        add(url: url)
+    }
+
+    func clipboardURL() -> URL? {
+        if let url = UIPasteboard.general.url,
+           let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+            return url
+        }
+        guard let text = UIPasteboard.general.string else { return nil }
+        return LinkParser.extractURL(from: text)
+    }
+
+    // MARK: Control
+
+    func start(_ id: UUID) {
+        guard running[id] == nil, let index = tasks.firstIndex(where: { $0.id == id }),
+              let url = tasks[index].url else { return }
+        if AppSettings.wifiOnly && !onWiFi {
+            tasks[index].state = .paused
+            tasks[index].errorMessage = "等待 Wi-Fi"
+            persist()
+            return
+        }
+        DownloadEngine.maxConnections = AppSettings.maxConnections
+        tasks[index].state = .downloading
+        tasks[index].errorMessage = nil
+        persist()
+        let destination = fileURL(for: tasks[index])
+        running[id] = Task { [weak self] in
+            do {
+                try await DownloadEngine.shared.download(from: url, to: destination) { progress in
+                    self?.apply(progress, to: id)
+                }
+                self?.finish(id, error: nil)
+            } catch is CancellationError {
+                self?.finish(id, error: nil, cancelled: true)
+            } catch {
+                self?.finish(id, error: error)
+            }
+        }
+    }
+
+    func pause(_ id: UUID) {
+        running[id]?.cancel()
+        running[id] = nil
+        if let index = tasks.firstIndex(where: { $0.id == id }), tasks[index].state == .downloading {
+            tasks[index].state = .paused
+            speeds[id] = 0
+            persist()
+        }
+    }
+
+    func resume(_ id: UUID) {
+        start(id)
+    }
+
+    func retry(_ id: UUID) {
+        start(id)
+    }
+
+    /// Cancel and delete: partial file and engine job state
+    /// go away, so nothing half-downloaded lingers.
+    func cancelAndDelete(_ id: UUID) {
+        running[id]?.cancel()
+        running[id] = nil
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let task = tasks[index]
+        try? FileManager.default.removeItem(at: fileURL(for: task))
+        discardEngineJobs(destination: fileURL(for: task))
+        tasks.remove(at: index)
+        speeds[id] = nil
+        persist()
+    }
+
+    func deleteCompleted(_ id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        try? FileManager.default.removeItem(at: fileURL(for: tasks[index]))
+        discardEngineJobs(destination: fileURL(for: tasks[index]))
+        tasks.remove(at: index)
+        persist()
+    }
+
+    /// Drops every unfinished task's chunk cache and
+    /// resets its progress; completed files are untouched.
+    func clearPartialCache() {
+        for task in tasks where task.state != .completed {
+            running[task.id]?.cancel()
+            running[task.id] = nil
+        }
+        let root = documents.appending(path: "Downloads/DownloadEngine", directoryHint: .isDirectory)
+        try? FileManager.default.removeItem(at: root)
+        for i in tasks.indices where tasks[i].state != .completed {
+            tasks[i].bytesWritten = 0
+            if tasks[i].state == .downloading || tasks[i].state == .waiting {
+                tasks[i].state = .paused
+            }
+            speeds[tasks[i].id] = 0
+        }
+        persist()
+    }
+
+    func fileURL(for task: DownloadTask) -> URL {
+        filesDirectory.appending(path: task.fileName, directoryHint: .notDirectory)
+    }
+
+    func fileExists(_ task: DownloadTask) -> Bool {
+        FileManager.default.fileExists(atPath: fileURL(for: task).path)
+    }
+
+    var activeTasks: [DownloadTask] { tasks.filter { $0.state != .completed } }
+    var completedTasks: [DownloadTask] { tasks.filter { $0.state == .completed } }
+
+    // MARK: Engine callbacks
+
+    private func apply(_ progress: DownloadProgress, to id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        tasks[index].bytesWritten = progress.bytesWritten
+        if progress.totalBytes > 0 { tasks[index].totalBytes = progress.totalBytes }
+        speeds[id] = progress.speed
+        if Date().timeIntervalSince(lastPersist) > 2 {
+            lastPersist = Date()
+            persist()
+        }
+    }
+
+    private func finish(_ id: UUID, error: Error?, cancelled: Bool = false) {
+        running[id] = nil
+        speeds[id] = 0
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        if cancelled {
+            if tasks[index].state == .downloading { tasks[index].state = .paused }
+        } else if let error {
+            tasks[index].state = .failed
+            tasks[index].errorMessage = error.localizedDescription
+        } else {
+            tasks[index].state = .completed
+            tasks[index].finishedAt = Date()
+            notifyCompletion(tasks[index])
+            if tasks[index].totalBytes > 0 {
+                tasks[index].bytesWritten = tasks[index].totalBytes
+            } else if let size = try? FileManager.default.attributesOfItem(atPath: fileURL(for: tasks[index]).path)[.size] as? Int64 {
+                tasks[index].totalBytes = size
+                tasks[index].bytesWritten = size
+            }
+        }
+        persist()
+    }
+
+    private func notifyCompletion(_ task: DownloadTask) {
+        guard AppSettings.notifications else { return }
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "下载完成"
+            content.body = task.fileName
+            content.sound = .default
+            let request = UNNotificationRequest(identifier: "fluxgo-\(task.id.uuidString)", content: content, trigger: nil)
+            center.add(request)
+        }
+    }
+
+    // MARK: Persistence
+
+    private func load() {
+        guard let data = try? Data(contentsOf: storeFile),
+              let decoded = try? JSONDecoder().decode([DownloadTask].self, from: data) else { return }
+        tasks = decoded
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(tasks) else { return }
+        try? data.write(to: storeFile, options: .atomic)
+    }
+
+    private func uniqueFileName(_ name: String) -> String {
+        let fm = FileManager.default
+        let ext = (name as NSString).pathExtension
+        let stem = (name as NSString).deletingPathExtension
+        var candidate = name
+        var counter = 1
+        while fm.fileExists(atPath: filesDirectory.appending(path: candidate).path)
+                || tasks.contains(where: { $0.fileName == candidate }) {
+            counter += 1
+            candidate = ext.isEmpty ? "\(stem) (\(counter))" : "\(stem) (\(counter)).\(ext)"
+        }
+        return candidate
+    }
+
+    /// Removes engine job folders for a destination (the
+    /// engine keeps them for resume; cancel/delete drops
+    /// them so a later same-name download starts clean).
+    private func discardEngineJobs(destination: URL) {
+        let root = documents.appending(path: "Downloads/DownloadEngine", directoryHint: .isDirectory)
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: root.path) else { return }
+        struct Record: Decodable { var destination: String }
+        for entry in entries {
+            let dir = root.appending(path: entry, directoryHint: .isDirectory)
+            let file = dir.appending(path: "job.json", directoryHint: .notDirectory)
+            guard let data = try? Data(contentsOf: file),
+                  let record = try? JSONDecoder().decode(Record.self, from: data),
+                  record.destination == destination.path else { continue }
+            try? FileManager.default.removeItem(at: dir)
+        }
+    }
+}
+
+enum FluxLog {
+    private static let queue = DispatchQueue(label: "fluxgo.log")
+    static func write(_ line: String) {
+        queue.async {
+            let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appending(path: "Logs", directoryHint: .isDirectory)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let file = dir.appending(path: "FluxGo.log", directoryHint: .notDirectory)
+            let stamp = ISO8601DateFormatter().string(from: Date())
+            let text = "[\(stamp)] \(line)\n"
+            if let handle = try? FileHandle(forWritingTo: file) {
+                handle.seekToEndOfFile()
+                handle.write(Data(text.utf8))
+                try? handle.close()
+            } else {
+                try? text.write(to: file, atomically: true, encoding: .utf8)
+            }
+        }
+    }
+}
