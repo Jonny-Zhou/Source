@@ -585,10 +585,16 @@ struct SourceIconView: View {
 struct StatePillButton: View {
     var state: AppInstallState
     var speed: Double = 0
+    /// Compact sizing for the two-column grid cards, whose right
+    /// column is ~110pt wide: smaller type and narrower progress
+    /// capsules so nothing overflows the card edge.
+    var compact: Bool = false
     var action: () -> Void
     /// Long-press on a download capsule cancels (tap toggles
     /// pause/resume via `action`).
     var cancelAction: (() -> Void)? = nil
+
+    private var capsuleHeight: CGFloat { compact ? 26 : 30 }
 
     private var isTransfer: Bool {
         switch state {
@@ -603,7 +609,7 @@ struct StatePillButton: View {
                 if case .preparing(let progress) = state {
                     preparingCapsule(progress: progress)
                 } else if case .queued = state {
-                    ProgressCapsuleView(progress: 0, text: "等待中", width: 76, height: 30)
+                    ProgressCapsuleView(progress: 0, text: "等待中", width: compact ? 64 : 76, height: capsuleHeight)
                 } else if case .downloading(let progress) = state {
                     fillCapsule(progress: progress)
                 } else if case .paused(let progress) = state {
@@ -620,17 +626,17 @@ struct StatePillButton: View {
                             .font(.system(size: 11, weight: .semibold))
                         Text(state.buttonTitle)
                     }
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: compact ? 13 : 15, weight: .semibold))
                     .foregroundStyle(Color.orange)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, compact ? 11 : 14)
+                    .padding(.vertical, compact ? 5 : 7)
                     .background(Color.orange.opacity(0.14), in: Capsule())
                 } else {
                     Text(state.buttonTitle)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: compact ? 13 : 15, weight: .semibold))
                         .foregroundStyle(foreground)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 7)
+                        .padding(.horizontal, compact ? 12 : 16)
+                        .padding(.vertical, compact ? 5 : 7)
                         .background(background, in: Capsule())
                 }
             }
@@ -656,10 +662,10 @@ struct StatePillButton: View {
                 .font(.system(size: 11, weight: .semibold))
             Text(state.buttonTitle)
         }
-        .font(.system(size: 15, weight: .semibold))
+        .font(.system(size: compact ? 13 : 15, weight: .semibold))
         .foregroundStyle(Color.red)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .padding(.horizontal, compact ? 11 : 14)
+        .padding(.vertical, compact ? 5 : 7)
         .background(Color.red.opacity(0.14), in: Capsule())
     }
 
@@ -668,7 +674,7 @@ struct StatePillButton: View {
     private func preparingCapsule(progress: Double) -> some View {
         let clamped = min(max(progress, 0), 1)
         let text = clamped > 0 ? "\(Int(clamped * 100))% · 连接中" : "连接中…"
-        return ProgressCapsuleView(progress: clamped, text: text, width: clamped > 0 ? 122 : 84, height: 30)
+        return ProgressCapsuleView(progress: clamped, text: text, width: clamped > 0 ? (compact ? 100 : 122) : (compact ? 70 : 84), height: capsuleHeight)
     }
 
     /// Paused capsule: same fill, frozen, with a resume affordance.
@@ -680,8 +686,8 @@ struct StatePillButton: View {
             symbol: "play.fill",
             fillColor: Color.primary.opacity(0.62),
             filledTextColor: Color(uiColor: .systemBackground),
-            width: 76,
-            height: 30
+            width: compact ? 64 : 76,
+            height: capsuleHeight
         )
     }
 
@@ -698,8 +704,8 @@ struct StatePillButton: View {
             ProgressCapsuleView(
                 progress: Self.installFill(elapsed: elapsed),
                 text: "安装中… \(Format.elapsed(elapsed))",
-                width: 118,
-                height: 30,
+                width: compact ? 100 : 118,
+                height: capsuleHeight,
                 fillAnimation: .linear(duration: 1.0)
             )
         }
@@ -718,8 +724,8 @@ struct StatePillButton: View {
         return ProgressCapsuleView(
             progress: clamped,
             text: capsuleText(clamped),
-            width: speed > 0 ? 122 : 76,
-            height: 30
+            width: speed > 0 ? (compact ? 100 : 122) : (compact ? 64 : 76),
+            height: capsuleHeight
         )
     }
 
@@ -941,6 +947,96 @@ struct SourceChip: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(Color.primary.opacity(0.06), in: Capsule())
+    }
+}
+
+/// Status ring under the icon on compact grid cards:
+/// ↓ not installed · ↑ update available · ✓ installed ·
+/// arc = transfer progress · ! failed · lock = needs unlock.
+struct StatusRingView: View {
+    var state: AppInstallState
+    var size: CGFloat = 24
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.primary.opacity(0.16), lineWidth: 2)
+            arc
+            glyph
+        }
+        .frame(width: size, height: size)
+    }
+
+    @ViewBuilder
+    private var arc: some View {
+        switch state {
+        case .downloading(let progress), .preparing(let progress):
+            progressArc(progress, color: Color(red: 0.0, green: 0.42, blue: 0.47))
+        case .paused(let progress):
+            progressArc(progress, color: Color.primary.opacity(0.45))
+        case .installing(let since):
+            TimelineView(.periodic(from: since, by: 1)) { context in
+                progressArc(StatePillButton.installFill(elapsed: context.date.timeIntervalSince(since)),
+                            color: Color(red: 0.0, green: 0.42, blue: 0.47))
+            }
+        case .notInstalled:
+            fullArc(Color.secondary.opacity(0.55))
+        case .updateAvailable:
+            fullArc(Color(red: 0.0, green: 0.45, blue: 0.95))
+        case .installed:
+            fullArc(Color.green)
+        case .installFailed, .downloadFailed:
+            fullArc(Color.red)
+        case .locked:
+            fullArc(Color.orange)
+        case .queued:
+            fullArc(Color.secondary.opacity(0.35))
+        }
+    }
+
+    private func fullArc(_ color: Color) -> some View {
+        Circle().stroke(color, lineWidth: 2)
+    }
+
+    private func progressArc(_ progress: Double, color: Color) -> some View {
+        Circle()
+            .trim(from: 0, to: min(max(progress, 0.02), 1))
+            .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+    }
+
+    @ViewBuilder
+    private var glyph: some View {
+        switch state {
+        case .notInstalled:
+            Image(systemName: "arrow.down")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.secondary)
+        case .updateAvailable:
+            Image(systemName: "arrow.up")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
+        case .installed:
+            Image(systemName: "checkmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Color.green)
+        case .downloading, .preparing, .installing, .queued:
+            Circle()
+                .fill(Color(red: 0.0, green: 0.42, blue: 0.47))
+                .frame(width: 4, height: 4)
+        case .paused:
+            Image(systemName: "play.fill")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(.secondary)
+        case .installFailed, .downloadFailed:
+            Image(systemName: "exclamationmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Color.red)
+        case .locked:
+            Image(systemName: "lock.fill")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(Color.orange)
+        }
     }
 }
 

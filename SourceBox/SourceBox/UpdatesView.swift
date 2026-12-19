@@ -223,30 +223,40 @@ struct UpdatesView: View {
         let reason = store.isIgnored(entry)
             ? "已忽略此应用"
             : "已跳过 \(store.skippedVersion(entry) ?? best.latest?.version ?? "")"
-        return VStack(spacing: 6) {
-            AppIconView(iconURL: best.app.iconURL, name: best.app.name, tint: best.app.tintColor ?? best.sourceTint, size: 44, cornerRadius: 11)
-            VStack(spacing: 1) {
+        return HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 5) {
+                AppIconView(iconURL: best.app.iconURL, name: best.app.name, tint: best.app.tintColor ?? best.sourceTint, size: 56, cornerRadius: 13)
+                StatusRingView(state: store.installState(for: entry, downloads: downloads))
+                    .frame(width: 56)
+            }
+            VStack(alignment: .leading, spacing: 0) {
                 Text(entry.app.name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 19, alignment: .leading)
                 Text(reason)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
+                    .padding(.top, 2)
+                Spacer(minLength: 6)
+                Button("恢复") {
+                    store.unignoreApp(entry)
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Color(red: 0.88, green: 0.93, blue: 1.0), in: Capsule())
+                .buttonStyle(.plain)
+                .frame(height: 30, alignment: .leading)
             }
-            Button("恢复") {
-                store.unignoreApp(entry)
-            }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .background(Color(red: 0.88, green: 0.93, blue: 1.0), in: Capsule())
-            .buttonStyle(.plain)
+            .frame(maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .topLeading)
         .appCardStyle(cornerRadius: 18)
     }
 
@@ -325,36 +335,48 @@ struct UpdatesView: View {
     private func updateCell(_ entry: CatalogApp) -> some View {
         let installed = store.installedApp(for: entry)
         let best = entry.bestEntry
-        return VStack(spacing: 6) {
-            AppIconView(iconURL: best.app.iconURL, name: best.app.name, tint: best.app.tintColor ?? best.sourceTint, size: 48, cornerRadius: 12)
-            VStack(spacing: 2) {
-                Text(entry.app.name)
-                    .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(1)
-                Text("\(installed?.version ?? "?") → \(best.latest?.version ?? "?")")
+        // Same compact aligned layout as CatalogGridCell: ring
+        // centered under the icon, right column on one left edge,
+        // button pinned to a shared baseline. The ignore menu
+        // rides the name row's trailing edge.
+        return HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 5) {
+                AppIconView(iconURL: best.app.iconURL, name: best.app.name, tint: best.app.tintColor ?? best.sourceTint, size: 56, cornerRadius: 13)
+                StatusRingView(state: store.installState(for: entry, downloads: downloads))
+                    .frame(width: 56)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 4) {
+                    Text(entry.app.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    ignoreMenu(entry)
+                }
+                .frame(maxWidth: .infinity, minHeight: 19, alignment: .leading)
+                Text("\(installed?.version ?? "?") → \(best.latest?.version ?? "?") · \(Format.bytes(best.latest?.size))\(store.isGitHubEntry(entry) ? " · GitHub" : "")")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Text(Format.bytes(best.latest?.size))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                SourceChip(text: best.sourceName, tint: best.sourceTint)
+                    .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
+                    .padding(.top, 2)
                 if let message = store.installState(for: entry, downloads: downloads).failureMessage {
                     Text(message)
                         .font(.system(size: 10))
                         .foregroundStyle(.red)
                         .lineLimit(2)
-                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 2)
                 }
+                Spacer(minLength: 6)
+                EntryActionButton(entry: entry, compact: true)
+                    .frame(height: 30, alignment: .leading)
             }
-            HStack(spacing: 8) {
-                EntryActionButton(entry: entry)
-                ignoreMenu(entry)
-            }
+            .frame(maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .topLeading)
         .appCardStyle()
     }
 }

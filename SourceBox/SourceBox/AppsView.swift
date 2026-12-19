@@ -213,6 +213,7 @@ struct EntryActionButton: View {
     @EnvironmentObject private var store: SourceStore
     @EnvironmentObject private var downloads: DownloadEngine
     var entry: CatalogApp
+    var compact: Bool = false
     @State private var showUnlock = false
 
     private var activeJob: DownloadJob? {
@@ -225,7 +226,7 @@ struct EntryActionButton: View {
     }
 
     var body: some View {
-        StatePillButton(state: store.installState(for: entry, downloads: downloads), speed: currentSpeed, action: {
+        StatePillButton(state: store.installState(for: entry, downloads: downloads), speed: currentSpeed, compact: compact, action: {
             // Tap on a transfer capsule toggles pause/resume; cancel
             // lives on long-press.
             if let job = activeJob {
@@ -452,30 +453,45 @@ struct CatalogGridCell: View {
     @State private var pendingUninstall: InstalledApp?
 
     var body: some View {
-        VStack(spacing: 7) {
-            AppIconView(iconURL: entry.app.iconURL, name: entry.app.name, tint: entry.app.tintColor ?? entry.sourceTint, size: 54, cornerRadius: 13)
-            VStack(spacing: 2) {
+        // Compact grid card (Jonny 07:32/07:47): icon left with the
+        // status ring centered under it; right column name →
+        // version·size → button, all on one left edge. Fixed line
+        // heights + a bottom-pinned button keep every card's
+        // button baseline identical; card height 104pt.
+        HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 5) {
+                AppIconView(iconURL: entry.app.iconURL, name: entry.app.name, tint: entry.app.tintColor ?? entry.sourceTint, size: 56, cornerRadius: 13)
+                StatusRingView(state: store.installState(for: entry, downloads: downloads))
+                    .frame(width: 56)
+            }
+            VStack(alignment: .leading, spacing: 0) {
                 Text(entry.app.name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 19, alignment: .leading)
                 Text(versionLine)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                SourceChip(text: entry.sourceSummary, tint: entry.bestEntry.sourceTint)
+                    .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
+                    .padding(.top, 2)
                 if let message = store.installState(for: entry, downloads: downloads).failureMessage {
                     Text(message)
                         .font(.system(size: 10))
                         .foregroundStyle(.red)
                         .lineLimit(2)
-                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 2)
                 }
+                Spacer(minLength: 6)
+                EntryActionButton(entry: entry, compact: true)
+                    .frame(height: 30, alignment: .leading)
             }
-            EntryActionButton(entry: entry)
+            .frame(maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, minHeight: 158)
-        .padding(.vertical, 12)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .topLeading)
         .appCardStyle()
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture { showDetail = true }
