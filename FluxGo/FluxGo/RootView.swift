@@ -17,28 +17,18 @@ struct RootView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            TabView(selection: $selectedTab) {
-                NavigationStack {
-                    DownloadsView()
-                }
-                .tag(0)
-
-                NavigationStack {
-                    BrowserView(model: browser)
-                }
-                .tag(1)
-
-                NavigationStack {
-                    FilesView()
-                }
-                .tag(2)
-
-                NavigationStack {
-                    SettingsView()
-                }
-                .tag(3)
+            // Manual page switch instead of TabView: a TabView
+            // keeps its own (iOS 26 floating) tab-bar container
+            // alive even with the tab bar hidden, which showed
+            // as a second bar under the Dock. All four pages
+            // stay in the hierarchy so their state survives
+            // switching, exactly like TabView did.
+            ZStack {
+                page(0) { NavigationStack { DownloadsView() } }
+                page(1) { NavigationStack { BrowserView(model: browser) } }
+                page(2) { NavigationStack { FilesView() } }
+                page(3) { NavigationStack { SettingsView() } }
             }
-            .toolbarVisibility(.hidden, for: .tabBar)
             // Keep list content clear of the floating Dock.
             .safeAreaPadding(.bottom, 96)
 
@@ -62,6 +52,18 @@ struct RootView: View {
                 browser.load(url)
             }
         }
+    }
+
+    /// One tab page: always in the hierarchy (state kept),
+    /// only the selected one visible and interactive.
+    @ViewBuilder
+    private func page<Content: View>(_ tag: Int, @ViewBuilder content: () -> Content) -> some View {
+        let active = selectedTab == tag
+        content()
+            .opacity(active ? 1 : 0)
+            .allowsHitTesting(active)
+            .accessibilityHidden(!active)
+            .zIndex(active ? 1 : 0)
     }
 }
 
