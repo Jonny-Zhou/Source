@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.17",
+  "latest": "1.0.18",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,17 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "19",
+      "date": "2026-12-20T07:59:00+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.18/ZCDroid-1.0.18.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "顶部安全区与灵动岛对齐：上报给应用的顶部内边距去掉 24pt 封顶，宿主（ZC .36）送来的设备安全区原样上报（iPhone 15 Pro Max 为 59pt），应用内容顶边从实测的 24.0pt 移到安全区以下，标题不再与灵动岛（下缘 46.9pt）重叠；宿主内边距更小时保留 24pt 下限（浮动窗口、无刘海机型仍有安卓状态栏高度）。日志行同时报宿主值与上报值。\n沉浸栏取色补全：bar-colors.json 新增 statusBarColorSet/navigationBarColorSet（应用是否显式调用 setStatusBarColor/setNavigationBarColor）与 sampledTopColor/sampledBottomColor——核心在呈现帧时（至多每秒两次）采样状态栏内边距下方的首行内容色与导航栏内边距上方的末行内容色，颜色明显变化才重写文件；宿主显式声明色优先，未声明时用采样色。\n含 1.0.17 全部修复（横屏偏移、常用应用基准轮、切换与前后台生命周期、崩溃诊断）。",
+      "patches": [],
+      "sha256": "eec7937ec62ba9ca6d19fd688c7b91783a0d76a7a0b5521a0abac2a84a81d9f1",
+      "size": 55070247,
+      "version": "1.0.18"
+    },
     {
       "build": "18",
       "date": "2026-12-20T06:40:00+08:00",
