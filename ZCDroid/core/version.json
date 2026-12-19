@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.12",
+  "latest": "1.0.13",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,19 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "14",
+      "date": "2026-12-20T04:44:00+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.13/ZCDroid-1.0.13.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "旋转呈现修复：Java 应用转屏时原生窗口与表面同步缩放，2048 转屏不再缩到右下角裁切；跟随设备方向的应用按界面方向正立居中呈现，竖屏锁定应用任何窗口下都正立居中。崩溃上报库（微信 NativeCrash、Bugly、xCrash）原生方法缺失时改为无操作，微信启动不再因 libwechatcrash 注册缺失闪退（应用内无崩溃上报，其余功能照常）。含此前全部修复。",
+      "patches": [
+        "0001-progressbar-indeterminate-null"
+      ],
+      "sha256": "6f46a3e5482ad9dbfa61137e164118d92e3249754fdf373930db31e72e885770",
+      "size": 54989617,
+      "version": "1.0.13"
+    },
     {
       "build": "13",
       "date": "2026-12-20T02:18:00+08:00",

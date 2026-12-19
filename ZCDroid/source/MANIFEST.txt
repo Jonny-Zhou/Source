@@ -1,4 +1,4 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 8a2c261，核心 1.0.12）
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ ef5e4cd，核心 1.0.13）
 # 共 3641 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
@@ -3416,7 +3416,7 @@
   src/translation-layer-next/husk-tl-dvm-sensors.m
   src/translation-layer-next/husk-tl-dvm-sqlite.c
   src/translation-layer-next/husk-tl-dvm-web.m
-  src/translation-layer-next/husk-tl-dvm.c
+* src/translation-layer-next/husk-tl-dvm.c
   src/translation-layer-next/husk-tl-dvm.h
   src/translation-layer-next/husk-tl-egl-es31.inc
   src/translation-layer-next/husk-tl-egl.c
