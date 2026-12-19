@@ -24,8 +24,12 @@ enum ContainerKind: String, CaseIterable, Sendable {
 }
 
 enum DispatchOutcome: Sendable {
-    case sentToZeus(requestID: UUID)
-    case openedDeepLink(container: ContainerKind)
+    /// `realBundleID` is the IPA's own CFBundleIdentifier —
+    /// the install identity. Source-declared bundle IDs can be
+    /// placeholders (91Sign's sb.store.*), so every outcome
+    /// carries the real ID for the store's alias map.
+    case sentToZeus(requestID: UUID, realBundleID: String?)
+    case openedDeepLink(container: ContainerKind, realBundleID: String?)
     /// LiveContainer hand-off: the IPA sits in the host's
     /// Documents/SourceBoxStaging and the host install entry
     /// was opened. Completion is confirmed by polling the
@@ -33,15 +37,24 @@ enum DispatchOutcome: Sendable {
     /// host UI must run the install (a guest opening the
     /// install link only gets LC's "restart to install"
     /// alert), so the message names the picker step.
-    case handedToHost(container: ContainerKind, classicHostUI: Bool, stagedFileName: String?)
+    case handedToHost(container: ContainerKind, classicHostUI: Bool, stagedFileName: String?, realBundleID: String?)
     case shared
     case failed(String)
+
+    var realBundleID: String? {
+        switch self {
+        case .sentToZeus(_, let real): return real
+        case .openedDeepLink(_, let real): return real
+        case .handedToHost(_, _, _, let real): return real
+        case .shared, .failed: return nil
+        }
+    }
 
     var message: String {
         switch self {
         case .sentToZeus: return "已发送到 zContainer，等待安装确认"
-        case .openedDeepLink(let c): return "已发送到 \(c.displayName) 安装"
-        case .handedToHost(let c, let classicHostUI, let stagedFileName):
+        case .openedDeepLink(let c, _): return "已发送到 \(c.displayName) 安装"
+        case .handedToHost(let c, let classicHostUI, let stagedFileName, _):
             if classicHostUI {
                 return "已交给 \(c.displayName)：请在 \(c.displayName) 界面点左上角 + → 从文件安装，选择 SourceBoxStaging 里的 \(stagedFileName ?? "安装包")"
             }
@@ -577,21 +590,31 @@ final class ContainerBridge {
     }
 
     func dispatch(fileURL: URL, app: CatalogApp, version: AltVersion, installed: InstalledApp?, to container: ContainerKind, willHandOff: (@MainActor (String?) -> Void)? = nil) async -> DispatchOutcome {
-        if app.app.bundleIdentifier == SelfUpdate.bundleID {
+        // Install identity is the IPA's own bundle ID. The
+        // source-declared ID is only a catalog key: some
+        // sources (91Sign) declare placeholder IDs
+        // (sb.store.*) that never match the package, and
+        // handing the placeholder to the host made it reject
+        // the install ("Zeus 发送的是 com.tfourj.Palladium，
+        // 而不是 sb.store.…", Jonny 2026-12-20).
+        let realBID = IPAInspector.inspect(fileURL)?.bundleIdentifier
+        if app.app.bundleIdentifier == SelfUpdate.bundleID || realBID == SelfUpdate.bundleID {
             return await dispatchSelfUpdate(fileURL: fileURL, version: version.version, build: version.buildVersion, downloadURL: version.downloadURL, installed: installed, willHandOff: willHandOff)
         }
+        let installBID = realBID ?? app.app.bundleIdentifier
         switch container {
         case .zContainer:
-            if let outcome = await dispatchViaZeus(fileURL: fileURL, app: app, version: version, installed: installed) {
+            if let outcome = await dispatchViaZeus(fileURL: fileURL, bundleID: installBID, name: app.app.name, installed: installed, realBundleID: realBID) {
                 return outcome
             }
-            return await dispatchViaLocalServer(fileURL: fileURL, container: .zContainer)
+            return await dispatchViaLocalServer(fileURL: fileURL, container: .zContainer, realBundleID: realBID)
         case .liveContainer:
             return await dispatchViaLiveContainer(
                 fileURL: fileURL,
-                bundleID: app.app.bundleIdentifier,
+                bundleID: installBID,
                 version: version.version,
                 downloadURL: version.downloadURL,
+                realBundleID: realBID,
                 willHandOff: willHandOff
             )
         }
@@ -610,16 +633,17 @@ final class ContainerBridge {
         switch container {
         case .zContainer:
             if let bundleID,
-               let outcome = await dispatchViaZeus(fileURL: fileURL, bundleID: bundleID, name: name, installed: installed) {
+               let outcome = await dispatchViaZeus(fileURL: fileURL, bundleID: bundleID, name: name, installed: installed, realBundleID: bundleID) {
                 return outcome
             }
-            return await dispatchViaLocalServer(fileURL: fileURL, container: .zContainer)
+            return await dispatchViaLocalServer(fileURL: fileURL, container: .zContainer, realBundleID: bundleID)
         case .liveContainer:
             return await dispatchViaLiveContainer(
                 fileURL: fileURL,
                 bundleID: bundleID ?? "link",
                 version: version ?? "",
                 downloadURL: downloadURL,
+                realBundleID: bundleID,
                 willHandOff: willHandOff
             )
         }
@@ -655,6 +679,7 @@ final class ContainerBridge {
                 bundleID: SelfUpdate.bundleID,
                 version: version ?? "",
                 downloadURL: downloadURL,
+                realBundleID: SelfUpdate.bundleID,
                 willHandOff: willHandOff
             )
         case .standalone:
@@ -694,7 +719,7 @@ final class ContainerBridge {
     //
     // Every step lands in Downloads/install.log.
 
-    private func dispatchViaLiveContainer(fileURL: URL, bundleID: String, version: String, downloadURL: String?, willHandOff: (@MainActor (String?) -> Void)?) async -> DispatchOutcome {
+    private func dispatchViaLiveContainer(fileURL: URL, bundleID: String, version: String, downloadURL: String?, realBundleID: String?, willHandOff: (@MainActor (String?) -> Void)?) async -> DispatchOutcome {
         let host = hostInfo
         let log = InstallLog()
         log.add("LC hand-off bid=\(bundleID) version=\(version) mode=\(host.isLiveProcess ? "liveprocess" : "classic") hostBID=\(host.hostBundleID ?? "?") scheme=\(host.scheme) hostHome=\(host.hostHome?.path ?? "nil")")
@@ -709,12 +734,12 @@ final class ContainerBridge {
             // link carries the install as before.
             log.add("no host home -> local server fallback")
             log.write()
-            return await dispatchViaLocalServer(fileURL: fileURL, container: .liveContainer)
+            return await dispatchViaLocalServer(fileURL: fileURL, container: .liveContainer, realBundleID: realBundleID)
         }
 
         if host.isLiveProcess {
             // Channel A: loopback.
-            if let outcome = await openHostInstallLink(fileURL: fileURL, host: host, log: log) {
+            if let outcome = await openHostInstallLink(fileURL: fileURL, host: host, log: log, realBundleID: realBundleID) {
                 log.write()
                 return outcome
             }
@@ -722,7 +747,7 @@ final class ContainerBridge {
             if let downloadURL, let origin = URL(string: downloadURL),
                origin.scheme == "http" || origin.scheme == "https" {
                 log.add("channel B origin \(origin.scheme ?? "")://\(origin.host ?? "")")
-                if let outcome = await openInstallLink(urlString: downloadURL, host: host, log: log) {
+                if let outcome = await openInstallLink(urlString: downloadURL, host: host, log: log, realBundleID: realBundleID) {
                     log.write()
                     return outcome
                 }
@@ -732,7 +757,7 @@ final class ContainerBridge {
             // Channel C: staging + file link.
             if let staged = stageIPAForHost(fileURL: fileURL, bundleID: bundleID, version: version, hostHome: hostHome) {
                 log.add("channel C staged \(staged.fileName)")
-                if let outcome = await openInstallLink(urlString: staged.url.absoluteString, host: host, log: log) {
+                if let outcome = await openInstallLink(urlString: staged.url.absoluteString, host: host, log: log, realBundleID: realBundleID) {
                     log.write()
                     return outcome
                 }
@@ -766,7 +791,7 @@ final class ContainerBridge {
         log.add("classic switch open=\(opened)")
         log.write()
         return opened
-            ? .handedToHost(container: .liveContainer, classicHostUI: true, stagedFileName: staged.fileName)
+            ? .handedToHost(container: .liveContainer, classicHostUI: true, stagedFileName: staged.fileName, realBundleID: realBundleID)
             : .failed("无法打开 LiveContainer，请确认 LiveContainer 可打开后重试")
     }
 
@@ -777,7 +802,7 @@ final class ContainerBridge {
     /// (LCUpdateChecker's HandToLCInstall does the same).
     /// Returns nil when the link could not be built or opened,
     /// so the caller can fall to the next channel.
-    private func openInstallLink(urlString: String, host: HostInfo, log: InstallLog) async -> DispatchOutcome? {
+    private func openInstallLink(urlString: String, host: HostInfo, log: InstallLog, realBundleID: String?) async -> DispatchOutcome? {
         var components = URLComponents()
         components.scheme = host.scheme
         components.host = "install"
@@ -791,7 +816,7 @@ final class ContainerBridge {
         let opened = await UIApplication.shared.open(url)
         log.add("install link open=\(opened)")
         guard opened else { return nil }
-        return .handedToHost(container: .liveContainer, classicHostUI: false, stagedFileName: nil)
+        return .handedToHost(container: .liveContainer, classicHostUI: false, stagedFileName: nil, realBundleID: realBundleID)
     }
 
     /// LiveProcess channel A: serve the downloaded IPA on
@@ -799,13 +824,13 @@ final class ContainerBridge {
     /// server stays up until the host fetched the file or the
     /// timeout passes; completion is still confirmed by
     /// polling the installed version.
-    private func openHostInstallLink(fileURL: URL, host: HostInfo, log: InstallLog) async -> DispatchOutcome? {
+    private func openHostInstallLink(fileURL: URL, host: HostInfo, log: InstallLog, realBundleID: String?) async -> DispatchOutcome? {
         let server = LocalFileServer(fileURL: fileURL)
         localServer = server
         do {
             let port = try await server.start()
             log.add("channel A loopback port=\(port)")
-            guard let outcome = await openInstallLink(urlString: "http://127.0.0.1:\(port)/app.ipa", host: host, log: log) else {
+            guard let outcome = await openInstallLink(urlString: "http://127.0.0.1:\(port)/app.ipa", host: host, log: log, realBundleID: realBundleID) else {
                 server.stop()
                 if localServer === server { localServer = nil }
                 return nil
@@ -888,12 +913,14 @@ final class ContainerBridge {
     }
 
     /// Pre-dispatch package check (LCUpdateChecker's
-    /// finishWithFile discipline): ZIP header, sane size, and
-    /// the IPA's own bundle ID must match the dispatch target
-    /// when one is known. A wrong package is never handed to
-    /// the host. Returns a failure message, or nil when the
-    /// package checks out. Link downloads pass their
-    /// IPA-derived ID, so the check still binds.
+    /// finishWithFile discipline): ZIP header and sane size.
+    /// Bundle-ID mismatch no longer fails the install: the
+    /// IPA's own CFBundleIdentifier is the install identity
+    /// and source-declared IDs may be placeholders
+    /// (sb.store.*) that never match the package. The one
+    /// strict case left is self-update, where the package
+    /// must really be the box. Returns a failure message, or
+    /// nil when the package checks out.
     private func verifyIPAForDispatch(fileURL: URL, expectedBundleID: String) -> String? {
         let fm = FileManager.default
         let size = (try? fm.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.int64Value ?? 0
@@ -905,7 +932,7 @@ final class ContainerBridge {
               header[0] == 0x50, header[1] == 0x4B, header[2] == 0x03, header[3] == 0x04 else {
             return "安装包损坏（不是有效的 IPA），请重新下载"
         }
-        if !expectedBundleID.isEmpty, expectedBundleID != "link",
+        if expectedBundleID == SelfUpdate.bundleID,
            let info = IPAInspector.inspect(fileURL),
            let actual = info.bundleIdentifier, actual != expectedBundleID {
             return "安装包与目标软件不一致，已取消安装"
@@ -913,11 +940,7 @@ final class ContainerBridge {
         return nil
     }
 
-    private func dispatchViaZeus(fileURL: URL, app: CatalogApp, version: AltVersion, installed: InstalledApp?) async -> DispatchOutcome? {
-        await dispatchViaZeus(fileURL: fileURL, bundleID: app.app.bundleIdentifier, name: app.app.name, installed: installed)
-    }
-
-    private func dispatchViaZeus(fileURL: URL, bundleID: String, name: String, installed: InstalledApp?, selfUpdate: Bool = false, expectedVersion: String? = nil, expectedBuild: String? = nil) async -> DispatchOutcome? {
+    private func dispatchViaZeus(fileURL: URL, bundleID: String, name: String, installed: InstalledApp?, selfUpdate: Bool = false, expectedVersion: String? = nil, expectedBuild: String? = nil, realBundleID: String? = nil) async -> DispatchOutcome? {
         guard let root = zeusGroupRoot() else { return nil }
         let fm = FileManager.default
         let requestID = UUID()
@@ -963,7 +986,7 @@ final class ContainerBridge {
         }
         guard let url = URL(string: "zcontainer://zeus-request?id=\(requestID.uuidString)") else { return nil }
         let opened = await UIApplication.shared.open(url)
-        return opened ? .sentToZeus(requestID: requestID) : nil
+        return opened ? .sentToZeus(requestID: requestID, realBundleID: realBundleID ?? bundleID) : nil
     }
 
     // MARK: Host device info (UDID auto-fetch)
@@ -1279,7 +1302,7 @@ final class ContainerBridge {
         return .removed
     }
 
-    private func dispatchViaLocalServer(fileURL: URL, container: ContainerKind) async -> DispatchOutcome {
+    private func dispatchViaLocalServer(fileURL: URL, container: ContainerKind, realBundleID: String?) async -> DispatchOutcome {
         let server = LocalFileServer(fileURL: fileURL)
         localServer = server
         do {
@@ -1301,7 +1324,7 @@ final class ContainerBridge {
                 server.stop()
                 if self.localServer === server { self.localServer = nil }
             }
-            return .openedDeepLink(container: container)
+            return .openedDeepLink(container: container, realBundleID: realBundleID)
         } catch {
             return .failed("本地派发服务启动失败：\(error.localizedDescription)")
         }

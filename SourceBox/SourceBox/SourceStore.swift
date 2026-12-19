@@ -319,10 +319,19 @@ final class SourceStore: ObservableObject {
 
     private(set) var dispatchRecords: [String: DispatchRecord] = [:]
 
+    /// Source-declared bundle ID -> the IPA's real
+    /// CFBundleIdentifier, learned at dispatch time. Some
+    /// sources declare placeholder IDs (91Sign's sb.store.*)
+    /// that never match the installed bundle; the source ID
+    /// stays the catalog key, the real ID is the install
+    /// identity, and this map joins the two.
+    private(set) var bidAliases: [String: String] = [:]
+
     static let defaultSourceURL = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/apps.json"
     private let cacheTTL: TimeInterval = 6 * 60 * 60
     private let recordsKey = "sourcebox.records.v1"
     private let dispatchKey = "sourcebox.dispatch.v1"
+    private let bidAliasesKey = "sourcebox.bidaliases.v1"
     private let seededKey = "sourcebox.seeded.v1"
     private let udidKey = "sourcebox.udid.v1"
 
@@ -502,6 +511,7 @@ final class SourceStore: ObservableObject {
         skippedVersions = UserDefaults.standard.dictionary(forKey: skippedVersionsKey) as? [String: String] ?? [:]
         loadRecords()
         loadDispatchRecords()
+        loadBIDAliases()
         loadMetadata()
         if !UserDefaults.standard.bool(forKey: seededKey) {
             UserDefaults.standard.set(true, forKey: seededKey)
@@ -756,6 +766,7 @@ final class SourceStore: ObservableObject {
             installed: installed,
             ignoredAppKeys: ignoredAppKeys,
             skippedVersions: skippedVersions,
+            bidAliases: bidAliases,
             showFiltered: showFilteredEntries,
             builtCache: builtCache,
             pairCache: pairCache
@@ -824,6 +835,7 @@ final class SourceStore: ObservableObject {
         var installed: [String: InstalledApp]
         var ignoredAppKeys: Set<String>
         var skippedVersions: [String: String]
+        var bidAliases: [String: String]
         var showFiltered: Bool
         var builtCache: [UUID: BuiltSource]
         var pairCache: [UUID: CachedPair]
@@ -926,6 +938,7 @@ final class SourceStore: ObservableObject {
         let installedSnapshot = installed
         let ignoredSnapshot = ignoredAppKeys
         let skippedSnapshot = skippedVersions
+        let aliasSnapshot = bidAliases
         let probe = await Task.detached(priority: .userInitiated) {
             Self.probeSnapshot(url: url)
         }.value
@@ -951,7 +964,8 @@ final class SourceStore: ObservableObject {
             let newest = CatalogSort.newest.sorted(persisted.catalog)
             let classified = Self.classifyUpdates(
                 catalog: persisted.catalog, installed: installedSnapshot,
-                ignoredAppKeys: ignoredSnapshot, skippedVersions: skippedSnapshot
+                ignoredAppKeys: ignoredSnapshot, skippedVersions: skippedSnapshot,
+                bidAliases: aliasSnapshot
             )
             return (persisted, newest, classified)
         }.value
@@ -998,13 +1012,21 @@ final class SourceStore: ObservableObject {
 
     private nonisolated static func classifyUpdates(
         catalog: [CatalogApp], installed: [String: InstalledApp],
-        ignoredAppKeys: Set<String>, skippedVersions: [String: String]
+        ignoredAppKeys: Set<String>, skippedVersions: [String: String],
+        bidAliases: [String: String] = [:]
     ) -> (updates: [CatalogApp], upToDate: [CatalogApp], ignored: [CatalogApp]) {
         var upd: [CatalogApp] = []
         var fresh: [CatalogApp] = []
         var ignored: [CatalogApp] = []
         for entry in catalog {
-            guard let installedApp = entry.groupMembers.compactMap({ installed[$0.app.bundleIdentifier] }).first,
+            // Resolve source placeholder IDs to the real
+            // installed ID (the published installed set is
+            // alias-expanded too; this keeps classification
+            // correct for snapshots taken before expansion).
+            guard let installedApp = entry.groupMembers.compactMap({ member -> InstalledApp? in
+                let source = member.app.bundleIdentifier
+                return installed[bidAliases[source] ?? source] ?? installed[source]
+            }).first,
                   let installedVersion = installedApp.version else { continue }
             if ignoredAppKeys.contains(entry.groupKey) {
                 ignored.append(entry)
@@ -1184,7 +1206,8 @@ final class SourceStore: ObservableObject {
         let catalogNewest = dedupedByID(CatalogSort.newest.sorted(catalog))
         let classified = classifyUpdates(
             catalog: catalog, installed: snapshot.installed,
-            ignoredAppKeys: snapshot.ignoredAppKeys, skippedVersions: snapshot.skippedVersions
+            ignoredAppKeys: snapshot.ignoredAppKeys, skippedVersions: snapshot.skippedVersions,
+            bidAliases: snapshot.bidAliases
         )
         return CatalogResult(
             catalog: catalog,
@@ -1318,7 +1341,7 @@ final class SourceStore: ObservableObject {
         // An installed copy at the catalog version wins over any
         // stale failure record for that same version (success flip).
         let installedAtLatest = members.contains { member in
-            guard let record = installed[member.app.bundleIdentifier], let latest = member.latest else { return false }
+            guard let record = installedApp(forSourceBID: member.app.bundleIdentifier), let latest = member.latest else { return false }
             return record.version == latest.version
         }
         if !installedAtLatest {
@@ -1338,7 +1361,7 @@ final class SourceStore: ObservableObject {
                 return .installFailed(message: job.dispatchMessage ?? "安装失败，可点按重试")
             }
         }
-        guard let installedApp = members.compactMap({ installed[$0.app.bundleIdentifier] }).first else {
+        guard let installedApp = members.compactMap({ installedApp(forSourceBID: $0.app.bundleIdentifier) }).first else {
             return .notInstalled
         }
         guard let installedVersion = installedApp.version, let best = entry.bestDownloadableVersion else {
@@ -1352,7 +1375,7 @@ final class SourceStore: ObservableObject {
 
     /// Installed record for any member of the entry's group.
     func installedApp(for entry: CatalogApp) -> InstalledApp? {
-        entry.groupMembers.compactMap { installed[$0.app.bundleIdentifier] }.first
+        entry.groupMembers.compactMap { installedApp(forSourceBID: $0.app.bundleIdentifier) }.first
     }
 
     // MARK: Source management
@@ -2662,6 +2685,16 @@ final class SourceStore: ObservableObject {
                 // just-installed update reappear as available.
                 var apps = scan.apps
                 apps[Self.ownBundleID] = Self.ownInstalledApp(existing: apps[Self.ownBundleID])
+                // Alias expansion: catalog lookups key on the
+                // source-declared ID, scans key on the real
+                // one. Mirror each installed app under its
+                // source IDs so every lookup (state, updates,
+                // uninstall) resolves; the InstalledApp still
+                // carries the real ID. A source ID that is
+                // itself a real installed ID is never shadowed.
+                for (sourceBID, realBID) in self.bidAliases where apps[sourceBID] == nil {
+                    if let app = apps[realBID] { apps[sourceBID] = app }
+                }
                 if self.installed != apps {
                     self.installed = apps
                 }
@@ -2678,6 +2711,55 @@ final class SourceStore: ObservableObject {
         }
     }
 
+    // MARK: Bundle-ID aliases (source placeholder IDs)
+
+    /// Records that a catalog entry's source-declared ID
+    /// installs under a different real bundle ID. No-op when
+    /// they match or the real ID is unknown.
+    func recordBIDAlias(source: String, real: String?) {
+        guard let real, !real.isEmpty, real != source else { return }
+        guard bidAliases[source] != real else { return }
+        bidAliases[source] = real
+        saveBIDAliases()
+        // Make the alias visible to catalog lookups at once
+        // when the app is already installed.
+        if installed[source] == nil, let app = installed[real] {
+            installed[source] = app
+        }
+    }
+
+    /// The install identity for a catalog (source) ID.
+    func realBID(forSourceBID source: String) -> String {
+        bidAliases[source] ?? source
+    }
+
+    /// Installed record for a catalog (source) ID, resolved
+    /// through the alias map.
+    func installedApp(forSourceBID source: String) -> InstalledApp? {
+        installed[realBID(forSourceBID: source)] ?? installed[source]
+    }
+
+    private func saveBIDAliases() {
+        guard let data = try? JSONEncoder().encode(bidAliases) else { return }
+        StateFiles.write(data, to: "bid-aliases.json")
+        UserDefaults.standard.set(data, forKey: bidAliasesKey)
+    }
+
+    private func loadBIDAliases() {
+        let validate: (Data) -> Bool = { data in
+            (try? JSONDecoder().decode([String: String].self, from: data)) != nil
+        }
+        if let data = StateFiles.load("bid-aliases.json", validate: validate),
+           let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+            bidAliases = decoded
+            return
+        }
+        if let legacy = UserDefaults.standard.data(forKey: bidAliasesKey),
+           let decoded = try? JSONDecoder().decode([String: String].self, from: legacy) {
+            bidAliases = decoded
+        }
+    }
+
     func recordDispatch(bundleID: String, version: String, build: String?, container: String, succeeded: Bool) {
         dispatchRecords[bundleID] = DispatchRecord(
             bundleIdentifier: bundleID,
@@ -2691,7 +2773,7 @@ final class SourceStore: ObservableObject {
         if succeeded {
             // Flip to 已安装 immediately (host confirmation already arrived);
             // the host manifest may lag a few seconds behind.
-            installed[bundleID] = InstalledApp(
+            let optimistic = InstalledApp(
                 bundleIdentifier: bundleID,
                 name: installed[bundleID]?.name ?? bundleID,
                 version: version,
@@ -2699,6 +2781,12 @@ final class SourceStore: ObservableObject {
                 folder: installed[bundleID]?.folder,
                 origin: installed[bundleID]?.origin ?? .record
             )
+            installed[bundleID] = optimistic
+            // Mirror under source IDs aliased to this real ID
+            // so the catalog row flips in the same beat.
+            for (sourceBID, realBID) in bidAliases where realBID == bundleID {
+                installed[sourceBID] = optimistic
+            }
             verifyInstalledInBackground(bundleID: bundleID)
         }
         refreshInstalled(force: true)

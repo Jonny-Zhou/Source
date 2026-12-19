@@ -771,7 +771,9 @@ struct AppDetailView: View {
             VStack(spacing: 8) {
                 infoRow("来源", selected.sourceName)
                 if !selected.app.isStoreApp {
-                    infoRow("包名", selected.app.bundleIdentifier)
+                    // Real bundle ID once known (placeholder-ID
+                    // sources declare sb.store.* in the catalog).
+                    infoRow("包名", store.realBID(forSourceBID: selected.app.bundleIdentifier))
                 }
                 if let category = selected.app.category {
                     infoRow("类别", category)

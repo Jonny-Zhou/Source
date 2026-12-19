@@ -531,21 +531,26 @@ final class DispatchCoordinator {
             fileURL: downloads.finalFileURL(job),
             app: entry,
             version: version,
-            installed: store.installed[job.bundleIdentifier],
+            installed: store.installedApp(forSourceBID: job.bundleIdentifier),
             willHandOff: { stagedName in
                 downloads.updateDispatch(job.id, state: .waitingResult, message: Self.classicHandOffMessage(stagedName: stagedName))
             }
         )
+        // The job keys on the source-declared ID; the IPA's
+        // real ID is the install identity. Record the join
+        // so installed state resolves for placeholder-ID
+        // sources (91Sign sb.store.*).
+        store.recordBIDAlias(source: job.bundleIdentifier, real: outcome.realBundleID)
         switch outcome {
-        case .sentToZeus(let requestID):
+        case .sentToZeus(let requestID, _):
             downloads.updateDispatch(job.id, state: .waitingResult, message: outcome.message, zeusRequestID: requestID)
             startPolling(store: store, downloads: downloads)
         case .handedToHost:
             downloads.updateDispatch(job.id, state: .waitingResult, message: outcome.message)
             startPolling(store: store, downloads: downloads)
-        case .openedDeepLink(let container):
+        case .openedDeepLink(let container, _):
             downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
-            store.recordDispatch(bundleID: job.bundleIdentifier, version: job.version, build: job.build, container: container.displayName, succeeded: true)
+            store.recordDispatch(bundleID: store.realBID(forSourceBID: job.bundleIdentifier), version: job.version, build: job.build, container: container.displayName, succeeded: true)
         case .shared:
             downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
         case .failed(let message):
@@ -577,10 +582,10 @@ final class DispatchCoordinator {
             }
         )
         switch outcome {
-        case .sentToZeus(let requestID):
+        case .sentToZeus(let requestID, _):
             downloads.updateDispatch(job.id, state: .waitingResult, message: "已交给 zContainer：盒子将关闭，更新完成后自动重新打开", zeusRequestID: requestID)
             startPolling(store: store, downloads: downloads)
-        case .handedToHost(_, let classicHostUI, let stagedFileName):
+        case .handedToHost(_, let classicHostUI, let stagedFileName, _):
             let message = classicHostUI
                 ? Self.classicHandOffMessage(stagedName: stagedFileName) + "，装好后从 LiveContainer 重新打开盒子"
                 : "已交给 LiveContainer 更新盒子：更新完成后从 LiveContainer 重新打开盒子"
@@ -616,13 +621,13 @@ final class DispatchCoordinator {
             }
         )
         switch outcome {
-        case .sentToZeus(let requestID):
+        case .sentToZeus(let requestID, _):
             downloads.updateDispatch(job.id, state: .waitingResult, message: outcome.message, zeusRequestID: requestID)
             startPolling(store: store, downloads: downloads)
         case .handedToHost:
             downloads.updateDispatch(job.id, state: .waitingResult, message: outcome.message)
             startPolling(store: store, downloads: downloads)
-        case .openedDeepLink(let container):
+        case .openedDeepLink(let container, _):
             downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
             if let realBID {
                 store.recordDispatch(bundleID: realBID, version: job.version, build: job.build, container: container.displayName, succeeded: true)
@@ -638,7 +643,7 @@ final class DispatchCoordinator {
     /// version (or newer). Record-bridge entries never count: the
     /// host's own bundles are the proof.
     private func installedMatches(job: DownloadJob, store: SourceStore) -> Bool {
-        guard let installed = store.installed[job.bundleIdentifier],
+        guard let installed = store.installedApp(forSourceBID: job.bundleIdentifier),
               installed.origin != .record,
               let installedVersion = installed.version else { return false }
         return !VersionCompare.isNewer(
@@ -683,7 +688,7 @@ final class DispatchCoordinator {
                     runningRetries[job.id] = nil
                     downloads.updateDispatch(job.id, state: .succeeded, message: "LiveContainer 已安装 \(job.version)")
                     store.recordDispatch(
-                        bundleID: job.bundleIdentifier,
+                        bundleID: store.realBID(forSourceBID: job.bundleIdentifier),
                         version: job.version,
                         build: job.build,
                         container: "LiveContainer",
@@ -697,9 +702,13 @@ final class DispatchCoordinator {
             if let result = ContainerBridge.shared.zeusResult(requestID: requestID) {
                 if result.succeeded {
                     runningRetries[job.id] = nil
+                    // The host reports the real bundle ID it
+                    // installed; keep the alias current even if
+                    // dispatch-time inspection missed it.
+                    store.recordBIDAlias(source: job.bundleIdentifier, real: result.bundleIdentifier)
                     downloads.updateDispatch(job.id, state: .succeeded, message: "zContainer 已安装 \(result.version ?? job.version)")
                     store.recordDispatch(
-                        bundleID: job.bundleIdentifier,
+                        bundleID: store.realBID(forSourceBID: job.bundleIdentifier),
                         version: result.version ?? job.version,
                         build: result.build ?? job.build,
                         container: "zContainer",
