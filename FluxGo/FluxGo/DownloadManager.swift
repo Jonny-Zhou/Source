@@ -67,15 +67,18 @@ final class DownloadManager: ObservableObject {
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "fluxgo.path"))
-        // Anything that was mid-flight when the process died
-        // comes back paused; the engine reconciles its own
-        // chunk state on the next request.
-        var changed = false
-        for i in tasks.indices where tasks[i].state == .downloading || tasks[i].state == .waiting {
-            tasks[i].state = .paused
-            changed = true
+        // Anything mid-flight when the process died resumes
+        // automatically; the engine reconciles its chunk
+        // state and continues from the stopped byte.
+        // start() still honours the Wi-Fi-only setting.
+        let interrupted = tasks.filter { $0.state == .downloading || $0.state == .waiting }.map(\.id)
+        for id in interrupted {
+            if let i = tasks.firstIndex(where: { $0.id == id }) {
+                tasks[i].state = .paused
+            }
         }
-        if changed { persist() }
+        if !interrupted.isEmpty { persist() }
+        for id in interrupted { start(id) }
         // 解析中途被杀掉的抖音任务，重启后重新解析。
         for task in tasks where task.state == .resolving {
             resolveDouyin(task.id)
@@ -101,6 +104,45 @@ final class DownloadManager: ObservableObject {
     }
 
     // MARK: Intake
+
+    /// Set by RootView: opens a URL in the browser tab.
+    /// Until wired (cold-start share-in), the URL is kept
+    /// in `pendingBrowserURL` and consumed on appear.
+    var onOpenInBrowser: ((URL) -> Void)?
+    var pendingBrowserURL: URL?
+
+    /// The one smart entry: classify the link, then
+    /// download / parse / browse accordingly. Used by
+    /// the input box, clipboard banner, share-in and
+    /// fluxgo://add alike.
+    func routeSmart(url: URL) {
+        switch SmartRouter.classify(url) {
+        case .douyin, .download:
+            addSmart(url: url)
+        case .browse:
+            openInBrowser(url)
+        case .probe:
+            Task { [weak self] in
+                let route = await SmartRouter.probe(url)
+                guard let self else { return }
+                if route == .download {
+                    self.addSmart(url: url)
+                } else {
+                    self.openInBrowser(url)
+                }
+            }
+        }
+    }
+
+    func openInBrowser(_ url: URL) {
+        FluxLog.write("smart route -> browser: \(url.absoluteString)")
+        if let onOpenInBrowser {
+            onOpenInBrowser(url)
+        } else {
+            pendingBrowserURL = url
+            NotificationCenter.default.post(name: .fluxGoBrowseURL, object: url)
+        }
+    }
 
     /// Intake for user-supplied links: Douyin links go
     /// through the no-watermark resolver first (placeholder
@@ -192,7 +234,7 @@ final class DownloadManager: ObservableObject {
               let pending = defaults.string(forKey: Self.pendingURLKey),
               let url = LinkParser.extractURL(from: pending) else { return }
         defaults.removeObject(forKey: Self.pendingURLKey)
-        addSmart(url: url)
+        routeSmart(url: url)
     }
 
     func clipboardURL() -> URL? {

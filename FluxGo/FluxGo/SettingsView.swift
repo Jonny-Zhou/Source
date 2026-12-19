@@ -78,7 +78,7 @@ struct SettingsView: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     settingLabel(icon: "paintpalette.fill", color: .pink, title: "强调色")
-                    HStack(spacing: 14) {
+                    HStack(spacing: 12) {
                         ForEach(AccentPreset.allCases) { preset in
                             Button {
                                 withAnimation(.easeInOut(duration: 0.15)) {
@@ -88,7 +88,7 @@ struct SettingsView: View {
                                 ZStack {
                                     Circle()
                                         .fill(preset.color)
-                                        .frame(width: 30, height: 30)
+                                        .frame(width: 28, height: 28)
                                     if accentRaw == preset.rawValue {
                                         Image(systemName: "checkmark")
                                             .font(.caption.weight(.bold))
@@ -161,15 +161,14 @@ struct SettingsView: View {
         .confirmationDialog("清除浏览数据？", isPresented: $showClearWebData, titleVisibility: .visible) {
             Button("清除", role: .destructive) {
                 let store = WKWebsiteDataStore.default()
-                store.fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { records in
-                    store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), for: records) {
-                        Task { @MainActor in webDataCleared = true }
-                    }
+                store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
+                    Task { @MainActor in webDataCleared = true }
                 }
+                NotificationCenter.default.post(name: .fluxGoClearHistory, object: nil)
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("浏览器的 Cookie 和缓存会被删除，历史记录保留。")
+            Text("将删除 Cookie、缓存和浏览历史，网站登录状态会失效。")
         }
         .alert("浏览数据已清除", isPresented: $webDataCleared) {
             Button("好", role: .cancel) {}

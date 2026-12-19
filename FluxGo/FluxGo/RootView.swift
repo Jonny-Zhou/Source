@@ -29,7 +29,7 @@ struct RootView: View {
                 page(2) { NavigationStack { SettingsView() } }
             }
             // Keep list content clear of the floating Dock.
-            .safeAreaPadding(.bottom, 96)
+            .safeAreaPadding(.bottom, 84)
 
             VStack(spacing: 8) {
                 if manager.downloadingCount > 0 {
@@ -44,6 +44,15 @@ struct RootView: View {
         .tint(accent)
         .onAppear {
             browser.onDownloadStarted = { selectedTab = 0 }
+            manager.onOpenInBrowser = { url in
+                selectedTab = 1
+                browser.load(url)
+            }
+            if let pending = manager.pendingBrowserURL {
+                manager.pendingBrowserURL = nil
+                selectedTab = 1
+                browser.load(pending)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .fluxGoBrowseURL)) { note in
             if let url = note.object as? URL {
@@ -91,10 +100,10 @@ struct FloatingDock: View {
                 dockButton(item)
             }
         }
-        .padding(6)
+        .padding(5)
         .glassEffect(.regular.interactive(), in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 16)
     }
 
     private func dockButton(_ item: Item) -> some View {
@@ -105,7 +114,7 @@ struct FloatingDock: View {
             VStack(spacing: 3) {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: item.icon)
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 18, weight: .semibold))
                     if item.tag == 0 && manager.downloadingCount > 0 {
                         Text("\(manager.downloadingCount)")
                             .font(.system(size: 10, weight: .bold))
@@ -121,7 +130,7 @@ struct FloatingDock: View {
             }
             .foregroundStyle(selected ? Color.accentColor : Color.secondary)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
+            .padding(.vertical, 6)
             .background {
                 if selected {
                     Capsule().fill(Color.accentColor.opacity(0.16))
@@ -149,15 +158,15 @@ struct StatusPill: View {
             Text("·")
                 .foregroundStyle(.secondary)
             Text("\(manager.downloadingCount) 个任务")
-                .font(.caption)
+                .font(.caption2)
             Text("·")
                 .foregroundStyle(.secondary)
             Text("上限 \(AppSettings.maxConnections) 连接")
-                .font(.caption)
+                .font(.caption2)
                 .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
         .glassEffect(.regular, in: Capsule())
     }
 }
@@ -171,13 +180,14 @@ struct DownloadsView: View {
     @EnvironmentObject private var manager: DownloadManager
     @State private var linkText = ""
     @State private var clipboardCandidate: URL?
-    @State private var showInvalid = false
     @State private var kindFilter: FileKind?
+    @State private var probing = false
+    @State private var dismissedClipboard: String?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 SpeedCard()
                 linkInput
                 if let candidate = clipboardCandidate {
@@ -197,9 +207,9 @@ struct DownloadsView: View {
                     CompletedFilesSection(kindFilter: kindFilter)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+            .padding(.bottom, 16)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("FluxGo")
@@ -208,11 +218,6 @@ struct DownloadsView: View {
             if phase == .active { refreshClipboard() }
         }
         .onAppear { refreshClipboard() }
-        .alert("链接无效", isPresented: $showInvalid) {
-            Button("好", role: .cancel) {}
-        } message: {
-            Text("没有找到有效的 http/https 下载链接。")
-        }
     }
 
     // MARK: Pieces
@@ -223,7 +228,7 @@ struct DownloadsView: View {
                 Image(systemName: "link")
                     .foregroundStyle(.secondary)
                     .font(.footnote)
-                TextField("粘贴下载链接", text: $linkText)
+                TextField("粘贴链接，自动识别", text: $linkText)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
@@ -238,13 +243,21 @@ struct DownloadsView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 11)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
             .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-            Button("下载") { submitLink() }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .disabled(linkText.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button {
+                submitLink()
+            } label: {
+                if probing {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Text("前往")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .disabled(probing || linkText.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
 
@@ -256,8 +269,8 @@ struct DownloadsView: View {
                 .font(.footnote)
                 .lineLimit(1)
             Spacer()
-            Button("下载") {
-                manager.addSmart(url: candidate)
+            Button(clipboardActionTitle(candidate)) {
+                manager.routeSmart(url: candidate)
                 clipboardCandidate = nil
             }
             .font(.footnote.weight(.semibold))
@@ -265,14 +278,15 @@ struct DownloadsView: View {
             .buttonBorderShape(.capsule)
             .controlSize(.small)
             Button {
+                dismissedClipboard = candidate.absoluteString
                 clipboardCandidate = nil
             } label: {
                 Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
         }
-        .padding(12)
-        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+        .padding(10)
+        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
     }
 
     private var kindChips: some View {
@@ -296,8 +310,8 @@ struct DownloadsView: View {
         } label: {
             Text(title)
                 .font(.footnote.weight(selected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
                 .background(selected ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
                 .foregroundStyle(selected ? Color.white : Color.primary)
         }
@@ -305,28 +319,28 @@ struct DownloadsView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             ZStack {
                 Circle()
                     .stroke(Color.accentColor.opacity(0.18), lineWidth: 14)
-                    .frame(width: 132, height: 132)
+                    .frame(width: 112, height: 112)
                 Circle()
                     .stroke(Color.accentColor.opacity(0.32), lineWidth: 10)
-                    .frame(width: 96, height: 96)
+                    .frame(width: 82, height: 82)
                 Image(systemName: "arrow.down")
-                    .font(.system(size: 34, weight: .bold))
+                    .font(.system(size: 30, weight: .bold))
                     .foregroundStyle(Color.accentColor)
             }
-            .padding(.top, 36)
+            .padding(.top, 28)
             Text(manager.tasks.isEmpty ? "暂无下载任务" : "这个类别下暂无任务")
                 .font(.headline)
-            Text("粘贴链接开始下载，完成后文件会出现在这里；也可以去浏览器打开分发站拦截下载。")
+            Text("粘贴链接自动识别：直链直接下载，网页打开浏览器，抖音无水印解析。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.bottom, 40)
+        .padding(.bottom, 32)
     }
 
     // MARK: Grouping
@@ -364,9 +378,9 @@ struct DownloadsView: View {
     }
 
     private func groupSection(_ group: TaskGroup) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Circle().fill(group.dotColor).frame(width: 8, height: 8)
+                Circle().fill(group.dotColor).frame(width: 7, height: 7)
                 Text(group.title)
                     .font(.subheadline.weight(.semibold))
                 Text("\(group.tasks.count)")
@@ -383,14 +397,58 @@ struct DownloadsView: View {
         }
     }
 
+    private func clipboardActionTitle(_ url: URL) -> String {
+        switch SmartRouter.classify(url) {
+        case .douyin, .download: return "下载"
+        case .browse, .probe: return "打开"
+        }
+    }
+
     private func submitLink() {
-        guard let url = LinkParser.extractURL(from: linkText) else {
-            showInvalid = true
+        // One smart entry, never an error: a real link
+        // routes by kind, a bare domain opens as a
+        // webpage, anything else becomes a web search.
+        // Only empty input does nothing.
+        let text = linkText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        guard let url = LinkParser.extractURL(from: text) else {
+            let target: URL?
+            if !text.contains(" "), text.contains(".") {
+                target = URL(string: "https://" + text)
+            } else {
+                let query = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
+                target = URL(string: "https://www.bing.com/search?q=" + query)
+            }
+            if let target {
+                manager.openInBrowser(target)
+                linkText = ""
+                clipboardCandidate = nil
+            }
             return
         }
-        manager.addSmart(url: url)
-        linkText = ""
-        clipboardCandidate = nil
+        switch SmartRouter.classify(url) {
+        case .douyin, .download:
+            manager.addSmart(url: url)
+            linkText = ""
+            clipboardCandidate = nil
+        case .browse:
+            manager.openInBrowser(url)
+            linkText = ""
+            clipboardCandidate = nil
+        case .probe:
+            probing = true
+            Task { @MainActor in
+                let route = await SmartRouter.probe(url)
+                probing = false
+                if route == .download {
+                    manager.addSmart(url: url)
+                } else {
+                    manager.openInBrowser(url)
+                }
+                linkText = ""
+                clipboardCandidate = nil
+            }
+        }
     }
 
     private func refreshClipboard() {
@@ -399,7 +457,9 @@ struct DownloadsView: View {
             return
         }
         let already = manager.tasks.contains { $0.urlString == url.absoluteString && $0.state != .failed }
-        clipboardCandidate = already ? nil : url
+        // A dismissed candidate stays dismissed until the
+        // clipboard content changes.
+        clipboardCandidate = (already || url.absoluteString == dismissedClipboard) ? nil : url
     }
 }
 
@@ -409,10 +469,10 @@ struct SpeedCard: View {
     @EnvironmentObject private var manager: DownloadManager
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(Format.speed(manager.totalSpeed))
-                    .font(.title2.weight(.bold))
+                    .font(.title3.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(manager.totalSpeed > 0 ? Color.accentColor : Color.secondary)
                 Text(manager.downloadingCount > 0 ? "\(manager.downloadingCount) 个任务下载中" : "当前无下载")
@@ -445,10 +505,11 @@ struct SpeedCard: View {
             }
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
-            .frame(height: 54)
+            .frame(height: manager.downloadingCount > 0 ? 44 : 24)
+            .animation(.easeInOut(duration: 0.25), value: manager.downloadingCount)
         }
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -462,11 +523,11 @@ struct TaskCard: View {
     private var kind: FileKind { FileKind.of(fileName: task.fileName) }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: 10) {
             KindIcon(kind: kind)
             VStack(alignment: .leading, spacing: 5) {
                 Text(task.fileName)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
                 statusLine
                 SegmentMapView(
@@ -478,8 +539,8 @@ struct TaskCard: View {
             }
             ProgressRingButton(task: task)
         }
-        .padding(13)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .padding(11)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
         .contextMenu {
             switch task.state {
             case .resolving:
@@ -522,7 +583,7 @@ struct TaskCard: View {
             case .failed:
                 Text(task.errorMessage ?? "下载失败")
                     .foregroundStyle(.red)
-                    .lineLimit(1)
+                    .lineLimit(2)
             case .completed:
                 Text("已完成")
                     .foregroundStyle(.green)
@@ -553,12 +614,12 @@ struct KindIcon: View {
     let kind: FileKind
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 12)
+        RoundedRectangle(cornerRadius: 10)
             .fill(kind.color.opacity(0.16))
-            .frame(width: 44, height: 44)
+            .frame(width: 38, height: 38)
             .overlay {
                 Image(systemName: kind.iconName)
-                    .font(.system(size: 19, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(kind.color)
             }
     }
@@ -588,7 +649,7 @@ struct SegmentMapView: View {
                 capsuleBar
             }
         }
-        .frame(height: 5)
+        .frame(height: 4)
     }
 
     private func segmentBar(_ segment: DownloadSegment, phase: TimeInterval) -> some View {
@@ -647,16 +708,16 @@ struct ProgressRingButton: View {
         } label: {
             ZStack {
                 Circle()
-                    .stroke(Color.primary.opacity(0.10), lineWidth: 3.5)
+                    .stroke(Color.primary.opacity(0.10), lineWidth: 3)
                 Circle()
                     .trim(from: 0, to: max(0.001, task.fraction))
-                    .stroke(ringColor, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                    .stroke(ringColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Image(systemName: centerIcon)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(ringColor)
             }
-            .frame(width: 42, height: 42)
+            .frame(width: 36, height: 36)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)

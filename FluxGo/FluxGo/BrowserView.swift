@@ -126,6 +126,11 @@ final class BrowserModel: ObservableObject {
         let stored = UserDefaults.standard.string(forKey: AppSettings.browserUAKey)
         uaMode = BrowserUAMode(rawValue: stored ?? "") ?? .iphone
         loadHistory()
+        // Settings-page "清除浏览数据" clears history here
+        // too, so both entries mean the same thing.
+        NotificationCenter.default.addObserver(forName: .fluxGoClearHistory, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.clearHistory() }
+        }
     }
 
     // MARK: 导航
@@ -367,6 +372,19 @@ final class BrowserModel: ObservableObject {
     func clearHistory() {
         history = []
         saveHistory()
+    }
+
+    /// 清除浏览数据：历史 + 全部站点数据（Cookie、
+    /// 缓存、本地存储）。抖音解析的访客 Cookie 存在
+    /// 解析器自己的缓存里，不受影响。
+    func clearBrowsingData() {
+        clearHistory()
+        sniffed = []
+        webView?.stopLoading()
+        let store = WKWebsiteDataStore.default()
+        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
+        FluxLog.write("browser data cleared")
+        showToast("已清除浏览数据")
     }
 
     private func loadHistory() {
@@ -704,6 +722,7 @@ struct BrowserView: View {
     @EnvironmentObject private var manager: DownloadManager
     @ObservedObject var model: BrowserModel
     @FocusState private var addressFocused: Bool
+    @State private var showClearConfirm = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -800,6 +819,12 @@ struct BrowserView: View {
         } message: {
             Text("分发站常用描述文件获取设备 UDID。安装后回到本页刷新，即可继续下载。")
         }
+        .confirmationDialog("清除浏览数据？", isPresented: $showClearConfirm, titleVisibility: .visible) {
+            Button("清除", role: .destructive) { model.clearBrowsingData() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将删除 Cookie、缓存和浏览历史，网站登录状态会失效。")
+        }
         .alert("出错了", isPresented: Binding(get: { model.errorText != nil },
                                               set: { if !$0 { model.errorText = nil } })) {
             Button("好", role: .cancel) { model.errorText = nil }
@@ -828,13 +853,17 @@ struct BrowserView: View {
                     Button {
                         model.addressText = ""
                     } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("清除输入")
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
             .background(Color(.secondarySystemBackground), in: Capsule())
             Button("前往") {
                 model.loadAddress()
@@ -844,8 +873,8 @@ struct BrowserView: View {
             .buttonBorderShape(.capsule)
             .controlSize(.small)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
     }
 
     private var bottomBar: some View {
@@ -864,35 +893,38 @@ struct BrowserView: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(maxWidth: 190)
+            .frame(maxWidth: 168)
             Button {
                 model.sniff(openSheet: true)
             } label: {
                 Image(systemName: "waveform.path.ecg.magnifyingglass")
-                    .frame(width: 36, height: 32)
+                    .frame(width: 32, height: 30)
             }
             .disabled(!model.hasPage)
             .accessibilityLabel("嗅探链接")
             barButton("clock.arrow.circlepath") { model.showHistory = true }
-                .frame(width: 36)
+                .frame(width: 32)
+            barButton("trash") { showClearConfirm = true }
+                .frame(width: 32)
+                .accessibilityLabel("清除浏览数据")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .background(.bar)
     }
 
     private func barButton(_ icon: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 30)
+                .contentShape(Rectangle())
         }
         .disabled(!enabled)
     }
 
     private var startPage: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("浏览器")
                         .font(.title2.weight(.bold))

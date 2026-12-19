@@ -70,6 +70,75 @@ enum FileKind: String, CaseIterable, Identifiable {
     }
 }
 
+/// Smart intake routing for the one entry box:
+/// Douyin links parse + download, direct file links
+/// download, webpages open in the browser tab.
+/// Extensionless links get a HEAD probe (Content-Type /
+/// Content-Disposition decide); an inconclusive probe
+/// opens the browser so nothing is lost.
+enum LinkRoute {
+    case douyin
+    case download
+    case browse
+    case probe
+}
+
+enum SmartRouter {
+    static let directExtensions: Set<String> = [
+        "ipa", "zip", "rar", "7z", "tar", "gz", "xz", "bz2",
+        "apk", "dmg", "pkg", "exe", "msi", "deb", "iso",
+        "mp4", "mov", "mkv", "avi", "m4v", "webm", "flv", "ts",
+        "mp3", "m4a", "wav", "flac", "aac", "ogg",
+        "jpg", "jpeg", "png", "gif", "heic", "webp", "bmp",
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+        "txt", "md", "epub", "csv", "mobileconfig",
+    ]
+
+    static func classify(_ url: URL) -> LinkRoute {
+        if DouyinLink.isDouyin(url) { return .douyin }
+        let scheme = url.scheme?.lowercased() ?? ""
+        // itms-services must go through the browser's OTA
+        // interception to become a real download.
+        if scheme == "itms-services" || scheme == "itms" { return .browse }
+        let ext = url.pathExtension.lowercased()
+        if directExtensions.contains(ext) { return .download }
+        if ["html", "htm", "php", "asp", "aspx", "jsp", "shtml"].contains(ext) { return .browse }
+        return .probe
+    }
+
+    /// HEAD probe for extensionless links. Follows
+    /// redirects; the final URL's extension wins first,
+    /// then Content-Disposition / Content-Type decide.
+    /// Any failure falls back to the browser.
+    static func probe(_ url: URL) async -> LinkRoute {
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 8
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else { return .browse }
+            if let final = http.url, directExtensions.contains(final.pathExtension.lowercased()) {
+                return .download
+            }
+            if let disposition = http.value(forHTTPHeaderField: "Content-Disposition")?.lowercased(),
+               disposition.contains("attachment") {
+                return .download
+            }
+            let type = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+            if type.contains("text/html") || type.contains("application/xhtml") {
+                return .browse
+            }
+            if http.statusCode == 405 || http.statusCode == 501 || type.isEmpty {
+                return .browse
+            }
+            return .download
+        } catch {
+            return .browse
+        }
+    }
+}
+
 /// Accent presets (FluxDown-style). Default teal matches
 /// icon K; blue is the FluxDown blue.
 enum AccentPreset: String, CaseIterable, Identifiable {
@@ -207,6 +276,7 @@ enum AppSettings {
 extension Notification.Name {
     /// fluxgo://browse?url= 深链：切到浏览器页打开。
     static let fluxGoBrowseURL = Notification.Name("fluxgo.browseURL")
+    static let fluxGoClearHistory = Notification.Name("fluxgo.clearHistory")
 }
 
 enum LinkParser {

@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Photos
+import QuickLook
 import UniformTypeIdentifiers
 
 /// Completed-files section of the merged downloads page:
@@ -15,21 +16,24 @@ struct CompletedFilesSection: View {
     @State private var exportItem: ShareItem?
     @State private var photoAlert: PhotoSaveAlert?
     @State private var savingIDs: Set<UUID> = []
+    @State private var openSwipeID: UUID?
+    @State private var pendingDelete: DownloadTask?
+    @State private var previewItem: ShareItem?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             sectionHeader
             storageCard
             if filtered.isEmpty {
                 completedEmpty
             } else {
                 ForEach(dateGroups, id: \.title) { group in
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text(group.title)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary)
                         ForEach(group.tasks) { task in
-                            fileRow(task)
+                            swipeRow(task)
                         }
                     }
                 }
@@ -38,6 +42,10 @@ struct CompletedFilesSection: View {
         .sheet(item: $shareItem) { item in
             ActivityView(url: item.url)
         }
+        .sheet(item: $previewItem) { item in
+            QuickLookPreview(url: item.url)
+                .ignoresSafeArea()
+        }
         .fileExporter(
             isPresented: Binding(get: { exportItem != nil }, set: { if !$0 { exportItem = nil } }),
             document: exportItem.map { ExportFileDocument(url: $0.url) },
@@ -45,6 +53,15 @@ struct CompletedFilesSection: View {
             defaultFilename: exportItem?.url.lastPathComponent
         ) { _ in
             exportItem = nil
+        }
+        .confirmationDialog("删除这个文件？", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                if let task = pendingDelete { manager.deleteCompleted(task.id) }
+                pendingDelete = nil
+            }
+            Button("取消", role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text(pendingDelete?.fileName ?? "")
         }
         .alert(item: $photoAlert) { alert in
             Alert(
@@ -75,7 +92,7 @@ struct CompletedFilesSection: View {
     // MARK: Storage card
 
     private var storageCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("存储占用")
                     .font(.subheadline.weight(.semibold))
@@ -87,8 +104,8 @@ struct CompletedFilesSection: View {
             segmentedBar
             legend
         }
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 
     private var segmentedBar: some View {
@@ -105,7 +122,7 @@ struct CompletedFilesSection: View {
                 }
             }
         }
-        .frame(height: 10)
+        .frame(height: 8)
     }
 
     private var legend: some View {
@@ -174,13 +191,37 @@ struct CompletedFilesSection: View {
         return groups
     }
 
+    /// Swipe wrapper: left reveals 删除 (confirm first),
+    /// right reveals 保存到相册 for media / 分享 otherwise.
+    /// The … menu stays for the full action set.
+    private func swipeRow(_ task: DownloadTask) -> some View {
+        let kind = FileKind.of(fileName: task.fileName)
+        let isMedia = kind == .video || kind == .image
+        return SwipeFileRow(
+            id: task.id,
+            openID: $openSwipeID,
+            leadingTitle: isMedia ? "保存到相册" : "分享",
+            leadingIcon: isMedia ? "photo" : "square.and.arrow.up",
+            onLeading: {
+                if isMedia {
+                    saveToPhotos(task)
+                } else {
+                    shareItem = ShareItem(url: manager.fileURL(for: task))
+                }
+            },
+            onDelete: { pendingDelete = task }
+        ) {
+            fileRow(task)
+        }
+    }
+
     private func fileRow(_ task: DownloadTask) -> some View {
         let kind = FileKind.of(fileName: task.fileName)
-        return HStack(spacing: 12) {
+        return HStack(spacing: 10) {
             KindIcon(kind: kind)
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.fileName)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     Text(kind.label)
@@ -203,12 +244,31 @@ struct CompletedFilesSection: View {
                 fileActions(task)
             } label: {
                 Image(systemName: "ellipsis.circle.fill")
-                    .font(.title3)
+                    .font(.body)
                     .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
             }
         }
-        .padding(13)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .padding(11)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .onTapGesture {
+            // While swipe actions are open, a tap just
+            // closes them instead of previewing.
+            if openSwipeID == task.id {
+                openSwipeID = nil
+                return
+            }
+            // Tap previews common types; anything QuickLook
+            // cannot render falls back to the share sheet.
+            let url = manager.fileURL(for: task)
+            if QLPreviewController.canPreview(url as NSURL) {
+                previewItem = ShareItem(url: url)
+            } else {
+                shareItem = ShareItem(url: url)
+            }
+        }
         .contextMenu {
             fileActions(task)
         }
@@ -277,8 +337,142 @@ struct CompletedFilesSection: View {
                 .foregroundStyle(.secondary)
             Spacer()
         }
-        .padding(13)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .padding(11)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+/// Custom swipe actions for file rows (the page is a
+/// ScrollView, not a List, so native swipeActions are
+/// unavailable). Horizontal-dominant drags reveal the
+/// actions; a long left swipe asks to delete directly.
+/// Only one row stays open at a time.
+struct SwipeFileRow<Content: View>: View {
+    let id: UUID
+    @Binding var openID: UUID?
+    let leadingTitle: String
+    let leadingIcon: String
+    let onLeading: () -> Void
+    let onDelete: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    @State private var offset: CGFloat = 0
+    @State private var baseOffset: CGFloat = 0
+
+    private let actionWidth: CGFloat = 84
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 0) {
+                actionButton(title: leadingTitle, icon: leadingIcon, color: .accentColor) {
+                    close()
+                    onLeading()
+                }
+                .opacity(offset > 8 ? 1 : 0)
+                Spacer(minLength: 0)
+                actionButton(title: "删除", icon: "trash", color: .red) {
+                    close()
+                    onDelete()
+                }
+                .opacity(offset < -8 ? 1 : 0)
+            }
+            content()
+                .offset(x: offset)
+                .simultaneousGesture(dragGesture)
+                .onTapGesture {
+                    if offset != 0 { close() }
+                }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .onChange(of: openID) { _, newValue in
+            if newValue != id && offset != 0 {
+                withAnimation(.spring(duration: 0.25)) { offset = 0 }
+                baseOffset = 0
+            }
+        }
+    }
+
+    private func actionButton(title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                Text(title)
+                    .font(.caption2.weight(.semibold))
+            }
+            .foregroundStyle(.white)
+            .frame(width: actionWidth)
+            .frame(maxHeight: .infinity)
+            .background(color)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onChanged { value in
+                let w = value.translation.width
+                let h = value.translation.height
+                guard abs(w) > abs(h) * 1.2 else { return }
+                let proposed = baseOffset + w
+                offset = min(actionWidth, max(-actionWidth - 60, proposed))
+                if offset != 0 { openID = id }
+            }
+            .onEnded { value in
+                let w = value.translation.width
+                let h = value.translation.height
+                guard abs(w) > abs(h) * 1.2 else {
+                    snap(to: baseOffset)
+                    return
+                }
+                if offset < -actionWidth - 40 {
+                    close()
+                    onDelete()
+                } else if offset < -actionWidth / 2 {
+                    snap(to: -actionWidth)
+                } else if offset > actionWidth / 2 {
+                    snap(to: actionWidth)
+                } else {
+                    snap(to: 0)
+                }
+            }
+    }
+
+    private func snap(to target: CGFloat) {
+        withAnimation(.spring(duration: 0.25)) { offset = target }
+        baseOffset = target
+        openID = target == 0 ? nil : id
+    }
+
+    private func close() {
+        snap(to: 0)
+    }
+}
+
+/// QuickLook preview for downloaded files (video,
+/// images, PDFs, text, audio and more).
+struct QuickLookPreview: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeCoordinator() -> Coordinator { Coordinator(url: url) }
+
+    func makeUIViewController(context: Context) -> QLPreviewController {
+        let controller = QLPreviewController()
+        controller.dataSource = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ vc: QLPreviewController, context: Context) {}
+
+    final class Coordinator: NSObject, QLPreviewControllerDataSource {
+        let url: URL
+        init(url: URL) { self.url = url }
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+            url as NSURL
+        }
     }
 }
 
