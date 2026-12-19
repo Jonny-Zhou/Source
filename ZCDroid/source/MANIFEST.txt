@@ -1,4 +1,4 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 6ddca17，核心 1.0.11）
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 8a2c261，核心 1.0.12）
 # 共 3641 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
@@ -1209,9 +1209,9 @@
   src/java-framework/gen-src/android/location/GpsStatus.java
   src/java-framework/gen-src/android/location/ILocationManager.java
   src/java-framework/gen-src/android/location/LastLocationRequest.java
-  src/java-framework/gen-src/android/location/Location.java
+* src/java-framework/gen-src/android/location/Location.java
   src/java-framework/gen-src/android/location/LocationListener.java
-  src/java-framework/gen-src/android/location/LocationManager.java
+* src/java-framework/gen-src/android/location/LocationManager.java
   src/java-framework/gen-src/android/location/LocationProvider.java
   src/java-framework/gen-src/android/location/LocationRequest.java
   src/java-framework/gen-src/android/location/OnNmeaMessageListener.java
@@ -2579,7 +2579,7 @@
   src/java-framework/src/android/app/FragmentTransaction.java
   src/java-framework/src/android/app/Instrumentation.java
   src/java-framework/src/android/app/IntentService.java
-  src/java-framework/src/android/app/KeyguardManager.java
+* src/java-framework/src/android/app/KeyguardManager.java
   src/java-framework/src/android/app/ListActivity.java
   src/java-framework/src/android/app/LoadedApk.java
   src/java-framework/src/android/app/LoaderManager.java
@@ -2618,7 +2618,7 @@
   src/java-framework/src/android/content/ContentProviderClient.java
   src/java-framework/src/android/content/ContentProviderOperation.java
   src/java-framework/src/android/content/ContentProviderResult.java
-  src/java-framework/src/android/content/ContentResolver.java
+* src/java-framework/src/android/content/ContentResolver.java
   src/java-framework/src/android/content/ContentUris.java
   src/java-framework/src/android/content/ContentValues.java
   src/java-framework/src/android/content/Context.java
@@ -2645,7 +2645,7 @@
   src/java-framework/src/android/content/pm/PackageInfo.java
   src/java-framework/src/android/content/pm/PackageInstaller.java
   src/java-framework/src/android/content/pm/PackageItemInfo.java
-  src/java-framework/src/android/content/pm/PackageManager.java
+* src/java-framework/src/android/content/pm/PackageManager.java
   src/java-framework/src/android/content/pm/PermissionInfo.java
   src/java-framework/src/android/content/pm/ProviderInfo.java
   src/java-framework/src/android/content/pm/ResolveInfo.java
@@ -2809,7 +2809,7 @@
   src/java-framework/src/android/hardware/TriggerEventListener.java
   src/java-framework/src/android/hardware/display/DisplayManager.java
   src/java-framework/src/android/hardware/input/InputManager.java
-  src/java-framework/src/android/hardware/usb/UsbManager.java
+* src/java-framework/src/android/hardware/usb/UsbManager.java
   src/java-framework/src/android/media/AudioAttributes.java
   src/java-framework/src/android/media/AudioDeviceCallback.java
   src/java-framework/src/android/media/AudioDeviceInfo.java
@@ -2879,7 +2879,7 @@
   src/java-framework/src/android/os/DeadObjectException.java
   src/java-framework/src/android/os/DeadSystemException.java
   src/java-framework/src/android/os/Debug.java
-  src/java-framework/src/android/os/Environment.java
+* src/java-framework/src/android/os/Environment.java
   src/java-framework/src/android/os/Handler.java
   src/java-framework/src/android/os/HandlerThread.java
   src/java-framework/src/android/os/IBinder.java
@@ -2895,7 +2895,7 @@
   src/java-framework/src/android/os/ParcelFileDescriptor.java
   src/java-framework/src/android/os/Parcelable.java
   src/java-framework/src/android/os/PersistableBundle.java
-  src/java-framework/src/android/os/PowerManager.java
+* src/java-framework/src/android/os/PowerManager.java
   src/java-framework/src/android/os/Process.java
   src/java-framework/src/android/os/RemoteException.java
   src/java-framework/src/android/os/ResultReceiver.java
@@ -2912,7 +2912,7 @@
   src/java-framework/src/android/os/VibrationEffect.java
   src/java-framework/src/android/os/Vibrator.java
   src/java-framework/src/android/os/VibratorManager.java
-  src/java-framework/src/android/os/storage/StorageManager.java
+* src/java-framework/src/android/os/storage/StorageManager.java
   src/java-framework/src/android/os/storage/StorageVolume.java
   src/java-framework/src/android/preference/CheckBoxPreference.java
   src/java-framework/src/android/preference/DialogPreference.java
@@ -2930,13 +2930,13 @@
   src/java-framework/src/android/preference/TwoStatePreference.java
   src/java-framework/src/android/provider/DocumentsContract.java
   src/java-framework/src/android/provider/MediaStore.java
-  src/java-framework/src/android/provider/Settings.java
+* src/java-framework/src/android/provider/Settings.java
   src/java-framework/src/android/security/NetworkSecurityPolicy.java
   src/java-framework/src/android/security/keystore/KeyGenParameterSpec.java
   src/java-framework/src/android/security/keystore/KeyInfo.java
   src/java-framework/src/android/security/keystore/KeyProtection.java
   src/java-framework/src/android/service/notification/StatusBarNotification.java
-  src/java-framework/src/android/telephony/TelephonyManager.java
+* src/java-framework/src/android/telephony/TelephonyManager.java
   src/java-framework/src/android/text/BoringLayout.java
   src/java-framework/src/android/text/ClipboardManager.java
   src/java-framework/src/android/text/DynamicLayout.java
@@ -3292,7 +3292,7 @@
   src/java-framework/src/husk/Audio.java
   src/java-framework/src/husk/BackDispatcher.java
   src/java-framework/src/husk/Broadcasts.java
-  src/java-framework/src/husk/ContextImpl.java
+* src/java-framework/src/husk/ContextImpl.java
   src/java-framework/src/husk/DecorView.java
   src/java-framework/src/husk/Documents.java
   src/java-framework/src/husk/EGLNative.java
@@ -3305,7 +3305,7 @@
   src/java-framework/src/husk/Manifest.java
   src/java-framework/src/husk/MediaCodecNative.java
   src/java-framework/src/husk/MenuImpl.java
-  src/java-framework/src/husk/Native.java
+* src/java-framework/src/husk/Native.java
   src/java-framework/src/husk/PathData.java
   src/java-framework/src/husk/PhoneLayoutInflater.java
   src/java-framework/src/husk/PlayStore.java
@@ -3381,8 +3381,8 @@
   src/translation-layer-next/husk-tl-bionic-pthread.c
   src/translation-layer-next/husk-tl-bionic-str.c
   src/translation-layer-next/husk-tl-bionic-sys.c
-  src/translation-layer-next/husk-tl-bionic.c
-  src/translation-layer-next/husk-tl-bionic.h
+* src/translation-layer-next/husk-tl-bionic.c
+* src/translation-layer-next/husk-tl-bionic.h
   src/translation-layer-next/husk-tl-cocos-text.c
   src/translation-layer-next/husk-tl-cocos.c
   src/translation-layer-next/husk-tl-cocos.h
@@ -3393,7 +3393,7 @@
   src/translation-layer-next/husk-tl-codewrite.h
   src/translation-layer-next/husk-tl-dexindex.c
   src/translation-layer-next/husk-tl-dexindex.h
-  src/translation-layer-next/husk-tl-dvm-android.c
+* src/translation-layer-next/husk-tl-dvm-android.c
   src/translation-layer-next/husk-tl-dvm-annotations.c
   src/translation-layer-next/husk-tl-dvm-audio.c
   src/translation-layer-next/husk-tl-dvm-binder.c

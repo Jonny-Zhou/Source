@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.11",
+  "latest": "1.0.12",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,19 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "13",
+      "date": "2026-12-20T02:18:00+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.12/ZCDroid-1.0.12.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "权限假授权：全部运行时权限默认通过（检查、请求、AppOps 与通知/精确闹钟/全文件访问/悬浮窗/电池优化豁免/写设置等特殊门禁一律放行），应用不再因权限流程卡住或闪退。敏感数据只给假空：通讯录、短信/彩信、通话记录、日历返回空数据（列齐全、写入报成功但不保存），绝不读取手机真实数据；IMEI/IMSI/ICCID 与 Android ID 为假但稳定的值，电话号码留空。定位：ZC 已获 iOS 定位授权时给真坐标，未授权时无定位（应用按定位关闭处理）。已装应用列表只含 ZCD 已装的 APK 与核心系统包桩，不含 iOS 应用。含此前全部修复。",
+      "patches": [
+        "0001-progressbar-indeterminate-null"
+      ],
+      "sha256": "62372411a51823dc24d4f2bbc15cd9f87de63a4cb7b128657977ddd5aa347188",
+      "size": 54989670,
+      "version": "1.0.12"
+    },
     {
       "build": "12",
       "date": "2026-12-20T02:10:00+08:00",
