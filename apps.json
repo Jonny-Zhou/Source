@@ -1163,6 +1163,21 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.2.0",
+          "buildVersion": "4",
+          "date": "2026-12-19T19:15:30Z",
+          "localizedDescription": "更新时间：2026-12-20 03:15\n更新：\n- 悬浮液态玻璃 Dock：下载/浏览器/文件/设置，下载角标显示进行中任务数\n- 下载页：总速度卡（速度图+峰值）、状态分组、类别筛选、分段图谱进度、进度环按钮\n- 文件页：存储占用分段条、类别筛选、按日期分组\n- 设置：彩色图标行、强调色可选（青/蓝/绿/紫/粉/橙/靛）\n- 浏览器：胶囊地址栏、嗅探浮标、设备模式分段切换\n优化：\n- 引擎新增只读分段出口（分块填充快照），下载逻辑不变；正本同步",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 505258,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.1.1",
           "buildVersion": "3",
           "date": "2026-12-19T19:02:47Z",
@@ -1216,11 +1231,11 @@
         ],
         "privacy": {}
       },
-      "version": "1.1.1",
-      "versionDate": "2026-12-19T19:02:47Z",
-      "versionDescription": "更新时间：2026-12-20 03:05\n更新：\n- 描述文件（mobileconfig）改为交给系统安装，装完回页面刷新继续 UDID 流程，不再断流程\n- 清单拉取带页面 Cookie 并双段重试，商店类分发页的清单更容易解析成功\n- 页面加载后多次嗅探，动态渲染的安装按钮也能扫到",
+      "version": "1.2.0",
+      "versionDate": "2026-12-19T19:15:30Z",
+      "versionDescription": "更新时间：2026-12-20 03:15\n更新：\n- 悬浮液态玻璃 Dock：下载/浏览器/文件/设置，下载角标显示进行中任务数\n- 下载页：总速度卡（速度图+峰值）、状态分组、类别筛选、分段图谱进度、进度环按钮\n- 文件页：存储占用分段条、类别筛选、按日期分组\n- 设置：彩色图标行、强调色可选（青/蓝/绿/紫/粉/橙/靛）\n- 浏览器：胶囊地址栏、嗅探浮标、设备模式分段切换\n优化：\n- 引擎新增只读分段出口（分块填充快照），下载逻辑不变；正本同步",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 425219,
+      "size": 505258,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
