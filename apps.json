@@ -1157,11 +1157,26 @@
     {
       "bundleIdentifier": "com.jonny.fluxgo",
       "developerName": "Jonny",
-      "localizedDescription": "只做下载的工具：多连接加速、分块断点续传、后台下载，粘贴链接或从分享菜单接收链接即可下载。",
+      "localizedDescription": "专注下载的工具：多连接加速、分块断点续传、后台下载；内置浏览器可拦截安装链接并解析出真实下载地址。粘贴链接或从分享菜单接收链接也可下载。",
       "tintColor": "#0A84FF",
       "screenshotURLs": [],
       "category": "utilities",
       "versions": [
+        {
+          "version": "1.1.0",
+          "buildVersion": "2",
+          "date": "2026-12-19T18:57:07Z",
+          "localizedDescription": "更新时间：2026-12-20 02:55\n更新：\n- 新增浏览器页：设备伪装三档（iPhone / 桌面 / Android），站点按设备给不同页面时可切换\n- 拦截安装链接：点分发站的「安装」自动解析出真实 IPA 直链，确认后直接下载\n- 下载类链接与附件直接转下载引擎，带浏览器 Cookie 与 UA\n- 页面嗅探：一键扫出页面里的安装链接与下载直链；长按链接也可下载\n- 浏览器历史记录；设置新增默认设备模式与清除浏览数据\n优化：\n- 下载引擎支持请求头（浏览器下载的 Cookie/UA 续传时一并带上）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 418512,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
         {
           "version": "1.0.0",
           "buildVersion": "1",
@@ -1186,11 +1201,11 @@
         ],
         "privacy": {}
       },
-      "version": "1.0.0",
-      "versionDate": "2026-12-19T18:41:26Z",
-      "versionDescription": "更新时间：2026-12-20 02:40\n更新：\n- FluxGo 独立下载应用：粘贴链接、分享菜单接收链接、剪贴板链接提示\n- 下载列表：进度、速度、剩余时间，暂停/继续/取消，分块断点续传，后台下载\n- 文件页：分享、保存到「文件」、删除；底部三栏 下载/文件/设置\n- 设置：最大连接数、仅 Wi-Fi 下载、下载完成通知、外观（跟随系统/浅色/深色）",
+      "version": "1.1.0",
+      "versionDate": "2026-12-19T18:57:07Z",
+      "versionDescription": "更新时间：2026-12-20 02:55\n更新：\n- 新增浏览器页：设备伪装三档（iPhone / 桌面 / Android），站点按设备给不同页面时可切换\n- 拦截安装链接：点分发站的「安装」自动解析出真实 IPA 直链，确认后直接下载\n- 下载类链接与附件直接转下载引擎，带浏览器 Cookie 与 UA\n- 页面嗅探：一键扫出页面里的安装链接与下载直链；长按链接也可下载\n- 浏览器历史记录；设置新增默认设备模式与清除浏览数据\n优化：\n- 下载引擎支持请求头（浏览器下载的 Cookie/UA 续传时一并带上）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 309748,
+      "size": 418512,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
