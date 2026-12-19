@@ -476,6 +476,81 @@ final class DouyinCookieMinter: NSObject, WKNavigationDelegate {
     }
 }
 
+// MARK: - Page-render fallback
+//
+// Loads the video page in a hidden WKWebView and extracts the
+// aweme detail JSON embedded in the page (_ROUTER_DATA /
+// RENDER_DATA), then feeds it to the same parser as the API route.
+
+@MainActor
+final class DouyinPageExtractor: NSObject, WKNavigationDelegate {
+    private var webView: WKWebView?
+    private var continuation: CheckedContinuation<DouyinMedia, Error>?
+    private var pollTask: Task<Void, Never>?
+
+    func extract(awemeID: String) async throws -> DouyinMedia {
+        try await withCheckedThrowingContinuation { cont in
+            continuation = cont
+            let config = WKWebViewConfiguration()
+            let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), configuration: config)
+            wv.customUserAgent = ABogus.userAgent
+            wv.navigationDelegate = self
+            webView = wv
+            wv.load(URLRequest(url: URL(string: "https://www.douyin.com/video/\(awemeID)")!))
+            pollTask = Task { [weak self] in
+                for _ in 0..<30 {
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    guard let self, self.continuation != nil else { return }
+                    if let media = try? await self.probe() {
+                        self.finish(.success(media))
+                        return
+                    }
+                }
+                self?.finish(.failure(DouyinError.api("页面解析超时")))
+            }
+        }
+    }
+
+    private func probe() async throws -> DouyinMedia {
+        guard let wv = webView else { throw DouyinError.api("webview gone") }
+        let script = """
+        (() => {
+          const pick = (obj, depth) => {
+            if (!obj || typeof obj !== 'object' || depth > 6) return null;
+            if (obj.aweme_detail && obj.aweme_detail.video) return obj.aweme_detail;
+            if (obj.video && obj.video.play_addr && obj.desc !== undefined) return obj;
+            for (const k of Object.keys(obj)) { const r = pick(obj[k], depth + 1); if (r) return r; }
+            return null;
+          };
+          let data = null;
+          try { data = window._ROUTER_DATA; } catch (e) {}
+          if (!data) { try { data = JSON.parse(document.getElementById('RENDER_DATA').textContent); } catch (e) {} }
+          if (!data) { try { data = JSON.parse(decodeURIComponent(document.getElementById('RENDER_DATA').textContent)); } catch (e) {} }
+          const detail = pick(data, 0);
+          return detail ? JSON.stringify(detail) : null;
+        })()
+        """
+        let result = try await wv.evaluateJavaScript(script)
+        guard let json = result as? String, let data = json.data(using: .utf8) else {
+            throw DouyinError.api("页面数据未就绪")
+        }
+        return try DouyinResolver.parseDetailObject(data)
+    }
+
+    private func finish(_ result: Result<DouyinMedia, Error>) {
+        pollTask?.cancel()
+        pollTask = nil
+        webView?.stopLoading()
+        webView = nil
+        let cont = continuation
+        continuation = nil
+        switch result {
+        case .success(let media): cont?.resume(returning: media)
+        case .failure(let error): cont?.resume(throwing: error)
+        }
+    }
+}
+
 // MARK: - Resolver
 
 enum DouyinResolver {
@@ -510,7 +585,14 @@ enum DouyinResolver {
         } catch {
             // Stale visitor identity is the common failure: mint once more.
             clearCookies()
-            return try await fetchDetail(awemeID: awemeID, remint: true)
+            do {
+                return try await fetchDetail(awemeID: awemeID, remint: true)
+            } catch {
+                // Last resort: render the video page in a web view
+                // and lift the detail JSON the page itself loaded.
+                FluxLog.write("douyin api route failed, page fallback: \(error.localizedDescription)")
+                return try await DouyinPageExtractor().extract(awemeID: awemeID)
+            }
         }
     }
 
@@ -589,6 +671,18 @@ enum DouyinResolver {
         guard let detail = root["aweme_detail"] as? [String: Any] else {
             throw DouyinError.api("响应里没有作品详情")
         }
+        return try parseDetailDict(detail)
+    }
+
+    /// Parses a bare aweme_detail object (page-render fallback).
+    static func parseDetailObject(_ data: Data) throws -> DouyinMedia {
+        guard let detail = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw DouyinError.api("页面数据不是 JSON")
+        }
+        return try parseDetailDict(detail)
+    }
+
+    private static func parseDetailDict(_ detail: [String: Any]) throws -> DouyinMedia {
         let title = (detail["desc"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let author = ((detail["author"] as? [String: Any])?["nickname"] as? String) ?? ""
         let headers = [
