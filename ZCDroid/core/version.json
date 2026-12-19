@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.6",
+  "latest": "1.0.7",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,19 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "8",
+      "date": "2026-12-19T23:47:28+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.7/ZCDroid-1.0.7.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "屏幕边缘返回（双边缘）：左/右边缘向内滑松手即发送安卓 KEYCODE_BACK。Java/Flutter 走原有返回通道；原生引擎（Unity/Cocos/SDL/GameActivity/UE4·NativeActivity/Godot/GameMaker）新增返回入口，经各引擎既有按键注入路径下发。GTA 无返回入口，该引擎不装边缘手势。浮窗模式下顶部拖动条与右下角缩放区不触发返回。launch.json 新增可选 edgeBack 开关（缺省开）。含此前全部修复。",
+      "patches": [
+        "0001-progressbar-indeterminate-null"
+      ],
+      "sha256": "9866261659d6053ff751450d68c7fb2b4a04a97188ec639e80fa71a3383a7705",
+      "size": 54956854,
+      "version": "1.0.7"
+    },
     {
       "build": "7",
       "date": "2026-12-19T23:38:09+08:00",
@@ -51,30 +64,30 @@
       "version": "1.0.4"
     },
     {
-      "version": "1.0.3",
       "build": "4",
       "date": "2026-12-19T21:24:47+08:00",
       "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.3/ZCDroid-1.0.3.ipa",
-      "size": 54726909,
-      "sha256": "9b91b84e6818d0e1175db7f820edd1d5a04f3ecf0a39966f74480d2ff79ed358",
       "minimumZCVersion": "2.0.0.25",
       "notes": "日志封顶：zcdroid.log、镜像日志与 zcdroid-native.log 各上限 4 MB 自动轮转，连续重复行折叠为重复计数，旧版百 MB 级 prev 日志启动时裁到尾部 1 MB。含 1.0.2 全部修复（JIT 门控、package 校验、运行中切换、损坏文案、splits 警告、日志镜像）。",
       "patches": [
         "0001-progressbar-indeterminate-null"
-      ]
+      ],
+      "sha256": "9b91b84e6818d0e1175db7f820edd1d5a04f3ecf0a39966f74480d2ff79ed358",
+      "size": 54726909,
+      "version": "1.0.3"
     },
     {
-      "version": "1.0.2",
       "build": "3",
       "date": "2026-12-19T21:16:54+08:00",
       "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.2/ZCDroid-1.0.2.ipa",
-      "size": 54720974,
-      "sha256": "b88a9b570be11ede140fbff7f075d20ab50abb546b2cb6cc7459ee1850b368d0",
       "minimumZCVersion": "2.0.0.25",
       "notes": "恢复 JIT 门控（启动前等待 JIT 就绪），修复应用启动即退出；package 校验、运行中切换、损坏配置文案、splits 警告；日志镜像到 ZCModules/ZCDroid/Logs。",
       "patches": [
         "0001-progressbar-indeterminate-null"
-      ]
+      ],
+      "sha256": "b88a9b570be11ede140fbff7f075d20ab50abb546b2cb6cc7459ee1850b368d0",
+      "size": 54720974,
+      "version": "1.0.2"
     },
     {
       "build": "2",
