@@ -112,6 +112,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.35",
+          "buildVersion": "39",
+          "date": "2026-12-19T22:53:00Z",
+          "localizedDescription": "更新时间：2026-12-20 06:51\n\n修复：\n- 91Sign 等源声明的包名是占位符（sb.store.*），与安装包真实包名不一致导致安装被容器拒绝；现在以安装包真实包名为安装身份派发，源包名只作目录标识\n- 已安装状态、更新检查、卸载按真实包名匹配，装完即正确显示已安装",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1664257,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.34",
           "buildVersion": "38",
           "date": "2026-12-19T16:00:40Z",
@@ -708,11 +726,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.34",
-      "versionDate": "2026-12-19T16:00:40Z",
-      "versionDescription": "更新时间：2026-12-20 00:02\n\n优化\n- 下载点开立刻开始，不再先测速等待\n- 边下载边增加连接，慢的连接自动淘汰\n- 准备状态文案改为「连接中」",
+      "version": "1.0.35",
+      "versionDate": "2026-12-19T22:53:00Z",
+      "versionDescription": "更新时间：2026-12-20 06:51\n\n修复：\n- 91Sign 等源声明的包名是占位符（sb.store.*），与安装包真实包名不一致导致安装被容器拒绝；现在以安装包真实包名为安装身份派发，源包名只作目录标识\n- 已安装状态、更新检查、卸载按真实包名匹配，装完即正确显示已安装",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1658905,
+      "size": 1664257,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
