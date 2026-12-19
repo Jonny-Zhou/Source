@@ -112,6 +112,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.37",
+          "buildVersion": "41",
+          "date": "2026-12-19T23:37:59Z",
+          "localizedDescription": "更新时间：2026-12-20 07:37\n\n修复：\n- 更新页「已忽略」区域不跟随显示模式：列表模式下仍显示横幅行；现在与更新、已是最新区域一致，按所选模式切换行/网格",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1753197,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.36",
           "buildVersion": "40",
           "date": "2026-12-19T23:33:24Z",
@@ -744,11 +762,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.36",
-      "versionDate": "2026-12-19T23:33:24Z",
-      "versionDescription": "更新时间：2026-12-20 07:30\n\n更新：\n- 更新页左上角新增「GitHub更新」开关：开启后自动读取容器里已安装的应用，在 GitHub 匹配仓库并检查更新，匹配会核对安装包真实包名后才提示\n- GitHub 更新与源更新合并显示在更新页，标明来源，安装走原有下载流程；开关关闭时不访问 GitHub\n\n优化：\n- 应用卡片样式刷新：统一卡面质感，图标、名称、版本大小与来源标识层级更清晰，长按菜单保持不变",
+      "version": "1.0.37",
+      "versionDate": "2026-12-19T23:37:59Z",
+      "versionDescription": "更新时间：2026-12-20 07:37\n\n修复：\n- 更新页「已忽略」区域不跟随显示模式：列表模式下仍显示横幅行；现在与更新、已是最新区域一致，按所选模式切换行/网格",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1749834,
+      "size": 1753197,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
