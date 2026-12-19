@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 /// DownloadsView; the kind filter is shared by both.
 struct CompletedFilesSection: View {
     @EnvironmentObject private var manager: DownloadManager
+    @Environment(\.appAccent) private var accent
     let kindFilter: FileKind?
     @State private var shareItem: ShareItem?
     @State private var exportItem: ShareItem?
@@ -27,7 +28,7 @@ struct CompletedFilesSection: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(group.title)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary)
                         ForEach(group.tasks) { task in
                             fileRow(task)
                         }
@@ -57,11 +58,10 @@ struct CompletedFilesSection: View {
 
     private var sectionHeader: some View {
         HStack(spacing: 6) {
-            Image(systemName: "folder.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+            Circle().fill(accent).frame(width: 8, height: 8)
             Text("已完成文件")
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
             Text("\(manager.completedTasks.count)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -88,7 +88,7 @@ struct CompletedFilesSection: View {
             legend
         }
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Radius.card))
     }
 
     private var segmentedBar: some View {
@@ -109,19 +109,29 @@ struct CompletedFilesSection: View {
     }
 
     private var legend: some View {
-        FlowLayout(spacing: 10) {
+        // One full row per category: dot + label + full
+        // size (the wrapping flow cut sizes mid-number).
+        VStack(spacing: 5) {
             ForEach(kindTotals, id: \.kind) { entry in
-                HStack(spacing: 4) {
+                HStack(spacing: 6) {
                     Circle().fill(entry.kind.color).frame(width: 7, height: 7)
-                    Text("\(entry.kind.label) \(Format.bytes(entry.bytes))")
-                        .font(.caption2)
+                    Text(entry.kind.label)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(Format.bytes(entry.bytes))
+                        .font(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
             }
             if kindTotals.isEmpty {
-                Text("暂无文件")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                HStack {
+                    Text("暂无文件")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
             }
         }
     }
@@ -178,11 +188,11 @@ struct CompletedFilesSection: View {
         let kind = FileKind.of(fileName: task.fileName)
         return HStack(spacing: 12) {
             KindIcon(kind: kind)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(task.fileName)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
-                HStack(spacing: 6) {
+                HStack(alignment: .center, spacing: 6) {
                     Text(kind.label)
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6)
@@ -202,16 +212,18 @@ struct CompletedFilesSection: View {
             Menu {
                 fileActions(task)
             } label: {
-                Image(systemName: "ellipsis.circle.fill")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
+                Image(systemName: "ellipsis")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("文件操作")
         }
         .padding(13)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-        .contextMenu {
-            fileActions(task)
-        }
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Radius.card))
+        // No long-press context menu: it floated mid-screen
+        // over the headers. The … Menu anchors to its button.
     }
 
     @ViewBuilder
@@ -220,26 +232,26 @@ struct CompletedFilesSection: View {
         Button {
             shareItem = ShareItem(url: manager.fileURL(for: task))
         } label: {
-            Label("分享", systemImage: "square.and.arrow.up")
+            MenuRowLabel(title: "分享", systemImage: "square.and.arrow.up")
         }
         if kind == .video || kind == .image {
             Button {
                 saveToPhotos(task)
             } label: {
-                Label("保存到相册", systemImage: "photo.badge.plus")
+                MenuRowLabel(title: "保存到相册", systemImage: "photo")
             }
             .disabled(savingIDs.contains(task.id))
         }
         Button {
             exportItem = ShareItem(url: manager.fileURL(for: task))
         } label: {
-            Label("保存到「文件」", systemImage: "folder.badge.plus")
+            MenuRowLabel(title: "保存到文件", systemImage: "folder")
         }
         Divider()
         Button(role: .destructive) {
             manager.deleteCompleted(task.id)
         } label: {
-            Label("删除", systemImage: "trash")
+            MenuRowLabel(title: "删除", systemImage: "trash", destructive: true)
         }
     }
 
@@ -278,7 +290,7 @@ struct CompletedFilesSection: View {
             Spacer()
         }
         .padding(13)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Radius.card))
     }
 }
 
@@ -305,7 +317,7 @@ enum PhotoLibrarySaver {
             case .missingFile:
                 return "文件已不存在，可能已被删除。"
             case .unsupportedVideo(let ext):
-                return "相册不支持 \(ext) 格式的视频，可以先「保存到「文件」」再用播放器打开。"
+                return "相册不支持 \(ext) 格式的视频，可以先保存到文件再用播放器打开。"
             case .denied:
                 return "相册权限未开启。请到系统设置 > 隐私与安全性 > 照片中允许 FluxGo 添加照片，再重试。"
             case .restricted:
