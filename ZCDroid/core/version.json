@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.7",
+  "latest": "1.0.8",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,19 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "9",
+      "date": "2026-12-20T00:50:43+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.8/ZCDroid-1.0.8.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "中文语言与系统外观：应用按手机语言显示中文（launch.json 新增可选 locale），跟随系统浅色/深色（新增可选 appearance）。圆角裁切修复（卡片不再直角）。横屏应用旋转呈现铺满全屏，窗口尺寸变化时应用收到配置变更；TV 应用按电视模式布局。状态栏安全区正确上报（顶栏不再压在 iOS 状态栏下）。快速切换应用时 JIT 等待串行重试（最长约 40 秒）。播放中返回的销毁时序按安卓延后（修复 TV 应用返回崩溃）。屏幕边缘返回已移除（系统返回按钮不受影响，edgeBack 字段忽略）。含此前全部修复。",
+      "patches": [
+        "0001-progressbar-indeterminate-null"
+      ],
+      "sha256": "4f6bdb9b241c183939a28a18ca9faa94e26c867ef429b6fe022e61246e05a28f",
+      "size": 54964627,
+      "version": "1.0.8"
+    },
     {
       "build": "8",
       "date": "2026-12-19T23:47:28+08:00",
