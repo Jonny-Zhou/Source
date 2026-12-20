@@ -1834,6 +1834,22 @@
       "category": "photo-video",
       "versions": [
         {
+          "version": "1.0.3",
+          "buildVersion": "4",
+          "date": "2026-12-20T10:53:21Z",
+          "localizedDescription": "更新时间：2026-12-20 18:52\n更新：最低系统要求由 iOS 26 降至 iOS 17.0，iOS 17 及以上系统均可安装使用，功能与上一版一致。\n优化：内置消除模型规格同步降至 iOS 17 可加载版本，模型权重未改动，消除效果不变。\n说明：上一版的画笔卡死与发烫修复完整保留。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
+          "size": 14258472,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
+              "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.0.2",
           "buildVersion": "3",
           "date": "2026-12-20T10:46:39Z",
@@ -1891,11 +1907,11 @@
           "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
         }
       },
-      "version": "1.0.2",
-      "versionDate": "2026-12-20T10:46:39Z",
-      "versionDescription": "更新时间：2026-12-20 18:44\n修复：画笔涂抹与选择候选时卡住、手机发烫\n优化：识别与消除全程后台运行，涂抹更跟手\n新增：消除过程中可取消",
+      "version": "1.0.3",
+      "versionDate": "2026-12-20T10:53:21Z",
+      "versionDescription": "更新时间：2026-12-20 18:52\n更新：最低系统要求由 iOS 26 降至 iOS 17.0，iOS 17 及以上系统均可安装使用，功能与上一版一致。\n优化：内置消除模型规格同步降至 iOS 17 可加载版本，模型权重未改动，消除效果不变。\n说明：上一版的画笔卡死与发烫修复完整保留。",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
-      "size": 14255690,
+      "size": 14258472,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png"
     },
     {
