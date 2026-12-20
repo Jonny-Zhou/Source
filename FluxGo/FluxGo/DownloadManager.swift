@@ -690,6 +690,49 @@ final class DownloadManager: ObservableObject {
         persist()
     }
 
+    enum RenameResult {
+        case success
+        case failure(String)
+    }
+
+    /// Renames a completed file and its record
+    /// together: the file moves on disk, the task's
+    /// fileName follows, and the old destination's
+    /// engine state is discarded so no zombie job
+    /// points at a path that no longer exists.
+    func renameCompleted(_ id: UUID, to newName: String) -> RenameResult {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else {
+            return .failure("文件已不存在，可能已被删除")
+        }
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .failure("文件名不能为空") }
+        guard !trimmed.contains("/"), !trimmed.contains(":"),
+              trimmed != ".", trimmed != ".." else {
+            return .failure("文件名不能包含 / 或 :")
+        }
+        let task = tasks[index]
+        guard trimmed != task.fileName else { return .success }
+        let oldURL = fileURL(for: task)
+        let newURL = filesDirectory.appending(path: trimmed, directoryHint: .notDirectory)
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: oldURL.path) else {
+            return .failure("文件已不存在，可能已被删除")
+        }
+        guard !fm.fileExists(atPath: newURL.path),
+              !tasks.contains(where: { $0.id != id && $0.fileName == trimmed }) else {
+            return .failure("已有同名文件，请换一个名字")
+        }
+        do {
+            try fm.moveItem(at: oldURL, to: newURL)
+        } catch {
+            return .failure("重命名失败：\(error.localizedDescription)")
+        }
+        discardEngineJobs(destination: oldURL)
+        tasks[index].fileName = trimmed
+        persist()
+        return .success
+    }
+
     func deleteCompleted(_ id: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
         try? FileManager.default.removeItem(at: fileURL(for: tasks[index]))

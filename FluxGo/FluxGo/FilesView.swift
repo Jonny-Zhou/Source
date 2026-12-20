@@ -30,6 +30,18 @@ struct CompletedFilesSection: View {
     @State private var openSwipeID: UUID?
     @State private var previewItem: ShareItem?
     @State private var showClearConfirm = false
+    /// Package kinds read from file content, by task.
+    /// The name a download landed under cannot decide
+    /// (links hand out `com.jingdong.app.mall`, `….bin`),
+    /// so detection runs per completed file and the
+    /// result drives the 安装 capsule, the format
+    /// capsule and the icon. `detectedForName` records
+    /// which file name a result belongs to, so a
+    /// rename re-runs detection.
+    @State private var detectedKinds: [UUID: InstallPackageKind] = [:]
+    @State private var detectedForName: [UUID: String] = [:]
+    @State private var renameTask: DownloadTask?
+    @State private var renameText = ""
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
@@ -91,6 +103,56 @@ struct CompletedFilesSection: View {
             }
         } message: {
             Text("将删除 \(manager.completedTasks.count) 个已完成文件，此操作不可撤销。")
+        }
+        .alert("重命名", isPresented: Binding(get: { renameTask != nil }, set: { if !$0 { renameTask = nil } })) {
+            TextField("文件名", text: $renameText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("取消", role: .cancel) { renameTask = nil }
+            Button("重命名") {
+                if let task = renameTask {
+                    rename(task, to: renameText)
+                }
+                renameTask = nil
+            }
+        } message: {
+            Text("文件与下载记录会同步改名，图标和安装标按内容重新识别。")
+        }
+        .task(id: detectionKey) {
+            await detectPackageKinds()
+        }
+    }
+
+    /// Changes whenever a completed file appears or
+    /// is renamed, re-running content detection.
+    private var detectionKey: String {
+        manager.completedTasks.map { "\($0.id.uuidString)|\($0.fileName)" }.joined(separator: ";")
+    }
+
+    private func detectPackageKinds() async {
+        for task in manager.completedTasks {
+            if detectedForName[task.id] == task.fileName { continue }
+            let fileURL = manager.fileURL(for: task)
+            let kind = await Task.detached(priority: .utility) {
+                PackageInspector.detectKind(fileURL)
+            }.value
+            detectedForName[task.id] = task.fileName
+            if let kind {
+                detectedKinds[task.id] = kind
+            } else {
+                detectedKinds[task.id] = nil
+            }
+        }
+    }
+
+    private func rename(_ task: DownloadTask, to newName: String) {
+        switch manager.renameCompleted(task.id, to: newName) {
+        case .success:
+            detectedKinds[task.id] = nil
+            detectedForName[task.id] = nil
+            FluxLog.write("rename ok: \(task.fileName) -> \(newName)")
+        case .failure(let message):
+            noticeAlert = PhotoSaveAlert(title: "重命名未完成", message: message)
         }
     }
 
@@ -209,9 +271,21 @@ struct CompletedFilesSection: View {
 
     // MARK: Rows
 
+    /// The kind a task filters and labels by: content
+    /// detection wins over the name's suffix.
+    private func fileKind(for task: DownloadTask) -> FileKind {
+        if detectedForName[task.id] == task.fileName, let detected = detectedKinds[task.id] {
+            switch detected {
+            case .ipa: return .ipa
+            case .apk, .xapk: return .program
+            }
+        }
+        return FileKind.of(fileName: task.fileName)
+    }
+
     private var filtered: [DownloadTask] {
         guard let kindFilter else { return manager.completedTasks }
-        return manager.completedTasks.filter { FileKind.of(fileName: $0.fileName) == kindFilter }
+        return manager.completedTasks.filter { fileKind(for: $0) == kindFilter }
     }
 
     private struct DateGroup {
@@ -317,13 +391,13 @@ struct CompletedFilesSection: View {
     }
 
     private func fileRow(_ task: DownloadTask) -> some View {
-        let kind = FileKind.of(fileName: task.fileName)
+        let kind = fileKind(for: task)
         let selected = selection.contains(task.id)
         return HStack(spacing: 10) {
             if isEditing {
                 selectionCircle(selected: selected)
             }
-            PackageIconView(fileURL: manager.fileURL(for: task), fileName: task.fileName)
+            PackageIconView(fileURL: manager.fileURL(for: task), fileName: task.fileName, detectedKind: detectedKinds[task.id])
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.fileName)
                     .font(.system(size: 14, weight: .semibold))
@@ -394,7 +468,7 @@ struct CompletedFilesSection: View {
     private func fileTile(_ task: DownloadTask) -> some View {
         let selected = selection.contains(task.id)
         return VStack(spacing: 6) {
-            PackageIconView(fileURL: manager.fileURL(for: task), fileName: task.fileName, size: 52)
+            PackageIconView(fileURL: manager.fileURL(for: task), fileName: task.fileName, size: 52, detectedKind: detectedKinds[task.id])
             Text(task.fileName)
                 .font(.system(size: 12, weight: .semibold))
                 .multilineTextAlignment(.center)
@@ -471,6 +545,12 @@ struct CompletedFilesSection: View {
         } label: {
             MenuRowLabel(title: "保存到文件", systemImage: "folder")
         }
+        Button {
+            renameText = task.fileName
+            renameTask = task
+        } label: {
+            MenuRowLabel(title: "重命名", systemImage: "pencil")
+        }
         Divider()
         Button(role: .destructive) {
             manager.deleteCompleted(task.id)
@@ -488,14 +568,28 @@ struct CompletedFilesSection: View {
     /// stay share-only there. Standalone (enterprise-signed
     /// on the real device) shows no capsule at all.
     private func installKind(for task: DownloadTask) -> InstallPackageKind? {
-        let ext = (task.fileName as NSString).pathExtension.lowercased()
+        // Content decides once detection has run; the
+        // suffix only stands in until then, so a
+        // package the link named `….mall` or `….bin`
+        // still gets its capsule, and a misnamed file
+        // loses the wrong one.
+        let kind: InstallPackageKind?
+        if detectedForName[task.id] == task.fileName {
+            kind = detectedKinds[task.id]
+        } else {
+            switch (task.fileName as NSString).pathExtension.lowercased() {
+            case "ipa": kind = .ipa
+            case "apk": kind = .apk
+            case "xapk": kind = .xapk
+            default: kind = nil
+            }
+        }
+        guard let kind else { return nil }
         switch ContainerHost.info.kind {
         case .zContainer:
-            if ext == "ipa" { return .ipa }
-            if ext == "apk" { return .apk }
-            return nil
+            return kind
         case .liveContainer:
-            return ext == "ipa" ? .ipa : nil
+            return kind == .ipa ? .ipa : nil
         case .standalone:
             return nil
         }
@@ -923,6 +1017,26 @@ struct ExportFileDocument: FileDocument {
 enum InstallPackageKind: String {
     case ipa
     case apk
+    case xapk
+
+    /// Format capsule text/color for a package whose
+    /// kind was read from its content (the file name's
+    /// suffix may say something else entirely).
+    var badgeText: String {
+        switch self {
+        case .ipa: return "IPA"
+        case .apk: return "APK"
+        case .xapk: return "XAPK"
+        }
+    }
+
+    var badgeColor: Color {
+        switch self {
+        case .ipa: return Color(red: 0.07, green: 0.68, blue: 0.65)
+        case .apk: return Color(red: 0.22, green: 0.72, blue: 0.28)
+        case .xapk: return Color(red: 0.10, green: 0.55, blue: 0.35)
+        }
+    }
 }
 
 struct InstallOutcome {
@@ -1195,6 +1309,148 @@ enum PackageInspector {
         return scan.hasAndroidManifest && !scan.hasPayloadPrefix
     }
 
+    /// The package kind read from the file's content,
+    /// never its name: downloads land under whatever
+    /// name the link gave them (`com.jingdong.app.mall`,
+    /// `….bin`), so the suffix cannot decide. An IPA
+    /// carries Payload/<app>.app/Info.plist, an APK a
+    /// root AndroidManifest.xml, an XAPK a bundle of
+    /// .apk entries (base + splits) with no root
+    /// manifest of its own. Anything else is nil.
+    static func detectKind(_ fileURL: URL) -> InstallPackageKind? {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        defer { try? handle.close() }
+        guard let magic = read(handle, at: 0, count: 4), magic.count == 4,
+              magic[0] == 0x50, magic[1] == 0x4B, magic[2] == 0x03, magic[3] == 0x04 else {
+            return nil
+        }
+        guard let scan = scan(handle: handle) else { return nil }
+        if scan.infoPlist != nil || scan.hasPayloadPrefix {
+            return .ipa
+        }
+        if scan.hasAndroidManifest {
+            return .apk
+        }
+        if scan.apkEntryCount > 0 {
+            return .xapk
+        }
+        return nil
+    }
+
+    /// Extracts an XAPK's base APK (its largest .apk
+    /// entry) to a temporary file the host installer
+    /// can take; the host routes by content and has
+    /// no XAPK entry of its own. Returns the temp
+    /// file and how many split entries rode along.
+    static func extractBaseAPK(from fileURL: URL) -> (url: URL, splits: Int)? {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        defer { try? handle.close() }
+        guard let scan = scan(handle: handle), let base = scan.largestAPKEntry else { return nil }
+        let dir = FileManager.default.temporaryDirectory
+            .appending(path: "FluxGoXAPK-" + UUID().uuidString, directoryHint: .isDirectory)
+        let out = dir.appending(path: "base.apk", directoryHint: .notDirectory)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            guard FileManager.default.createFile(atPath: out.path, contents: nil),
+                  let writer = try? FileHandle(forWritingTo: out) else {
+                try? FileManager.default.removeItem(at: dir)
+                return nil
+            }
+            defer { try? writer.close() }
+            guard extractStreaming(handle: handle, entry: base, to: writer) else {
+                try? FileManager.default.removeItem(at: dir)
+                return nil
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: dir)
+            return nil
+        }
+        return (out, max(0, scan.apkEntryCount - 1))
+    }
+
+    /// Streams one zip entry to `writer` in chunks, so
+    /// a several-hundred-MB base APK never sits in
+    /// memory whole. Stored and deflated entries only;
+    /// anything else fails closed.
+    private static func extractStreaming(handle: FileHandle, entry: ZipEntry, to writer: FileHandle) -> Bool {
+        guard entry.compressedSize > 0, entry.uncompressedSize > 0,
+              entry.uncompressedSize <= 4 * 1024 * 1024 * 1024,
+              let header = read(handle, at: entry.localHeaderOffset, count: 30),
+              u32(header, 0) == 0x0403_4b50,
+              let nameLen = u16(header, 26),
+              let extraLen = u16(header, 28) else {
+            return false
+        }
+        var offset = entry.localHeaderOffset + 30 + Int64(nameLen) + Int64(extraLen)
+        var remaining = entry.compressedSize
+        var written: Int64 = 0
+        func write(_ data: Data) -> Bool {
+            do {
+                try writer.write(contentsOf: data)
+                written += Int64(data.count)
+                return true
+            } catch {
+                return false
+            }
+        }
+        switch entry.method {
+        case 0:
+            while remaining > 0 {
+                let take = Int(min(remaining, 1024 * 1024))
+                guard let chunk = read(handle, at: offset, count: take), chunk.count == take else { return false }
+                guard write(chunk) else { return false }
+                offset += Int64(take)
+                remaining -= Int64(take)
+            }
+        case 8:
+            var stream = compression_stream()
+            guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+                return false
+            }
+            defer { compression_stream_destroy(&stream) }
+            var pending = Data()
+            var outBuffer = Data(count: 1024 * 1024)
+            var finished = false
+            while !finished {
+                if pending.isEmpty, remaining > 0 {
+                    let take = Int(min(remaining, 1024 * 1024))
+                    guard let chunk = read(handle, at: offset, count: take), chunk.count == take else { return false }
+                    pending = chunk
+                    offset += Int64(take)
+                    remaining -= Int64(take)
+                }
+                let finalize = remaining == 0
+                var emptyByte: UInt8 = 0
+                let status: compression_status = pending.withUnsafeBytes { src in
+                    stream.src_ptr = src.baseAddress?.assumingMemoryBound(to: UInt8.self) ?? UnsafePointer(&emptyByte)
+                    stream.src_size = pending.count
+                    return outBuffer.withUnsafeMutableBytes { dst in
+                        stream.dst_ptr = dst.baseAddress!.assumingMemoryBound(to: UInt8.self)
+                        stream.dst_size = outBuffer.count
+                        return compression_stream_process(&stream, finalize ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0)
+                    }
+                }
+                let consumed = pending.count - stream.src_size
+                pending = Data(pending.dropFirst(consumed))
+                let produced = outBuffer.count - stream.dst_size
+                if produced > 0 {
+                    guard write(outBuffer.prefix(produced)) else { return false }
+                }
+                switch status {
+                case COMPRESSION_STATUS_OK:
+                    if produced == 0, consumed == 0, pending.isEmpty, remaining == 0 { return false }
+                case COMPRESSION_STATUS_END:
+                    finished = true
+                default:
+                    return false
+                }
+            }
+        default:
+            return false
+        }
+        return written == entry.uncompressedSize
+    }
+
     private struct ZipEntry {
         var method: UInt16
         var compressedSize: Int64
@@ -1206,6 +1462,8 @@ enum PackageInspector {
         var infoPlist: ZipEntry?
         var hasAndroidManifest = false
         var hasPayloadPrefix = false
+        var apkEntryCount = 0
+        var largestAPKEntry: ZipEntry?
     }
 
     private static func read(_ handle: FileHandle, at offset: Int64, count: Int) -> Data? {
@@ -1277,6 +1535,18 @@ enum PackageInspector {
             if name.hasPrefix("Payload/") {
                 result.hasPayloadPrefix = true
             }
+            if name.lowercased().hasSuffix(".apk") {
+                result.apkEntryCount += 1
+                let entry = ZipEntry(
+                    method: UInt16(method),
+                    compressedSize: compressed,
+                    uncompressedSize: uncompressed,
+                    localHeaderOffset: localOffset
+                )
+                if result.largestAPKEntry == nil || uncompressed > (result.largestAPKEntry?.uncompressedSize ?? 0) {
+                    result.largestAPKEntry = entry
+                }
+            }
             let parts = name.split(separator: "/")
             if parts.count == 3, parts[0] == "Payload", parts[1].hasSuffix(".app"), parts[2] == "Info.plist" {
                 result.infoPlist = ZipEntry(
@@ -1342,14 +1612,43 @@ enum ContainerInstaller {
     private static var localServer: InstallFileServer?
 
     static func install(fileURL: URL, kind: InstallPackageKind, originURL: URL?) async -> InstallOutcome {
+        // Content decides, not the name the download
+        // landed under: a package called `….mall` or
+        // `….bin` still installs as what it is, and a
+        // misnamed file never goes down the wrong route.
+        let kind = PackageInspector.detectKind(fileURL) ?? kind
         if let problem = verify(fileURL: fileURL, kind: kind) {
             return .failed(problem)
         }
+        // An XAPK travels as its base APK: the host
+        // installer routes IPA/APK by content and has
+        // no XAPK entry, so the bundle is unpacked
+        // here and the base goes over the same channel
+        // a plain APK uses.
+        var dispatchURL = fileURL
+        var dispatchKind = kind
+        var tempDir: URL?
+        if kind == .xapk {
+            guard let extracted = PackageInspector.extractBaseAPK(from: fileURL) else {
+                return .failed("这个 XAPK 不完整，请重新下载")
+            }
+            dispatchURL = extracted.url
+            dispatchKind = .apk
+            tempDir = extracted.url.deletingLastPathComponent()
+            FluxLog.write("install xapk: base extracted splits=\(extracted.splits)")
+            if let problem = verify(fileURL: dispatchURL, kind: .apk) {
+                try? FileManager.default.removeItem(at: tempDir!)
+                return .failed(problem)
+            }
+        }
+        defer {
+            if let tempDir { try? FileManager.default.removeItem(at: tempDir) }
+        }
         switch ContainerHost.info.kind {
         case .zContainer:
-            return await installViaZContainer(fileURL: fileURL, kind: kind)
+            return await installViaZContainer(fileURL: dispatchURL, kind: dispatchKind)
         case .liveContainer:
-            return await installViaLiveContainer(fileURL: fileURL, originURL: originURL)
+            return await installViaLiveContainer(fileURL: dispatchURL, originURL: originURL)
         case .standalone:
             return .failed("当前不在容器内运行，无法直接安装，请用分享发送")
         }
@@ -1382,6 +1681,9 @@ enum ContainerInstaller {
         }
         if kind == .apk, !PackageInspector.isAPK(fileURL) {
             return "这个 APK 不完整，请重新下载"
+        }
+        if kind == .xapk, PackageInspector.detectKind(fileURL) != .xapk {
+            return "这个 XAPK 不完整，请重新下载"
         }
         return nil
     }
@@ -1681,9 +1983,31 @@ enum ContainerInstaller {
         guard appIsActive else {
             return .failed("请回到 FluxGo 前台再点安装")
         }
-        let path = kind == .apk ? "/app.apk" : "/app.ipa"
+        let path: String
+        switch kind {
+        case .apk: path = "/app.apk"
+        case .xapk: path = "/app.xapk"
+        case .ipa: path = "/app.ipa"
+        }
+        localServer?.stop()
         let server = InstallFileServer(fileURL: fileURL, path: path)
         localServer = server
+        // Opening the host link backgrounds FluxGo; a
+        // background assertion keeps the serving
+        // process alive until the host has the file.
+        var backgroundTask = UIBackgroundTaskIdentifier.invalid
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "FluxGoInstallServe") {
+            if backgroundTask != .invalid {
+                UIApplication.shared.endBackgroundTask(backgroundTask)
+                backgroundTask = .invalid
+            }
+        }
+        func endBackgroundTask() {
+            if backgroundTask != .invalid {
+                UIApplication.shared.endBackgroundTask(backgroundTask)
+                backgroundTask = .invalid
+            }
+        }
         do {
             let port = try await server.start()
             var components = URLComponents()
@@ -1695,37 +2019,54 @@ enum ContainerInstaller {
             guard let url = components.url else {
                 server.stop()
                 if localServer === server { localServer = nil }
+                endBackgroundTask()
                 return .failed("安装链接生成失败")
             }
             let opened = await UIApplication.shared.open(url)
             guard opened else {
                 server.stop()
                 if localServer === server { localServer = nil }
+                endBackgroundTask()
                 return .failed("未能打开 \(hostName)，请确认容器可打开后重试，或用分享发送")
             }
             Task { @MainActor in
-                await server.waitUntilServedOrTimeout(seconds: 300)
+                await server.waitUntilServedOrTimeout(seconds: 600)
                 server.stop()
                 if ContainerInstaller.localServer === server { ContainerInstaller.localServer = nil }
+                endBackgroundTask()
             }
             return .sent("已发送到 \(hostName) 安装，等待确认", log: "loopback sent scheme=\(scheme) kind=\(kind.rawValue)")
         } catch {
             if localServer === server { localServer = nil }
+            endBackgroundTask()
             return .failed("本地派发服务启动失败：\(error.localizedDescription)")
         }
     }
 }
 
-/// One-shot loopback file server: serves exactly one
-/// path, then stops once the host fetched it or the
-/// timeout passes.
+/// Loopback file server for one install dispatch:
+/// serves exactly one path with real HTTP semantics
+/// — Range requests answered 206 with Content-Range,
+/// HEAD answered headers-only, keep-alive honoured —
+/// because the host downloads through the shared
+/// multi-connection engine, whose first request is a
+/// Range probe and whose workers fetch chunks in
+/// parallel. A server that ignores Range and closes
+/// after one body leaves the engine with a truncated
+/// package, which the host then rejects as not an
+/// IPA/APK. Serving continues until the whole file
+/// has been delivered and connections drain (plus a
+/// short grace for stragglers), or the timeout.
 final class InstallFileServer: @unchecked Sendable {
     private let fileURL: URL
     private let path: String
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.jonny.fluxgo.installserver")
     private var servedContinuation: CheckedContinuation<Void, Never>?
-    private var served = false
+    private var deliveredTail = false
+    private var activeConnections = 0
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var lastActivity = Date()
     private let stateLock = NSLock()
 
     init(fileURL: URL, path: String) {
@@ -1765,94 +2106,249 @@ final class InstallFileServer: @unchecked Sendable {
     }
 
     func waitUntilServedOrTimeout(seconds: TimeInterval) async {
-        stateLock.lock()
-        let alreadyServed = served
-        stateLock.unlock()
-        if alreadyServed { return }
-        await withCheckedContinuation { continuation in
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
             stateLock.lock()
-            if served {
-                stateLock.unlock()
-                continuation.resume()
-                return
-            }
-            servedContinuation = continuation
+            let done = deliveredTail && activeConnections == 0
+                && Date().timeIntervalSince(lastActivity) > 3
             stateLock.unlock()
-            queue.asyncAfter(deadline: .now() + seconds) { [weak self] in
-                self?.finishWaiting()
-            }
+            if done { return }
+            try? await Task.sleep(for: .milliseconds(500))
         }
     }
 
     func stop() {
         listener?.cancel()
         listener = nil
-        finishWaiting()
+        stateLock.lock()
+        let open = Array(connections.values)
+        connections.removeAll()
+        stateLock.unlock()
+        for connection in open { connection.cancel() }
     }
 
-    private func finishWaiting() {
+    private func touch() {
         stateLock.lock()
-        let continuation = servedContinuation
-        servedContinuation = nil
+        lastActivity = Date()
         stateLock.unlock()
-        continuation?.resume()
     }
 
     private func handle(_ connection: NWConnection) {
+        stateLock.lock()
+        activeConnections += 1
+        connections[ObjectIdentifier(connection)] = connection
+        lastActivity = Date()
+        stateLock.unlock()
+        connection.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .failed, .cancelled:
+                self?.connectionEnded(connection)
+            default:
+                break
+            }
+        }
         connection.start(queue: queue)
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, _, _ in
+        receiveRequest(on: connection, buffer: Data())
+    }
+
+    private func connectionEnded(_ connection: NWConnection) {
+        stateLock.lock()
+        if connections.removeValue(forKey: ObjectIdentifier(connection)) != nil {
+            activeConnections = max(0, activeConnections - 1)
+        }
+        lastActivity = Date()
+        stateLock.unlock()
+    }
+
+    /// Reads one request head (requests here carry no
+    /// body), answers it, and loops for the next on
+    /// keep-alive connections.
+    private func receiveRequest(on connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             guard let self else {
                 connection.cancel()
                 return
             }
-            let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            guard request.contains(path) else {
-                let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            guard error == nil, let data, !data.isEmpty else {
+                connection.cancel()
+                self.connectionEnded(connection)
                 return
             }
-            self.sendFile(on: connection)
+            var buffer = buffer
+            buffer.append(data)
+            guard let headEnd = buffer.range(of: Data("\r\n\r\n".utf8)) else {
+                if buffer.count > 65_536 || isComplete {
+                    connection.cancel()
+                    self.connectionEnded(connection)
+                    return
+                }
+                self.receiveRequest(on: connection, buffer: buffer)
+                return
+            }
+            let head = String(decoding: buffer[..<headEnd.lowerBound], as: UTF8.self)
+            self.respond(head: head, on: connection)
         }
     }
 
-    private func sendFile(on connection: NWConnection) {
-        guard let handle = try? FileHandle(forReadingFrom: fileURL),
-              let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
-              let size = (attrs[.size] as? NSNumber)?.int64Value else {
-            connection.cancel()
+    private func respond(head: String, on connection: NWConnection) {
+        touch()
+        let lines = head.components(separatedBy: "\r\n")
+        let requestLine = lines.first ?? ""
+        let parts = requestLine.split(separator: " ")
+        let method = parts.first.map(String.init) ?? ""
+        let target = parts.count > 1 ? String(parts[1]) : ""
+        var rangeHeader: String?
+        var wantsClose = requestLine.contains("HTTP/1.0")
+        for line in lines.dropFirst() {
+            let lower = line.lowercased()
+            if lower.hasPrefix("range:") {
+                rangeHeader = line.dropFirst("range:".count).trimmingCharacters(in: .whitespaces)
+            } else if lower.hasPrefix("connection:") {
+                if lower.contains("close") { wantsClose = true }
+                if lower.contains("keep-alive") { wantsClose = false }
+            }
+        }
+        guard target == path || target.hasPrefix(path + "?") else {
+            send(status: "404 Not Found", headers: [], body: nil, on: connection, close: true)
             return
         }
-        let header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(size)\r\nConnection: close\r\n\r\n"
-        connection.send(content: Data(header.utf8), completion: .contentProcessed { [weak self] error in
-            guard error == nil else {
-                connection.cancel()
-                return
-            }
-            self?.sendChunks(handle: handle, on: connection)
-        })
-    }
-
-    private func sendChunks(handle: FileHandle, on connection: NWConnection) {
-        guard let chunk = try? handle.read(upToCount: 256 * 1024), !chunk.isEmpty else {
-            try? handle.close()
-            connection.send(content: nil, isComplete: true, completion: .contentProcessed { [weak self] _ in
-                connection.cancel()
-                guard let self else { return }
-                self.stateLock.lock()
-                self.served = true
-                self.stateLock.unlock()
-                self.finishWaiting()
+        guard method == "GET" || method == "HEAD" else {
+            send(status: "405 Method Not Allowed", headers: [], body: nil, on: connection, close: true)
+            return
+        }
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+              let size = (attrs[.size] as? NSNumber)?.int64Value, size > 0 else {
+            send(status: "500 Internal Server Error", headers: [], body: nil, on: connection, close: true)
+            return
+        }
+        var start: Int64 = 0
+        var end: Int64 = size - 1
+        var partial = false
+        if let rangeHeader, let range = Self.parseRange(rangeHeader, total: size) {
+            start = range.0
+            end = range.1
+            partial = true
+        } else if rangeHeader != nil {
+            send(
+                status: "416 Range Not Satisfiable",
+                headers: ["Content-Range: bytes */\(size)"],
+                body: nil, on: connection, close: wantsClose
+            )
+            return
+        }
+        let length = end - start + 1
+        var headers = [
+            "Content-Type: application/octet-stream",
+            "Content-Length: \(length)",
+            "Accept-Ranges: bytes",
+        ]
+        if partial {
+            headers.append("Content-Range: bytes \(start)-\(end)/\(size)")
+        }
+        let status = partial ? "206 Partial Content" : "200 OK"
+        if method == "HEAD" {
+            send(status: status, headers: headers, body: nil, on: connection, close: wantsClose, afterSend: { [weak self] in
+                self?.afterResponse(on: connection, close: wantsClose, deliveredTail: false)
             })
             return
         }
-        connection.send(content: chunk, completion: .contentProcessed { [weak self] error in
-            if error != nil {
-                try? handle.close()
+        send(status: status, headers: headers, body: nil, on: connection, close: false, afterSend: { [weak self] in
+            self?.sendRange(start: start, end: end, total: size, on: connection, close: wantsClose)
+        })
+    }
+
+    private static func parseRange(_ header: String, total: Int64) -> (Int64, Int64)? {
+        guard header.lowercased().hasPrefix("bytes=") else { return nil }
+        let spec = header.dropFirst("bytes=".count).split(separator: ",").first.map(String.init) ?? ""
+        let bounds = spec.split(separator: "-", omittingEmptySubsequences: false)
+        guard bounds.count == 2 else { return nil }
+        let first = bounds[0].trimmingCharacters(in: .whitespaces)
+        let second = bounds[1].trimmingCharacters(in: .whitespaces)
+        if first.isEmpty {
+            guard let suffix = Int64(second), suffix > 0 else { return nil }
+            return (max(0, total - suffix), total - 1)
+        }
+        guard let start = Int64(first), start >= 0, start < total else { return nil }
+        if second.isEmpty { return (start, total - 1) }
+        guard let end = Int64(second), end >= start else { return nil }
+        return (start, min(end, total - 1))
+    }
+
+    private func send(status: String, headers: [String], body: Data?, on connection: NWConnection, close: Bool, afterSend: (() -> Void)? = nil) {
+        var head = "HTTP/1.1 \(status)\r\n"
+        for header in headers { head += header + "\r\n" }
+        head += "Connection: \(close ? "close" : "keep-alive")\r\n\r\n"
+        var payload = Data(head.utf8)
+        if let body { payload.append(body) }
+        connection.send(content: payload, completion: .contentProcessed { [weak self] error in
+            guard error == nil else {
                 connection.cancel()
+                self?.connectionEnded(connection)
                 return
             }
-            self?.sendChunks(handle: handle, on: connection)
+            if let afterSend {
+                afterSend()
+            } else if close {
+                connection.cancel()
+                self?.connectionEnded(connection)
+            } else {
+                self?.receiveRequest(on: connection, buffer: Data())
+            }
         })
+    }
+
+    private func sendRange(start: Int64, end: Int64, total: Int64, on connection: NWConnection, close: Bool) {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else {
+            connection.cancel()
+            connectionEnded(connection)
+            return
+        }
+        do {
+            try handle.seek(toOffset: UInt64(start))
+        } catch {
+            try? handle.close()
+            connection.cancel()
+            connectionEnded(connection)
+            return
+        }
+        sendChunks(handle: handle, remaining: end - start + 1, on: connection) { [weak self] ok in
+            try? handle.close()
+            guard let self else { return }
+            self.afterResponse(on: connection, close: close, deliveredTail: ok && end == total - 1)
+        }
+    }
+
+    private func sendChunks(handle: FileHandle, remaining: Int64, on connection: NWConnection, done: @escaping (Bool) -> Void) {
+        guard remaining > 0 else {
+            done(true)
+            return
+        }
+        let take = Int(min(remaining, 256 * 1024))
+        guard let chunk = try? handle.read(upToCount: take), chunk.count == take else {
+            done(false)
+            return
+        }
+        touch()
+        connection.send(content: chunk, completion: .contentProcessed { [weak self] error in
+            guard error == nil else {
+                done(false)
+                return
+            }
+            self?.sendChunks(handle: handle, remaining: remaining - Int64(take), on: connection, done: done)
+        })
+    }
+
+    private func afterResponse(on connection: NWConnection, close: Bool, deliveredTail: Bool) {
+        stateLock.lock()
+        if deliveredTail { self.deliveredTail = true }
+        lastActivity = Date()
+        stateLock.unlock()
+        if close {
+            connection.cancel()
+            connectionEnded(connection)
+        } else {
+            receiveRequest(on: connection, buffer: Data())
+        }
     }
 }
 
@@ -1875,11 +2371,15 @@ enum PackageIconLoader {
     private static var memoryCache: [String: UIImage] = [:]
     private static var missCache: Set<String> = []
 
-    static func supports(fileName: String) -> Bool {
-        switch (fileName as NSString).pathExtension.lowercased() {
-        case "apk", "ipa", "exe", "xapk": return true
-        default: return false
-        }
+    /// Cheap magic check so only plausible packages
+    /// (zip-based installers, PE executables) enter
+    /// the parse queue; content, not the suffix.
+    static func mightBePackage(_ fileURL: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return false }
+        defer { try? handle.close() }
+        guard let magic = (try? handle.read(upToCount: 4)) ?? nil, magic.count >= 2 else { return false }
+        if magic[0] == 0x4D, magic[1] == 0x5A { return true } // MZ
+        return magic.count == 4 && magic[0] == 0x50 && magic[1] == 0x4B && magic[2] == 0x03 && magic[3] == 0x04
     }
 
     static func icon(for fileURL: URL) async -> UIImage? {
@@ -1914,16 +2414,24 @@ enum PackageIconLoader {
     }
 
     private static func extract(_ fileURL: URL) -> UIImage? {
-        switch fileURL.pathExtension.lowercased() {
-        case "apk":
+        // Content decides the extractor: a package
+        // named `….mall` or `….bin` still shows its
+        // own icon.
+        if let handle = try? FileHandle(forReadingFrom: fileURL) {
+            let magic = (try? handle.read(upToCount: 2)) ?? nil
+            try? handle.close()
+            if let magic, magic.count == 2, magic[0] == 0x4D, magic[1] == 0x5A {
+                return PEIconExtractor.icon(fileURL)
+            }
+        }
+        switch PackageInspector.detectKind(fileURL) {
+        case .apk:
             return APKIconExtractor.icon(fileURL)
-        case "xapk":
+        case .xapk:
             return APKIconExtractor.xapkIcon(fileURL)
-        case "ipa":
+        case .ipa:
             return IPAIconExtractor.icon(fileURL)
-        case "exe":
-            return PEIconExtractor.icon(fileURL)
-        default:
+        case nil:
             return nil
         }
     }
@@ -2997,6 +3505,10 @@ struct PackageIconView: View {
     let fileURL: URL
     let fileName: String
     var size: CGFloat = 38
+    /// Package kind read from content by the section;
+    /// when present the format capsule names the real
+    /// format, not whatever suffix the name carries.
+    var detectedKind: InstallPackageKind?
 
     @State private var icon: UIImage?
 
@@ -3009,16 +3521,21 @@ struct PackageIconView: View {
                     .frame(width: size, height: size)
                     .clipShape(RoundedRectangle(cornerRadius: size * 0.26))
             } else {
-                FileFormatBadge(fileName: fileName, size: size)
+                FileFormatBadge(
+                    fileName: fileName,
+                    size: size,
+                    overrideText: detectedKind?.badgeText,
+                    overrideColor: detectedKind?.badgeColor
+                )
             }
-            if icon != nil, let text = FileFormatStyle.badgeText(fileName: fileName) {
+            if icon != nil, let text = detectedKind?.badgeText ?? FileFormatStyle.badgeText(fileName: fileName) {
                 Text(text)
                     .font(.system(size: max(7, size * 0.20), weight: .heavy))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1.5)
-                    .background(FileFormatStyle.color(fileName: fileName), in: Capsule())
+                    .background(detectedKind?.badgeColor ?? FileFormatStyle.color(fileName: fileName), in: Capsule())
                     .overlay {
                         Capsule().strokeBorder(
                             Color(.systemBackground).opacity(0.85), lineWidth: 1
@@ -3030,7 +3547,7 @@ struct PackageIconView: View {
         .frame(width: size, height: size)
         .accessibilityHidden(true)
         .task(id: fileURL.path) {
-            guard PackageIconLoader.supports(fileName: fileName) else { return }
+            guard PackageIconLoader.mightBePackage(fileURL) else { return }
             icon = await PackageIconLoader.icon(for: fileURL)
         }
     }

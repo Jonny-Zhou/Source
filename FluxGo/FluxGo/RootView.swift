@@ -245,12 +245,12 @@ struct DownloadsView: View {
                 Text("设置")
                     .font(.footnote.weight(.semibold))
             }
-            // Theme teal, clean single layer, no
-            // outer ring (Jonny 21:05–21:06 CST).
+            // System liquid glass only: no tint fill,
+            // no drawn outer ring (Jonny 2026-12-21).
             .foregroundStyle(Color.accentColor)
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
-            .fluxGlassCapsule(tint: Color.accentColor.opacity(0.20), interactive: true)
+            .fluxPlainGlassCapsule()
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -924,14 +924,18 @@ struct TaskCard: View {
 struct FileFormatBadge: View {
     let fileName: String
     var size: CGFloat = 38
+    /// Content-read format (APK/IPA/XAPK) overriding
+    /// the name's suffix when the two disagree.
+    var overrideText: String?
+    var overrideColor: Color?
 
     var body: some View {
-        let color = FileFormatStyle.color(fileName: fileName)
+        let color = overrideColor ?? FileFormatStyle.color(fileName: fileName)
         RoundedRectangle(cornerRadius: size * 0.26)
             .fill(color)
             .frame(width: size, height: size)
             .overlay {
-                if let text = FileFormatStyle.badgeText(fileName: fileName) {
+                if let text = overrideText ?? FileFormatStyle.badgeText(fileName: fileName) {
                     Text(text)
                         .font(.system(size: size * (text.count <= 3 ? 0.30 : 0.24), weight: .heavy))
                         .foregroundStyle(.white)

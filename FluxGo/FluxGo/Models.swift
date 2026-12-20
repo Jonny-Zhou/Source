@@ -518,4 +518,18 @@ extension View {
             }
         }
     }
+
+    /// Plain system liquid glass capsule: no tint
+    /// fill, no drawn ring — the material alone
+    /// (Jonny 2026-12-21, settings button). Systems
+    /// before liquid glass get the plain material.
+    func fluxPlainGlassCapsule() -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            background {
+                Capsule().fill(.ultraThinMaterial)
+            }
+        }
+    }
 }
