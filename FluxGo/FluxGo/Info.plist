@@ -33,6 +33,13 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>zcontainer</string>
+		<string>livecontainer</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>把下载好的软件发送给本机容器安装时需要本地网络</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>将下载的视频和图片保存到相册</string>
 	<key>NSAppTransportSecurity</key>
