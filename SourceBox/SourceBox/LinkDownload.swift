@@ -272,6 +272,7 @@ enum IPAInspector {
     private struct ScannedEntries {
         var infoPlist: ZipEntry?
         var icon: ZipEntry?
+        var androidManifest: ZipEntry?
     }
 
     private static func scanEntries(handle: FileHandle, fileSize: Int64) -> ScannedEntries? {
@@ -311,6 +312,14 @@ enum IPAInspector {
             let nameStart = cursor + 46
             guard nameStart + nameLen <= directory.count else { return nil }
             let name = String(decoding: directory[nameStart..<(nameStart + nameLen)], as: UTF8.self)
+            if name == "AndroidManifest.xml" {
+                scannedEntries.androidManifest = ZipEntry(
+                    method: UInt16(method),
+                    compressedSize: compressed,
+                    uncompressedSize: uncompressed,
+                    localHeaderOffset: localOffset
+                )
+            }
             let parts = name.split(separator: "/")
             if parts.count == 3, parts[0] == "Payload", parts[1].hasSuffix(".app") {
                 let zipEntry = ZipEntry(
@@ -372,6 +381,132 @@ enum IPAInspector {
         default:
             return nil
         }
+    }
+
+    /// The AndroidManifest.xml bytes of an APK, for
+    /// APKInspector (1.0.59): the same central-directory
+    /// scan and single-entry extract.
+    static func androidManifestData(handle: FileHandle, fileSize: Int64) -> Data? {
+        guard let entry = scanEntries(handle: handle, fileSize: fileSize)?.androidManifest else {
+            return nil
+        }
+        return extract(handle: handle, entry: entry)
+    }
+}
+
+// MARK: - APK inspection
+
+struct APKInfo: Sendable {
+    var package: String
+    var versionName: String?
+    var versionCode: Int?
+}
+
+/// Reads an APK's package name and version out of its binary
+/// AndroidManifest.xml (1.0.59), so an imported APK job carries
+/// the identity the host installs it under and its 已安装 state
+/// can be proven from the host's own list instead of assumed
+/// at dispatch. Fail-closed like IPAInspector.
+enum APKInspector {
+    static func inspect(_ fileURL: URL) -> APKInfo? {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        defer { try? handle.close() }
+        guard let rawSize = try? handle.seekToEnd() else { return nil }
+        let fileSize = Int64(rawSize)
+        guard fileSize > 22,
+              let data = IPAInspector.androidManifestData(handle: handle, fileSize: fileSize) else {
+            return nil
+        }
+        return parseManifest(data)
+    }
+
+    /// Binary XML: string pool + the root element's attributes.
+    private static func parseManifest(_ data: Data) -> APKInfo? {
+        func u16(_ offset: Int) -> Int {
+            guard offset >= 0, offset + 2 <= data.count else { return 0 }
+            return Int(data[offset]) | (Int(data[offset + 1]) << 8)
+        }
+        func u32(_ offset: Int) -> UInt32 {
+            guard offset >= 0, offset + 4 <= data.count else { return 0 }
+            return UInt32(data[offset])
+                | (UInt32(data[offset + 1]) << 8)
+                | (UInt32(data[offset + 2]) << 16)
+                | (UInt32(data[offset + 3]) << 24)
+        }
+        guard u16(0) == 0x0003 else { return nil }
+        let total = Int(u32(4))
+        var poolBase = 0
+        var poolOffsets: [Int] = []
+        var poolUTF8 = false
+        func poolString(_ index: Int) -> String? {
+            guard index >= 0, index < poolOffsets.count else { return nil }
+            var p = poolBase + poolOffsets[index]
+            guard p >= 0, p < data.count else { return nil }
+            if poolUTF8 {
+                func readLength() -> Int {
+                    let first = Int(data[p]); p += 1
+                    if first & 0x80 != 0 {
+                        let second = Int(data[p]); p += 1
+                        return ((first & 0x7f) << 8) | second
+                    }
+                    return first
+                }
+                _ = readLength()
+                let byteCount = readLength()
+                guard p + byteCount <= data.count else { return nil }
+                return String(bytes: data[p..<p + byteCount], encoding: .utf8)
+            }
+            var length = u16(p); p += 2
+            if length & 0x8000 != 0 {
+                length = ((length & 0x7fff) << 16) | u16(p); p += 2
+            }
+            guard p + length * 2 <= data.count else { return nil }
+            return String(bytes: data[p..<p + length * 2], encoding: .utf16LittleEndian)
+        }
+        var offset = 8
+        while offset + 8 <= total, offset + 8 <= data.count {
+            let type = u16(offset)
+            let size = Int(u32(offset + 4))
+            guard size > 0 else { break }
+            if type == 0x0001 {
+                let headerSize = u16(offset + 2)
+                let count = Int(u32(offset + 8))
+                poolUTF8 = u32(offset + 16) & (1 << 8) != 0
+                poolBase = offset + Int(u32(offset + 20))
+                poolOffsets = (0..<count).map { Int(u32(offset + headerSize + 4 * $0)) }
+            } else if type == 0x0102 {
+                guard poolString(Int(u32(offset + 20))) == "manifest" else {
+                    return nil
+                }
+                let attributeStart = u16(offset + 24)
+                let attributeSize = u16(offset + 26)
+                let attributeCount = u16(offset + 28)
+                var package: String?
+                var versionName: String?
+                var versionCode: Int?
+                for i in 0..<attributeCount {
+                    let a = offset + 16 + attributeStart + i * attributeSize
+                    guard a + 20 <= data.count,
+                          let key = poolString(Int(u32(a + 4))) else { continue }
+                    let valueType = data[a + 15]
+                    let value = u32(a + 16)
+                    switch key {
+                    case "package":
+                        if valueType == 0x03 { package = poolString(Int(value)) }
+                    case "versionName":
+                        if valueType == 0x03 { versionName = poolString(Int(value)) }
+                    case "versionCode":
+                        if valueType == 0x10 { versionCode = Int(Int32(bitPattern: value)) }
+                    default:
+                        break
+                    }
+                }
+                guard let package, !package.isEmpty else { return nil }
+                return APKInfo(package: package, versionName: versionName, versionCode: versionCode)
+            }
+            offset += size
+        }
+        return nil
     }
 }
 

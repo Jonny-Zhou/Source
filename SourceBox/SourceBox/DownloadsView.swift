@@ -626,9 +626,15 @@ final class DispatchCoordinator {
         case .handedToHost:
             downloads.updateDispatch(job.id, state: .waitingResult, message: outcome.message)
             startPolling(store: store, downloads: downloads)
-        case .openedDeepLink(let container, _):
-            downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
-            store.recordDispatch(bundleID: store.realBID(forSourceBID: job.bundleIdentifier), version: job.version, build: job.build, container: container.displayName, succeeded: true)
+        case .openedDeepLink:
+            // Opening the host link only hands the
+            // package over (1.0.59): 已安装 waits for
+            // the host's own list to show the app, the
+            // same proof the LC hand-off polls for. A
+            // host-side failure then ends as a failure
+            // here instead of a false 已安装.
+            downloads.updateDispatch(job.id, state: .waitingResult, message: outcome.message)
+            startPolling(store: store, downloads: downloads)
         case .shared:
             downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
         case .deferred(let message, let zeusRequestID, _):
@@ -787,11 +793,15 @@ final class DispatchCoordinator {
         case .handedToHost:
             downloads.updateDispatch(job.id, state: .waitingResult, message: outcome.message)
             startPolling(store: store, downloads: downloads)
-        case .openedDeepLink(let container, _):
-            downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
-            if let realBID {
-                store.recordDispatch(bundleID: realBID, version: job.version, build: job.build, container: container.displayName, succeeded: true)
-            }
+        case .openedDeepLink:
+            // As in the catalog path (1.0.59): the deep
+            // link is a hand-off, not a result. The
+            // job waits, and polling the host's list
+            // by the package/bundle identity decides
+            // 已安装 or failure.
+            store.recordBIDAlias(source: job.bundleIdentifier, real: outcome.realBundleID)
+            downloads.updateDispatch(job.id, state: .waitingResult, message: outcome.message)
+            startPolling(store: store, downloads: downloads)
         case .shared:
             downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
         case .deferred(let message, let zeusRequestID, _):

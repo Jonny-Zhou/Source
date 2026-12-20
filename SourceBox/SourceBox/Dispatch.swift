@@ -679,7 +679,10 @@ final class ContainerBridge {
         if fileURL.pathExtension.lowercased() == "apk" {
             switch container {
             case .zContainer:
-                return await dispatchViaLocalServer(fileURL: fileURL, container: .zContainer, realBundleID: nil)
+                // The package name rides along (1.0.59)
+                // so the caller can prove the install
+                // from the host's list by that name.
+                return await dispatchViaLocalServer(fileURL: fileURL, container: .zContainer, realBundleID: bundleID)
             case .liveContainer:
                 return .failed("LiveContainer 不支持安装安卓应用，请在 zContainer 里导入")
             }

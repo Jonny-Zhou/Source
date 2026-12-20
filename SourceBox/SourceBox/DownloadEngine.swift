@@ -773,8 +773,22 @@ final class DownloadEngine: NSObject, ObservableObject {
     /// already installed through a catalog download, the link job is
     /// marked installed instead of dispatching a duplicate.
     private func applyIPAIdentity(jobID: UUID) {
-        guard let job = jobs.first(where: { $0.id == jobID }), job.isLinkDownload == true,
-              let info = IPAInspector.inspect(finalFileURL(job)) else { return }
+        guard let job = jobs.first(where: { $0.id == jobID }), job.isLinkDownload == true else { return }
+        // An APK job takes its package name and version
+        // as its identity (1.0.59), the same way an IPA
+        // job takes its bundle ID: the host installs
+        // it under the package name, and the installed
+        // state is proven against that name.
+        let ipaInfo = IPAInspector.inspect(finalFileURL(job))
+        if ipaInfo == nil, let apk = APKInspector.inspect(finalFileURL(job)) {
+            update(jobID) {
+                $0.bundleIdentifier = apk.package
+                if let version = apk.versionName, !version.isEmpty { $0.version = version }
+                if let code = apk.versionCode { $0.build = String(code) }
+            }
+            return
+        }
+        guard let info = ipaInfo else { return }
         update(jobID) {
             if let bid = info.bundleIdentifier, !bid.isEmpty { $0.bundleIdentifier = bid }
             if let name = info.name, !name.isEmpty { $0.appName = name }
