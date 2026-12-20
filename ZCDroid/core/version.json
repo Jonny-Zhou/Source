@@ -1,7 +1,7 @@
 {
  "bundleIdentifier": "com.jonny.zcdroid",
  "displayName": "ZC Droid",
- "latest": "1.0.20",
+ "latest": "1.0.21",
  "name": "ZC Droid",
  "releaseTemplate": {
   "build": "5",
@@ -15,6 +15,17 @@
   "version": "1.0.3"
  },
  "releases": [
+  {
+   "build": "22",
+   "date": "2026-12-20T09:56:52+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.21/ZCDroid-1.0.21.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "豌豆荚启动即崩修复：其日志库在类初始化时读 /proc/<pid>/cmdline 取进程名再 split，核心此前没有这个文件，读回 null 直接空指针死在第一帧前。现核心按真实包名合成 /proc 进程身份：cmdline（self 与 pid 两种路径，NUL 结尾）、comm、stat、statm、schedstat、cgroup、oom_adj、attr/current、smaps、status（pid 路径同样可读），以及 /proc/version、loadavg、stat、mounts、xt_qtaguid 流量统计与 SELinux enforce。\n微信与一个木函同类修复：两者都在 Application 阶段读 cmdline 判断是否主进程（微信还读 stat/status），此前读不到进程名，主进程初始化被误判跳过或走错分支导致启动崩溃；现进程名真实返回包名，主进程判断恢复正常。\nMarcoTV、CarMore、ES 文件管理器画面（1.0.20 已真机确认正常）本轮未触碰呈现与方向逻辑，无回归面。\n含 1.0.20 全部内容：微信 CSO 虚拟文件 mmap 条目偏移修复、画面永不挤压（旋转填充/窗口形状取向/活动方向重应用）、TV 应用 television 界面、MT/Kiwi/豌豆荚基准轮框架与原生补齐、fts 真实现。",
+   "patches": [],
+   "sha256": "535cf8f8d47be5b1e57cfd4bd30d1c7cd05c4b190dec5c4ea82a974ee3f15ce4",
+   "size": 55078955,
+   "version": "1.0.21"
+  },
   {
    "build": "21",
    "date": "2026-12-20T09:36:27+08:00",

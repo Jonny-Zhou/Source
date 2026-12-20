@@ -1,5 +1,5 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 076ffe6，核心 1.0.20）
-# 共 3768 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 673641d，核心 1.0.21）
+# 共 3767 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
   .github/ISSUE_TEMPLATE/3-feature.yml
@@ -16,7 +16,6 @@
   Screenshots/library.png
   Screenshots/minecraft-dungeons.jpeg
   Screenshots/settings.png
-  __pycache__/dex_types.cpython-312.pyc
   altsource.json
   catalog/source.json
 * dex_methods.py
@@ -71,7 +70,7 @@
   scripts/sources.sh
   scripts/update_showcase_index.py
 * scripts/zcdroid_package.sh
-* scripts/zcdroid_stage.sh
+  scripts/zcdroid_stage.sh
   showcase/com.flappybird.recreation_screenshot1.jpg
   showcase/com.flappybird.recreation_screenshot2.jpg
   showcase/com.flappybird.recreation_screenshot3.jpg
@@ -246,43 +245,43 @@
   src/app/HuskJITHelper/ja.lproj/InfoPlist.strings
   src/app/HuskJITHelper/zh-Hans.lproj/InfoPlist.strings
   src/app/Shared/HuskDownloadActivity.swift
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/Contents.json
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-1024-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-1024.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-120-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-120.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-152-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-152.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-167-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-167.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-180-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-180.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-20-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-20.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-29-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-29.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-40-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-40.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-58-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-58.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-60-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-60.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-76-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-76.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-80-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-80.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-87-dark.png
-* src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-87.png
-* src/app/ZCDroid/Assets.xcassets/Contents.json
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/Contents.json
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-1024-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-120-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-120.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-152-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-152.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-167-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-167.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-180-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-180.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-20-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-20.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-29-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-29.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-40-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-40.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-58-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-58.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-60-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-60.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-76-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-76.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-80-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-80.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-87-dark.png
+  src/app/ZCDroid/Assets.xcassets/AppIcon.appiconset/icon-87.png
+  src/app/ZCDroid/Assets.xcassets/Contents.json
 * src/app/ZCDroid/HuskLog.swift
 * src/app/ZCDroid/Info.plist
-* src/app/ZCDroid/Stubs.swift
+  src/app/ZCDroid/Stubs.swift
 * src/app/ZCDroid/TLUnityView.swift
-* src/app/ZCDroid/TranslationLayer.swift
+  src/app/ZCDroid/TranslationLayer.swift
 * src/app/ZCDroid/ZCDroidApp.swift
-* src/app/ZCDroid/ZCDroidBridge.h
-* src/app/ZCDroid/shim/tcg/tcg-apple-jit.h
-* src/app/project.yml
+  src/app/ZCDroid/ZCDroidBridge.h
+  src/app/ZCDroid/shim/tcg/tcg-apple-jit.h
+  src/app/project.yml
   src/art-support/libartpalette-system.c
   src/ios-jit/husk-audio.c
   src/ios-jit/husk-audio.h
@@ -293,7 +292,7 @@
   src/ios-jit/husk-display-gl.h
   src/ios-jit/husk-display.c
   src/ios-jit/husk-display.h
-* src/ios-jit/husk-ios-jit.c
+  src/ios-jit/husk-ios-jit.c
   src/ios-jit/husk-ios-jit.h
   src/ios-jit/husk-snapshot.c
   src/ios-jit/husk-snapshot.h
@@ -2567,7 +2566,6 @@
   src/java-framework/gen-src/javax/microedition/khronos/opengles/GL11.java
   src/java-framework/gen-src/javax/microedition/khronos/opengles/GL11Ext.java
   src/java-framework/gen-src/javax/microedition/khronos/opengles/GL11ExtensionPack.java
-  src/java-framework/gen/__pycache__/arsc.cpython-314.pyc
   src/java-framework/gen/android_r.py
   src/java-framework/gen/arsc.py
   src/java-framework/gen/gl10.py
@@ -3385,7 +3383,7 @@
   src/java-framework/src/android/widget/OverScroller.java
   src/java-framework/src/android/widget/PopupMenu.java
   src/java-framework/src/android/widget/PopupWindow.java
-* src/java-framework/src/android/widget/ProgressBar.java
+  src/java-framework/src/android/widget/ProgressBar.java
   src/java-framework/src/android/widget/RadioButton.java
 * src/java-framework/src/android/widget/RadioGroup.java
   src/java-framework/src/android/widget/RatingBar.java
@@ -3520,7 +3518,7 @@
   src/translation-layer-next/husk-console-abi.h
   src/translation-layer-next/husk-console-host.c
   src/translation-layer-next/husk-console-host.h
-* src/translation-layer-next/husk-jit-arena.c
+  src/translation-layer-next/husk-jit-arena.c
   src/translation-layer-next/husk-jit-arena.h
   src/translation-layer-next/husk-tl-a64.c
   src/translation-layer-next/husk-tl-a64.h
@@ -3590,8 +3588,8 @@
   src/translation-layer-next/husk-tl-flutter-text.h
   src/translation-layer-next/husk-tl-flutter.c
   src/translation-layer-next/husk-tl-flutter.h
-* src/translation-layer-next/husk-tl-gameactivity.c
-* src/translation-layer-next/husk-tl-gameactivity.h
+  src/translation-layer-next/husk-tl-gameactivity.c
+  src/translation-layer-next/husk-tl-gameactivity.h
   src/translation-layer-next/husk-tl-gamemaker.c
   src/translation-layer-next/husk-tl-gamemaker.h
   src/translation-layer-next/husk-tl-gamepad.c
@@ -3611,7 +3609,7 @@
   src/translation-layer-next/husk-tl-jni-gms.c
   src/translation-layer-next/husk-tl-jni-godot-kotlin.c
   src/translation-layer-next/husk-tl-jni-godot.c
-  src/translation-layer-next/husk-tl-jni-hle.c
+* src/translation-layer-next/husk-tl-jni-hle.c
   src/translation-layer-next/husk-tl-jni-http.c
   src/translation-layer-next/husk-tl-jni-input.c
   src/translation-layer-next/husk-tl-jni-internal.h
@@ -3624,8 +3622,8 @@
   src/translation-layer-next/husk-tl-jni.h
 * src/translation-layer-next/husk-tl-ld.c
 * src/translation-layer-next/husk-tl-ld.h
-* src/translation-layer-next/husk-tl-nativeactivity.c
-* src/translation-layer-next/husk-tl-nativeactivity.h
+  src/translation-layer-next/husk-tl-nativeactivity.c
+  src/translation-layer-next/husk-tl-nativeactivity.h
   src/translation-layer-next/husk-tl-opensles.c
   src/translation-layer-next/husk-tl-python.c
   src/translation-layer-next/husk-tl-sdl-apps.c
@@ -3635,13 +3633,13 @@
   src/translation-layer-next/husk-tl-servicemanager.h
 * src/translation-layer-next/husk-tl-unity-app.c
 * src/translation-layer-next/husk-tl-unity-app.h
-* src/translation-layer-next/husk-tl-unity.c
-* src/translation-layer-next/husk-tl-unity.h
+  src/translation-layer-next/husk-tl-unity.c
+  src/translation-layer-next/husk-tl-unity.h
   src/translation-layer-next/husk-tl-va.c
   src/translation-layer-next/husk-tl-va.h
   src/translation-layer-next/husk-tl-vulkan.h
   src/translation-layer-next/husk-tl-vulkan.m
-* src/translation-layer-next/husk-tl-xmem.c
+  src/translation-layer-next/husk-tl-xmem.c
   src/translation-layer-next/husk-tl-xmem.h
   src/translation-layer/husk-tl-blit.c
   src/translation-layer/husk-tl-blit.h
@@ -3652,7 +3650,7 @@
   src/translation-layer/husk-tl-framework.h
   src/translation-layer/husk-tl-internal.h
   src/translation-layer/husk-tl-json.c
-* src/translation-layer/husk-tl-load.c
+  src/translation-layer/husk-tl-load.c
   src/translation-layer/husk-tl-prefs.c
   src/translation-layer/husk-tl-prefs.h
   src/translation-layer/husk-tl-probe.c
@@ -3768,3 +3766,4 @@
 * verify118.py
 * verify119.py
 * verify120.py
+* verify121.py
