@@ -154,7 +154,7 @@ final class BrowserModel: ObservableObject {
             url = URL(string: "https://" + text)
         } else {
             let query = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
-            url = URL(string: "https://www.bing.com/search?q=" + query)
+            url = URL(string: "https://www.baidu.com/s?wd=" + query)
         }
         guard let url else {
             errorText = "网址无效。"

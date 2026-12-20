@@ -454,7 +454,7 @@ struct DownloadsView: View {
                 target = URL(string: "https://" + text)
             } else {
                 let query = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
-                target = URL(string: "https://www.bing.com/search?q=" + query)
+                target = URL(string: "https://www.baidu.com/s?wd=" + query)
             }
             if let target {
                 manager.openInBrowser(target)
