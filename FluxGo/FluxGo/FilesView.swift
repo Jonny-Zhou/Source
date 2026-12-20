@@ -2752,9 +2752,9 @@ enum PEIconExtractor {
         private func iconFromResources() -> UIImage? {
             var iconData: [Int: (rva: Int64, size: Int64)] = [:]
             var groupData: Data?
-            for (typeID, offset) in entries(at: resourceBase) {
-                guard offset & 0x8000_0000 != 0 else { continue }
-                let typeDir = resourceBase + Int64(offset & 0x7FFF_FFFF)
+            for (typeID, typeOffset) in entries(at: resourceBase) {
+                guard typeOffset & 0x8000_0000 != 0 else { continue }
+                let typeDir = resourceBase + Int64(typeOffset & 0x7FFF_FFFF)
                 for (id, idOffset) in entries(at: typeDir) {
                     guard idOffset & 0x8000_0000 != 0 else { continue }
                     let langDir = resourceBase + Int64(idOffset & 0x7FFF_FFFF)
