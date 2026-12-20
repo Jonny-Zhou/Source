@@ -2,7 +2,7 @@
   "bundleIdentifier": "com.jonny.zcdroid",
   "contractVersion": 1,
   "displayName": "ZC Droid",
-  "latest": "1.0.30",
+  "latest": "1.0.31",
   "minHostVersion": "2.0.0.25",
   "name": "ZC Droid",
   "recommendedHostVersion": "2.0.0.44",
@@ -18,6 +18,20 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "32",
+      "contractVersion": 1,
+      "date": "2026-12-20T21:57:06+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.31/ZCDroid-1.0.31.ipa",
+      "minHostVersion": "2.0.0.25",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "更新时间：2026-12-20 21:55\n文件大小：55.3 MB（较上版 +24.1 KB）\n\nZC Droid 安卓转译核心 1.0.31（ZC 客体包，com.jonny.zcdroid）。\n\n修复（32 位老游戏适配，以《奶牛大战外星人》为基准逐项定位）：\n- 32 位原生库的静态构造函数此前从不运行，游戏的全局对象（引擎单例）没有构造，场景永不创建、首帧永不出现。现按库顺序真正执行全部构造函数并记录日志。\n- C++ 运行时补齐：operator new/delete、静态局部初始化守卫、纯虚调用处理。此前所有 C++ 分配返回空指针且对象互相覆盖，单例与调度器状态全乱。\n- 文件与压缩桥补齐：stdio 全家（含旧版 bionic 的 __sF/__srget/__swbuf 内部入口）、zlib inflate/deflate 与 gz 家族、stat 结构回填、ctype 真表。此前游戏读不到任何资源（zip 打开失败、解压不出数据、纹理路径被空表截断）。\n- 原生 GLES1 桥：50 个 gl* 入口按签名封送到 ANGLE ES1 前端（浮点位模式、指针与出参、客户端顶点数组、字符串返回、帧缓冲扩展名映射）。此前全部是空操作，画面必然黑屏。\n- 导入与 JNI 槽位分离：真实导入曾越过 JNI 表基址被误路由成 JNI 调用（含误触发 ThrowNew 毒化后续调用）。JNI 槽移到 4096 起，JavaVM 补 Attach/Detach。\n- 跨库符号重绑定：依赖库晚于引用库映射时，此前被 stub 的符号在新库映射后自动重绑到真实实现。\n- 指令预算改墙钟上限（25 秒）并记录截断点：此前每次原生调用 200 万条指令硬截断，游戏初始化（纹理预载、脚本执行）在中途被静默砍掉。\n- 解释器修正：Thumb-16 半字/有符号加载存储误译（PNG/JPEG 解码像素写坏、STRH 按字写踩相邻字节）、CLZ 缺失（整数除法错误）、ARM 双字加载存储、Thumb-32 除法与数据处理标志位、条件宽跳转、跳转表、符号扩展与字节反转。\n- JNI 补齐：V/A 变体调用（老游戏实际走的变体此前全部空转）、数组区读写与数组创建、字段访问全类型、非虚拟调用；原生方法栈上参数错位修正（触摸 Y 恒为 0、多参方法参数错乱）；64 位返回值高字不再丢失。\n- setjmp/longjmp 用解释器寄存器快照实现（图片解码错误处理与脚本错误路径依赖它）；realloc 真正拷贝旧数据；静态初始化的互斥锁首次使用时自动建宿主锁；libm、时间、字符串、随机数等常用库函数补齐。\n- 保留 1.0.30 全部修复与优化：启动卡死回归修复、框架预热顺序化、HTTP 默认超时、启动并行化、横屏方向、应用互读、旋转稳定、中文字体、字体大小、内建设置页、视频解码、版本兼容门。\n\n注意：本版未经真机测试（CI 构建通过，需 ZC 真机验证）；回滚 1.0.30/1.0.28（电视应用可开）/1.0.27/1.0.22 保留，1.0.29 已知卡启动请勿停留。\n",
+      "patches": [],
+      "recommendedHostVersion": "2.0.0.44",
+      "sha256": "7694ad6561497160a7d13c3253a2656397e8604e9cbab5e43fa75af4334e0640",
+      "size": 55343940,
+      "version": "1.0.31"
+    },
     {
       "build": "31",
       "contractVersion": 1,
