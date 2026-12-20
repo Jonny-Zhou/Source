@@ -309,7 +309,11 @@ struct EntryActionButton: View {
     @EnvironmentObject private var downloads: DownloadEngine
     var entry: CatalogApp
     var compact: Bool = false
+    /// Card toast channel for 打开 failures; pages without a
+    /// toast (detail / 更新） fall back to an alert below.
+    var onToast: ((String) -> Void)? = nil
     @State private var showUnlock = false
+    @State private var showOpenFailed = false
 
     private var activeJob: DownloadJob? {
         for member in entry.groupMembers {
@@ -344,6 +348,18 @@ struct EntryActionButton: View {
                 // Retry: re-send the already-downloaded IPA to the
                 // host instead of downloading it again.
                 Task { await DispatchCoordinator.shared.dispatch(job: job, store: store, downloads: downloads) }
+            } else if case .installed = store.installState(for: entry, downloads: downloads) {
+                // 打开： launch through the host link (LC/ZC),
+                // the same route as the long-press 打开应用
+                // menu. A failed open is surfaced, never faked.
+                guard let installed = store.installedApp(for: entry) else {
+                    reportOpenFailure()
+                    return
+                }
+                Task {
+                    let opened = await ContainerBridge.shared.openInstalledApp(installed)
+                    if !opened { reportOpenFailure() }
+                }
             } else {
                 let target = entry.bestEntry
                 if let latest = target.latest {
@@ -355,6 +371,17 @@ struct EntryActionButton: View {
             if let record = store.records.first(where: { $0.id == entry.bestEntry.sourceID }) {
                 UnlockSheet(record: record)
             }
+        }
+        .alert("无法打开该应用", isPresented: $showOpenFailed) {
+            Button("好", role: .cancel) {}
+        }
+    }
+
+    private func reportOpenFailure() {
+        if let onToast {
+            onToast("无法打开该应用")
+        } else {
+            showOpenFailed = true
         }
     }
 
@@ -467,7 +494,7 @@ struct CatalogRow: View {
                     .font(.system(size: 26))
                     .foregroundStyle(selection ? Color(red: 0.0, green: 0.45, blue: 0.95) : Color.secondary.opacity(0.5))
             } else {
-                EntryActionButton(entry: entry)
+                EntryActionButton(entry: entry, onToast: showToast)
             }
         }
         .padding(12)
@@ -609,7 +636,7 @@ struct CatalogGridCell: View {
                         .foregroundStyle(selection ? Color(red: 0.0, green: 0.45, blue: 0.95) : Color.secondary.opacity(0.5))
                         .frame(height: 30, alignment: .leading)
                 } else {
-                    EntryActionButton(entry: entry, compact: true)
+                    EntryActionButton(entry: entry, compact: true, onToast: showToast)
                         .frame(height: 30, alignment: .leading)
                 }
             }

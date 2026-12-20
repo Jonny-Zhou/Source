@@ -748,15 +748,16 @@ struct StatePillButton: View {
     }
 
     private var foreground: Color {
-        // The resting 已安装 capsule: secondary gray on a
-        // 0.14 fill vanished over wallpaper photos
-        // (1.0.52) — near-primary text on a stronger
-        // fill there; identical without a wallpaper.
+        // 打开 (installed) is green, matching the installed
+        // status ring, so it reads apart from the blue
+        // 安装/更新 actions at a glance (Jonny 2026-12-21).
+        if case .installed = state { return Color(red: 0.10, green: 0.52, blue: 0.30) }
         if state.isActionable { return Color(red: 0.0, green: 0.45, blue: 0.95) }
         return wallpaperActive ? Color.primary.opacity(0.85) : Color.secondary
     }
 
     private var background: Color {
+        if case .installed = state { return Color(red: 0.87, green: 0.95, blue: 0.89) }
         if state.isActionable { return Color(red: 0.88, green: 0.93, blue: 1.0) }
         return wallpaperActive ? Color.primary.opacity(0.20) : Color.gray.opacity(0.14)
     }

@@ -1230,7 +1230,7 @@ enum AppInstallState: Equatable {
     var buttonTitle: String {
         switch self {
         case .notInstalled: return "安装"
-        case .installed: return "已安装"
+        case .installed: return "打开"
         case .updateAvailable: return "更新"
         case .preparing: return "连接中…"
         case .downloading: return "下载中"
@@ -1245,7 +1245,7 @@ enum AppInstallState: Equatable {
 
     var isActionable: Bool {
         switch self {
-        case .notInstalled, .updateAvailable, .locked, .preparing, .downloading, .paused, .queued, .installFailed, .downloadFailed: return true
+        case .notInstalled, .installed, .updateAvailable, .locked, .preparing, .downloading, .paused, .queued, .installFailed, .downloadFailed: return true
         default: return false
         }
     }
