@@ -1625,25 +1625,25 @@
       "bundleIdentifier": "app.reiko.zcontainer",
       "developerName": "Jonny",
       "subtitle": "桌面式容器应用",
-      "version": "2.0.0.41",
-      "versionDate": "2026-12-20T08:10:35Z",
+      "version": "2.0.0.42",
+      "versionDate": "2026-12-20T08:46:21Z",
       "versionDescription": "更新时间：2026-12-20 09:20\n优化：\n- 安卓三大金刚再小一点：导航栏 60 改 52，三个键图标等比缩小\n- 状态栏背衬略收，顶部安全区不变，标题仍避开灵动岛\n- 修复部分应用图标上下翻转，已装图标自动重新统一\n",
       "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-      "localizedDescription": "更新时间：2026-12-20 16:10\n优化：\n- 发烫优化：安卓导航栏的沉浸色与位置跟踪改为按需工作，画面静止时自动降频，不再全程满帧刷新；颜色文件读取限频，颜色不变时不重复上色\n- 桌面静置与安卓应用运行时的持续占用大幅降低，长时间使用温度更稳\n",
+      "localizedDescription": "更新时间：2026-12-20 16:46\n修复：\n- 安装安全：应用先签名验证再上桌面，签名中途被系统终止不会留下签坏的应用；签名改为限并发并先签临时副本再替换，大体积应用签名更稳\n- 签名中断恢复：上次签名被打断时，下次打开会自动重新签名该应用，不再误报 zContainer 损坏；打开应用时校验整个包的签名，坏包自动重签\n- 分屏配对：长按快捷栏 + 选应用后能正确与当前应用分屏，慢启动的应用也能配对\n优化：\n- 安卓导航栏唤醒跟随：导航栏沉浸色与位置在唤醒后及时跟随，画面静止时保持低占用\n",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
       "category": "utilities",
-      "size": 13922739,
+      "size": 13937983,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/main/screenshots/1.png"
       ],
       "versions": [
         {
-          "version": "2.0.0.41",
-          "date": "2026-12-20T08:10:35Z",
-          "localizedDescription": "更新时间：2026-12-20 16:10\n优化：\n- 发烫优化：安卓导航栏的沉浸色与位置跟踪改为按需工作，画面静止时自动降频，不再全程满帧刷新；颜色文件读取限频，颜色不变时不重复上色\n- 桌面静置与安卓应用运行时的持续占用大幅降低，长时间使用温度更稳\n",
+          "version": "2.0.0.42",
+          "date": "2026-12-20T08:46:21Z",
+          "localizedDescription": "更新时间：2026-12-20 16:46\n修复：\n- 安装安全：应用先签名验证再上桌面，签名中途被系统终止不会留下签坏的应用；签名改为限并发并先签临时副本再替换，大体积应用签名更稳\n- 签名中断恢复：上次签名被打断时，下次打开会自动重新签名该应用，不再误报 zContainer 损坏；打开应用时校验整个包的签名，坏包自动重签\n- 分屏配对：长按快捷栏 + 选应用后能正确与当前应用分屏，慢启动的应用也能配对\n优化：\n- 安卓导航栏唤醒跟随：导航栏沉浸色与位置在唤醒后及时跟随，画面静止时保持低占用\n",
           "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-          "size": 13922739,
+          "size": 13937983,
           "minOSVersion": "17.0",
           "appPermissions": {
             "entitlements": [
@@ -1698,11 +1698,11 @@
           "track": "stable",
           "releases": [
             {
-              "version": "2.0.0.41",
-              "date": "2026-12-20T08:10:35Z",
-              "localizedDescription": "更新时间：2026-12-20 16:10\n优化：\n- 发烫优化：安卓导航栏的沉浸色与位置跟踪改为按需工作，画面静止时自动降频，不再全程满帧刷新；颜色文件读取限频，颜色不变时不重复上色\n- 桌面静置与安卓应用运行时的持续占用大幅降低，长时间使用温度更稳\n",
+              "version": "2.0.0.42",
+              "date": "2026-12-20T08:46:21Z",
+              "localizedDescription": "更新时间：2026-12-20 16:46\n修复：\n- 安装安全：应用先签名验证再上桌面，签名中途被系统终止不会留下签坏的应用；签名改为限并发并先签临时副本再替换，大体积应用签名更稳\n- 签名中断恢复：上次签名被打断时，下次打开会自动重新签名该应用，不再误报 zContainer 损坏；打开应用时校验整个包的签名，坏包自动重签\n- 分屏配对：长按快捷栏 + 选应用后能正确与当前应用分屏，慢启动的应用也能配对\n优化：\n- 安卓导航栏唤醒跟随：导航栏沉浸色与位置在唤醒后及时跟随，画面静止时保持低占用\n",
               "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-              "size": 13922739,
+              "size": 13937983,
               "minOSVersion": "17.0"
             }
           ]
