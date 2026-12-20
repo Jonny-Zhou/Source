@@ -91,7 +91,7 @@ struct EraseCandidate: Identifiable {
 }
 
 /// Export format choices (TouchRetouch export sheet parity).
-enum ExportFormat: String, CaseIterable, Identifiable {
+enum ExportFormat: String, CaseIterable, Identifiable, Codable {
     case jpeg
     case png
     case heic
@@ -121,7 +121,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
 }
 
 /// Export size choices.
-enum ExportSize: String, CaseIterable, Identifiable {
+enum ExportSize: String, CaseIterable, Identifiable, Codable {
     case small
     case medium
     case original
