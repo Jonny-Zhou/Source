@@ -1403,8 +1403,9 @@ enum PackageInspector {
                 remaining -= Int64(take)
             }
         case 8:
-            var scratch: UInt8 = 0
-            var stream = compression_stream(dst_ptr: &scratch, dst_size: 0, src_ptr: &scratch, src_size: 0, state: nil)
+            var scratchDst: UInt8 = 0
+            var scratchSrc: UInt8 = 0
+            var stream = compression_stream(dst_ptr: &scratchDst, dst_size: 0, src_ptr: &scratchSrc, src_size: 0, state: nil)
             guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
                 return false
             }
@@ -1421,19 +1422,21 @@ enum PackageInspector {
                     remaining -= Int64(take)
                 }
                 let finalize = remaining == 0
+                let inCount = pending.count
+                let outCapacity = outBuffer.count
                 var emptyByte: UInt8 = 0
                 let status: compression_status = pending.withUnsafeBytes { src in
                     stream.src_ptr = src.baseAddress?.assumingMemoryBound(to: UInt8.self) ?? UnsafePointer(&emptyByte)
-                    stream.src_size = pending.count
+                    stream.src_size = inCount
                     return outBuffer.withUnsafeMutableBytes { dst in
                         stream.dst_ptr = dst.baseAddress!.assumingMemoryBound(to: UInt8.self)
-                        stream.dst_size = outBuffer.count
+                        stream.dst_size = outCapacity
                         return compression_stream_process(&stream, finalize ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0)
                     }
                 }
-                let consumed = pending.count - stream.src_size
+                let consumed = inCount - stream.src_size
                 pending = Data(pending.dropFirst(consumed))
-                let produced = outBuffer.count - stream.dst_size
+                let produced = outCapacity - stream.dst_size
                 if produced > 0 {
                     guard write(outBuffer.prefix(produced)) else { return false }
                 }
