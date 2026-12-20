@@ -126,7 +126,10 @@ private struct WallpaperFormBackdropModifier: ViewModifier {
 /// original grouped fill while no wallpaper is set, and a
 /// translucent material over a wallpaper so the photo reads
 /// through the surface while its text stays on a blurred,
-/// readable layer (1.0.46).
+/// readable layer (1.0.46). 1.0.47: thinMaterial still read
+/// too opaque over the photo (Jonny: 透明度不够）, so the
+/// wallpaper branch drops to ultraThinMaterial — the photo
+/// shows through clearly and the blur keeps text readable.
 struct WallpaperSurfaceModifier<S: Shape>: ViewModifier {
     var shape: S
     @Environment(\.wallpaperActive) private var wallpaperActive
@@ -134,10 +137,31 @@ struct WallpaperSurfaceModifier<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             if wallpaperActive {
-                shape.fill(.thinMaterial)
+                shape.fill(.ultraThinMaterial)
             } else {
                 shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
             }
+        }
+    }
+}
+
+/// Removes the system scroll edge effect while a wallpaper is
+/// set (1.0.47). iOS 26 paints a material fade band along the
+/// top (and bottom) safe-area edge of every scroll container;
+/// over a photo that band reads as a tinted press layer over
+/// the wallpaper's top — Jonny's "顶部蓝色压层" — even though
+/// no overlay exists in code. Hiding the edge effect leaves
+/// the wallpaper exactly as-is, edge to edge. With no
+/// wallpaper the scroll views keep the system default,
+/// unchanged from before the wallpaper feature.
+struct WallpaperScrollEdgeModifier: ViewModifier {
+    @Environment(\.wallpaperActive) private var wallpaperActive
+
+    func body(content: Content) -> some View {
+        if wallpaperActive {
+            content.scrollEdgeEffectHidden(true, for: [.top, .bottom])
+        } else {
+            content
         }
     }
 }
@@ -159,6 +183,12 @@ extension View {
     /// material over a custom wallpaper.
     func wallpaperSurface<S: Shape>(_ shape: S) -> some View {
         modifier(WallpaperSurfaceModifier(shape: shape))
+    }
+
+    /// Hides the system scroll edge fade while a wallpaper is
+    /// set, so no material band presses over the photo's top.
+    func wallpaperScrollEdges() -> some View {
+        modifier(WallpaperScrollEdgeModifier())
     }
 }
 

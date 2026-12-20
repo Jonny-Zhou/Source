@@ -94,6 +94,7 @@ struct SourcesView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .wallpaperBackdrop()
+            .wallpaperScrollEdges()
             .environment(\.editMode, $editMode)
             .environment(\.defaultMinListRowHeight, 1)
             .sheet(item: $unlockRecord) { record in
@@ -452,11 +453,21 @@ struct SourceCard: View {
         .frame(height: 96, alignment: .center)
         .background {
             if wallpaperActive {
+                // 1.0.47: thinMaterial + 0.72 tint still read as a
+                // solid card over the photo (Jonny: 源卡片没有做
+                // 透明处理）. ultraThinMaterial under a lighter
+                // tint keeps the source's color identity while
+                // the wallpaper clearly shows through; the rim
+                // keeps the card edge defined on bright photos.
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(.thinMaterial)
+                    .fill(.ultraThinMaterial)
                     .overlay {
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(tint.opacity(record.enabled ? 0.72 : 0.32))
+                            .fill(tint.opacity(record.enabled ? 0.48 : 0.22))
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
                     }
             } else {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -931,6 +942,7 @@ struct SourceAppsView: View {
             await store.refreshSource(sourceID, force: true)
         }
         .wallpaperBackdrop()
+        .wallpaperScrollEdges()
         .tabRetapScroll(retapCount: retapCount, onPopToRoot: onPopToRoot)
         .sheet(isPresented: $showUnlock) {
             if let record {
@@ -951,6 +963,7 @@ struct SourceAppsView: View {
                         .padding(16)
                 }
                 .wallpaperBackdrop()
+                .wallpaperScrollEdges()
                 .navigationTitle("源简介")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -1043,6 +1056,7 @@ struct RefreshErrorSheet: View {
                 .padding(16)
             }
             .wallpaperBackdrop()
+            .wallpaperScrollEdges()
             .navigationTitle("刷新错误")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

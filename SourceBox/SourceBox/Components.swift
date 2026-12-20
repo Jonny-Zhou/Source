@@ -910,7 +910,10 @@ extension PageHeader where Leading == EmptyView {
 /// wallpaper the fill becomes translucent material instead
 /// (1.0.46): the photo reads through the card, and the material's
 /// blur keeps the card text readable without any tint layer over
-/// the wallpaper itself. With no wallpaper the card is exactly
+/// the wallpaper itself. 1.0.47: thinMaterial was still too
+/// opaque over the photo, so the wallpaper branch uses
+/// ultraThinMaterial with a slightly stronger rim to keep the
+/// card edge defined. With no wallpaper the card is exactly
 /// the original opaque grouped fill.
 struct AppCardStyle: ViewModifier {
     var cornerRadius: CGFloat = 22
@@ -921,10 +924,10 @@ struct AppCardStyle: ViewModifier {
             .background {
                 if wallpaperActive {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(.thinMaterial)
+                        .fill(.ultraThinMaterial)
                         .overlay {
                             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                                .strokeBorder(Color.primary.opacity(0.16), lineWidth: 1)
                         }
                         .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
                 } else {

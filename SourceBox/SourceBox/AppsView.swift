@@ -126,6 +126,7 @@ struct AppsView: View {
                 .padding(.bottom, 97)
             }
             .wallpaperBackdrop()
+            .wallpaperScrollEdges()
             .navigationBarHidden(true)
             .refreshable {
                 await store.refreshAll(force: true)
@@ -662,6 +663,7 @@ struct AppDetailView: View {
                 .padding(16)
             }
             .wallpaperBackdrop()
+            .wallpaperScrollEdges()
             .navigationTitle(entry.app.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
