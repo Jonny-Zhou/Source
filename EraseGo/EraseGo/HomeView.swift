@@ -230,7 +230,11 @@ struct HomeView: View {
             loadError = "无法读取所选照片"
             return
         }
-        guard let loaded = PhotoIO.load(data: data, assetIdentifier: item.itemIdentifier) else {
+        let identifier = item.itemIdentifier
+        let loaded = await Task.detached(priority: .userInitiated) {
+            PhotoIO.load(data: data, assetIdentifier: identifier)
+        }.value
+        guard let loaded else {
             loadError = "无法读取所选照片"
             return
         }
@@ -246,35 +250,50 @@ struct HomeView: View {
     private func openFile(_ url: URL) {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url),
-              let loaded = PhotoIO.load(data: data, assetIdentifier: nil) else {
+        guard let data = try? Data(contentsOf: url) else {
             loadError = "无法读取所选文件"
             return
         }
-        session = EditorSession(
-            loaded: loaded,
-            projectID: UUID().uuidString,
-            createdAt: Date(),
-            restoredWorking: nil,
-            quickAction: pendingQuickAction)
+        let quick = pendingQuickAction
         pendingQuickAction = nil
+        Task {
+            let loaded = await Task.detached(priority: .userInitiated) {
+                PhotoIO.load(data: data, assetIdentifier: nil)
+            }.value
+            guard let loaded else {
+                loadError = "无法读取所选文件"
+                return
+            }
+            session = EditorSession(
+                loaded: loaded,
+                projectID: UUID().uuidString,
+                createdAt: Date(),
+                restoredWorking: nil,
+                quickAction: quick)
+        }
     }
 
     private func openProject(_ project: RecentProject) {
-        guard let stored = ProjectStore.load(id: project.id),
-              let loaded = PhotoIO.load(data: stored.originalData, assetIdentifier: project.assetIdentifier),
-              let currentUI = UIImage(data: stored.currentData),
-              let currentCG = currentUI.cgImage,
-              let restored = PixelImage(cgImage: currentCG) else {
-            loadError = "项目已损坏，无法打开"
-            return
+        Task {
+            let loadedPair = await Task.detached(priority: .userInitiated) { () -> (PhotoIO.LoadedPhoto, PixelImage)? in
+                guard let stored = ProjectStore.load(id: project.id),
+                      let loaded = PhotoIO.load(data: stored.originalData, assetIdentifier: project.assetIdentifier),
+                      let currentUI = UIImage(data: stored.currentData),
+                      let currentCG = currentUI.cgImage,
+                      let restored = PixelImage(cgImage: currentCG) else { return nil }
+                return (loaded, restored)
+            }.value
+            guard let (loaded, restored) = loadedPair else {
+                loadError = "项目已损坏，无法打开"
+                return
+            }
+            session = EditorSession(
+                loaded: loaded,
+                projectID: project.id,
+                createdAt: project.createdAt,
+                restoredWorking: restored,
+                quickAction: nil)
         }
-        session = EditorSession(
-            loaded: loaded,
-            projectID: project.id,
-            createdAt: project.createdAt,
-            restoredWorking: restored,
-            quickAction: nil)
     }
 
     /// Open an image handed to the app via Files / share sheet.

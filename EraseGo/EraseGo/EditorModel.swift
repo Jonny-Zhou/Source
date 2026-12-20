@@ -20,8 +20,14 @@ final class EditorModel: ObservableObject {
     @Published private(set) var working: PixelImage
     @Published private(set) var displayImage: UIImage?
 
-    // Selection
-    @Published private(set) var mask: [UInt8]
+    // Selection. `mask` is deliberately NOT @Published: brush stamps
+    // write it per pixel, and publishing per write flooded SwiftUI
+    // with view updates (the freeze/heat root cause). The overlay
+    // image (throttled) is what the UI observes.
+    private(set) var mask: [UInt8]
+    /// Set-pixel count, maintained incrementally so selection checks
+    /// never rescan the full mask.
+    private var maskCount = 0
     @Published private(set) var overlayImage: UIImage?
     @Published private(set) var hasSelection = false
 
@@ -52,8 +58,11 @@ final class EditorModel: ObservableObject {
     private var stampSource: CGPoint?
     private var stampDelta: CGPoint?
     @Published private(set) var stampSourcePoint: CGPoint?
-    @Published var loupePoint: CGPoint?
-    @Published var brushRingPoint: CGPoint?
+    /// Pre-rendered loupe crop (throttled); the view never computes it.
+    @Published private(set) var loupeImage: UIImage?
+    /// Read directly by the canvas ring layer; not published (per-move
+    /// publishes were another update flood).
+    var brushRingPoint: CGPoint?
 
     // Smart-tap confirmation (protect subject)
     @Published var pendingSmartInstance: Int?
@@ -64,6 +73,15 @@ final class EditorModel: ObservableObject {
     @Published var statusMessage: String?
 
     private var overlayThrottle = Date.distantPast
+    private var loupeThrottle = Date.distantPast
+    private var displayThrottle = Date.distantPast
+    private var lastHaptic = Date.distantPast
+    private let haptic = UIImpactFeedbackGenerator(style: .light)
+    /// Bumped on every wholesale selection change; async selection
+    /// work applies only if its token is still current.
+    private var selectionToken = 0
+    private var eraseToken = 0
+    private var eraseCancellation: EraseCancellation?
 
     init(loaded: PhotoIO.LoadedPhoto, projectID: String, createdAt: Date,
          restoredWorking: PixelImage? = nil, quickAction: QuickAction? = nil) {
@@ -77,7 +95,9 @@ final class EditorModel: ObservableObject {
         let start = restoredWorking ?? loaded.pixelImage
         self.working = start
         self.mask = [UInt8](repeating: 0, count: start.width * start.height)
-        self.displayImage = start.makeUIImage()
+        // Reuse the pristine render when nothing was restored (one
+        // full-frame render instead of two).
+        self.displayImage = restoredWorking == nil ? self.pristineImage : start.makeUIImage()
         switch quickAction {
         case .line: tool = .line
         case .quickFix: tool = .quickRepair
@@ -93,18 +113,48 @@ final class EditorModel: ObservableObject {
 
     // MARK: - Analysis
 
+    /// Single-entry analysis cache (same project re-opened in one
+    /// session skips the Vision pass entirely).
+    private static var analysisCache: (projectID: String, analysis: Segmentation.Analysis)?
+
     func runAnalysis() {
+        // Compile/warm the MI-GAN model in the background now so the
+        // first erase never pays the compile cost mid-interaction.
+        MIGAN.shared.preloadAsync()
         guard analysis == nil, !analyzing else { return }
+        if let cached = Self.analysisCache, cached.projectID == projectID {
+            analysis = cached.analysis
+            if pendingQuickAction == .text,
+               let text = cached.analysis.candidates.first(where: { $0.kind == .text }) {
+                selectCandidate(text)
+            }
+            pendingQuickAction = nil
+            return
+        }
         analyzing = true
-        let cg = pristine.makeCGImage()
+        let source = pristine
+        let pid = projectID
         Task.detached(priority: .userInitiated) { [weak self] in
-            guard let cg else {
+            // Analyse at most 2048 px on the long side: Vision masks
+            // are coarse by nature, and full-res passes on 12–48 MP
+            // photos were a major heat source. Masks are scaled back
+            // to full size inside analyze().
+            let maxSide = 2048
+            let scale = Float(maxSide) / Float(max(source.width, source.height))
+            let small = scale < 1
+                ? source.resized(toWidth: max(1, Int(Float(source.width) * scale)),
+                                 height: max(1, Int(Float(source.height) * scale)))
+                : source
+            guard let cg = small.makeCGImage() else {
                 await MainActor.run { self?.analyzing = false }
                 return
             }
-            let result = Segmentation.analyze(cgImage: cg)
+            let result = Segmentation.analyze(cgImage: cg,
+                                              targetWidth: source.width,
+                                              targetHeight: source.height)
             await MainActor.run {
                 guard let self else { return }
+                Self.analysisCache = (pid, result)
                 self.analysis = result
                 self.analyzing = false
                 // Home quick action "去文字": preselect the text candidate.
@@ -150,19 +200,32 @@ final class EditorModel: ObservableObject {
     // MARK: - Candidates / smart selection
 
     func selectCandidate(_ candidate: EraseCandidate) {
-        var m = candidate.mask
-        if candidate.kind == .person {
-            let shadow = Segmentation.shadowMask(personMask: candidate.mask, image: working)
-            m = MaskOps.union(m, shadow)
-        }
+        selectionToken += 1
+        let token = selectionToken
         if let index = candidate.instanceIndex {
             unprotectedInstances.insert(index)
         }
         if candidate.kind == .text { textUnprotected = true }
-        mask = m
+        // Apply the candidate immediately; the person-shadow pass runs
+        // in the background (it used to freeze the UI on tap).
+        mask = candidate.mask
+        recountMask()
         selectedCandidateID = candidate.id
-        refreshSelectionState()
+        refreshSelectionState(force: true)
         statusMessage = "已选中\(candidate.label)，点 AI 消除"
+        if candidate.kind == .person {
+            let image = working
+            let personMask = candidate.mask
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let shadow = Segmentation.shadowMask(personMask: personMask, image: image)
+                await MainActor.run {
+                    guard let self, self.selectionToken == token else { return }
+                    self.mask = MaskOps.union(self.mask, shadow)
+                    self.recountMask()
+                    self.refreshSelectionState(force: true)
+                }
+            }
+        }
     }
 
     func clearCandidateSelection() {
@@ -199,21 +262,41 @@ final class EditorModel: ObservableObject {
 
     private func applyInstance(_ index: Int) {
         guard let analysis, let m = analysis.instanceMasks[index] else { return }
-        var combined = m
-        if analysis.personInstances.contains(index) {
-            let shadow = Segmentation.shadowMask(personMask: m, image: working)
-            combined = MaskOps.union(combined, shadow)
-        }
-        mask = MaskOps.union(mask, combined)
-        refreshSelectionState()
+        selectionToken += 1
+        let token = selectionToken
+        mask = MaskOps.union(mask, m)
+        recountMask()
+        refreshSelectionState(force: true)
         statusMessage = "已选中，点 AI 消除"
+        if analysis.personInstances.contains(index) {
+            let image = working
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let shadow = Segmentation.shadowMask(personMask: m, image: image)
+                await MainActor.run {
+                    guard let self, self.selectionToken == token else { return }
+                    self.mask = MaskOps.union(self.mask, shadow)
+                    self.recountMask()
+                    self.refreshSelectionState(force: true)
+                }
+            }
+        }
     }
 
     private func applyRegionGrow(at point: CGPoint) {
-        let grown = Segmentation.regionGrow(image: working, seed: point)
-        mask = MaskOps.union(mask, grown)
-        refreshSelectionState()
-        statusMessage = "已选中，点 AI 消除"
+        selectionToken += 1
+        let token = selectionToken
+        statusMessage = "正在选中…"
+        let image = working
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let grown = Segmentation.regionGrow(image: image, seed: point)
+            await MainActor.run {
+                guard let self, self.selectionToken == token else { return }
+                self.mask = MaskOps.union(self.mask, grown)
+                self.recountMask()
+                self.refreshSelectionState(force: true)
+                self.statusMessage = "已选中，点 AI 消除"
+            }
+        }
     }
 
     // MARK: - Stroke handling (image-space points from the canvas)
@@ -247,18 +330,27 @@ final class EditorModel: ObservableObject {
     }
 
     func continueStroke(at point: CGPoint) {
-        strokePoints.append(point)
+        // Decimate stored points (lasso fill is O(rows × points)).
+        if let last = strokePoints.last {
+            if hypot(point.x - last.x, point.y - last.y) >= 3 {
+                strokePoints.append(point)
+            }
+        } else {
+            strokePoints.append(point)
+        }
         switch tool {
         case .brush, .eraser, .line:
-            if let last = lastStrokePoint {
+            if let last = lastStrokePoint,
+               hypot(point.x - last.x, point.y - last.y) >= 1 {
                 stampSegment(from: last, to: point, erase: tool == .eraser)
+                lastStrokePoint = point
             }
         case .stamp:
             if stampDelta != nil { stampClone(at: point) }
+            lastStrokePoint = point
         case .lasso, .smart, .quickRepair:
-            break
+            lastStrokePoint = point
         }
-        lastStrokePoint = point
         updateLoupe(point)
     }
 
@@ -269,10 +361,11 @@ final class EditorModel: ObservableObject {
                 fillLasso(points: strokePoints)
             }
         case .line:
-            growLineSelection()
+            growLineSelectionAsync()
         case .stamp:
             if stampDelta != nil {
                 stampDelta = nil
+                displayImage = working.makeUIImage()
                 saveDraft()
             }
         default:
@@ -280,7 +373,7 @@ final class EditorModel: ObservableObject {
         }
         strokePoints = []
         lastStrokePoint = nil
-        loupePoint = nil
+        loupeImage = nil
         brushRingPoint = nil
         refreshSelectionState(force: true)
     }
@@ -288,16 +381,22 @@ final class EditorModel: ObservableObject {
     func cancelStroke() {
         if let snapshot = strokeMaskSnapshot {
             mask = snapshot
+            recountMask()
         }
         strokePoints = []
-        loupePoint = nil
+        loupeImage = nil
         brushRingPoint = nil
         refreshSelectionState(force: true)
     }
 
     private func updateLoupe(_ point: CGPoint) {
-        loupePoint = point
         brushRingPoint = point
+        // Render the loupe crop at most ~12×/s, here in the model —
+        // never inside the SwiftUI body.
+        let now = Date()
+        guard now.timeIntervalSince(loupeThrottle) >= 0.08 else { return }
+        loupeThrottle = now
+        loupeImage = makeLoupeImage(around: point)
     }
 
     // MARK: - Mask painting
@@ -333,13 +432,25 @@ final class EditorModel: ObservableObject {
                     blocked = true
                     continue
                 }
-                mask[i] = value
+                if mask[i] != value {
+                    mask[i] = value
+                    maskCount += value == 255 ? 1 : -1
+                }
             }
         }
         if blocked {
-            // Light haptic when the brush hits a protected subject.
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            // One throttled haptic (a fresh generator per stamp was
+            // firing dozens of times per stroke segment).
+            let now = Date()
+            if now.timeIntervalSince(lastHaptic) >= 0.3 {
+                lastHaptic = now
+                haptic.impactOccurred()
+            }
         }
+    }
+
+    private func recountMask() {
+        maskCount = MaskOps.countSet(mask)
     }
 
     private func fillLasso(points: [CGPoint]) {
@@ -367,7 +478,10 @@ final class EditorModel: ObservableObject {
                     for x in x0...x1 {
                         let i = y * width + x
                         if let protect, protect[i] > 0 { continue }
-                        mask[i] = 255
+                        if mask[i] == 0 {
+                            mask[i] = 255
+                            maskCount += 1
+                        }
                     }
                 }
                 k += 2
@@ -386,9 +500,36 @@ final class EditorModel: ObservableObject {
     }
 
     /// Line tool: after the stroke, grow the selection into nearby dark
-    /// line pixels so the whole wire/rail is captured.
-    private func growLineSelection() {
-        guard let bbox = MaskOps.boundingBox(of: mask, width: width, height: height) else { return }
+    /// line pixels so the whole wire/rail is captured. Runs in the
+    /// background; the result applies only if the selection is
+    /// unchanged since the stroke ended.
+    private func growLineSelectionAsync() {
+        selectionToken += 1
+        let token = selectionToken
+        let snapshotMask = mask
+        let image = working
+        let protect = protectSubject ? effectiveProtectMask : nil
+        let radius = brushRadius
+        let w = width, h = height
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let grown = Self.growLine(mask: snapshotMask, image: image,
+                                      protect: protect, brushRadius: radius,
+                                      width: w, height: h)
+            await MainActor.run {
+                guard let self, self.selectionToken == token else { return }
+                self.mask = grown
+                self.recountMask()
+                self.refreshSelectionState(force: true)
+            }
+        }
+    }
+
+    private nonisolated static func growLine(mask inputMask: [UInt8], image: PixelImage,
+                                             protect: [UInt8]?, brushRadius: CGFloat,
+                                             width: Int, height: Int) -> [UInt8] {
+        var mask = inputMask
+        let working = image
+        guard let bbox = MaskOps.boundingBox(of: mask, width: width, height: height) else { return mask }
         let zone = MaskOps.dilated(mask, width: width, height: height, radius: max(3, Int(brushRadius)))
         let x0 = max(0, Int(bbox.minX) - Int(brushRadius) - 4)
         let x1 = min(width - 1, Int(bbox.maxX) + Int(brushRadius) + 4)
@@ -401,11 +542,10 @@ final class EditorModel: ObservableObject {
                 samples.append(working.luminance(x: x, y: y))
             }
         }
-        guard !samples.isEmpty else { return }
+        guard !samples.isEmpty else { return mask }
         samples.sort()
         let median = samples[samples.count / 2]
         let threshold = median - 18
-        let protect = protectSubject ? effectiveProtectMask : nil
         for _ in 0..<2 {
             let grown = MaskOps.dilated(mask, width: width, height: height, radius: 2)
             for y in y0...y1 {
@@ -419,6 +559,7 @@ final class EditorModel: ObservableObject {
                 }
             }
         }
+        return mask
     }
 
     // MARK: - Clone stamp
@@ -447,7 +588,14 @@ final class EditorModel: ObservableObject {
             }
         }
         working = next
-        displayImage = next.makeUIImage()
+        // Full-frame renders at touch rate were a freeze source;
+        // refresh the display at most ~10×/s during the stroke
+        // (endStroke forces a final render).
+        let now = Date()
+        if now.timeIntervalSince(displayThrottle) >= 0.1 {
+            displayThrottle = now
+            displayImage = next.makeUIImage()
+        }
     }
 
     func resetStampSource() {
@@ -475,25 +623,40 @@ final class EditorModel: ObservableObject {
 
     func eraseSelection() {
         guard hasSelection, !processing else { return }
+        // Invalidate pending async selection work (shadow/region-grow)
+        // so it cannot resurrect a selection after the erase.
+        selectionToken += 1
         pushUndo()
         runErase(mask: mask, tier: tier)
     }
 
     private func runErase(mask eraseMask: [UInt8], tier: QualityTier) {
+        selectionToken += 1
         processing = true
         statusMessage = "正在消除…"
+        eraseToken += 1
+        let token = eraseToken
+        let cancellation = EraseCancellation()
+        eraseCancellation = cancellation
         let image = working
         let protect = effectiveProtectMask
         Task.detached(priority: .userInitiated) { [weak self] in
             let result = InpaintEngine.erase(image: image, mask: eraseMask,
-                                             protectMask: protect, tier: tier)
+                                             protectMask: protect, tier: tier,
+                                             cancellation: cancellation)
             await MainActor.run {
-                guard let self else { return }
+                guard let self, self.eraseToken == token else { return }
+                self.eraseCancellation = nil
+                self.processing = false
+                if cancellation.isCancelled {
+                    self.statusMessage = "已取消消除"
+                    return
+                }
                 self.working = result
                 self.displayImage = result.makeUIImage()
                 self.mask = [UInt8](repeating: 0, count: self.width * self.height)
+                self.maskCount = 0
                 self.selectedCandidateID = nil
-                self.processing = false
                 self.statusMessage = "消除完成"
                 self.refreshSelectionState(force: true)
                 self.saveDraft()
@@ -501,8 +664,20 @@ final class EditorModel: ObservableObject {
         }
     }
 
+    /// Cancel a running erase: the background work stops at its next
+    /// checkpoint and its result is discarded either way.
+    func cancelErase() {
+        eraseCancellation?.cancel()
+        eraseToken += 1
+        eraseCancellation = nil
+        processing = false
+        statusMessage = "已取消消除"
+    }
+
     func clearSelection() {
+        selectionToken += 1
         mask = [UInt8](repeating: 0, count: width * height)
+        maskCount = 0
         selectedCandidateID = nil
         refreshSelectionState(force: true)
     }
@@ -510,11 +685,13 @@ final class EditorModel: ObservableObject {
     /// Grow/shrink the current selection (edge tuning slider).
     func adjustSelection(by delta: Int) {
         guard delta != 0 else { return }
+        selectionToken += 1
         if delta > 0 {
             mask = MaskOps.dilated(mask, width: width, height: height, radius: delta)
         } else {
             mask = MaskOps.eroded(mask, width: width, height: height, radius: -delta)
         }
+        recountMask()
         refreshSelectionState(force: true)
     }
 
@@ -552,14 +729,15 @@ final class EditorModel: ObservableObject {
 
     private func refreshSelectionState(force: Bool = false) {
         let now = Date()
-        if !force && now.timeIntervalSince(overlayThrottle) < 0.05 { return }
+        if !force && now.timeIntervalSince(overlayThrottle) < 0.08 { return }
         overlayThrottle = now
-        hasSelection = mask.contains { $0 > 0 }
+        let selected = maskCount > 0
+        if selected != hasSelection { hasSelection = selected }
         overlayImage = makeOverlayImage()
     }
 
     private func makeOverlayImage() -> UIImage? {
-        let maxSide = 1024
+        let maxSide = 768
         let scale = Float(maxSide) / Float(max(width, height))
         let ow = scale < 1 ? max(1, Int(Float(width) * scale)) : width
         let oh = scale < 1 ? max(1, Int(Float(height) * scale)) : height
@@ -576,7 +754,7 @@ final class EditorModel: ObservableObject {
     }
 
     /// Loupe crop around an image-space point (includes selection tint).
-    func loupeImage(around point: CGPoint) -> UIImage? {
+    private func makeLoupeImage(around point: CGPoint) -> UIImage? {
         let side: CGFloat = 180
         let rect = CGRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side)
         let crop = working.cropped(to: rect)

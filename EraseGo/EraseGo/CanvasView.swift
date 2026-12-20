@@ -110,6 +110,8 @@ final class CanvasUIView: UIView {
         updateRing()
     }
 
+    private var lastModelSize: CGSize = .zero
+
     func refreshImages() {
         guard let model else { return }
         let target = showOriginal ? model.pristineImage : model.displayImage
@@ -124,7 +126,14 @@ final class CanvasUIView: UIView {
             lastOverlayImage = model.overlayImage
         }
         updateRing()
-        setNeedsLayout()
+        // Layout only when the image geometry actually changed —
+        // setNeedsLayout on every SwiftUI update kept the layout
+        // engine (and CPU) busy for the whole stroke.
+        let size = CGSize(width: model.width, height: model.height)
+        if size != lastModelSize {
+            lastModelSize = size
+            setNeedsLayout()
+        }
     }
 
     private func updateRing() {
@@ -170,8 +179,13 @@ final class CanvasUIView: UIView {
             model.beginStroke(at: point)
         case .changed:
             if model.tool == .lasso {
-                lassoPoints.append(point)
-                updateLassoPath()
+                if let last = lassoPoints.last,
+                   hypot(point.x - last.x, point.y - last.y) < 3 {
+                    // Decimated: path rebuild stays cheap.
+                } else {
+                    lassoPoints.append(point)
+                    updateLassoPath()
+                }
             }
             model.continueStroke(at: point)
         case .ended:

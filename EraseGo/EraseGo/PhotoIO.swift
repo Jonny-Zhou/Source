@@ -40,23 +40,26 @@ enum PhotoIO {
     }
 
     /// Decode photo data, baking orientation, capturing EXIF properties.
+    /// Pure ImageIO/CoreGraphics so it is safe to run off the main
+    /// thread (full-res decode + un-premultiply used to hitch the UI).
     static func load(data: Data, assetIdentifier: String?) -> LoadedPhoto? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let properties = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]) ?? [:]
-        // Bake orientation through UIImage drawing (handles all 8 cases).
-        guard let ui = UIImage(data: data) else { return nil }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let renderer = UIGraphicsImageRenderer(size: ui.size, format: format)
-        let baked = renderer.image { _ in
-            ui.draw(in: CGRect(origin: .zero, size: ui.size))
+        let pixelWidth = (properties[kCGImagePropertyPixelWidth as String] as? NSNumber)?.intValue ?? 0
+        let pixelHeight = (properties[kCGImagePropertyPixelHeight as String] as? NSNumber)?.intValue ?? 0
+        let maxPixel = max(pixelWidth, pixelHeight)
+        // Full-size thumbnail with transform bakes EXIF orientation.
+        var baked: CGImage?
+        if maxPixel > 0 {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+            ]
+            baked = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         }
-        guard let bakedCG = baked.cgImage, let pixel = PixelImage(cgImage: bakedCG) else {
-            guard let pixel = PixelImage(cgImage: cg) else { return nil }
-            return LoadedPhoto(pixelImage: pixel, originalData: data,
-                               properties: properties, assetIdentifier: assetIdentifier)
-        }
+        guard let cg = baked ?? CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let pixel = PixelImage(cgImage: cg) else { return nil }
         return LoadedPhoto(pixelImage: pixel, originalData: data,
                            properties: properties, assetIdentifier: assetIdentifier)
     }

@@ -46,17 +46,33 @@ struct PixelImage {
         self.init(width: w, height: h, pixels: buffer)
     }
 
+    /// True when every alpha byte is 255 (fast early-exit scan).
+    var isOpaque: Bool {
+        pixels.withUnsafeBufferPointer { buf in
+            var i = 3
+            while i < buf.count {
+                if buf[i] != 255 { return false }
+                i += 4
+            }
+            return true
+        }
+    }
+
     func makeCGImage() -> CGImage? {
         var buffer = pixels
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
-        for i in stride(from: 0, to: buffer.count, by: 4) {
-            let a = buffer[i + 3]
-            if a > 0 && a < 255 {
-                let af = Float(a) / 255.0
-                buffer[i] = UInt8(Float(buffer[i]) * af)
-                buffer[i + 1] = UInt8(Float(buffer[i + 1]) * af)
-                buffer[i + 2] = UInt8(Float(buffer[i + 2]) * af)
+        // Photos are fully opaque: skip the premultiply pass entirely
+        // (it was a full-frame loop on every display refresh).
+        if !isOpaque {
+            for i in stride(from: 0, to: buffer.count, by: 4) {
+                let a = buffer[i + 3]
+                if a > 0 && a < 255 {
+                    let af = Float(a) / 255.0
+                    buffer[i] = UInt8(Float(buffer[i]) * af)
+                    buffer[i + 1] = UInt8(Float(buffer[i + 1]) * af)
+                    buffer[i + 2] = UInt8(Float(buffer[i + 2]) * af)
+                }
             }
         }
         guard let context = CGContext(
@@ -158,54 +174,78 @@ enum MaskOps {
     }
 
     /// Max-filter dilation by `radius` pixels (repeated 3x3 passes).
+    /// Runs only inside the mask's bounding box (+radius margin): a
+    /// full-frame pass per radius step on a 12 MP mask was billions of
+    /// operations and the main freeze/heat source.
     static func dilated(_ mask: [UInt8], width: Int, height: Int, radius: Int) -> [UInt8] {
-        guard radius > 0 else { return mask }
-        var current = mask
-        for _ in 0..<radius {
-            var next = current
-            for y in 0..<height {
-                let y0 = max(0, y - 1), y1 = min(height - 1, y + 1)
-                for x in 0..<width {
-                    if current[y * width + x] > 0 { continue }
-                    let x0 = max(0, x - 1), x1 = min(width - 1, x + 1)
-                    var found = false
-                    outer: for yy in y0...y1 {
-                        for xx in x0...x1 where current[yy * width + xx] > 0 {
-                            found = true
-                            break outer
-                        }
-                    }
-                    if found { next[y * width + x] = 255 }
-                }
-            }
-            current = next
-        }
-        return current
+        morph(mask, width: width, height: height, radius: radius, dilate: true)
     }
 
-    /// Min-filter erosion by `radius` pixels.
+    /// Min-filter erosion by `radius` pixels (bounding-box limited).
     static func eroded(_ mask: [UInt8], width: Int, height: Int, radius: Int) -> [UInt8] {
-        guard radius > 0 else { return mask }
-        var current = mask
+        morph(mask, width: width, height: height, radius: radius, dilate: false)
+    }
+
+    private static func morph(_ mask: [UInt8], width: Int, height: Int,
+                              radius: Int, dilate: Bool) -> [UInt8] {
+        guard radius > 0, mask.count == width * height else { return mask }
+        guard let bbox = boundingBox(of: mask, width: width, height: height) else { return mask }
+        // Work rect: bbox grown by radius (dilation reach / erosion
+        // needs the zero margin so border pixels erode correctly).
+        let x0 = max(0, Int(bbox.origin.x) - radius)
+        let y0 = max(0, Int(bbox.origin.y) - radius)
+        let x1 = min(width - 1, Int(bbox.origin.x + bbox.width) - 1 + radius)
+        let y1 = min(height - 1, Int(bbox.origin.y + bbox.height) - 1 + radius)
+        let rw = x1 - x0 + 1, rh = y1 - y0 + 1
+        var current = [UInt8](repeating: 0, count: rw * rh)
+        for y in 0..<rh {
+            let src = (y0 + y) * width + x0
+            current.replaceSubrange((y * rw)..<(y * rw + rw), with: mask[src..<(src + rw)])
+        }
         for _ in 0..<radius {
             var next = current
-            for y in 0..<height {
-                let y0 = max(0, y - 1), y1 = min(height - 1, y + 1)
-                for x in 0..<width where current[y * width + x] > 0 {
-                    let x0 = max(0, x - 1), x1 = min(width - 1, x + 1)
-                    var keep = true
-                    outer: for yy in y0...y1 {
-                        for xx in x0...x1 where current[yy * width + xx] == 0 {
-                            keep = false
-                            break outer
+            for y in 0..<rh {
+                let yy0 = max(0, y - 1), yy1 = min(rh - 1, y + 1)
+                for x in 0..<rw {
+                    let i = y * rw + x
+                    if dilate {
+                        if current[i] > 0 { continue }
+                    } else {
+                        if current[i] == 0 { continue }
+                    }
+                    let xx0 = max(0, x - 1), xx1 = min(rw - 1, x + 1)
+                    var hit = false
+                    outer: for yy in yy0...yy1 {
+                        for xx in xx0...xx1 {
+                            let v = current[yy * rw + xx]
+                            if dilate ? (v > 0) : (v == 0) {
+                                hit = true
+                                break outer
+                            }
                         }
                     }
-                    if !keep { next[y * width + x] = 0 }
+                    if dilate {
+                        if hit { next[i] = 255 }
+                    } else {
+                        if hit { next[i] = 0 }
+                    }
                 }
             }
             current = next
         }
-        return current
+        var out = mask
+        for y in 0..<rh {
+            let dst = (y0 + y) * width + x0
+            out.replaceSubrange(dst..<(dst + rw), with: current[(y * rw)..<(y * rw + rw)])
+        }
+        return out
+    }
+
+    /// Number of set pixels (single pass; for one-off recounts only).
+    static func countSet(_ mask: [UInt8]) -> Int {
+        var count = 0
+        for v in mask where v > 0 { count += 1 }
+        return count
     }
 
     /// Box-blurred alpha version of the mask for feathered compositing.

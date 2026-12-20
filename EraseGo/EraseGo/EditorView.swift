@@ -25,8 +25,8 @@ struct EditorView: View {
                 topBar
                 ZStack(alignment: .topLeading) {
                     CanvasView(model: model, showOriginal: $showOriginal)
-                    if let loupe = model.loupePoint, model.tool.paintsMask || model.tool == .stamp {
-                        loupeView(around: loupe)
+                    if let loupe = model.loupeImage, model.tool.paintsMask || model.tool == .stamp {
+                        loupeView(image: loupe)
                             .padding(12)
                     }
                     if model.processing {
@@ -101,29 +101,28 @@ struct EditorView: View {
                 Text("正在消除…")
                     .font(.footnote)
                     .foregroundStyle(.white)
+                Button("取消") { model.cancelErase() }
+                    .font(.footnote.bold())
+                    .foregroundStyle(Color.mint)
             }
             .padding(20)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
         }
     }
 
-    private func loupeView(around point: CGPoint) -> some View {
-        Group {
-            if let image = model.loupeImage(around: point) {
-                Image(uiImage: image)
-                    .resizable()
-                    .interpolation(.none)
-                    .frame(width: 120, height: 120)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 2))
-                    .overlay(
-                        Circle()
-                            .stroke(Color.mint, lineWidth: 1.5)
-                            .frame(width: 26, height: 26)
-                    )
-                    .shadow(radius: 6)
-            }
-        }
+    private func loupeView(image: UIImage) -> some View {
+        Image(uiImage: image)
+            .resizable()
+            .interpolation(.none)
+            .frame(width: 120, height: 120)
+            .clipShape(Circle())
+            .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 2))
+            .overlay(
+                Circle()
+                    .stroke(Color.mint, lineWidth: 1.5)
+                    .frame(width: 26, height: 26)
+            )
+            .shadow(radius: 6)
     }
 
     // MARK: - Bottom panel

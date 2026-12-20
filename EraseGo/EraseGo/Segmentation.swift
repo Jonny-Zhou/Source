@@ -24,8 +24,9 @@ enum Segmentation {
         var hasSubject: Bool = false
     }
 
-    /// Run the full analysis on a CGImage. Returns masks at image size.
-    static func analyze(cgImage: CGImage) -> Analysis {
+    /// Run the full analysis on a CGImage (possibly downscaled for
+    /// speed). Returns masks scaled to `targetWidth`×`targetHeight`.
+    static func analyze(cgImage: CGImage, targetWidth: Int, targetHeight: Int) -> Analysis {
         let w = cgImage.width, h = cgImage.height
         var analysis = Analysis()
         analysis.subjectMask = [UInt8](repeating: 0, count: w * h)
@@ -42,33 +43,41 @@ enum Segmentation {
             personMask = maskFromPixelBuffer(obs.pixelBuffer, width: w, height: h, threshold: 127)
         }
 
-        // Foreground instances.
+        // Foreground instances. Score every instance at buffer
+        // resolution first, keep only the 12 largest, then scale up —
+        // full-size work per instance was a major heat source.
         let fgRequest = VNGenerateForegroundInstanceMaskRequest()
         if (try? handler.perform([fgRequest])) != nil,
            let obs = fgRequest.results?.first as? VNInstanceMaskObservation {
-            let instances = obs.allInstances
-            var personCount = 0
-            var objectCount = 0
-            for index in instances {
+            var scored: [(index: Int, small: [UInt8], bw: Int, bh: Int, area: Double)] = []
+            for index in obs.allInstances {
                 guard let buffer = try? obs.generateMaskedImage(
                     ofInstances: IndexSet(integer: index), from: handler,
                     croppedToInstancesExtent: false) else { continue }
-                let mask = maskFromMaskedImage(buffer, width: w, height: h)
-                let area = MaskOps.areaFraction(of: mask)
+                let (small, bw, bh) = smallMaskFromMaskedImage(buffer)
+                let area = MaskOps.areaFraction(of: small)
                 guard area > 0.0005 else { continue }
-                analysis.instanceMasks[index] = mask
+                scored.append((index, small, bw, bh, area))
+            }
+            scored.sort { $0.area > $1.area }
+            var personCount = 0
+            var objectCount = 0
+            for entry in scored.prefix(12) {
+                let mask = MaskOps.resized(entry.small, fromWidth: entry.bw, fromHeight: entry.bh,
+                                           toWidth: w, toHeight: h)
+                analysis.instanceMasks[entry.index] = mask
                 analysis.subjectMask = MaskOps.union(analysis.subjectMask, mask)
                 let isPerson = personMask.map { overlapFraction(mask, $0) > 0.35 } ?? false
                 if isPerson {
-                    analysis.personInstances.insert(index)
+                    analysis.personInstances.insert(entry.index)
                     personCount += 1
                     analysis.candidates.append(EraseCandidate(
-                        kind: .person, instanceIndex: index, mask: mask,
+                        kind: .person, instanceIndex: entry.index, mask: mask,
                         label: "人物 \(personCount)"))
                 } else {
                     objectCount += 1
                     analysis.candidates.append(EraseCandidate(
-                        kind: .object, instanceIndex: index, mask: mask,
+                        kind: .object, instanceIndex: entry.index, mask: mask,
                         label: "物体 \(objectCount)"))
                 }
             }
@@ -93,6 +102,21 @@ enum Segmentation {
         // People first in the chip row (most common erase target).
         analysis.candidates.sort { a, b in
             rank(a.kind) < rank(b.kind)
+        }
+
+        // Scale every mask to the working image size.
+        if targetWidth != w || targetHeight != h {
+            analysis.subjectMask = MaskOps.resized(analysis.subjectMask, fromWidth: w, fromHeight: h,
+                                                   toWidth: targetWidth, toHeight: targetHeight)
+            for (index, mask) in analysis.instanceMasks {
+                analysis.instanceMasks[index] = MaskOps.resized(mask, fromWidth: w, fromHeight: h,
+                                                                toWidth: targetWidth, toHeight: targetHeight)
+            }
+            for i in analysis.candidates.indices {
+                analysis.candidates[i].mask = MaskOps.resized(analysis.candidates[i].mask,
+                                                              fromWidth: w, fromHeight: h,
+                                                              toWidth: targetWidth, toHeight: targetHeight)
+            }
         }
         return analysis
     }
@@ -268,9 +292,10 @@ enum Segmentation {
         return Double(both) / Double(aCount)
     }
 
-    /// Mask from a `generateMaskedImage` buffer: instance pixels are
-    /// opaque, everything else transparent — the alpha channel is the mask.
-    static func maskFromMaskedImage(_ buffer: CVPixelBuffer, width w: Int, height h: Int) -> [UInt8] {
+    /// Mask from a `generateMaskedImage` buffer at buffer resolution:
+    /// instance pixels are opaque, everything else transparent — the
+    /// alpha channel is the mask.
+    static func smallMaskFromMaskedImage(_ buffer: CVPixelBuffer) -> (mask: [UInt8], width: Int, height: Int) {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let bw = CVPixelBufferGetWidth(buffer)
@@ -278,7 +303,7 @@ enum Segmentation {
         let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
         let format = CVPixelBufferGetPixelFormatType(buffer)
         guard let base = CVPixelBufferGetBaseAddress(buffer) else {
-            return [UInt8](repeating: 0, count: w * h)
+            return ([UInt8](repeating: 0, count: bw * bh), bw, bh)
         }
         var small = [UInt8](repeating: 0, count: bw * bh)
         let ptr = base.assumingMemoryBound(to: UInt8.self)
@@ -297,6 +322,11 @@ enum Segmentation {
                 small[y * bw + x] = alpha > 127 ? 255 : 0
             }
         }
+        return (small, bw, bh)
+    }
+
+    static func maskFromMaskedImage(_ buffer: CVPixelBuffer, width w: Int, height h: Int) -> [UInt8] {
+        let (small, bw, bh) = smallMaskFromMaskedImage(buffer)
         return MaskOps.resized(small, fromWidth: bw, fromHeight: bh, toWidth: w, toHeight: h)
     }
 

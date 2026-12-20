@@ -7,6 +7,19 @@ import CoreML
 /// - Telea fast-marching handles small/thin masks instantly.
 /// The engines only ever rewrite masked pixels; compositing is feathered
 /// and protected-subject pixels are pasted back verbatim.
+/// Thread-safe cancellation flag for a running erase.
+final class EraseCancellation {
+    private let lock = NSLock()
+    private var cancelled = false
+    func cancel() {
+        lock.lock(); cancelled = true; lock.unlock()
+    }
+    var isCancelled: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return cancelled
+    }
+}
+
 enum InpaintEngine {
 
     // MARK: - Public entry
@@ -14,7 +27,8 @@ enum InpaintEngine {
     /// Erase `mask` from `image`. `protectMask` pixels (when non-empty) are
     /// guaranteed to survive unchanged. Returns the filled image.
     static func erase(image: PixelImage, mask: [UInt8], protectMask: [UInt8],
-                      tier: QualityTier) -> PixelImage {
+                      tier: QualityTier,
+                      cancellation: EraseCancellation? = nil) -> PixelImage {
         let w = image.width, h = image.height
         guard mask.count == w * h, MaskOps.boundingBox(of: mask, width: w, height: h) != nil else {
             return image
@@ -40,10 +54,13 @@ enum InpaintEngine {
         case .high: useTelea = false
         }
 
+        if cancellation?.isCancelled == true { return image }
         var result: PixelImage
         if useTelea {
             result = teleaFill(image: image, mask: effective)
-        } else if let ai = MIGAN.shared.fill(image: image, mask: effective, highQuality: tier == .high) {
+        } else if let ai = MIGAN.shared.fill(image: image, mask: effective,
+                                             highQuality: tier == .high,
+                                             cancellation: cancellation) {
             result = ai
         } else {
             // Model unavailable (should not happen): fall back so the
@@ -289,6 +306,18 @@ final class MIGAN {
         return model != nil
     }
 
+    /// Compile/load the model on a background queue (idempotent).
+    /// Called when the editor opens so first-use compile never
+    /// stalls an interaction.
+    func preloadAsync() {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.loadIfNeeded()
+            self.lock.unlock()
+        }
+    }
+
     private func loadIfNeeded() {
         guard !loadAttempted else { return }
         loadAttempted = true
@@ -329,10 +358,12 @@ final class MIGAN {
 
     /// Fill the mask with MI-GAN. Crops a square context around the mask,
     /// runs the 512 model, and feather-composites at full resolution.
-    func fill(image: PixelImage, mask: [UInt8], highQuality: Bool) -> PixelImage? {
+    func fill(image: PixelImage, mask: [UInt8], highQuality: Bool,
+              cancellation: EraseCancellation? = nil) -> PixelImage? {
         lock.lock(); defer { lock.unlock() }
         loadIfNeeded()
         guard let model else { return nil }
+        if cancellation?.isCancelled == true { return nil }
         let w = image.width, h = image.height
         guard let bbox = MaskOps.boundingBox(of: mask, width: w, height: h) else { return image }
 
@@ -340,6 +371,7 @@ final class MIGAN {
         var currentMask = mask
         let passes = highQuality ? 2 : 1
         for pass in 0..<passes {
+            if cancellation?.isCancelled == true { return pass == 0 ? nil : current }
             guard let passBBox = MaskOps.boundingBox(of: currentMask, width: w, height: h) else { break }
             // Square crop with context around the hole.
             let contextFactor: CGFloat = highQuality ? 1.0 : 0.75
@@ -388,15 +420,10 @@ final class MIGAN {
             return nil
         }
         // image: CHW, 0…255. mask: 255 = keep, 0 = hole.
-        for y in 0..<size {
-            for x in 0..<size {
-                let p = (y * size + x) * 4
-                setValue(imageArray, Float(resized.pixels[p]), at: [0, 0, y, x])
-                setValue(imageArray, Float(resized.pixels[p + 1]), at: [0, 1, y, x])
-                setValue(imageArray, Float(resized.pixels[p + 2]), at: [0, 2, y, x])
-                setValue(maskArray, resizedMask[y * size + x] > 0 ? 0 : 255, at: [0, 0, y, x])
-            }
-        }
+        // Direct data-pointer writes: the NSNumber subscript path
+        // allocated ~1M NSNumbers per prediction.
+        fillCHW(imageArray, pixels: resized.pixels, size: size)
+        fillMask(maskArray, mask: resizedMask, size: size)
         let provider = try? MLDictionaryFeatureProvider(dictionary: [
             "image": MLFeatureValue(multiArray: imageArray),
             "mask": MLFeatureValue(multiArray: maskArray),
@@ -406,15 +433,7 @@ final class MIGAN {
             return nil
         }
         var pixels = [UInt8](repeating: 255, count: size * size * 4)
-        for y in 0..<size {
-            for x in 0..<size {
-                let p = (y * size + x) * 4
-                pixels[p] = clampByte(getValue(result, at: [0, 0, y, x]))
-                pixels[p + 1] = clampByte(getValue(result, at: [0, 1, y, x]))
-                pixels[p + 2] = clampByte(getValue(result, at: [0, 2, y, x]))
-                pixels[p + 3] = 255
-            }
-        }
+        readCHW(result, into: &pixels, size: size)
         return PixelImage(width: size, height: size, pixels: pixels)
     }
 
@@ -423,24 +442,110 @@ final class MIGAN {
         return try? MLMultiArray(shape: shape.map { NSNumber(value: $0) }, dataType: dataType)
     }
 
-    private func setValue(_ array: MLMultiArray, _ value: Float, at indices: [Int]) {
-        let key = indices.map { NSNumber(value: $0) }
+    /// Stride-aware element offset for a 4-D NCHW index.
+    private func offset(_ array: MLMultiArray, c: Int, y: Int, x: Int) -> Int {
+        let s = array.strides
+        return c * s[1].intValue + y * s[2].intValue + x * s[3].intValue
+    }
+
+    private func fillCHW(_ array: MLMultiArray, pixels: [UInt8], size: Int) {
+        let plane = size * size
         switch array.dataType {
         case .float32:
-            array[key] = NSNumber(value: value)
+            let ptr = array.dataPointer.bindMemory(to: Float.self, capacity: array.count)
+            for i in 0..<plane {
+                let p = i * 4
+                ptr[offset(array, c: 0, y: i / size, x: i % size)] = Float(pixels[p])
+                ptr[offset(array, c: 1, y: i / size, x: i % size)] = Float(pixels[p + 1])
+                ptr[offset(array, c: 2, y: i / size, x: i % size)] = Float(pixels[p + 2])
+            }
         case .float16:
-            array[key] = NSNumber(value: Double(value))
+            let ptr = array.dataPointer.bindMemory(to: UInt16.self, capacity: array.count)
+            for i in 0..<plane {
+                let p = i * 4
+                ptr[offset(array, c: 0, y: i / size, x: i % size)] = Float16(Float(pixels[p])).bitPattern
+                ptr[offset(array, c: 1, y: i / size, x: i % size)] = Float16(Float(pixels[p + 1])).bitPattern
+                ptr[offset(array, c: 2, y: i / size, x: i % size)] = Float16(Float(pixels[p + 2])).bitPattern
+            }
         case .int32:
-            array[key] = NSNumber(value: Int32(value.rounded()))
+            let ptr = array.dataPointer.bindMemory(to: Int32.self, capacity: array.count)
+            for i in 0..<plane {
+                let p = i * 4
+                ptr[offset(array, c: 0, y: i / size, x: i % size)] = Int32(pixels[p])
+                ptr[offset(array, c: 1, y: i / size, x: i % size)] = Int32(pixels[p + 1])
+                ptr[offset(array, c: 2, y: i / size, x: i % size)] = Int32(pixels[p + 2])
+            }
         default:
-            // uint8 and friends: NSNumber path still works via subscript.
-            array[key] = NSNumber(value: value)
+            for i in 0..<plane {
+                let p = i * 4
+                let y = i / size, x = i % size
+                array[[NSNumber(value: 0), NSNumber(value: 0), NSNumber(value: y), NSNumber(value: x)]] = NSNumber(value: Float(pixels[p]))
+                array[[NSNumber(value: 0), NSNumber(value: 1), NSNumber(value: y), NSNumber(value: x)]] = NSNumber(value: Float(pixels[p + 1]))
+                array[[NSNumber(value: 0), NSNumber(value: 2), NSNumber(value: y), NSNumber(value: x)]] = NSNumber(value: Float(pixels[p + 2]))
+            }
         }
     }
 
-    private func getValue(_ array: MLMultiArray, at indices: [Int]) -> Float {
-        let key = indices.map { NSNumber(value: $0) }
-        return array[key].floatValue
+    private func fillMask(_ array: MLMultiArray, mask: [UInt8], size: Int) {
+        let plane = size * size
+        switch array.dataType {
+        case .float32:
+            let ptr = array.dataPointer.bindMemory(to: Float.self, capacity: array.count)
+            for i in 0..<plane {
+                ptr[offset(array, c: 0, y: i / size, x: i % size)] = mask[i] > 0 ? 0 : 255
+            }
+        case .float16:
+            let ptr = array.dataPointer.bindMemory(to: UInt16.self, capacity: array.count)
+            for i in 0..<plane {
+                ptr[offset(array, c: 0, y: i / size, x: i % size)] = Float16(mask[i] > 0 ? Float(0) : Float(255)).bitPattern
+            }
+        case .int32:
+            let ptr = array.dataPointer.bindMemory(to: Int32.self, capacity: array.count)
+            for i in 0..<plane {
+                ptr[offset(array, c: 0, y: i / size, x: i % size)] = mask[i] > 0 ? 0 : 255
+            }
+        default:
+            for i in 0..<plane {
+                array[[NSNumber(value: 0), NSNumber(value: 0), NSNumber(value: i / size), NSNumber(value: i % size)]] = NSNumber(value: mask[i] > 0 ? Float(0) : Float(255))
+            }
+        }
+    }
+
+    private func readCHW(_ array: MLMultiArray, into pixels: inout [UInt8], size: Int) {
+        let plane = size * size
+        switch array.dataType {
+        case .float32:
+            let ptr = array.dataPointer.bindMemory(to: Float.self, capacity: array.count)
+            for i in 0..<plane {
+                let p = i * 4, y = i / size, x = i % size
+                pixels[p] = clampByte(ptr[offset(array, c: 0, y: y, x: x)])
+                pixels[p + 1] = clampByte(ptr[offset(array, c: 1, y: y, x: x)])
+                pixels[p + 2] = clampByte(ptr[offset(array, c: 2, y: y, x: x)])
+            }
+        case .float16:
+            let ptr = array.dataPointer.bindMemory(to: UInt16.self, capacity: array.count)
+            for i in 0..<plane {
+                let p = i * 4, y = i / size, x = i % size
+                pixels[p] = clampByte(Float(Float16(bitPattern: ptr[offset(array, c: 0, y: y, x: x)])))
+                pixels[p + 1] = clampByte(Float(Float16(bitPattern: ptr[offset(array, c: 1, y: y, x: x)])))
+                pixels[p + 2] = clampByte(Float(Float16(bitPattern: ptr[offset(array, c: 2, y: y, x: x)])))
+            }
+        case .int32:
+            let ptr = array.dataPointer.bindMemory(to: Int32.self, capacity: array.count)
+            for i in 0..<plane {
+                let p = i * 4, y = i / size, x = i % size
+                pixels[p] = clampByte(Float(ptr[offset(array, c: 0, y: y, x: x)]))
+                pixels[p + 1] = clampByte(Float(ptr[offset(array, c: 1, y: y, x: x)]))
+                pixels[p + 2] = clampByte(Float(ptr[offset(array, c: 2, y: y, x: x)]))
+            }
+        default:
+            for i in 0..<plane {
+                let p = i * 4, y = i / size, x = i % size
+                pixels[p] = clampByte(array[[NSNumber(value: 0), NSNumber(value: 0), NSNumber(value: y), NSNumber(value: x)]].floatValue)
+                pixels[p + 1] = clampByte(array[[NSNumber(value: 0), NSNumber(value: 1), NSNumber(value: y), NSNumber(value: x)]].floatValue)
+                pixels[p + 2] = clampByte(array[[NSNumber(value: 0), NSNumber(value: 2), NSNumber(value: y), NSNumber(value: x)]].floatValue)
+            }
+        }
     }
 
     private func clampByte(_ v: Float) -> UInt8 {
