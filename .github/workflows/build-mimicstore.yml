@@ -153,13 +153,14 @@ jobs:
           [ -f "$APP/AppIcon60x60@3x.png" ] || { echo "::error::Missing loose AppIcon60x60@3x.png"; exit 1; }
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
           file "$APP/$EXEC"
-          DESC=$(git log -1 --format=%B | sed -e 's/[[:space:]]*$//')
+          DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
+          [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
           # 更新说明门（与 ZC/Husk/Source 发布流程一致）：首行必须是
-          # 「更新时间：YYYY-MM-DD HH:mm」，且不得出现禁用应用名。
+          # 「更新版本：X.Y.Z」或「更新时间：YYYY-MM-DD HH:mm」，且不得出现禁用应用名。
           FIRST_LINE=$(printf '%s' "$DESC" | head -n 1)
           case "$FIRST_LINE" in
-            "更新时间："*) ;;
-            *) echo "::error::update notes must start with 更新时间：YYYY-MM-DD HH:mm"; exit 1 ;;
+            "更新版本："*|"更新时间："*) ;;
+            *) echo "::error::update notes must start with 更新版本：X.Y.Z or 更新时间：YYYY-MM-DD HH:mm"; exit 1 ;;
           esac
           case "$DESC" in
             *"一个"*|*"ONE"*|*"欲火"*) echo "::error::banned app name in update notes"; exit 1 ;;
