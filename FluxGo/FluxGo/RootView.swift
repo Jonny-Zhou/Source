@@ -28,7 +28,9 @@ struct RootView: View {
             homePage
                 // Keep list content clear of the floating
                 // status pill while downloads run.
-                .safeAreaPadding(.bottom, manager.downloadingCount > 0 ? 56 : 0)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear.frame(height: manager.downloadingCount > 0 ? 56 : 0)
+                }
 
             if manager.downloadingCount > 0 {
                 StatusPill()
