@@ -112,6 +112,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.49",
+          "buildVersion": "53",
+          "date": "2026-12-20T10:42:49Z",
+          "localizedDescription": "更新时间：2026-12-20 18:40\n\n修复：\n- 设置壁纸后界面被固定成深色、切不了浅色：壁纸只是背景图，浅色/深色恢复跟随系统，壁纸模式下可自由切换\n- 设置壁纸后背景没有生效、只有切换页面时闪一下：去掉页面自带的不透明底色，壁纸稳定铺在所有页面背景\n\n优化：\n- 无壁纸默认界面保持原样不变",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1847166,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.48",
           "buildVersion": "52",
           "date": "2026-12-20T10:31:28Z",
@@ -960,11 +978,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.48",
-      "versionDate": "2026-12-20T10:31:28Z",
-      "versionDescription": "更新时间：2026-12-20 18:32\n\n修复：\n- 设置壁纸后顶部状态栏一带留有白色/黑色色块，壁纸没铺到顶：壁纸改为根层全屏铺满，顶部无色块\n- 深色模式下亮壁纸上的标题和说明文字看不清：界面明暗按壁纸亮度自动适配，标题与正文保持可读\n\n优化：\n- 壁纸模式下卡片改为更透的半透明玻璃，壁纸透出更明显\n- 全部页面逐一核对壁纸显示：背景铺满、卡片透度、文字对比度一致",
+      "version": "1.0.49",
+      "versionDate": "2026-12-20T10:42:49Z",
+      "versionDescription": "更新时间：2026-12-20 18:40\n\n修复：\n- 设置壁纸后界面被固定成深色、切不了浅色：壁纸只是背景图，浅色/深色恢复跟随系统，壁纸模式下可自由切换\n- 设置壁纸后背景没有生效、只有切换页面时闪一下：去掉页面自带的不透明底色，壁纸稳定铺在所有页面背景\n\n优化：\n- 无壁纸默认界面保持原样不变",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1845988,
+      "size": 1847166,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
