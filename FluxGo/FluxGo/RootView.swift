@@ -155,7 +155,19 @@ struct DownloadsView: View {
     @State private var kindFilter: FileKind?
     @State private var probing = false
     @State private var dismissedClipboard: String?
+    /// Completed-files layout (list/grid), persisted so
+    /// the page reopens the way it was left.
+    @AppStorage("fluxgo.fileDisplayMode") private var fileDisplayModeRaw = FileDisplayMode.list.rawValue
+    /// Edit mode for completed files: selection circles
+    /// plus a bottom share/delete bar.
+    @State private var fileEditing = false
+    @State private var fileSelection: Set<UUID> = []
+    @State private var multiShareItem: MultiShareItem?
     @Environment(\.scenePhase) private var scenePhase
+
+    private var fileDisplayMode: FileDisplayMode {
+        FileDisplayMode(rawValue: fileDisplayModeRaw) ?? .list
+    }
 
     var body: some View {
         ScrollView {
@@ -178,7 +190,12 @@ struct DownloadsView: View {
                     ForEach(activeGroups, id: \.title) { group in
                         groupSection(group)
                     }
-                    CompletedFilesSection(kindFilter: kindFilter)
+                    CompletedFilesSection(
+                        kindFilter: kindFilter,
+                        displayMode: fileDisplayMode,
+                        isEditing: fileEditing,
+                        selection: $fileSelection
+                    )
                     SpeedCard()
                 }
             }
@@ -186,8 +203,16 @@ struct DownloadsView: View {
             .padding(.top, 6)
             .padding(.bottom, 16)
         }
+        .safeAreaInset(edge: .bottom) {
+            if fileEditing {
+                editActionBar
+            }
+        }
         .sheet(item: $manager.pendingResolution) { pending in
             ResolutionPicker(pending: pending)
+        }
+        .sheet(item: $multiShareItem) { item in
+            MultiActivityView(urls: item.urls)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("FluxGo")
@@ -229,9 +254,11 @@ struct DownloadsView: View {
 
     // MARK: Pieces
 
-    /// Hero input card: brand row, supported-format
-    /// chips, link field and the paste-and-go button.
+    /// Hero input card: brand row, supported-platform
+    /// icons, link field and the paste-and-go button.
     /// Same smart routing underneath — presentation only.
+    /// No format chips: listing a few formats read as
+    /// "only these download" (Jonny 2026-12-21).
     private var heroCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
@@ -249,17 +276,6 @@ struct DownloadsView: View {
                     Text("粘贴直链、网页或平台链接，自动识别")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            HStack(spacing: 6) {
-                ForEach(["IPA", "APK", "MP4", "MP3", "PDF", "ZIP"], id: \.self) { fmt in
-                    Text(fmt)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
                 }
                 Spacer()
             }
@@ -310,31 +326,35 @@ struct DownloadsView: View {
 
     /// Platforms with local link parsing, shown on the
     /// home card so users know what can be pasted.
-    /// Real store artwork, small. Keep in sync with
-    /// MediaResolver / DouyinResolver.
+    /// Icons only — the big platforms read fine without
+    /// names (Jonny 2026-12-21); YouTube's experimental
+    /// note sits at the header's trailing edge. Keep in
+    /// sync with MediaResolver / DouyinResolver.
     private var platformSupport: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("支持解析")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            // Wrapping flow layout: every platform stays
-            // fully visible instead of scrolling off the
-            // card edge (1.4.13).
-            FlowLayout(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("支持解析")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("YouTube 为实验性")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            // Two even rows of five, spread across the
+            // card width; 32pt icons (preview was 40pt,
+            // Jonny asked one size down).
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5),
+                spacing: 10
+            ) {
                 ForEach(Self.supportedPlatforms, id: \.name) { platform in
-                    HStack(spacing: 5) {
-                        Image(platform.asset)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 16, height: 16)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                        Text(platform.name)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
+                    Image(platform.asset)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 32, height: 32)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .accessibilityLabel(platform.name)
                 }
             }
         }
@@ -355,7 +375,7 @@ struct DownloadsView: View {
         .init(name: "Instagram", asset: "PlatformInstagram"),
         .init(name: "西瓜", asset: "PlatformXigua"),
         .init(name: "微视", asset: "PlatformWeishi"),
-        .init(name: "YouTube（实验性）", asset: "PlatformYouTube"),
+        .init(name: "YouTube", asset: "PlatformYouTube"),
     ]
 
     private func pasteAndGo() {
@@ -396,18 +416,142 @@ struct DownloadsView: View {
         .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
     }
 
+    /// Filter row: kind chips on the left, then the
+    /// list/grid display toggle and the edit-mode
+    /// button for completed files (Jonny 2026-12-21).
     private var kindChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(title: "全部", kind: nil)
-                ForEach(FileKind.allCases) { kind in
-                    if manager.tasks.contains(where: { FileKind.of(fileName: $0.fileName) == kind }) {
-                        chip(title: kind.label, kind: kind)
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip(title: "全部", kind: nil)
+                    ForEach(FileKind.allCases) { kind in
+                        if manager.tasks.contains(where: { FileKind.of(fileName: $0.fileName) == kind }) {
+                            chip(title: kind.label, kind: kind)
+                        }
                     }
                 }
+                .padding(.vertical, 2)
             }
-            .padding(.vertical, 2)
+            displayModeToggle
+            if !manager.completedTasks.isEmpty {
+                editFilesButton
+            }
         }
+    }
+
+    private var displayModeToggle: some View {
+        HStack(spacing: 2) {
+            modeSegment(.list, icon: "list.bullet", label: "列表显示")
+            modeSegment(.grid, icon: "square.grid.2x2.fill", label: "网格显示")
+        }
+        .padding(3)
+        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+    }
+
+    private func modeSegment(_ mode: FileDisplayMode, icon: String, label: String) -> some View {
+        let selected = fileDisplayMode == mode
+        return Button {
+            withAnimation(.easeInOut(duration: 0.15)) { fileDisplayModeRaw = mode.rawValue }
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(selected ? Color.white : Color.secondary)
+                .frame(width: 34, height: 26)
+                .background(selected ? Color.accentColor : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private var editFilesButton: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                fileEditing.toggle()
+                if !fileEditing { fileSelection = [] }
+            }
+        } label: {
+            Text(fileEditing ? "完成" : "编辑")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(fileEditing ? Color.accentColor : Color.primary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(fileEditing ? "完成编辑" : "编辑已完成文件")
+    }
+
+    // MARK: Edit-mode action bar
+
+    private var selectedCompletedTasks: [DownloadTask] {
+        manager.completedTasks.filter { fileSelection.contains($0.id) }
+    }
+
+    /// Floating bar while editing completed files:
+    /// selection count/size plus batch share/delete.
+    /// Delete acts directly (selecting files first is
+    /// the deliberate step, same rule as swipe delete).
+    private var editActionBar: some View {
+        let selected = selectedCompletedTasks
+        let total = selected.reduce(Int64(0)) { $0 + max(0, $1.totalBytes) }
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("已选 \(selected.count) 个")
+                    .font(.footnote.weight(.semibold))
+                Text(Format.bytes(total))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button {
+                multiShareItem = MultiShareItem(urls: selected.map { manager.fileURL(for: $0) })
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("分享")
+                        .font(.footnote.weight(.semibold))
+                }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(selected.isEmpty)
+            .opacity(selected.isEmpty ? 0.4 : 1)
+            Button {
+                for task in selected {
+                    manager.deleteCompleted(task.id)
+                }
+                fileSelection = []
+                if manager.completedTasks.isEmpty {
+                    fileEditing = false
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("删除")
+                        .font(.footnote.weight(.semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background(Color.red, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(selected.isEmpty)
+            .opacity(selected.isEmpty ? 0.4 : 1)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
     }
 
     private func chip(title: String, kind: FileKind?) -> some View {
@@ -616,7 +760,7 @@ struct TaskCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            KindIcon(kind: kind)
+            FileFormatBadge(fileName: task.fileName)
             VStack(alignment: .leading, spacing: 5) {
                 Text(task.fileName)
                     .font(.system(size: 14, weight: .semibold))
@@ -768,18 +912,33 @@ struct TaskCard: View {
     }
 }
 
-struct KindIcon: View {
-    let kind: FileKind
+/// File thumbnail: the format extension on its own
+/// color (IPA teal, APK green, MP4 purple, …). Names
+/// without a usable extension keep the kind glyph.
+struct FileFormatBadge: View {
+    let fileName: String
+    var size: CGFloat = 38
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 10)
-            .fill(kind.color.opacity(0.16))
-            .frame(width: 38, height: 38)
+        let color = FileFormatStyle.color(fileName: fileName)
+        RoundedRectangle(cornerRadius: size * 0.26)
+            .fill(color)
+            .frame(width: size, height: size)
             .overlay {
-                Image(systemName: kind.iconName)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(kind.color)
+                if let text = FileFormatStyle.badgeText(fileName: fileName) {
+                    Text(text)
+                        .font(.system(size: size * (text.count <= 3 ? 0.30 : 0.24), weight: .heavy))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .padding(.horizontal, 2)
+                } else {
+                    Image(systemName: FileKind.of(fileName: fileName).iconName)
+                        .font(.system(size: size * 0.45, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
             }
+            .accessibilityHidden(true)
     }
 }
 

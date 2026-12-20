@@ -71,6 +71,62 @@ enum FileKind: String, CaseIterable, Identifiable {
     }
 }
 
+/// Completed-files layout: list rows or icon grid.
+enum FileDisplayMode: String {
+    case list
+    case grid
+}
+
+/// Extension-labelled file thumbnail style: the badge
+/// shows the file's own suffix, each format on its own
+/// color (Jonny 2026-12-21: 是什么后缀名就标什么，
+/// 每种格式颜色不同). Unknown extensions fall back to
+/// the kind color; names without a usable extension
+/// keep the kind glyph instead of a text badge.
+enum FileFormatStyle {
+    /// Uppercase suffix for the badge, or nil when the
+    /// name has no short alphanumeric extension.
+    static func badgeText(fileName: String) -> String? {
+        let ext = (fileName as NSString).pathExtension.lowercased()
+        guard (1...5).contains(ext.count),
+              ext.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
+        return ext.uppercased()
+    }
+
+    static func color(fileName: String) -> Color {
+        switch (fileName as NSString).pathExtension.lowercased() {
+        case "ipa": return Color(red: 0.07, green: 0.68, blue: 0.65)
+        case "apk": return Color(red: 0.22, green: 0.72, blue: 0.28)
+        case "mp4": return Color(red: 0.69, green: 0.32, blue: 0.87)
+        case "mov", "m4v": return Color(red: 0.35, green: 0.34, blue: 0.84)
+        case "mkv": return Color(red: 0.80, green: 0.25, blue: 0.65)
+        case "avi", "flv", "webm", "ts": return Color(red: 0.55, green: 0.30, blue: 0.75)
+        case "mp3": return Color(red: 1.0, green: 0.18, blue: 0.33)
+        case "m4a", "aac": return Color(red: 0.95, green: 0.35, blue: 0.45)
+        case "wav", "flac", "ogg": return Color(red: 0.85, green: 0.30, blue: 0.25)
+        case "jpg", "jpeg": return Color(red: 1.0, green: 0.58, blue: 0.0)
+        case "png": return Color(red: 0.0, green: 0.62, blue: 0.85)
+        case "gif": return Color(red: 0.95, green: 0.35, blue: 0.65)
+        case "heic", "webp", "bmp": return Color(red: 0.45, green: 0.65, blue: 0.20)
+        case "zip": return Color(red: 0.85, green: 0.60, blue: 0.15)
+        case "rar": return Color(red: 0.55, green: 0.35, blue: 0.75)
+        case "7z": return Color(red: 0.25, green: 0.55, blue: 0.75)
+        case "tar", "gz", "xz", "bz2": return Color(red: 0.64, green: 0.52, blue: 0.37)
+        case "pdf": return Color(red: 0.92, green: 0.26, blue: 0.21)
+        case "doc", "docx": return Color(red: 0.23, green: 0.51, blue: 0.96)
+        case "xls", "xlsx", "csv": return Color(red: 0.16, green: 0.65, blue: 0.38)
+        case "ppt", "pptx": return Color(red: 0.90, green: 0.45, blue: 0.20)
+        case "txt", "md": return Color(red: 0.45, green: 0.55, blue: 0.65)
+        case "epub": return Color(red: 0.60, green: 0.40, blue: 0.25)
+        case "dmg", "pkg": return Color(red: 0.40, green: 0.45, blue: 0.55)
+        case "exe", "msi": return Color(red: 0.30, green: 0.55, blue: 0.85)
+        case "deb", "iso": return Color(red: 0.50, green: 0.45, blue: 0.40)
+        case "mobileconfig": return Color(red: 0.35, green: 0.60, blue: 0.60)
+        default: return FileKind.of(fileName: fileName).color
+        }
+    }
+}
+
 /// Smart intake routing for the one entry box:
 /// Douyin links parse + download, direct file links
 /// download, webpages open in the browser tab.

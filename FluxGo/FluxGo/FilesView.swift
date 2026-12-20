@@ -13,9 +13,15 @@ import UniformTypeIdentifiers
 /// (share / save to Photos / save to Files / delete).
 /// Active downloads render above this section in
 /// DownloadsView; the kind filter is shared by both.
+/// Layout is list rows or an icon grid; edit mode adds
+/// selection circles (batch share/delete live in the
+/// downloads page's bottom bar).
 struct CompletedFilesSection: View {
     @EnvironmentObject private var manager: DownloadManager
     let kindFilter: FileKind?
+    let displayMode: FileDisplayMode
+    let isEditing: Bool
+    @Binding var selection: Set<UUID>
     @State private var shareItem: ShareItem?
     @State private var exportItem: ShareItem?
     @State private var noticeAlert: PhotoSaveAlert?
@@ -36,8 +42,20 @@ struct CompletedFilesSection: View {
                         Text(group.title)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary)
-                        ForEach(group.tasks) { task in
-                            swipeRow(task)
+                        if displayMode == .grid {
+                            LazyVGrid(columns: gridColumns, spacing: 10) {
+                                ForEach(group.tasks) { task in
+                                    fileTile(task)
+                                }
+                            }
+                        } else {
+                            ForEach(group.tasks) { task in
+                                if isEditing {
+                                    fileRow(task)
+                                } else {
+                                    swipeRow(task)
+                                }
+                            }
                         }
                     }
                 }
@@ -80,7 +98,10 @@ struct CompletedFilesSection: View {
                 .padding(.vertical, 2)
                 .background(Color(.secondarySystemGroupedBackground), in: Capsule())
             Spacer()
-            if !manager.completedTasks.isEmpty {
+            // Hidden while editing: batch delete in the
+            // bottom bar owns removal then, and the two
+            // would fight over the same files.
+            if !manager.completedTasks.isEmpty && !isEditing {
                 // One-tap cleanup: clears every completed
                 // file immediately, no confirmation dialog
                 // (same direct-delete rule as swipe delete).
@@ -234,10 +255,63 @@ struct CompletedFilesSection: View {
         }
     }
 
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+    }
+
+    private func toggleSelection(_ id: UUID) {
+        if selection.contains(id) {
+            selection.remove(id)
+        } else {
+            selection.insert(id)
+        }
+    }
+
+    /// Tap behaviour shared by rows and tiles: editing
+    /// toggles selection; otherwise an open swipe row
+    /// just closes, and the file previews (QuickLook)
+    /// or falls back to the share sheet.
+    private func tapFile(_ task: DownloadTask) {
+        if isEditing {
+            toggleSelection(task.id)
+            return
+        }
+        if openSwipeID == task.id {
+            openSwipeID = nil
+            return
+        }
+        let url = manager.fileURL(for: task)
+        if QLPreviewController.canPreview(url as NSURL) {
+            previewItem = ShareItem(url: url)
+        } else {
+            shareItem = ShareItem(url: url)
+        }
+    }
+
+    private func selectionCircle(selected: Bool) -> some View {
+        ZStack {
+            Circle().fill(selected ? Color.accentColor : Color.clear)
+            Circle().strokeBorder(
+                selected ? Color.accentColor : Color.secondary.opacity(0.6),
+                lineWidth: 1.5
+            )
+            if selected {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: 22, height: 22)
+    }
+
     private func fileRow(_ task: DownloadTask) -> some View {
         let kind = FileKind.of(fileName: task.fileName)
+        let selected = selection.contains(task.id)
         return HStack(spacing: 10) {
-            KindIcon(kind: kind)
+            if isEditing {
+                selectionCircle(selected: selected)
+            }
+            FileFormatBadge(fileName: task.fileName)
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.fileName)
                     .font(.system(size: 14, weight: .semibold))
@@ -249,7 +323,7 @@ struct CompletedFilesSection: View {
                         .padding(.vertical, 2)
                         .background(kind.color.opacity(0.15), in: Capsule())
                         .foregroundStyle(kind.color)
-                    if let installKind = installKind(for: task) {
+                    if !isEditing, let installKind = installKind(for: task) {
                         installCapsule(task, kind: installKind)
                     }
                     Text("\(Format.bytes(task.totalBytes))\(task.finishedAt.map { " · " + Format.date($0) } ?? "")")
@@ -271,37 +345,79 @@ struct CompletedFilesSection: View {
                 ProgressView()
                     .controlSize(.small)
             }
-            Menu {
-                fileActions(task)
-            } label: {
-                Image(systemName: "ellipsis.circle.fill")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 32, height: 32)
-                    .contentShape(Rectangle())
+            if !isEditing {
+                Menu {
+                    fileActions(task)
+                } label: {
+                    Image(systemName: "ellipsis.circle.fill")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
             }
         }
         .padding(11)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-        .contentShape(RoundedRectangle(cornerRadius: 16))
-        .onTapGesture {
-            // While swipe actions are open, a tap just
-            // closes them instead of previewing.
-            if openSwipeID == task.id {
-                openSwipeID = nil
-                return
-            }
-            // Tap previews common types; anything QuickLook
-            // cannot render falls back to the share sheet.
-            let url = manager.fileURL(for: task)
-            if QLPreviewController.canPreview(url as NSURL) {
-                previewItem = ShareItem(url: url)
-            } else {
-                shareItem = ShareItem(url: url)
+        .overlay {
+            if isEditing && selected {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(Color.accentColor, lineWidth: 1.5)
             }
         }
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .onTapGesture { tapFile(task) }
         .contextMenu {
-            fileActions(task)
+            if !isEditing {
+                fileActions(task)
+            }
+        }
+    }
+
+    /// Grid tile: format badge on top, name and size
+    /// centered below. Edit mode puts the selection
+    /// circle at the top-leading corner and outlines
+    /// selected tiles.
+    private func fileTile(_ task: DownloadTask) -> some View {
+        let selected = selection.contains(task.id)
+        return VStack(spacing: 6) {
+            FileFormatBadge(fileName: task.fileName, size: 52)
+            Text(task.fileName)
+                .font(.system(size: 12, weight: .semibold))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+            Text(Format.bytes(task.totalBytes))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            if savingIDs.contains(task.id) {
+                ProgressView()
+                    .controlSize(.small)
+            } else if !isEditing, let installKind = installKind(for: task) {
+                installCapsule(task, kind: installKind)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 6)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            if isEditing && selected {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(Color.accentColor, lineWidth: 1.5)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if isEditing {
+                selectionCircle(selected: selected)
+                    .padding(8)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .onTapGesture { tapFile(task) }
+        .contextMenu {
+            if !isEditing {
+                fileActions(task)
+            }
         }
     }
 
@@ -757,6 +873,21 @@ struct ActivityView: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+/// Batch share from edit mode: every selected file in
+/// one system share sheet.
+struct MultiShareItem: Identifiable {
+    let urls: [URL]
+    var id: String { urls.map(\.path).joined(separator: "|") }
+}
+
+struct MultiActivityView: UIViewControllerRepresentable {
+    let urls: [URL]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: urls, applicationActivities: nil)
     }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
