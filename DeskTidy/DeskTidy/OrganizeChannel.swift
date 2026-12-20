@@ -1,58 +1,178 @@
 import Foundation
 
-/// DeskTidy → zContainer 宿主的整理请求通道。
+/// DeskTidy → zContainer 宿主的桌面整理通道（协议 v2）。
 ///
-/// 协议（v1）：通过 Zeus 应用组共享容器传递文件（与 SourceBox 同通道）。
+/// 通道：Zeus 应用组共享容器（与 SourceBox 同路）。
 /// - 请求：<group>/zContainer/DesktopOrganize/request.json
-///   { "id": "<uuid>", "mode": "iosFirstByName", "ts": <epoch> }
+///   查应用：{ "id": "<uuid>", "op": "listApps", "ts": <epoch> }
+///   设布局：{ "id": "<uuid>", "op": "applyLayout",
+///             "layout": { "pages": [[itemId, ...], ...],
+///                         "folders": { "<fid>": { "name": "...", "items": [itemId, ...] } } },
+///             "ts": <epoch> }（dock 不传 = 不变）
 /// - 结果：<group>/zContainer/DesktopOrganize/result.json
 ///   { "id": "<uuid>", "ok": true/false, "message": "...", "ts": <epoch> }
-/// 宿主监听 request.json 变化（或在客体退出/回前台时检查），执行布局重排后写 result.json。
-enum OrganizeChannel {
-    enum Outcome {
-        case success(String)
-        case failure(String)
+///   listApps 成功时另带 data：{ "hostVersion": "2.0.0.51",
+///     "apps": [{ "key", "name", "bundleId", "isAndroid", "installedAt",
+///                "lastLaunchedAt", "launchCount", "category" }],
+///     "layout": { "pages": [[ids]], "dock": [ids],
+///                 "folders": { fid: { "name", "items": [ids] } } } }
+/// - itemId 格式："app:<key>" | "settings" | "sidestore" | "folder:<fid>"；
+///   新文件夹 fid 用 "dt-<uuid>" 小写。
+///
+/// 宿主只提供通用桌面接口，整理逻辑全在 DeskTidy 侧。详见 HOST-PROTOCOL.md。
+
+struct HostApp: Codable, Identifiable {
+    let key: String
+    let name: String
+    let bundleId: String?
+    let isAndroid: Bool
+    let installedAt: Double?
+    let lastLaunchedAt: Double?
+    let launchCount: Int?
+    let category: String?
+
+    var id: String { key }
+    var itemId: String { "app:\(key)" }
+}
+
+struct HostFolder: Codable, Equatable {
+    var name: String
+    var items: [String]
+}
+
+struct HostLayout: Codable {
+    var pages: [[String]]
+    var dock: [String]
+    var folders: [String: HostFolder]
+
+    init(pages: [[String]], dock: [String], folders: [String: HostFolder]) {
+        self.pages = pages
+        self.dock = dock
+        self.folders = folders
     }
 
-    private struct Request: Codable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pages = try c.decodeIfPresent([[String]].self, forKey: .pages) ?? []
+        dock = try c.decodeIfPresent([String].self, forKey: .dock) ?? []
+        folders = try c.decodeIfPresent([String: HostFolder].self, forKey: .folders) ?? [:]
+    }
+
+    private enum CodingKeys: String, CodingKey { case pages, dock, folders }
+}
+
+struct HostSnapshot: Codable {
+    let hostVersion: String?
+    let apps: [HostApp]
+    let layout: HostLayout
+}
+
+enum ChannelError: Error {
+    /// 未检测到 zContainer 应用组（不在 ZC 里打开）。
+    case noGroup
+    /// 宿主超时未回，或明确回不支持 → 需要更新 ZC。
+    case needsHostUpdate
+    /// 宿主回了失败，带宿主 message。
+    case hostFailure(String)
+    /// 本地读写失败。
+    case io(String)
+
+    var displayMessage: String {
+        switch self {
+        case .noGroup:
+            return "未检测到 zContainer 应用组，请在 ZC 里打开本应用"
+        case .needsHostUpdate:
+            return "请先把 ZC 更新到 2.0.0.51"
+        case .hostFailure(let message):
+            return message
+        case .io(let message):
+            return message
+        }
+    }
+}
+
+enum OrganizeChannel {
+    private struct ListRequest: Codable {
         let id: String
-        let mode: String
+        let op: String
         let ts: Double
     }
 
-    private struct Result: Codable {
+    private struct ApplyLayoutBody: Codable {
+        let pages: [[String]]
+        let folders: [String: HostFolder]
+    }
+
+    private struct ApplyRequest: Codable {
+        let id: String
+        let op: String
+        let layout: ApplyLayoutBody
+        let ts: Double
+    }
+
+    private struct HostResult: Codable {
         let id: String
         let ok: Bool
         let message: String?
         let ts: Double?
+        let data: HostSnapshot?
     }
 
-    static func request() async -> Outcome {
-        guard let dir = organizeDirectory() else {
-            return .failure("未检测到 zContainer 应用组，请在 ZC 里打开本应用")
-        }
+    /// 查应用与当前布局。
+    static func listApps() async -> Result<HostSnapshot, ChannelError> {
         let id = UUID().uuidString
-        let req = Request(id: id, mode: "iosFirstByName", ts: Date().timeIntervalSince1970)
+        let req = ListRequest(id: id, op: "listApps", ts: Date().timeIntervalSince1970)
+        switch await send(req, id: id) {
+        case .failure(let error):
+            return .failure(error)
+        case .success(let result):
+            guard let data = result.data else { return .failure(.needsHostUpdate) }
+            return .success(data)
+        }
+    }
+
+    /// 设布局（dock 不传 = 不变），成功时回宿主 message。
+    static func applyLayout(pages: [[String]],
+                            folders: [String: HostFolder]) async -> Result<String, ChannelError> {
+        let id = UUID().uuidString
+        let req = ApplyRequest(id: id, op: "applyLayout",
+                               layout: ApplyLayoutBody(pages: pages, folders: folders),
+                               ts: Date().timeIntervalSince1970)
+        switch await send(req, id: id) {
+        case .failure(let error):
+            return .failure(error)
+        case .success(let result):
+            return .success(result.message ?? "整理完成，回到桌面看看")
+        }
+    }
+
+    private static func send<Req: Codable>(_ request: Req, id: String) async -> Result<HostResult, ChannelError> {
+        guard let dir = organizeDirectory() else { return .failure(.noGroup) }
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(req)
+            let data = try JSONEncoder().encode(request)
             try data.write(to: dir.appendingPathComponent("request.json"), options: .atomic)
         } catch {
-            return .failure("发送请求失败：\(error.localizedDescription)")
+            return .failure(.io("发送请求失败：\(error.localizedDescription)"))
         }
         // 等宿主回写结果，最多 20 秒。
         let resultURL = dir.appendingPathComponent("result.json")
         for _ in 0..<40 {
             try? await Task.sleep(nanoseconds: 500_000_000)
-            if let data = try? Data(contentsOf: resultURL),
-               let res = try? JSONDecoder().decode(Result.self, from: data),
-               res.id == id {
-                return res.ok
-                    ? .success(res.message ?? "整理完成，回到桌面看看")
-                    : .failure(res.message ?? "宿主整理失败")
-            }
+            guard let data = try? Data(contentsOf: resultURL),
+                  let result = try? JSONDecoder().decode(HostResult.self, from: data),
+                  result.id == id else { continue }
+            if result.ok { return .success(result) }
+            let message = result.message ?? "宿主整理失败"
+            return .failure(isUnsupported(message) ? .needsHostUpdate : .hostFailure(message))
         }
-        return .failure("请求已发送，宿主暂未响应（ZC 需支持桌面整理通道）")
+        return .failure(.needsHostUpdate)
+    }
+
+    private static func isUnsupported(_ message: String) -> Bool {
+        let lowered = message.lowercased()
+        return message.contains("不支持") || message.contains("未知")
+            || lowered.contains("unsupported") || lowered.contains("unknown")
     }
 
     private static func organizeDirectory() -> URL? {

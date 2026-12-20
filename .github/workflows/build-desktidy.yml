@@ -267,7 +267,7 @@ jobs:
               app = {
                   "bundleIdentifier": "com.jonny.desktidy",
                   "developerName": "Jonny",
-                  "localizedDescription": "一键整理 zContainer 桌面：iOS 应用在前、安卓应用在后，各自按名称排序，Dock 不动。",
+                  "localizedDescription": "zContainer 桌面整理工具：四种分组（经典/混排/按类型建文件夹/安卓打包）× 四种排序（名称/安装时间/启动次数/最近启动），可只排安卓；Dock 与已有文件夹不动。需 ZC 2.0.0.51。",
                   "tintColor": "#2563EB",
                   "screenshotURLs": [],
                   "category": "utilities",
@@ -278,7 +278,7 @@ jobs:
           src["apps"] = apps
           app["name"] = "DeskTidy"
           app["subtitle"] = "桌面整理"
-          app["localizedDescription"] = "桌面整理工具：画笔、智能点选、套索、线条、印章与快速修复，自动识别人物、物体与文字候选，保护主体开关防误伤。AI 模型内置本机运行，照片零上传；导出支持 JPG/PNG/HEIC/TIFF 与质量、尺寸选项，另存副本、修改原图、复制与分享，EXIF 与原图一致。"
+          app["localizedDescription"] = "zContainer 桌面整理工具：四种分组（经典/混排/按类型建文件夹/安卓打包）× 四种排序（名称/安装时间/启动次数/最近启动），可只排安卓；Dock 与已有文件夹不动。需 ZC 2.0.0.51。"
           app["appPermissions"] = permissions
 
           versions = app.get("versions", [])
