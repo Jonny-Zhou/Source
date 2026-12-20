@@ -721,9 +721,9 @@ struct SwipeFileRow<Content: View>: View {
                 }
         }
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .onChange(of: openID) { _, newValue in
+        .onChange(of: openID) { newValue in
             if newValue != id && offset != 0 {
-                withAnimation(.spring(duration: 0.25)) { offset = 0 }
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.9)) { offset = 0 }
                 baseOffset = 0
             }
         }
@@ -781,7 +781,7 @@ struct SwipeFileRow<Content: View>: View {
     }
 
     private func snap(to target: CGFloat) {
-        withAnimation(.spring(duration: 0.25)) { offset = target }
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.9)) { offset = target }
         baseOffset = target
         openID = target == 0 ? nil : id
     }

@@ -44,7 +44,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee xcodebuild.log | tail -n 60
 
@@ -113,7 +113,7 @@ jobs:
           [ "$BID" = "com.jonny.fluxgo" ] || { echo "::error::Unexpected bundle ID $BID"; exit 1; }
           MINOS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
           echo "MinimumOSVersion=$MINOS"
-          [ "$MINOS" = "17.0" ] || { echo "::error::MinimumOSVersion is $MINOS, expected 17.0"; exit 1; }
+          [ "$MINOS" = "16.0" ] || { echo "::error::MinimumOSVersion is $MINOS, expected 16.0"; exit 1; }
           DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
           [ "$DISPLAY_NAME" = "FluxGo" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }
@@ -143,7 +143,7 @@ jobs:
           [ "$EXT_VERSION" = "$VERSION" ] && [ "$EXT_BUILD" = "$BUILD" ] || { echo "::error::Extension version mismatch"; exit 1; }
           [ "$EXT_BID" = "com.jonny.fluxgo.ShareExtension" ] || { echo "::error::Unexpected extension bundle ID $EXT_BID"; exit 1; }
           EXT_MINOS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$EXT_PLIST")
-          [ "$EXT_MINOS" = "17.0" ] || { echo "::error::Extension MinimumOSVersion is $EXT_MINOS, expected 17.0"; exit 1; }
+          [ "$EXT_MINOS" = "16.0" ] || { echo "::error::Extension MinimumOSVersion is $EXT_MINOS, expected 16.0"; exit 1; }
           DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
           [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
           case "$DESC" in
@@ -266,7 +266,7 @@ jobs:
               "localizedDescription": desc,
               "downloadURL": url,
               "size": size,
-              "minOSVersion": "17.0",
+              "minOSVersion": "16.0",
               "appPermissions": permissions,
           }
 

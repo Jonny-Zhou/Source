@@ -36,14 +36,14 @@ struct RootView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.spring(duration: 0.35), value: manager.downloadingCount)
+        .animation(.spring(response: 0.35, dampingFraction: 0.9), value: manager.downloadingCount)
         .tint(accent)
         .sheet(isPresented: $showSettings) {
             SettingsSheet()
         }
         .onAppear {
             browser.onDownloadStarted = {
-                withAnimation(.spring(duration: 0.4)) { browsing = false }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { browsing = false }
             }
             manager.onOpenInBrowser = { url in
                 revealBrowser(url)
@@ -68,7 +68,7 @@ struct RootView: View {
             ZStack {
                 NavigationStack {
                     BrowserView(model: browser) {
-                        withAnimation(.spring(duration: 0.4)) { browsing = false }
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { browsing = false }
                     }
                 }
                 .scaleEffect(browsing ? 1 : 0.94)
@@ -84,13 +84,13 @@ struct RootView: View {
                     .accessibilityHidden(browsing)
                     .shadow(color: .black.opacity(browsing ? 0 : 0.18), radius: 18, y: -4)
             }
-            .animation(.spring(duration: 0.42), value: browsing)
+            .animation(.spring(response: 0.42, dampingFraction: 0.9), value: browsing)
         }
     }
 
     private func revealBrowser(_ url: URL) {
         browser.load(url)
-        withAnimation(.spring(duration: 0.42)) { browsing = true }
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.9)) { browsing = true }
     }
 }
 
@@ -227,7 +227,7 @@ struct DownloadsView: View {
                 settingsCapsule
             }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase) { phase in
             if phase == .active { refreshClipboard() }
         }
         .onAppear { refreshClipboard() }

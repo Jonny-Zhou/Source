@@ -27,7 +27,7 @@ struct FluxGoApp: App {
                 .onOpenURL { url in
                     handleOpenURL(url)
                 }
-                .onChange(of: scenePhase) { _, phase in
+                .onChange(of: scenePhase) { phase in
                     if phase == .active {
                         manager.checkPendingSharedItems()
                     }

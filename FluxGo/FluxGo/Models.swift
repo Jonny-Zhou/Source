@@ -501,7 +501,7 @@ private func fluxGlass(tint: Color?, interactive: Bool) -> Glass {
 
 extension View {
     /// Liquid-glass capsule on iOS 26; material capsule
-    /// on iOS 17-25 (`glassEffect` is iOS 26-only). The
+    /// on iOS 16-25 (`glassEffect` is iOS 26-only). The
     /// fallback keeps the same capsule shape, tint and
     /// tap target, so layout and hit area do not move.
     @ViewBuilder

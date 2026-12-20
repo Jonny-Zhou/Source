@@ -32,7 +32,7 @@ struct SettingsView: View {
                         Text("32").tag(32)
                     }
                     .labelsHidden()
-                    .onChange(of: maxConnections) { _, value in
+                    .onChange(of: maxConnections) { value in
                         DownloadEngine.maxConnections = value
                     }
                 }
@@ -53,7 +53,7 @@ struct SettingsView: View {
                 settingRow(icon: "bell.badge.fill", color: .red, title: "下载完成通知") {
                     Toggle("", isOn: $notifications)
                         .labelsHidden()
-                        .onChange(of: notifications) { _, value in
+                        .onChange(of: notifications) { value in
                             if value {
                                 UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
                             }
