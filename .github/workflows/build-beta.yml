@@ -278,6 +278,18 @@ jobs:
           else:
               versions.insert(0, entry)
           app["versions"] = versions
+
+          # Repair the historical 0.1.8 entry: its notes were
+          # overwritten with another app's copy and it lacks the
+          # version-level permissions declaration its neighbours
+          # carry. Only this app's own history is touched, and
+          # only where the foreign copy is still present.
+          for old_entry in app["versions"][1:]:
+              old_text = old_entry.get("localizedDescription") or ""
+              if "mimicstore" in old_text.lower():
+                  old_entry["localizedDescription"] = "0.1.8：App ID 额度追踪、IPA 体检、APK 体检与证书检查（历史版本说明曾串入其他应用文案，本次修正）"
+                  old_entry["appPermissions"] = permissions
+
           app["version"] = version
           app["versionDate"] = now
           app["versionDescription"] = desc
