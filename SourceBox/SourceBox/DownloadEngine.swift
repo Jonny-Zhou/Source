@@ -47,6 +47,10 @@ struct DownloadJob: Codable, Identifiable, Sendable {
     /// multi-select install share an ID so the downloads page can
     /// show batch progress. Optional so older jobs still decode.
     var batchID: UUID?
+    /// True for imported Android packages (1.0.55): the payload
+    /// lands as app.apk and dispatch routes it to the host's
+    /// Android install path. Optional so older jobs decode.
+    var isAPK: Bool?
     var createdAt: Date
     var finishedAt: Date?
     /// Index into the mirror candidate list chosen by the speed probe.
@@ -511,7 +515,7 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     func finalFileURL(_ job: DownloadJob) -> URL {
-        jobDirectory(job.id).appending(path: "app.ipa", directoryHint: .notDirectory)
+        jobDirectory(job.id).appending(path: job.isAPK == true ? "app.apk" : "app.ipa", directoryHint: .notDirectory)
     }
 
     private func partFileURL(_ jobID: UUID) -> URL {
@@ -654,6 +658,108 @@ final class DownloadEngine: NSObject, ObservableObject {
         try? FileManager.default.createDirectory(at: jobDirectory(job.id), withIntermediateDirectories: true)
         saveJobs()
         pumpQueue()
+    }
+
+    /// Batch import install (1.0.55): multi-selected IPA/APK
+    /// files become download-page jobs under one batch ID.
+    /// Cards appear immediately in the queued state; files copy
+    /// in one by one (chunked, with progress), each finished
+    /// copy dispatches through the serial install chain, and a
+    /// failed file never stops the rest. Cleanup reuses the
+    /// downloads page's 清除已完成 like any other job.
+    @discardableResult
+    func enqueueLocalFiles(_ fileURLs: [URL]) -> Int {
+        let batchID = UUID()
+        var queued: [(jobID: UUID, source: URL)] = []
+        for fileURL in fileURLs {
+            let ext = fileURL.pathExtension.lowercased()
+            guard ext == "ipa" || ext == "apk" else { continue }
+            let job = DownloadJob(
+                id: UUID(),
+                bundleIdentifier: LinkDownloadParser.syntheticID(for: fileURL),
+                appName: fileURL.deletingPathExtension().lastPathComponent,
+                version: "未知版本",
+                build: nil,
+                urlString: fileURL.absoluteString,
+                totalBytes: 0,
+                state: .queued,
+                errorMessage: nil,
+                dispatchState: .notDispatched,
+                dispatchMessage: nil,
+                zeusRequestID: nil,
+                batchID: batchID,
+                isAPK: ext == "apk",
+                createdAt: Date(),
+                finishedAt: nil,
+                candidateIndex: nil,
+                isLinkDownload: true,
+                isSelfUpdate: false
+            )
+            jobs.insert(job, at: 0)
+            progress[job.id] = 0
+            try? FileManager.default.createDirectory(at: jobDirectory(job.id), withIntermediateDirectories: true)
+            queued.append((job.id, fileURL))
+        }
+        guard !queued.isEmpty else { return 0 }
+        saveJobs()
+        Task { @MainActor in
+            for item in queued {
+                await importLocalFile(jobID: item.jobID, source: item.source)
+            }
+        }
+        return queued.count
+    }
+
+    /// Chunked copy of one imported file into its job directory,
+    /// reporting progress on the job's card, then dispatch.
+    private func importLocalFile(jobID: UUID, source: URL) async {
+        guard let job = jobs.first(where: { $0.id == jobID }) else { return }
+        update(jobID) { $0.state = .downloading }
+        let destination = finalFileURL(job)
+        let copied = await Task.detached(priority: .userInitiated) { () -> Result<Int64, Error> in
+            let accessing = source.startAccessingSecurityScopedResource()
+            defer { if accessing { source.stopAccessingSecurityScopedResource() } }
+            do {
+                let total = (try? FileManager.default.attributesOfItem(atPath: source.path))?[.size] as? NSNumber
+                let totalBytes = total?.int64Value ?? 0
+                let input = try FileHandle(forReadingFrom: source)
+                defer { try? input.close() }
+                FileManager.default.createFile(atPath: destination.path, contents: nil)
+                let output = try FileHandle(forWritingTo: destination)
+                defer { try? output.close() }
+                var written: Int64 = 0
+                while let chunk = try input.read(upToCount: 1 << 20), !chunk.isEmpty {
+                    try output.write(contentsOf: chunk)
+                    written += Int64(chunk.count)
+                    if totalBytes > 0 {
+                        let fraction = Double(written) / Double(totalBytes)
+                        await MainActor.run { [weak self] in
+                            self?.progress[jobID] = fraction
+                        }
+                    }
+                }
+                return .success(written)
+            } catch {
+                return .failure(error)
+            }
+        }.value
+        switch copied {
+        case .failure(let error):
+            update(jobID) { $0.state = .failed; $0.errorMessage = "文件导入失败：\(error.localizedDescription)" }
+            saveJobs()
+        case .success(let bytes):
+            update(jobID) {
+                $0.state = .completed
+                $0.totalBytes = bytes
+                $0.finishedAt = Date()
+            }
+            applyIPAIdentity(jobID: jobID)
+            progress[jobID] = 1
+            saveJobs()
+            if let done = jobs.first(where: { $0.id == jobID }), done.dispatchState != .succeeded {
+                onJobCompleted?(done)
+            }
+        }
     }
 
     /// Imports an IPA file handed to SourceBox (Files share / open-in):

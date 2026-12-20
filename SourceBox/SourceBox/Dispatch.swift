@@ -672,6 +672,18 @@ final class ContainerBridge {
         guard let container = preferredContainer else {
             return .failed("未检测到 zContainer 或 LiveContainer，请先安装容器，或用分享发送")
         }
+        // Android packages (1.0.55 batch import): zContainer
+        // routes them to its Android core through the install
+        // link; LiveContainer has no Android runtime, so fail
+        // this one item and let the batch queue move on.
+        if fileURL.pathExtension.lowercased() == "apk" {
+            switch container {
+            case .zContainer:
+                return await dispatchViaLocalServer(fileURL: fileURL, container: .zContainer, realBundleID: nil)
+            case .liveContainer:
+                return .failed("LiveContainer 不支持安装安卓应用，请在 zContainer 里导入")
+            }
+        }
         switch container {
         case .zContainer:
             if let bundleID,
@@ -1406,7 +1418,9 @@ final class ContainerBridge {
         localServer = server
         do {
             let port = try await server.start()
-            let localURL = "http://127.0.0.1:\(port)/app.ipa"
+            // Preserve the payload extension: the host routes
+            // .apk to its Android core and .ipa to signing.
+            let localURL = "http://127.0.0.1:\(port)/\(fileURL.lastPathComponent)"
             let encoded = localURL.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? localURL
             guard let url = URL(string: "\(container.scheme)://install?url=\(encoded)&silent=1") else {
                 server.stop()

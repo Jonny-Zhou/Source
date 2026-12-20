@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct DownloadsView: View {
     @EnvironmentObject private var store: SourceStore
@@ -11,6 +12,7 @@ struct DownloadsView: View {
     @AppStorage("sourcebox.clipboardPromptedChange") private var clipboardPromptedChange: Int = -1
     @State private var shareJob: DownloadJob?
     @State private var showLinkSheet = false
+    @State private var showImporter = false
     @State private var linkInitialText = ""
     @State private var clipboardHasLink = false
     @State private var clipboardError: String?
@@ -65,6 +67,17 @@ struct DownloadsView: View {
                     }
 
                     HStack(spacing: 10) {
+                        Button {
+                            showImporter = true
+                        } label: {
+                            Label("导入安装", systemImage: "square.and.arrow.down")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+                                .background(Color(red: 0.0, green: 0.45, blue: 0.95), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                         Button {
                             linkInitialText = ""
                             showLinkSheet = true
@@ -150,6 +163,15 @@ struct DownloadsView: View {
             }
             .sheet(isPresented: $showLinkSheet) {
                 LinkDownloadSheet(initialText: linkInitialText)
+            }
+            .fileImporter(
+                isPresented: $showImporter,
+                allowedContentTypes: ["ipa", "apk"].compactMap { UTType(filenameExtension: $0) },
+                allowsMultipleSelection: true
+            ) { result in
+                if case .success(let urls) = result {
+                    downloads.enqueueLocalFiles(urls)
+                }
             }
             .onAppear { checkClipboard() }
             .onChange(of: scenePhase) { _, phase in
