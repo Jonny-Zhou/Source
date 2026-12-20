@@ -16,6 +16,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.21",
+          "buildVersion": "29",
+          "date": "2026-12-20T17:05:36Z",
+          "localizedDescription": "更新时间：2026-12-21 01:03\n文件大小：1.2 MB（较上版 +0.1 MB）\n更新：\n- 已完成文件里的 IPA/APK 在容器内运行时显示「安装」标，点按直达宿主安装\n- zContainer 内 IPA 走宿主安装通道，APK 直接安装；LiveContainer 内 IPA 直达安装入口\n- 独立运行时不显示安装标，仍用分享发送",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 1201838,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.4.20",
           "buildVersion": "28",
           "date": "2026-12-20T15:29:56Z",
@@ -487,14 +505,15 @@
           "com.apple.security.application-groups"
         ],
         "privacy": {
-          "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+          "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
+          "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
         }
       },
-      "version": "1.4.20",
-      "versionDate": "2026-12-20T15:29:56Z",
-      "versionDescription": "更新时间：2026-12-20 23:30\n文件大小：1.1 MB（较上版 +0.0 MB）\n更新：\n- 已完成文件标题行最右侧新增「一键清理」：点击直接清空全部已完成文件，文件与记录一起删除\n- 清理同步丢弃引擎任务状态，同链接重新下载不受影响",
+      "version": "1.4.21",
+      "versionDate": "2026-12-20T17:05:36Z",
+      "versionDescription": "更新时间：2026-12-21 01:03\n文件大小：1.2 MB（较上版 +0.1 MB）\n更新：\n- 已完成文件里的 IPA/APK 在容器内运行时显示「安装」标，点按直达宿主安装\n- zContainer 内 IPA 走宿主安装通道，APK 直接安装；LiveContainer 内 IPA 直达安装入口\n- 独立运行时不显示安装标，仍用分享发送",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 1148329,
+      "size": 1201838,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     }
   ],
