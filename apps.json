@@ -16,6 +16,19 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.1.10",
+          "buildVersion": "11",
+          "date": "2026-12-20T20:46:04Z",
+          "localizedDescription": "更新版本：0.1.10\n更新时间：2026-12-21 04:45\n文件大小：1.7 MB（较上版 +0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/AppIDManager.ipa",
+          "size": 1712136,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        },
+        {
           "version": "0.1.9",
           "buildVersion": "10",
           "date": "2026-12-20T10:54:19Z",
@@ -109,11 +122,11 @@
       ],
       "name": "App ID 管家",
       "subtitle": "App ID 额度管理 + IPA 体检",
-      "version": "0.1.9",
-      "versionDate": "2026-12-20T10:54:19Z",
-      "versionDescription": "更新版本：0.1.9\n更新时间：2026-12-20 18:53\n文件大小：1.6 MB（较上版 +3 B）\n\n更新：\n- 最低系统要求为 iOS 17.0，iOS 17 设备可直接安装使用\n- App ID 额度追踪、IPA 体检、APK 体检、证书过期检查在 iOS 17 保持可用，P12 密码仍只在内存中使用、不保存\n\n优化：\n- 工程与构建统一锁定 iOS 17.0 部署目标，构建时校验最低系统要求，不一致直接报错\n- 修正源中版本说明串入其他应用文案的问题，说明恢复为管家自身内容，并补齐版本层权限声明",
+      "version": "0.1.10",
+      "versionDate": "2026-12-20T20:46:04Z",
+      "versionDescription": "更新版本：0.1.10\n更新时间：2026-12-21 04:45\n文件大小：1.7 MB（较上版 +0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/AppIDManager.ipa",
-      "size": 1700864,
+      "size": 1712136,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/appid-icon.png",
       "appPermissions": {
         "entitlements": [],
