@@ -2,10 +2,9 @@ import SwiftUI
 
 /// GitHub update-channel switch on the 更新 page header's left,
 /// aligned with the layout button on the right. Green capsule when
-/// enabled, gray when disabled, with a small annotation under it.
-/// Below the annotation, the optional GitHub Token row: masked
-/// state + clear button when set, tap to edit. The token lives
-/// only in this device's Keychain.
+/// enabled, gray when disabled. Below it, the optional GitHub
+/// Token row: masked state + clear button when set, tap to edit.
+/// The token lives only in this device's Keychain.
 struct GitHubUpdateToggle: View {
     @EnvironmentObject private var store: SourceStore
     @State private var tokenPresent = GitHubTokenStore.hasToken
@@ -37,10 +36,6 @@ struct GitHubUpdateToggle: View {
                 }
             }
             .buttonStyle(.plain)
-            Text("自动在 GitHub 检查已安装应用的更新")
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
             tokenRow
         }
         .sheet(isPresented: $showTokenEditor, onDismiss: {
@@ -117,7 +112,10 @@ struct GitHubTokenEditor: View {
                     }
                 }
                 Section {
-                    Text("Token 只保存在本机钥匙串，用于提高 GitHub 请求额度（5000 次/小时）。不填也能用，只是检查速度受限。\n\n获取方式：GitHub 网页 → Settings → Developer settings → Personal access tokens，生成一个只读公开仓库的 Token 即可。")
+                    Link(destination: URL(string: "https://github.com/settings/tokens/new")!) {
+                        Label("创建 GitHub Token", systemImage: "arrow.up.right.square")
+                    }
+                    Text("Token 只保存在本机钥匙串，用于提高 GitHub 请求额度（5000 次/小时）。不填也能用，只是检查速度受限。\n\n点上方链接生成 Classic Token；检查公开仓库只需只读访问，不用勾选任何权限（scopes）。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
