@@ -122,7 +122,7 @@ jobs:
           DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
           [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
           FIRST_LINE=$(printf '%s' "$DESC" | head -n 1)
-          if ! printf '%s' "$FIRST_LINE" | grep -qE '^更新时间：[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$'; then echo "::error::release notes first line must be 更新时间：YYYY-MM-DD HH:mm (write them in the commit body)"; exit 1; fi
+          if ! printf '%s' "$FIRST_LINE" | grep -qE '^(更新版本：.+|更新时间：[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2})$'; then echo "::error::release notes first line must be 更新版本：X.Y.Z or 更新时间：YYYY-MM-DD HH:mm (write them in the commit body)"; exit 1; fi
           if printf '%s' "$DESC" | grep -qE "欲火|一个木函"; then echo "::error::banned app name in release notes"; exit 1; fi
           if printf '%s' "$DESC" | grep -qE "(^|[^A-Za-z])ONE([^A-Za-z]|$)"; then echo "::error::banned app name in release notes"; exit 1; fi
           {
