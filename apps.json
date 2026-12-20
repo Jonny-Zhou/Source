@@ -2515,7 +2515,7 @@
           "version": "1.1.0",
           "buildVersion": "2",
           "date": "2026-12-20T17:40:27Z",
-          "localizedDescription": "更新时间：2026-12-21 01:41\n文件大小：0.1 MB（较上版 +0.0 MB）\n更新：\n- 四种分组：经典、混排、按类型建文件夹、安卓打包\n- 四种排序：名称、安装时间、启动次数、最近启动\n- 只排安卓开关：不动 iOS，安卓只在原占位置之间重排\n优化：\n- 打开即默认选中经典（iOS 靠前、安卓靠后）+ 按名称排序，点整理直接可用\n- 整理逻辑全在 DeskTidy 侧，宿主只开通用桌面接口（协议 v2）\n- 打开先显示桌面概况（iOS/安卓/文件夹数量）",
+          "localizedDescription": "更新时间：2026-12-21 01:41\n文件大小：0.1 MB（较上版 +0.1 MB）\n更新：\n- 四种分组：经典、混排、按类型建文件夹、安卓打包\n- 四种排序：名称、安装时间、启动次数、最近启动\n- 只排安卓开关：不动 iOS，安卓只在原占位置之间重排\n优化：\n- 打开即默认选中经典（iOS 靠前、安卓靠后）+ 按名称排序，点整理直接可用\n- 整理逻辑全在 DeskTidy 侧，宿主只开通用桌面接口（协议 v2）\n- 打开先显示桌面概况（iOS/安卓/文件夹数量）",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/DeskTidy.ipa",
           "size": 134268,
           "minOSVersion": "17.0",
@@ -2537,7 +2537,7 @@
       },
       "version": "1.1.0",
       "versionDate": "2026-12-20T17:40:27Z",
-      "versionDescription": "更新时间：2026-12-21 01:41\n文件大小：0.1 MB（较上版 +0.0 MB）\n更新：\n- 四种分组：经典、混排、按类型建文件夹、安卓打包\n- 四种排序：名称、安装时间、启动次数、最近启动\n- 只排安卓开关：不动 iOS，安卓只在原占位置之间重排\n优化：\n- 打开即默认选中经典（iOS 靠前、安卓靠后）+ 按名称排序，点整理直接可用\n- 整理逻辑全在 DeskTidy 侧，宿主只开通用桌面接口（协议 v2）\n- 打开先显示桌面概况（iOS/安卓/文件夹数量）",
+      "versionDescription": "更新时间：2026-12-21 01:41\n文件大小：0.1 MB（较上版 +0.1 MB）\n更新：\n- 四种分组：经典、混排、按类型建文件夹、安卓打包\n- 四种排序：名称、安装时间、启动次数、最近启动\n- 只排安卓开关：不动 iOS，安卓只在原占位置之间重排\n优化：\n- 打开即默认选中经典（iOS 靠前、安卓靠后）+ 按名称排序，点整理直接可用\n- 整理逻辑全在 DeskTidy 侧，宿主只开通用桌面接口（协议 v2）\n- 打开先显示桌面概况（iOS/安卓/文件夹数量）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/DeskTidy.ipa",
       "size": 134268,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/desktidy-icon-v2.png"
