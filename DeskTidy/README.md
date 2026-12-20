@@ -22,4 +22,4 @@ zContainer 桌面整理工具。
 （`zContainer/DesktopOrganize/request.json`）：先查应用清单与当前布局，
 整理逻辑在 DeskTidy 内计算，再把新布局发给宿主应用。协议见 `HOST-PROTOCOL.md`。
 
-需要 ZC 2.0.0.51 或更新版本（启动次数从该版本起统计）。最低系统 iOS 17。
+需要 ZC 2.0.0.51 或更新版本（启动次数从该版本起统计）。最低系统 iOS 16。
