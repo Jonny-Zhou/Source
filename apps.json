@@ -2365,6 +2365,21 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.2",
+          "buildVersion": "3",
+          "date": "2026-12-20T20:42:18Z",
+          "localizedDescription": "更新版本：1.0.2\n更新时间：2026-12-21 04:40\n文件大小：1.7 MB（较上版 -0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
+          "size": 1766174,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.0.1",
           "buildVersion": "2",
           "date": "2026-12-20T18:32:22Z",
@@ -2388,11 +2403,11 @@
         ],
         "privacy": {}
       },
-      "version": "1.0.1",
-      "versionDate": "2026-12-20T18:32:22Z",
-      "versionDescription": "更新版本：1.0.1\n更新时间：2026-12-21 02:30\n文件大小：1.7 MB（较上版 +1.6 MB）\n更新：\n- 应用图标换为定稿图：MoYo 主体 3D 液态玻璃、天蓝背景；源图标同步换新文件，避免缓存旧图\n优化：\n- 更新说明改用新格式：更新版本、更新时间、文件大小三行在前",
+      "version": "1.0.2",
+      "versionDate": "2026-12-20T20:42:18Z",
+      "versionDescription": "更新版本：1.0.2\n更新时间：2026-12-21 04:40\n文件大小：1.7 MB（较上版 -0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
-      "size": 1769118,
+      "size": 1766174,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png"
     },
     {
