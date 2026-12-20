@@ -1433,6 +1433,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.14",
+          "buildVersion": "22",
+          "date": "2026-12-20T10:49:10Z",
+          "localizedDescription": "更新时间：2026-12-20 18:46\n\n修复\n- X 动图下载后变成视频：转换标记改为持久保存，App 被杀或续传后仍会转成真 GIF；抽帧改容错（单帧失败跳过、两遍抽取、结果校验），不再整盘失败\n- 旧版本已下成视频的动图：更新后启动自动修复转换\n- GIF 转换若仍失败：文件行明确提示「GIF 转换失败，已保留为 MP4 视频」，菜单可重新转换，不再默默留视频\n- 保存到相册：GIF 按动图类型存入，相册里可动\n\n更新\n- X 解析改为选择页：主帖与评论的动图、视频、图片带预览列出，勾选要下载的再下，不再自动全下；主帖媒体默认勾选，评论媒体默认不勾\n- 图集类解析（多图）同样进选择页，可只下其中几张",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 948694,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.13",
           "buildVersion": "21",
           "date": "2026-12-20T10:35:01Z",
@@ -1788,11 +1805,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.13",
-      "versionDate": "2026-12-20T10:35:01Z",
-      "versionDescription": "更新时间：2026-12-20 18:33\n更新：\n- X 解析改为帖子对话抓取：主帖与评论、引用中的媒体一起列出，评论区的 GIF 动图也能单独选存\n- GIF 下载后自动转成真正的 GIF 文件保存，可保存到相册\n- 解析规则更新到 v2（X 对话接口参数）\n修复：\n- 主页「支持解析」平台胶囊横向溢出被切掉，改为换行完整显示",
+      "version": "1.4.14",
+      "versionDate": "2026-12-20T10:49:10Z",
+      "versionDescription": "更新时间：2026-12-20 18:46\n\n修复\n- X 动图下载后变成视频：转换标记改为持久保存，App 被杀或续传后仍会转成真 GIF；抽帧改容错（单帧失败跳过、两遍抽取、结果校验），不再整盘失败\n- 旧版本已下成视频的动图：更新后启动自动修复转换\n- GIF 转换若仍失败：文件行明确提示「GIF 转换失败，已保留为 MP4 视频」，菜单可重新转换，不再默默留视频\n- 保存到相册：GIF 按动图类型存入，相册里可动\n\n更新\n- X 解析改为选择页：主帖与评论的动图、视频、图片带预览列出，勾选要下载的再下，不再自动全下；主帖媒体默认勾选，评论媒体默认不勾\n- 图集类解析（多图）同样进选择页，可只下其中几张",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 918494,
+      "size": 948694,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
