@@ -206,7 +206,7 @@ jobs:
           cp ../FluxGo/FluxGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png fluxgo-icon.png
           cp ../FluxGo/FluxGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png fluxgo-icon-v1.png
           python3 - <<'PY'
-          import json, os, datetime
+          import copy, json, os, datetime
 
           version = os.environ["VERSION"]
           build = os.environ["BUILD"]
@@ -297,6 +297,24 @@ jobs:
               json.dump(src, f, ensure_ascii=False, indent=2)
               f.write("\n")
           print(f"apps.json updated: FluxGo {version} ({build}), size {size}, date {now}")
+
+          # FluxGo standalone source (Jonny 2026-12-20): same app entry,
+          # synced in the same publish so fluxgo.json never lags apps.json.
+          standalone = {
+              "name": "FluxGo (Jonny)",
+              "identifier": "com.jonny.fluxgo.source",
+              "website": "https://github.com/Jonny-Zhou/Source",
+              "subtitle": "FluxGo 下载工具",
+              "description": "FluxGo 独立源：专注下载的工具，多连接加速、分块断点续传、后台下载，支持多平台视频解析与浏览器直链嗅探。",
+              "tintColor": "#0A84FF",
+              "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
+              "apps": [copy.deepcopy(app)],
+              "news": [],
+          }
+          with open("fluxgo.json", "w", encoding="utf-8") as f:
+              json.dump(standalone, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          print(f"fluxgo.json updated: FluxGo {version} ({build})")
           PY
 
       - name: Commit and push
@@ -305,6 +323,6 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           BUILD: ${{ needs.build.outputs.build }}
         run: |
-          git add FluxGo.ipa apps.json fluxgo-icon.png fluxgo-icon-v1.png
+          git add FluxGo.ipa apps.json fluxgo.json fluxgo-icon.png fluxgo-icon-v1.png
           git commit -m "FluxGo $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
           git push origin release
