@@ -129,6 +129,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.52",
+          "buildVersion": "56",
+          "date": "2026-12-20T13:02:07Z",
+          "localizedDescription": "更新时间：2026-12-20 20:59\n文件大小：1.9 MB（较上版 +0.0 MB）\n\n修复\n- 更新软件时切到后台，回来不再误报「无法打开 zContainer」安装失败：下载成果保留，回到盒子后自动继续安装\n- 旧版本因此失败的更新，升级后回到盒子也会自动续上安装\n\n优化\n- 壁纸下更新时间、链接、版本行和「已安装」文字加粗提亮并带柔和光晕，卡片玻璃略增强，复杂壁纸上也看得清",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1888566,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.51",
           "buildVersion": "55",
           "date": "2026-12-20T11:09:57Z",
@@ -1031,11 +1049,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.51",
-      "versionDate": "2026-12-20T11:09:57Z",
-      "versionDescription": "更新时间：2026-12-20 19:07\n文件大小：1.8 MB（较上版 +8 B）\n\n优化\n- iOS 17 上旋转屏幕后，重复点按底部栏回顶、返回根页的判定更准确\n- 构建发布时自动校验最低系统版本为 iOS 17，防止兼容范围被误改",
+      "version": "1.0.52",
+      "versionDate": "2026-12-20T13:02:07Z",
+      "versionDescription": "更新时间：2026-12-20 20:59\n文件大小：1.9 MB（较上版 +0.0 MB）\n\n修复\n- 更新软件时切到后台，回来不再误报「无法打开 zContainer」安装失败：下载成果保留，回到盒子后自动继续安装\n- 旧版本因此失败的更新，升级后回到盒子也会自动续上安装\n\n优化\n- 壁纸下更新时间、链接、版本行和「已安装」文字加粗提亮并带柔和光晕，卡片玻璃略增强，复杂壁纸上也看得清",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1880065,
+      "size": 1888566,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
