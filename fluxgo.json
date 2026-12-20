@@ -1,0 +1,298 @@
+{
+  "name": "FluxGo (Jonny)",
+  "identifier": "com.jonny.fluxgo.source",
+  "website": "https://github.com/Jonny-Zhou/Source",
+  "subtitle": "FluxGo 下载工具",
+  "description": "FluxGo 独立源：专注下载的工具，多连接加速、分块断点续传、后台下载，支持多平台视频解析与浏览器直链嗅探。",
+  "tintColor": "#0A84FF",
+  "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
+  "apps": [
+    {
+      "bundleIdentifier": "com.jonny.fluxgo",
+      "developerName": "Jonny",
+      "localizedDescription": "专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接并解析出真实下载地址。粘贴链接或从分享菜单接收链接也可下载。",
+      "tintColor": "#0A84FF",
+      "screenshotURLs": [],
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.4.8",
+          "buildVersion": "16",
+          "date": "2026-12-20T07:43:59Z",
+          "localizedDescription": "更新时间：2026-12-20 15:41\n更新：\n- 主页保存文件卡片新增「支持解析」平台标签行（应用图标+名称）：抖音、快手、小红书、B站、微博、X、Instagram、西瓜、微视、YouTube（实验性）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 830040,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.4.7",
+          "buildVersion": "15",
+          "date": "2026-12-20T07:36:20Z",
+          "localizedDescription": "更新时间：2026-12-20 15:40\n\n更新\n- 新增多平台解析：快手、小红书、哔哩哔哩、微博、X、Instagram、西瓜、微视、YouTube 链接粘贴即可解析下载\n- 解析后可选画质与格式，B站与 YouTube 高清自动合并音视频\n- 浏览器新增「发现的资源」：播放网页视频后自动列出可下载媒体\n\n修复\n- 文件预览没有关闭按钮：右上角新增「完成」，下滑也可关闭\n\n优化\n- 首页改为保存文件卡片：格式标签、粘贴并前往、分组数量徽章\n- 任务卡新增格式标签，空状态改为卡片样式，筛选胶囊带图标\n- 设置页合并为存储与关于分组",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 709468,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.4.6",
+          "buildVersion": "14",
+          "date": "2026-12-20T00:45:51Z",
+          "localizedDescription": "更新时间：2026-12-20 08:44\n\n更新：\n- 去掉底部 Dock，改单页\n- 设置移到主页右上角胶囊，点开弹出\n- 下载中状态条保留在底部",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 591997,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.4.5",
+          "buildVersion": "13",
+          "date": "2026-12-20T00:26:04Z",
+          "localizedDescription": "FluxGo 1.4.5：Dock 中等宽度居中，液态玻璃强化（高光描边+强调色玻璃选中项）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 595015,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.4.4",
+          "buildVersion": "12",
+          "date": "2026-12-20T00:24:33Z",
+          "localizedDescription": "FluxGo 1.4.4：Dock 对比度加强（选中项强调色填充+白字，未选可读，深色玻璃描边）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 594487,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.4.3",
+          "buildVersion": "11",
+          "date": "2026-12-20T00:22:00Z",
+          "localizedDescription": "FluxGo 1.4.3：文字搜索改百度；路由定稿（下载链接下载、其余全进浏览器）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 593480,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.4.2",
+          "buildVersion": "10",
+          "date": "2026-12-19T20:52:38Z",
+          "localizedDescription": "FluxGo 1.4.2：界面紧凑化、智能入口、文件滑动操作与预览、浏览器清除",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 588781,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.4.1",
+          "buildVersion": "9",
+          "date": "2026-12-19T20:42:03Z",
+          "localizedDescription": "更新时间：2026-12-20 04:40\n优化：保存到相册与保存到文件文案图标统一\n优化：删除图标与文字同为红色",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 557576,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.4.1",
+          "buildVersion": "8",
+          "date": "2026-12-19T20:41:37Z",
+          "localizedDescription": "更新时间：2026-12-20 04:39\n优化：全应用统一强调色，Dock、分类、菜单、速度线跟随强调色设置\n优化：菜单图标统一线条风格，删除图标与文字同为红色\n优化：保存到相册与保存到文件文案图标统一\n优化：无下载时速度卡收起，存储明细完整显示\n优化：文件操作菜单贴合按钮，标题与圆角统一",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 566695,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.4.0",
+          "buildVersion": "7",
+          "date": "2026-12-19T20:24:39Z",
+          "localizedDescription": "更新时间：2026-12-20 04:20\n更新：文件菜单新增「保存到相册」，视频和图片可直接存入系统相册\n优化：下载与文件合并为一页，进行中任务在上、已完成文件在下，Dock 精简为下载/浏览器/设置三栏",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 555772,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.3.0",
+          "buildVersion": "6",
+          "date": "2026-12-19T20:11:45Z",
+          "localizedDescription": "FluxGo 1.3.0：抖音解析加页面兜底",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 547668,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
+          "version": "1.2.1",
+          "buildVersion": "5",
+          "date": "2026-12-19T19:22:17Z",
+          "localizedDescription": "更新时间：2026-12-20 03:22\n修复：\n- 底部悬浮 Dock 下方多出一层原生栏，改为手动切页，只保留一个悬浮 Dock",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 505554,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
+          "version": "1.2.0",
+          "buildVersion": "4",
+          "date": "2026-12-19T19:15:30Z",
+          "localizedDescription": "更新时间：2026-12-20 03:15\n更新：\n- 悬浮液态玻璃 Dock：下载/浏览器/文件/设置，下载角标显示进行中任务数\n- 下载页：总速度卡（速度图+峰值）、状态分组、类别筛选、分段图谱进度、进度环按钮\n- 文件页：存储占用分段条、类别筛选、按日期分组\n- 设置：彩色图标行、强调色可选（青/蓝/绿/紫/粉/橙/靛）\n- 浏览器：胶囊地址栏、嗅探浮标、设备模式分段切换\n优化：\n- 引擎新增只读分段出口（分块填充快照），下载逻辑不变；正本同步",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 505258,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
+          "version": "1.1.1",
+          "buildVersion": "3",
+          "date": "2026-12-19T19:02:47Z",
+          "localizedDescription": "更新时间：2026-12-20 03:05\n更新：\n- 描述文件（mobileconfig）改为交给系统安装，装完回页面刷新继续 UDID 流程，不再断流程\n- 清单拉取带页面 Cookie 并双段重试，商店类分发页的清单更容易解析成功\n- 页面加载后多次嗅探，动态渲染的安装按钮也能扫到",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 425219,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
+          "version": "1.1.0",
+          "buildVersion": "2",
+          "date": "2026-12-19T18:57:07Z",
+          "localizedDescription": "更新时间：2026-12-20 02:55\n更新：\n- 新增浏览器页：设备伪装三档（iPhone / 桌面 / Android），站点按设备给不同页面时可切换\n- 拦截安装链接：点分发站的「安装」自动解析出真实 IPA 直链，确认后直接下载\n- 下载类链接与附件直接转下载引擎，带浏览器 Cookie 与 UA\n- 页面嗅探：一键扫出页面里的安装链接与下载直链；长按链接也可下载\n- 浏览器历史记录；设置新增默认设备模式与清除浏览数据\n优化：\n- 下载引擎支持请求头（浏览器下载的 Cookie/UA 续传时一并带上）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 418512,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-19T18:41:26Z",
+          "localizedDescription": "更新时间：2026-12-20 02:40\n更新：\n- FluxGo 独立下载应用：粘贴链接、分享菜单接收链接、剪贴板链接提示\n- 下载列表：进度、速度、剩余时间，暂停/继续/取消，分块断点续传，后台下载\n- 文件页：分享、保存到「文件」、删除；底部三栏 下载/文件/设置\n- 设置：最大连接数、仅 Wi-Fi 下载、下载完成通知、外观（跟随系统/浅色/深色）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 309748,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        }
+      ],
+      "name": "FluxGo",
+      "subtitle": "极速下载工具",
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {
+          "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+        }
+      },
+      "version": "1.4.8",
+      "versionDate": "2026-12-20T07:43:59Z",
+      "versionDescription": "更新时间：2026-12-20 15:41\n更新：\n- 主页保存文件卡片新增「支持解析」平台标签行（应用图标+名称）：抖音、快手、小红书、B站、微博、X、Instagram、西瓜、微视、YouTube（实验性）",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+      "size": 830040,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
+    }
+  ],
+  "news": []
+}
