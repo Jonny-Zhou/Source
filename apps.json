@@ -1243,11 +1243,26 @@
     {
       "bundleIdentifier": "com.jonny.mimicstore",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：0.3.35\n更新时间：2026-12-20 18:51\n文件大小：1.7 MB（较上版 -0.9 MB）\n\n更新\n- 最低系统要求降至 iOS 17.0：iOS 17 设备可直接安装使用，桌面功能与新系统一致\n- 状态栏文字颜色全系统生效：iOS 17 上同样按壁纸明暗自动适配，不再只在新系统上生效\n\n优化\n- 玻璃效果在 iOS 17 上与新系统一致：继续使用预渲染磨砂玻璃，不依赖新系统玻璃接口",
+      "localizedDescription": "更新版本：0.3.36\n更新时间：2026-12-21 04:55\n文件大小：1.8 MB（较上版 +0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装\n- iOS 16 上桌面与文件夹分页走兼容回退，手感一致",
       "tintColor": "#5AC8FA",
       "screenshotURLs": [],
       "category": "utilities",
       "versions": [
+        {
+          "version": "0.3.36",
+          "date": "2026-12-20T20:52:42Z",
+          "localizedDescription": "更新版本：0.3.36\n更新时间：2026-12-21 04:55\n文件大小：1.8 MB（较上版 +0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装\n- iOS 16 上桌面与文件夹分页走兼容回退，手感一致",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
+          "size": 1759719,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups",
+              "keychain-access-groups"
+            ],
+            "privacy": {}
+          }
+        },
         {
           "version": "0.3.35",
           "date": "2026-12-20T10:53:58Z",
@@ -1671,11 +1686,11 @@
       ],
       "name": "MimicStore",
       "subtitle": "拟态商店 · 桌面骨架",
-      "version": "0.3.35",
-      "versionDate": "2026-12-20T10:53:58Z",
-      "versionDescription": "更新版本：0.3.35\n更新时间：2026-12-20 18:51\n文件大小：1.7 MB（较上版 -0.9 MB）\n\n更新\n- 最低系统要求降至 iOS 17.0：iOS 17 设备可直接安装使用，桌面功能与新系统一致\n- 状态栏文字颜色全系统生效：iOS 17 上同样按壁纸明暗自动适配，不再只在新系统上生效\n\n优化\n- 玻璃效果在 iOS 17 上与新系统一致：继续使用预渲染磨砂玻璃，不依赖新系统玻璃接口",
+      "version": "0.3.36",
+      "versionDate": "2026-12-20T20:52:42Z",
+      "versionDescription": "更新版本：0.3.36\n更新时间：2026-12-21 04:55\n文件大小：1.8 MB（较上版 +0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装\n- iOS 16 上桌面与文件夹分页走兼容回退，手感一致",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
-      "size": 1749871,
+      "size": 1759719,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
       "appPermissions": {
         "entitlements": [
