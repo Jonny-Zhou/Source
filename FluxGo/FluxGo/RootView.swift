@@ -2,15 +2,19 @@ import SwiftUI
 import UIKit
 import Charts
 
-// MARK: - Root with floating liquid-glass Dock
+// MARK: - Root: single page, no Dock
 
+/// Single-page root: the home page (downloads with the
+/// browser layer hidden behind it) is the only page.
+/// Settings opens from the capsule at the top-right of
+/// the home page, presented as a sheet.
 struct RootView: View {
     @EnvironmentObject private var manager: DownloadManager
     @StateObject private var browser = BrowserModel()
-    @State private var selectedTab = 0
     /// Browser layer revealed (slides out from behind
     /// the downloads page) vs tucked behind it.
     @State private var browsing = false
+    @State private var showSettings = false
     @AppStorage(AppSettings.accentKey) private var accentRaw = AccentPreset.teal.rawValue
     @Environment(\.scenePhase) private var scenePhase
 
@@ -20,32 +24,22 @@ struct RootView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Manual page switch instead of TabView: a TabView
-            // keeps its own (iOS 26 floating) tab-bar container
-            // alive even with the tab bar hidden, which showed
-            // as a second bar under the Dock. All three pages
-            // stay in the hierarchy so their state survives
-            // switching, exactly like TabView did.
-            ZStack {
-                page(0) { homePage }
-                page(1) { NavigationStack { SettingsView() } }
-            }
-            // Keep list content clear of the floating Dock.
-            .safeAreaPadding(.bottom, 84)
+            homePage
+                // Keep list content clear of the floating
+                // status pill while downloads run.
+                .safeAreaPadding(.bottom, manager.downloadingCount > 0 ? 56 : 0)
 
-            VStack(spacing: 8) {
-                if manager.downloadingCount > 0 {
-                    StatusPill()
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                FloatingDock(selectedTab: $selectedTab) {
-                    withAnimation(.spring(duration: 0.4)) { browsing = false }
-                }
+            if manager.downloadingCount > 0 {
+                StatusPill()
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .padding(.bottom, 6)
-            .animation(.spring(duration: 0.35), value: manager.downloadingCount)
         }
+        .animation(.spring(duration: 0.35), value: manager.downloadingCount)
         .tint(accent)
+        .sheet(isPresented: $showSettings) {
+            SettingsSheet()
+        }
         .onAppear {
             browser.onDownloadStarted = {
                 withAnimation(.spring(duration: 0.4)) { browsing = false }
@@ -81,7 +75,9 @@ struct RootView: View {
                 .allowsHitTesting(browsing)
                 .accessibilityHidden(!browsing)
 
-                NavigationStack { DownloadsView() }
+                NavigationStack {
+                    DownloadsView(onOpenSettings: { showSettings = true })
+                }
                     .offset(y: browsing ? geo.size.height + 40 : 0)
                     .allowsHitTesting(!browsing)
                     .accessibilityHidden(browsing)
@@ -92,122 +88,31 @@ struct RootView: View {
     }
 
     private func revealBrowser(_ url: URL) {
-        selectedTab = 0
         browser.load(url)
         withAnimation(.spring(duration: 0.42)) { browsing = true }
     }
-
-    /// One tab page: always in the hierarchy (state kept),
-    /// only the selected one visible and interactive.
-    @ViewBuilder
-    private func page<Content: View>(_ tag: Int, @ViewBuilder content: () -> Content) -> some View {
-        let active = selectedTab == tag
-        content()
-            .opacity(active ? 1 : 0)
-            .allowsHitTesting(active)
-            .accessibilityHidden(!active)
-            .zIndex(active ? 1 : 0)
-    }
 }
 
-/// Floating pill Dock in system liquid glass, iOS 26
-/// floating-tab-bar style: selected tab gets a tinted
-/// capsule behind icon + label.
-struct FloatingDock: View {
-    @Binding var selectedTab: Int
-    /// Tapping 下载 also tucks the browser layer away.
-    var onSelectDownloads: () -> Void = {}
-    @EnvironmentObject private var manager: DownloadManager
-
-    private struct Item {
-        let tag: Int
-        let title: String
-        let icon: String
-    }
-
-    private let items = [
-        Item(tag: 0, title: "下载", icon: "arrow.down.circle.fill"),
-        Item(tag: 1, title: "设置", icon: "gearshape.fill"),
-    ]
+/// Settings presented as a sheet from the home page's
+/// top-right capsule.
+struct SettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(items, id: \.tag) { item in
-                dockButton(item)
-            }
-        }
-        .padding(5)
-        .frame(width: 168)
-        .background {
-            // Deeper tint under the glass so the Dock
-            // reads clearly in both appearances.
-            Capsule().fill(Color(.systemBackground).opacity(0.45))
-        }
-        .glassEffect(.regular.tint(Color.accentColor.opacity(0.10)).interactive(), in: Capsule())
-        .overlay {
-            // Specular top edge: the liquid-glass tell.
-            Capsule()
-                .stroke(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.55), Color.white.opacity(0.06), Color.primary.opacity(0.14)],
-                        startPoint: .top, endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
-        }
-        .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
-    }
-
-    private func dockButton(_ item: Item) -> some View {
-        let selected = selectedTab == item.tag
-        return Button {
-            withAnimation(.spring(duration: 0.3)) { selectedTab = item.tag }
-            if item.tag == 0 { onSelectDownloads() }
-        } label: {
-            VStack(spacing: 3) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: item.icon)
-                        .font(.system(size: 18, weight: .semibold))
-                    if item.tag == 0 && manager.downloadingCount > 0 {
-                        Text("\(manager.downloadingCount)")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Color.red, in: Capsule())
-                            .offset(x: 10, y: -6)
+        NavigationStack {
+            SettingsView()
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("完成") { dismiss() }
+                            .fontWeight(.semibold)
                     }
                 }
-                Text(item.title)
-                    .font(.caption2.weight(selected ? .semibold : .regular))
-            }
-            .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.72))
-            .frame(width: 52)
-            .padding(.vertical, 6)
-            .background {
-                if selected {
-                    Capsule()
-                        .fill(Color.accentColor.opacity(0.92))
-                        .overlay {
-                            Capsule().stroke(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.65), Color.white.opacity(0.05)],
-                                    startPoint: .top, endPoint: .bottom
-                                ),
-                                lineWidth: 1
-                            )
-                        }
-                        .shadow(color: Color.accentColor.opacity(0.45), radius: 6, y: 2)
-                }
-            }
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(item.title)
+        .presentationDragIndicator(.visible)
     }
 }
 
-/// Slim glass strip above the Dock while downloads run:
+/// Slim glass strip floating at the bottom while downloads run:
 /// total speed · active count · connection ceiling.
 struct StatusPill: View {
     @EnvironmentObject private var manager: DownloadManager
@@ -241,6 +146,8 @@ struct StatusPill: View {
 /// completed files below (storage bar, date grouping,
 /// file actions). The kind chips filter both sections.
 struct DownloadsView: View {
+    /// Opens Settings (top-right capsule on the home page).
+    var onOpenSettings: () -> Void = {}
     @EnvironmentObject private var manager: DownloadManager
     @State private var linkText = ""
     @State private var clipboardCandidate: URL?
@@ -278,10 +185,46 @@ struct DownloadsView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("FluxGo")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                settingsCapsule
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshClipboard() }
         }
         .onAppear { refreshClipboard() }
+    }
+
+    /// Settings entry: capsule at the top-right of the
+    /// home page (replaces the old bottom Dock).
+    private var settingsCapsule: some View {
+        Button {
+            onOpenSettings()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("设置")
+                    .font(.footnote.weight(.semibold))
+            }
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .glassEffect(.regular.tint(Color.accentColor.opacity(0.12)).interactive(), in: Capsule())
+            .overlay {
+                Capsule().stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.5), Color.white.opacity(0.05), Color.primary.opacity(0.12)],
+                        startPoint: .top, endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("设置")
     }
 
     // MARK: Pieces
