@@ -737,11 +737,14 @@ enum MediaResolver {
                      extra: ["deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iOS", "osVersion": "17.5.1.21F90"]),
             YTClient(name: "TVHTML5_SIMPLY_EMBEDDED_PLAYER", version: "2.0", ua: MediaHTTP.desktopUA, extra: [:]),
         ]
-        let clients: [YTClient] = ParserRulesStore.shared.rule(for: "youtube")?.clients.map { rule in
-            YTClient(name: rule.name, version: rule.version,
-                     ua: rule.ua.isEmpty ? MediaHTTP.desktopUA : rule.ua,
-                     extra: (rule.extra ?? [:]).mapValues { $0 as Any })
-        } ?? clientsBuiltin
+        var clients = clientsBuiltin
+        if let ruleClients = ParserRulesStore.shared.rule(for: "youtube")?.clients {
+            clients = ruleClients.map { rule in
+                YTClient(name: rule.name, version: rule.version,
+                         ua: rule.ua.isEmpty ? MediaHTTP.desktopUA : rule.ua,
+                         extra: (rule.extra ?? [:]).mapValues { $0 as Any })
+            }
+        }
         var lastError = "YouTube 解析失败"
         for client in clients {
             var clientDict: [String: Any] = ["clientName": client.name, "clientVersion": client.version,
