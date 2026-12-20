@@ -239,7 +239,7 @@ jobs:
               delta = size - prev_size
               sign = "+" if delta >= 0 else "-"
               ad = abs(delta)
-              dtext = f"{sign}{ad/1048576:.1f} MB" if ad >= 52428 else f"{sign}{ad/1024:.1f} KB"
+              dtext = f"{sign}{ad/1048576:.1f} MB"
               sizeline = f"文件大小：{size/1048576:.1f} MB（较上版 {dtext}）"
           else:
               sizeline = f"文件大小：{size/1048576:.1f} MB"
