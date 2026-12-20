@@ -112,6 +112,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.40",
+          "buildVersion": "44",
+          "date": "2026-12-20T00:29:46Z",
+          "localizedDescription": "更新时间：2026-12-20 08:27\n\n优化：\n- Dock 向上移动约 5mm，位置不再贴得太低\n- 各页面底部留白同步上移，最后一行内容不会被 Dock 挡住",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1807231,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.39",
           "buildVersion": "43",
           "date": "2026-12-20T00:19:44Z",
@@ -798,11 +816,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.39",
-      "versionDate": "2026-12-20T00:19:44Z",
-      "versionDescription": "更新时间：2026-12-20 08:17\n\n更新：\n- 列表卡片加源标签：名称、版本·大小、源、按钮依次排列\n- 安装胶囊按钮加长，进度胶囊同步加宽\n- 更新页 GitHub 胶囊下加 Token 入口（可选，只存本机钥匙串）\n\n修复：\n- GitHub 首次检查触发请求受限：已匹配应用改走网页端检查发布，不再占用 API 额度\n- 未匹配应用的搜索分批进行、拉长间隔，未查完的下次继续\n\n优化：\n- 卡片对齐与 104pt 卡高保持不变，横幅模式不变",
+      "version": "1.0.40",
+      "versionDate": "2026-12-20T00:29:46Z",
+      "versionDescription": "更新时间：2026-12-20 08:27\n\n优化：\n- Dock 向上移动约 5mm，位置不再贴得太低\n- 各页面底部留白同步上移，最后一行内容不会被 Dock 挡住",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1807192,
+      "size": 1807231,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
