@@ -76,9 +76,13 @@ struct RootView: View {
                 .padding(.bottom, 24)
                 .ignoresSafeArea(.container, edges: .bottom)
         }
-        // Custom wallpaper (1.0.44) covers every page from
-        // here; without one the backdrop is the system grouped
-        // background, following light/dark as before.
+        // Custom wallpaper (1.0.44): each page carries its own
+        // backdrop inside its NavigationStack (1.0.45 — the
+        // composited page layer covers anything behind the
+        // stack); this root backdrop remains for the dock's
+        // glass sampling and the safe-area edges. Without a
+        // wallpaper both are the system grouped background,
+        // following light/dark as before.
         .background { WallpaperBackdrop() }
         .environment(\.wallpaperActive, wallpaper.image != nil)
         .task {

@@ -66,6 +66,17 @@ final class WallpaperStore: ObservableObject {
 /// scrim (white in light mode, black in dark) so card text
 /// stays readable over busy photos; without a wallpaper it is
 /// exactly the system grouped background the box always used.
+///
+/// 1.0.45: the backdrop must live INSIDE each page (on its
+/// List/ScrollView), not only behind the root ZStack. Every
+/// tab page is a NavigationStack composited as one layer for
+/// the crossfade, and that layer paints an opaque background
+/// over anything behind the stack — the root backdrop only
+/// showed through mid-fade, when the pages were translucent.
+/// Each page now carries its own backdrop (the pattern the
+/// pushed detail page already used), so the wallpaper is
+/// stable at rest on every page. The root backdrop stays for
+/// the dock's glass sampling and the safe-area edges.
 struct WallpaperBackdrop: View {
     @EnvironmentObject private var wallpaper: WallpaperStore
     @Environment(\.colorScheme) private var colorScheme
@@ -77,11 +88,14 @@ struct WallpaperBackdrop: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
                 colorScheme == .dark
                     ? Color.black.opacity(0.45)
                     : Color.white.opacity(0.35)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .clipped()
     }

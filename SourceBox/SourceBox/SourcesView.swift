@@ -93,6 +93,7 @@ struct SourcesView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .wallpaperBackdrop()
             .environment(\.editMode, $editMode)
             .environment(\.defaultMinListRowHeight, 1)
             .sheet(item: $unlockRecord) { record in

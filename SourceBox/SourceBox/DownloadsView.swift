@@ -111,6 +111,7 @@ struct DownloadsView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 97)
             }
+            .wallpaperBackdrop()
             .navigationBarHidden(true)
             .tabRetapScroll(retapCount: retapCount)
             .sheet(item: $shareJob) { job in

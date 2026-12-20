@@ -265,6 +265,7 @@ struct UpdatesView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 97)
             }
+            .wallpaperBackdrop()
             .navigationBarHidden(true)
             .refreshable {
                 await store.refreshAll(force: true)
