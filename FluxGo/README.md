@@ -21,7 +21,7 @@
 
 ## 引擎
 
-内置 `DownloadEngine.swift`，正本在 Source 仓 `DownCore/`（与 zContainer、SourceBox 共用同一套方案：立即开始、边下边爬坡、停滞看门狗、后台交接、单流兜底）。引擎优化按同步规则三边一起更新。
+内置 `DownloadEngine.swift`，引擎源码见本仓 `DownCore/`：多连接分段下载、断点续传、停滞重试、后台交接、单流兜底。
 
 ## 解析规则远程更新
 

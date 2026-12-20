@@ -1,9 +1,9 @@
-# ZC Droid 核心发布区
+# 核心发布区
 
-这里放 ZC Droid 核心的更新清单与发布索引。
+核心的更新清单与发布索引。
 
-- `version.json`：ZC 检查核心更新时读取的清单。字段形状先固定，首个核心发布时填入真实版本、下载地址、大小和 SHA-256。
-- `releases/`：每版核心的发布说明索引。核心 IPA 等大文件放 GitHub Releases，不进 git 历史。
+- `version.json`：更新清单。
+- `releases/`：每版核心的发布说明索引。核心包等大文件发布于 GitHub Releases，不存入 git 历史。
 
 ## 清单约定
 
