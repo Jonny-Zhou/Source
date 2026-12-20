@@ -1379,6 +1379,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.12",
+          "buildVersion": "20",
+          "date": "2026-12-20T10:19:00Z",
+          "localizedDescription": "更新时间：2026-12-20 18:17\n更新：\n- 分享接收升级：在其他应用把链接分享到 FluxGo，自动识别处理——直链直接下载、视频链接解析下载、网页打开浏览器诱骗直链、安装链接解析真实下载地址\n- 一次分享多个链接、整段分享文字（含链接的文案）都能识别并逐个处理；分享纯文字会在浏览器打开搜索\n优化：\n- 分享发送更可靠：连续分享不丢链接，FluxGo 已在前台时也能立即处理，分享界面会提示将如何处理该链接",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 880886,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.11",
           "buildVersion": "19",
           "date": "2026-12-20T09:15:30Z",
@@ -1700,11 +1717,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.11",
-      "versionDate": "2026-12-20T09:15:30Z",
-      "versionDescription": "更新时间：2026-12-20 17:13\n\n优化：\n- 浏览器底部设备模式改为图标+小字选择（苹果/桌面/安卓），点击区加大，不再截断文字\n- 设置页默认设备模式同步同一组图标\n- 切换逻辑与设备伪装不变",
+      "version": "1.4.12",
+      "versionDate": "2026-12-20T10:19:00Z",
+      "versionDescription": "更新时间：2026-12-20 18:17\n更新：\n- 分享接收升级：在其他应用把链接分享到 FluxGo，自动识别处理——直链直接下载、视频链接解析下载、网页打开浏览器诱骗直链、安装链接解析真实下载地址\n- 一次分享多个链接、整段分享文字（含链接的文案）都能识别并逐个处理；分享纯文字会在浏览器打开搜索\n优化：\n- 分享发送更可靠：连续分享不丢链接，FluxGo 已在前台时也能立即处理，分享界面会提示将如何处理该链接",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 862500,
+      "size": 880886,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
