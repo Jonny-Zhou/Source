@@ -1556,25 +1556,25 @@
       "bundleIdentifier": "app.reiko.zcontainer",
       "developerName": "Jonny",
       "subtitle": "桌面式容器应用",
-      "version": "2.0.0.38",
-      "versionDate": "2026-12-20T01:20:29Z",
+      "version": "2.0.0.39",
+      "versionDate": "2026-12-20T07:12:02Z",
       "versionDescription": "更新时间：2026-12-20 09:20\n优化：\n- 安卓三大金刚再小一点：导航栏 60 改 52，三个键图标等比缩小\n- 状态栏背衬略收，顶部安全区不变，标题仍避开灵动岛\n- 修复部分应用图标上下翻转，已装图标自动重新统一\n",
       "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-      "localizedDescription": "更新时间：2026-12-20 09:20\n优化：\n- 安卓三大金刚再小一点：导航栏 60 改 52，三个键图标等比缩小\n- 状态栏背衬略收，顶部安全区不变，标题仍避开灵动岛\n- 修复部分应用图标上下翻转，已装图标自动重新统一\n",
+      "localizedDescription": "更新时间：2026-12-20 15:12\n更新：\n- 进入 ZCDroid 设置页时，如有核心更新会自动开始更新，不再需要手动点「更新核心」\n- 安卓导航栏新增隐藏键：点按收起三大金刚，底部留展开键；展开后恢复，收起时应用内容铺到底\n修复：\n- 修复沉浸色上下白条：所有安卓窗口模式统一同一套状态栏与导航栏尺寸，安全区同步一次调准，上下接缝无白条\n- 修复快捷栏图标延迟与弹跳：打开应用时图标同步就位，无延迟无位移\n- 安卓应用运行时，快捷栏显示该应用自己的图标，不再是通用标记\n",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
       "category": "utilities",
-      "size": 13909722,
+      "size": 13917665,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/main/screenshots/1.png"
       ],
       "versions": [
         {
-          "version": "2.0.0.38",
-          "date": "2026-12-20T01:20:29Z",
-          "localizedDescription": "更新时间：2026-12-20 09:20\n优化：\n- 安卓三大金刚再小一点：导航栏 60 改 52，三个键图标等比缩小\n- 状态栏背衬略收，顶部安全区不变，标题仍避开灵动岛\n- 修复部分应用图标上下翻转，已装图标自动重新统一\n",
+          "version": "2.0.0.39",
+          "date": "2026-12-20T07:12:02Z",
+          "localizedDescription": "更新时间：2026-12-20 15:12\n更新：\n- 进入 ZCDroid 设置页时，如有核心更新会自动开始更新，不再需要手动点「更新核心」\n- 安卓导航栏新增隐藏键：点按收起三大金刚，底部留展开键；展开后恢复，收起时应用内容铺到底\n修复：\n- 修复沉浸色上下白条：所有安卓窗口模式统一同一套状态栏与导航栏尺寸，安全区同步一次调准，上下接缝无白条\n- 修复快捷栏图标延迟与弹跳：打开应用时图标同步就位，无延迟无位移\n- 安卓应用运行时，快捷栏显示该应用自己的图标，不再是通用标记\n",
           "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-          "size": 13909722,
+          "size": 13917665,
           "minOSVersion": "17.0",
           "appPermissions": {
             "entitlements": [
@@ -1629,11 +1629,11 @@
           "track": "stable",
           "releases": [
             {
-              "version": "2.0.0.38",
-              "date": "2026-12-20T01:20:29Z",
-              "localizedDescription": "更新时间：2026-12-20 09:20\n优化：\n- 安卓三大金刚再小一点：导航栏 60 改 52，三个键图标等比缩小\n- 状态栏背衬略收，顶部安全区不变，标题仍避开灵动岛\n- 修复部分应用图标上下翻转，已装图标自动重新统一\n",
+              "version": "2.0.0.39",
+              "date": "2026-12-20T07:12:02Z",
+              "localizedDescription": "更新时间：2026-12-20 15:12\n更新：\n- 进入 ZCDroid 设置页时，如有核心更新会自动开始更新，不再需要手动点「更新核心」\n- 安卓导航栏新增隐藏键：点按收起三大金刚，底部留展开键；展开后恢复，收起时应用内容铺到底\n修复：\n- 修复沉浸色上下白条：所有安卓窗口模式统一同一套状态栏与导航栏尺寸，安全区同步一次调准，上下接缝无白条\n- 修复快捷栏图标延迟与弹跳：打开应用时图标同步就位，无延迟无位移\n- 安卓应用运行时，快捷栏显示该应用自己的图标，不再是通用标记\n",
               "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-              "size": 13909722,
+              "size": 13917665,
               "minOSVersion": "17.0"
             }
           ]
