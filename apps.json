@@ -142,6 +142,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.64",
+          "buildVersion": "68",
+          "date": "2026-12-20T23:21:07Z",
+          "localizedDescription": "更新版本：1.0.64\n更新时间：2026-12-21 07:20\n文件大小：2.0 MB（较上版 -16 B）\n\n更新\n- 壁纸模式下软件源页源卡的源色标签再透 20%，壁纸透出更多",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1968216,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.63",
           "buildVersion": "67",
           "date": "2026-12-20T23:06:14Z",
@@ -1242,11 +1260,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.63",
-      "versionDate": "2026-12-20T23:06:14Z",
-      "versionDescription": "更新版本：1.0.63\n更新时间：2026-12-21 07:10\n文件大小：2.0 MB（较上版 -152 B）\n\n优化\n- 设置壁纸后应用卡片更透明，壁纸透出更多\n- 无壁纸时的界面不变",
+      "version": "1.0.64",
+      "versionDate": "2026-12-20T23:21:07Z",
+      "versionDescription": "更新版本：1.0.64\n更新时间：2026-12-21 07:20\n文件大小：2.0 MB（较上版 -16 B）\n\n更新\n- 壁纸模式下软件源页源卡的源色标签再透 20%，壁纸透出更多",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1968232,
+      "size": 1968216,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
