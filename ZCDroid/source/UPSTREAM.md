@@ -7,7 +7,7 @@ ZC Droid 核心是**源码组件**，不是模块：核心以最小客体包形�
 核心完整源码 = Husk 上游 + 本目录的 ZC Droid 增量：
 
 - 上游：[Leviidev/Husk](https://github.com/Leviidev/Husk)，钉住提交 `a1c8039`（Merge pull request #310）。GPL-2.0，许可文本见 `../LICENSE-HUSK-GPL-2.0.txt`，署名见 `../NOTICE.md`。
-- 增量：本目录下 127 个文件（相对上游 `a1c8039`，含核心 1.0.16 微信基准轮新增框架类），路径与上游仓一致，覆盖即得核心源码。增量内容：
+- 增量：本目录下 244 个文件（相对上游 `a1c8039`，含核心 1.0.19 微信 CSO 加载修复、TV 横屏与 fatal 标记），路径与上游仓一致，覆盖即得核心源码。增量内容：
   - `src/app/ZCDroid/`：核心客体本体（启动、launch.json 契约、窗口与触摸、双边缘返回、日志、官方安卓图标）。
   - `src/translation-layer/husk-tl-load.c`、`src/translation-layer-next/`、`src/ios-jit/husk-ios-jit.c`：转译层与 JIT 区域修复（真双映射判定、弱引用保活符号、原生引擎 KEYCODE_BACK 入口）。
   - `src/java-framework/src/android/widget/ProgressBar.java`：框架缺口补丁（indeterminate 空指针）。
@@ -17,8 +17,8 @@ ZC Droid 核心是**源码组件**，不是模块：核心以最小客体包形�
 
 ## 完整树与发布
 
-- 完整可构建树：[Jonny-Zhou/Husk](https://github.com/Jonny-Zhou/Husk)（fork），当前头 `b5118f4`（核心 1.0.15）。本目录增量与该头一致；核心继续演进时，先更新 fork，再同步增量到本目录。
-- 核心包二进制：GitHub Releases `zcdroid-<version>`，资产 `ZCDroid-<version>.ipa`。已发布 1.0.0–1.0.15，索引见 `../core/releases/README.md`，更新清单见 `../core/version.json`。
+- 完整可构建树：[Jonny-Zhou/Husk](https://github.com/Jonny-Zhou/Husk)（fork），当前头 `4ccb04c`（核心 1.0.19）。本目录增量与该头一致；核心继续演进时，先更新 fork，再同步增量到本目录。
+- 核心包二进制：GitHub Releases `zcdroid-<version>`，资产 `ZCDroid-<version>.ipa`。已发布 1.0.0–1.0.19，索引见 `../core/releases/README.md`，更新清单见 `../core/version.json`。
 - 核心版本号独立于 ZC 本体；ZC 最低版本要求见 version.json 的 `minimumZCVersion`。
 
 ## 同步规则

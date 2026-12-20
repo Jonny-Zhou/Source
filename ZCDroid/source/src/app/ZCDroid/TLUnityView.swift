@@ -67,7 +67,19 @@ enum TLNativeEngine {
 /// game draws and presents on its own thread. This view's jobs are the layer's size, the pause that
 /// goes with leaving the screen, and turning touches into the pixel coordinates Android reports.
 final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
-    override class var layerClass: AnyClass { CAMetalLayer.self }
+    /// The Metal surface the engines draw into. A sublayer, not the view's
+    /// backing layer (1.0.17): the presentation keeps this layer's bounds
+    /// surface-shaped (bounds x contentsScale == drawableSize == the EGL
+    /// surface size ANGLE builds its framebuffer from) and stretches or
+    /// turns it onto the presentation rect with a transform. On the
+    /// backing layer that bounds change would rewrite the view's own
+    /// bounds and frame mid-layout and fight UIKit's frame management;
+    /// as a sublayer the geometry is the presentation's alone. With
+    /// window-shaped bounds under a transposed drawable (the old
+    /// stretchedFill), ANGLE rendered the landscape viewport into a
+    /// portrait framebuffer, GL-anchored at the bottom: picture sunk
+    /// to the bottom half, black above (MarcoTV, 2026-12-20).
+    private let metalLayer = CAMetalLayer()
 
     /// A touch on a Java app's web page goes to the WKWebView under this view.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -86,6 +98,7 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     /// A portrait game is told its size when the screen is taller than wide, as a landscape one is when it is wider.
     private let portrait: Bool
     private(set) var launched = false
+    private var switching = false
     /// The size, in points, the game was told it has as it started. Every engine but Flutter keeps it for good, so a window
     /// that is resized later scales the picture instead (TLWindowHost).
     private(set) var launchedSize: CGSize?
@@ -184,12 +197,11 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         // Two pixels per point unless the game's settings say otherwise: sharp enough, and a third of the pixels a 3x phone would
         // ask the game for -- a 3D game is limited by fill rate, and ANGLE's translation costs on top.
         contentScaleFactor = scale
-        if let metal = layer as? CAMetalLayer {
-            metal.pixelFormat = .bgra8Unorm
-            metal.framebufferOnly = true
-            metal.contentsScale = scale
-            metal.isOpaque = true
-        }
+        metalLayer.pixelFormat = .bgra8Unorm
+        metalLayer.framebufferOnly = true
+        metalLayer.contentsScale = scale
+        metalLayer.isOpaque = true
+        layer.addSublayer(metalLayer)
         let threeFingers = UITapGestureRecognizer(target: self, action: #selector(threeFingerTapped))
         threeFingers.numberOfTouchesRequired = 3
         threeFingers.cancelsTouchesInView = false
@@ -411,13 +423,23 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     private func surfaceInsets() -> (Int32, Int32, Int32, Int32) {
         let s = safeAreaInsets, k = contentScaleFactor
         func px(_ v: CGFloat) -> Int32 { Int32((v * k).rounded()) }
+        // The host's top safe area, reported as-is (1.0.18): ZC .36 sends
+        // periphery top = the device safe area (59pt on iPhone 15 Pro Max),
+        // and the app must lay out below the Dynamic Island. The old 24pt
+        // cap put content at 24.0pt while the island ends at 46.9pt, so
+        // app titles collided with it (MuHan, Jonny 07:45 CST). A 24pt
+        // floor remains only for a smaller host inset (a floating window
+        // or a phone without a cutout), so the app still sees at least an
+        // Android status-bar-height inset.
+        let topFloor: CGFloat = 24
+        func floorTop(_ v: CGFloat) -> CGFloat { max(v, topFloor) }
         switch presentationMode {
         case .rotatedTopRight:
             // Surface left = window top, surface top = window right.
-            return (px(s.top), px(s.right), px(s.bottom), px(s.left))
+            return (px(s.top), px(floorTop(s.right)), px(s.bottom), px(s.left))
         case .rotatedTopLeft:
             // Surface left = window bottom, surface top = window left.
-            return (px(s.bottom), px(s.left), px(s.top), px(s.right))
+            return (px(s.bottom), px(floorTop(s.left)), px(s.top), px(s.right))
         case .letterboxed, .stretchedFill:
             // The bars already clear the side insets; what remains of the
             // top/bottom insets scales with the surface (per-axis, so the
@@ -428,10 +450,10 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
             let ky = CGFloat(presentationSurface.h) / r.height
             func pxX(_ v: CGFloat) -> Int32 { Int32((max(0, v) * kx).rounded()) }
             func pxY(_ v: CGFloat) -> Int32 { Int32((max(0, v) * ky).rounded()) }
-            return (pxX(s.left - r.minX), pxY(s.top - r.minY),
+            return (pxX(s.left - r.minX), pxY(floorTop(s.top - r.minY)),
                     pxX(s.right - (bounds.width - r.maxX)), pxY(s.bottom - (bounds.height - r.maxY)))
         case .upright:
-            return (px(s.left), px(s.top), px(s.right), px(s.bottom))
+            return (px(s.left), px(floorTop(s.top)), px(s.right), px(s.bottom))
         }
     }
 
@@ -441,6 +463,8 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         let i = surfaceInsets()
         if !force, let t = toldInsets, t == i { return }
         toldInsets = i
+        HuskLog.log("tl", String(format: "insets l=%d t=%d r=%d b=%d (host top %.1fpt, reported top %dpx = %.1fpt, floor 24)",
+                                  i.0, i.1, i.2, i.3, Double(safeAreaInsets.top), i.1, Double(i.1) / Double(contentScaleFactor)))
         switch engine {
         case .java: husk_java_set_insets(i.0, i.1, i.2, i.3, imeCovered)
         case .flutter: husk_flutter_set_insets(i.1, i.2, i.3, i.0)
@@ -477,6 +501,18 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
 
     private func updateStats() {
         applyAppearance()
+        if engine == .java {
+            Self.pollBarSample()
+            // The app's main thread died on an uncaught exception: an app
+            // crash, unrecoverable in this process. Mark it fatal (the
+            // host stops relaunching instead of loop-restarting a crasher)
+            // and exit promptly rather than lingering as a zombie window.
+            if husk_java_ended() != 0 {
+                let reason = husk_java_fatal_reason().map { String(cString: $0) } ?? "java main thread ended"
+                HuskLog.markFatalExit(reason)
+                exit(70)
+            }
+        }
         lastFramesSample = husk_unity_frames()
         HuskLog.heartbeat(frames: lastFramesSample)
         var p = husk_unity_perf()
@@ -657,30 +693,30 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         // superview coordinates.
         let webFrame = CGRect(x: frame.minX + rect.minX, y: frame.minY + rect.minY, width: rect.width, height: rect.height)
         if let webHost, webHost.frame != webFrame { webHost.frame = webFrame }
-        if let metal = layer as? CAMetalLayer {
-            // The layer's position lives in superview coordinates: centre it
-            // on the presentation rect within the FRAME, not the bounds —
-            // centring on the bounds shifts the picture by the frame origin
-            // whenever the host window is offset (1.0.13).
-            metal.position = CGPoint(x: frame.minX + rect.midX, y: frame.minY + rect.midY)
-            switch mode {
-            case .rotatedTopRight:
-                metal.bounds = CGRect(x: 0, y: 0, width: bounds.height, height: bounds.width)
-                metal.transform = CATransform3DMakeRotation(.pi / 2, 0, 0, 1)
-            case .rotatedTopLeft:
-                metal.bounds = CGRect(x: 0, y: 0, width: bounds.height, height: bounds.width)
-                metal.transform = CATransform3DMakeRotation(-.pi / 2, 0, 0, 1)
-            case .letterboxed, .stretchedFill:
-                metal.transform = CATransform3DIdentity
-                metal.bounds = CGRect(x: 0, y: 0, width: rect.width, height: rect.height)
-            case .upright:
-                metal.transform = CATransform3DIdentity
-                metal.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height)
-            }
-            // An Unreal game draws with MoltenVK, which sizes this layer itself to the swapchain it made; sizing it back here on every layout would leave the layer and the
-            // swapchain disagreeing from then on.
-            if !(engine == .ue4 && launched) { metal.drawableSize = CGSize(width: w, height: h) }
+        // The metal sublayer: bounds always surface-shaped (points), so
+        // bounds x contentsScale == drawableSize == the EGL surface size
+        // in every mode; the transform maps that onto the presentation
+        // rect (a stretch for stretchedFill, a uniform scale for
+        // letterboxed, identity for upright, a turn for the rotated
+        // modes). Position is the rect's centre in bounds coordinates —
+        // a sublayer's position lives in its superlayer's (this view's
+        // bounds) space, so no frame-origin term belongs here.
+        let k = contentScaleFactor
+        let surfacePt = CGSize(width: CGFloat(w) / k, height: CGFloat(h) / k)
+        metalLayer.position = CGPoint(x: bounds.minX + rect.midX, y: bounds.minY + rect.midY)
+        metalLayer.bounds = CGRect(origin: .zero, size: surfacePt)
+        switch mode {
+        case .rotatedTopRight:
+            metalLayer.transform = CATransform3DMakeRotation(.pi / 2, 0, 0, 1)
+        case .rotatedTopLeft:
+            metalLayer.transform = CATransform3DMakeRotation(-.pi / 2, 0, 0, 1)
+        case .upright, .letterboxed, .stretchedFill:
+            metalLayer.transform = CATransform3DMakeScale(rect.width / surfacePt.width,
+                                                          rect.height / surfacePt.height, 1)
         }
+        // An Unreal game draws with MoltenVK, which sizes this layer itself to the swapchain it made; sizing it back here on every layout would leave the layer and the
+        // swapchain disagreeing from then on.
+        if !(engine == .ue4 && launched) { metalLayer.drawableSize = CGSize(width: w, height: h) }
         // Flutter and Java lay themselves out again at any size, as an Android view does when its window changes: a window
         // being resized, the screen turning, the app asking for landscape.
         if launched, toldSurface == nil || toldSurface!.w != w || toldSurface!.h != h {
@@ -738,7 +774,7 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         let angle = (Bundle.main.privateFrameworksPath ?? "") + "/libANGLE-shared.dylib"
         let ca = Bundle.main.path(forResource: "cacert", ofType: "pem") ?? ""
         try? FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
-        let layerPtr = Unmanaged.passUnretained(layer).toOpaque()
+        let layerPtr = Unmanaged.passUnretained(metalLayer).toOpaque()
         let loaded = husk_native_loaded_apk().map { String(cString: $0) }
         let st = husk_unity_state()
         if st != Int32(HUSK_UNITY_IDLE) {
@@ -747,7 +783,30 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
                 if engine == .java { attachWebHost(fresh: false) }
                 return
             }
-            HuskLog.log("tl", "native: \(loaded ?? "another app") is still loaded; close ZC Droid to start \(apk)")
+            // APK switch (or a relaunch after the engine ended): clear the
+            // old session first so the new app starts fresh. Unloading
+            // joins engine threads, so it runs off the main thread; a
+            // session stuck in guest code cannot be reused -- exit cleanly
+            // and let the host relaunch a fresh core process.
+            guard !switching else { return }
+            switching = true
+            HuskLog.log("tl", "native: switching from \(loaded ?? "ended session") to \(apk); unloading the old session")
+            let w = width, h = height
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let cleared = husk_native_unload()
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.switching = false
+                    if cleared {
+                        self.launched = false
+                        self.launch(width: w, height: h)
+                    } else {
+                        HuskLog.log("tl", "native: old session stuck; exiting cleanly for a fresh core process")
+                        HuskLog.markCleanExit("apk switch: stuck engine")
+                        exit(0)
+                    }
+                }
+            }
             return
         }
         // The game plays through the silent switch, like the guest's own audio, and mixes with other audio. Unity games too:
@@ -1033,6 +1092,26 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
                 TLUnityUIView.cocosView?.appAskedOrientation(Int(orientation))
             }
         })
+        husk_java_set_bar_colors { statusColor, navColor, lightStatus, lightNav, statusVisible, navVisible, statusSet, navSet in
+            // The app's system-bar colors for the host's immersive bars: a
+            // JSON file beside launch.json (the host reads the guest's
+            // Documents/ZCModules/ZCDroid/), rewritten on every change.
+            // statusBarColorSet / navigationBarColorSet say whether the app
+            // explicitly set each color; the sampled edge colors (filled in
+            // by pollBarSample) cover the bars it did not (1.0.18).
+            TLUnityUIView.barDeclared = [
+                "statusBarColor": String(format: "#%08X", UInt32(bitPattern: statusColor)),
+                "navigationBarColor": String(format: "#%08X", UInt32(bitPattern: navColor)),
+                "lightStatusBars": lightStatus != 0,
+                "lightNavigationBars": lightNav != 0,
+                "statusBarVisible": statusVisible != 0,
+                "navigationBarVisible": navVisible != 0,
+                "statusBarColorSet": statusSet != 0,
+                "navigationBarColorSet": navSet != 0,
+            ]
+            HuskLog.log("tl", "bar colors status=\(TLUnityUIView.barDeclared!["statusBarColor"]!) nav=\(TLUnityUIView.barDeclared!["navigationBarColor"]!) statusSet=\(statusSet != 0) navSet=\(navSet != 0) lightStatus=\(lightStatus != 0) lightNav=\(lightNav != 0) statusVisible=\(statusVisible != 0) navVisible=\(navVisible != 0)")
+            TLUnityUIView.writeBarColors()
+        }
         husk_java_set_document_picker { mimeTypes, multiple in
             let types = TLUnityUIView.contentTypes(mimeTypes.map { String(cString: $0) } ?? "*/*")
             DispatchQueue.main.async {
@@ -1079,6 +1158,49 @@ final class TLUnityUIView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
             }
         }
         return types.isEmpty ? [.item] : types
+    }
+
+    /// The app's declared system-bar colors (its last report) and the rendered
+    /// frame's sampled edge colors, merged into bar-colors.json for the host's
+    /// immersive bars (1.0.18): on the host, an explicitly set color wins and
+    /// the sampled edge color fills in for a bar the app set no color for.
+    private static var barDeclared: [String: Any]?
+    private static var barSampledTop: UInt32?
+    private static var barSampledBottom: UInt32?
+    private static var barSampleSeq: UInt = 0
+
+    private static func writeBarColors() {
+        guard var payload = barDeclared else { return }
+        if let t = barSampledTop { payload["sampledTopColor"] = String(format: "#%08X", t) }
+        if let b = barSampledBottom { payload["sampledBottomColor"] = String(format: "#%08X", b) }
+        payload["updatedAt"] = ISO8601DateFormatter().string(from: Date())
+        DispatchQueue.global(qos: .utility).async {
+            let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("ZCModules/ZCDroid", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]) {
+                try? data.write(to: dir.appendingPathComponent("bar-colors.json"), options: .atomic)
+            }
+        }
+    }
+
+    /// Pick up a fresh edge-color sample (the core samples the frame at swap
+    /// time, at most twice a second); rewrite bar-colors.json only when a
+    /// sampled color changed materially (a channel moved by more than 8).
+    static func pollBarSample() {
+        var top: Int32 = 0, bottom: Int32 = 0, seq: UInt = 0
+        guard husk_bar_sample(&top, &bottom, &seq) != 0, seq != barSampleSeq else { return }
+        barSampleSeq = seq
+        let t = UInt32(bitPattern: top), b = UInt32(bitPattern: bottom)
+        func material(_ old: UInt32?, _ new: UInt32) -> Bool {
+            guard let old else { return true }
+            for shift in [16, 8, 0] where abs(Int((old >> shift) & 0xFF) - Int((new >> shift) & 0xFF)) > 8 { return true }
+            return false
+        }
+        guard material(barSampledTop, t) || material(barSampledBottom, b) else { return }
+        barSampledTop = t; barSampledBottom = b
+        HuskLog.log("tl", String(format: "bar colors sampled top=#%08X bottom=#%08X", t, b))
+        writeBarColors()
     }
 
     /// A Flutter app closed itself (back on its first screen): whatever shows it closes.

@@ -239,6 +239,28 @@ public final class Os {
             throw err("ftruncate", OsConstants.EIO);
         }
     }
+    public static byte[] getxattr(String path, String name) throws ErrnoException { throw new ErrnoException("getxattr", OsConstants.ENOTSUP); }
+    public static void connect(java.io.FileDescriptor fd, java.net.SocketAddress address) throws ErrnoException, java.net.SocketException { throw new ErrnoException("connect", OsConstants.ENOTSUP); }
+    public static long mmap(long address, long byteCount, int prot, int flags, java.io.FileDescriptor fd, long offset) throws ErrnoException { throw new ErrnoException("mmap", OsConstants.ENOTSUP); }
+    public static void munmap(long address, long byteCount) throws ErrnoException {}
+    public static int poll(StructPollfd[] fds, int timeoutMs) throws ErrnoException { return 0; }
+    public static int pread(java.io.FileDescriptor fd, java.nio.ByteBuffer buffer, long offset) throws ErrnoException, java.io.InterruptedIOException { return -1; }
+    public static java.io.FileDescriptor memfd_create(String name, int flags) throws ErrnoException { throw new ErrnoException("memfd_create", OsConstants.ENOTSUP); }
+    public static int recvfrom(java.io.FileDescriptor fd, byte[] bytes, int byteOffset, int byteCount, int flags, java.net.InetSocketAddress srcAddress) throws ErrnoException, java.net.SocketException { return -1; }
+    public static int sendto(java.io.FileDescriptor fd, java.nio.ByteBuffer buffer, int flags, java.net.InetAddress inetAddress, int port) throws ErrnoException, java.net.SocketException { return -1; }
+    public static int sendto(java.io.FileDescriptor fd, byte[] bytes, int byteOffset, int byteCount, int flags, java.net.InetAddress inetAddress, int port) throws ErrnoException, java.net.SocketException { return -1; }
+    public static void setsockoptInt(java.io.FileDescriptor fd, int level, int option, int value) throws ErrnoException {}
+    public static java.net.InetAddress inet_pton(int family, String address) { return null; }
+    public static void posix_fallocate(FileDescriptor fd, long offset, long len) throws ErrnoException {
+        Entry e = entry("posix_fallocate", fd);
+        try {
+            if (e.raf == null) throw err("posix_fallocate", OsConstants.EBADF);
+            long end = offset + len;
+            if (end > e.raf.length()) e.raf.setLength(end);
+        } catch (IOException ex) {
+            throw err("posix_fallocate", OsConstants.EIO);
+        }
+    }
 
     public static void truncate(String path, long length) throws ErrnoException {
         try (RandomAccessFile raf = new RandomAccessFile(path, "rw")) {

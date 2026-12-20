@@ -87,6 +87,11 @@ void husk_java_set_locale(const char *tag);
    horizontal accuracy in metres, fix time in epoch milliseconds. Call whenever a
    fix arrives; never called when iOS location is not authorized for the host. */
 void husk_java_set_location(double latitude, double longitude, double accuracy, long long time_ms);
+/* 1 once the Java app's main thread has died on an uncaught exception (an app crash, not a clean
+   finish): the host records a fatal death marker with husk_java_fatal_reason() and exits, so the
+   container does not relaunch-loop a crashing app. */
+int husk_java_ended(void);
+const char *husk_java_fatal_reason(void);
 void husk_java_insert_text(const char *utf8);
 void husk_java_delete_backward(void);
 void husk_java_text_action(void);
@@ -94,6 +99,14 @@ void husk_java_keyboard_closed(void);
 /* The system's file picker for a Java app: the app asks with MIME types (comma-separated) and whether several files may be
    picked; the host shows its document picker and answers with the paths of copies it made in the app's folder (n = 0: cancelled). */
 void husk_java_set_document_picker(void (*pick)(const char *mime_types, int multiple));
+/* The app's system-bar colors (window attributes: statusBarColor / navigationBarColor as ARGB ints, light-icon flags,
+   bar visibility, and whether the app explicitly set each color), reported whenever the app changes them so the host
+   can tint its own bars immersively. */
+void husk_java_set_bar_colors(void (*cb)(int status_color, int nav_color, int light_status, int light_nav, int status_visible, int nav_visible, int status_set, int nav_set));
+/* The rendered frame's edge colors (ARGB, opaque), sampled from the surface at swap time: the content's first rows
+   below the top inset and its last rows above the bottom inset, for bars the app set no color for. Returns 0 until
+   a frame has been sampled; seq advances on every new sample (at most twice a second). */
+int husk_bar_sample(int *top_argb, int *bottom_argb, unsigned long *seq);
 void husk_java_documents_picked(const char *const *paths, int n);
 void husk_java_key(int android_keycode, int down);
 /* A Java app's WebViews are WKWebViews in a container the host puts right under the app's screen view, the same size, at the screen's
@@ -176,7 +189,7 @@ void husk_gamepad_update(int slot, unsigned buttons, float lx, float ly, float r
 /* The APK of the game started this session, or NULL when none is loaded. */
 const char *husk_native_loaded_apk(void);
 /* Stop the current app and forget its libraries. User-facing Play does not switch games this way. */
-void husk_native_unload(void);
+bool husk_native_unload(void);   /* false: the session could not be cleared (stuck guest thread); restart the process */
 
 /* Whether the running game has no touch controls of its own and wants the on-screen controller (a PC game through DXVK). */
 bool husk_native_wants_controller(void);

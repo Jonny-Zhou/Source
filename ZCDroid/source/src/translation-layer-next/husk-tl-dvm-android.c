@@ -38,7 +38,8 @@ static struct {
     pthread_mutex_t q_lock;
     int32_t q[4096]; int qn;                    /* packed input events: phase, id, x bits, y bits */
     atomic_ulong frames;
-    atomic_bool ended, paused, render_requested;
+    atomic_bool ended, paused, render_requested, force_present, gl_surface_recreated, app_done, gl_done;
+    char fatal_reason[256];   /* set when ended: why the app's main thread died, for the host's death marker */
     jobj *gl_view, *gl_renderer;
     int gl_version;
     pthread_t gl_thread, app_thread;
@@ -454,6 +455,7 @@ NAT(N_getClipboard)
     return true;
 }
 NAT(N_share) { (void)self; (void)ret; const char *t = tl_jni_string(a[0].l); tl_log_line("javaapp: share %.80s", t ? t : ""); if (A.cfg.share && t) A.cfg.share(t); return true; }
+NAT(N_reportBarColors) { (void)self; (void)ret; if (A.cfg.bar_colors) A.cfg.bar_colors(a[0].i, a[1].i, a[2].z, a[3].z, a[4].z, a[5].z, a[6].z, a[7].z); return true; }
 NAT(N_pickDocuments)
 {
     (void)self; (void)ret;
@@ -508,7 +510,7 @@ NAT(N_startGL)
 {
     void tl_thread_altstack(void); tl_thread_altstack();
     (void)self; (void)ret;
-    if (A.gl_started) return true;
+    if (A.gl_started) { atomic_store(&A.gl_surface_recreated, true); return true; }   /* surface back after a host background spell */
     A.gl_version = a[2].i; A.gl_view = a[0].l;
     A.gl_started = true;
     /* the render thread picks it up; released after the version and view, so it never sees the renderer without them */
@@ -550,6 +552,7 @@ static const struct { const char *name, *sig; dvm_native_fn fn; } k_native[] = {
     { "setClipboard", "(Ljava/lang/String;)V", N_setClipboard },
     { "getClipboard", "()Ljava/lang/String;", N_getClipboard },
     { "share", "(Ljava/lang/String;)V", N_share },
+    { "reportBarColors", "(IIZZZZZZ)V", N_reportBarColors },
     { "pickDocuments", "(Ljava/lang/String;Z)V", N_pickDocuments },
     { "setOrientation", "(I)V", N_setOrientation },
     { "insets", "()[I", N_insets },
@@ -951,7 +954,10 @@ static void *gl_main(void *arg)
     unsigned (*makeCurrent)(EGLDisplay, EGLSurface, EGLSurface, EGLContext) = tl_egl_resolve("eglMakeCurrent");
     unsigned (*swapBuffers)(EGLDisplay, EGLSurface) = tl_egl_resolve("eglSwapBuffers");
     unsigned (*swapInterval)(EGLDisplay, EGLint) = tl_egl_resolve("eglSwapInterval");
-    if (!getDisplay || !createWindowSurface || !swapBuffers) { tl_log_line("javaapp: EGL is not available"); return NULL; }
+    unsigned (*destroySurface)(EGLDisplay, EGLSurface) = tl_egl_resolve("eglDestroySurface");
+    unsigned (*destroyContext)(EGLDisplay, EGLContext) = tl_egl_resolve("eglDestroyContext");
+    EGLint (*getError)(void) = tl_egl_resolve("eglGetError");
+    if (!getDisplay || !createWindowSurface || !swapBuffers) { tl_log_line("javaapp: EGL is not available"); atomic_store(&A.gl_done, true); return NULL; }
     EGLDisplay dpy = getDisplay(NULL);
     EGLint major = 0, minor = 0;
     initialize(dpy, &major, &minor);
@@ -960,11 +966,11 @@ static void *gl_main(void *arg)
     const EGLint want3[] = { 0x3040, 0x40, 0x3033, 0x5, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3025, 24, 0x3026, 8, EGL_NONE };
     const EGLint want2[] = { 0x3040, 0x4, 0x3033, 0x5, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3025, 24, 0x3026, 8, EGL_NONE };
     bool es3 = chooseConfig(dpy, want3, &cfg, 1, &ncfg) && ncfg >= 1;
-    if (!es3 && (!chooseConfig(dpy, want2, &cfg, 1, &ncfg) || ncfg < 1)) { tl_log_line("javaapp: no EGL config"); return NULL; }
+    if (!es3 && (!chooseConfig(dpy, want2, &cfg, 1, &ncfg) || ncfg < 1)) { tl_log_line("javaapp: no EGL config"); atomic_store(&A.gl_done, true); return NULL; }
     const EGLint ui_attr[] = { 0x3098, 2, EGL_NONE };
     EGLContext ui = createContext(dpy, cfg, NULL, ui_attr), app = NULL;
     EGLSurface surf = createWindowSurface(dpy, cfg, tl_nwindow_get(), NULL);
-    if (!ui || !surf || !makeCurrent(dpy, surf, surf, ui)) { tl_log_line("javaapp: no GL context"); return NULL; }
+    if (!ui || !surf || !makeCurrent(dpy, surf, surf, ui)) { tl_log_line("javaapp: no GL context"); atomic_store(&A.gl_done, true); return NULL; }
     if (swapInterval) swapInterval(dpy, 1);
     overlay ov = { 0 }, appov = { 0 }, appup = { 0 };
     ov_init(&ov);
@@ -1044,15 +1050,47 @@ static void *gl_main(void *arg)
                 drew = true;
             }
         }
+        if (app && atomic_exchange(&A.gl_surface_recreated, false)) {
+            /* the surface came back after a host background spell: the renderer rebuilds, as on Android */
+            makeCurrent(dpy, surf, surf, app);
+            jvalue p2[2] = { L(gl10), NULL };
+            tl_jclass *cfgc = dvm_class_named("javax/microedition/khronos/egl/HuskEGL$Config");
+            jobj *eglcfg = cfgc ? dvm_new_object(cfgc) : NULL;
+            if (eglcfg) dvm_slots(eglcfg);
+            p2[1] = L(eglcfg);
+            tl_jni_call(A.gl_renderer, "onSurfaceCreated", "(Ljavax/microedition/khronos/opengles/GL10;Ljavax/microedition/khronos/egl/EGLConfig;)V", p2);
+            if (tl_jni_pending()) log_pending("onSurfaceCreated (recreated)");
+            jvalue p3[3] = { L(gl10), I(A.cfg.width), I(A.cfg.height) };
+            tl_jni_call(A.gl_renderer, "onSurfaceChanged", "(Ljavax/microedition/khronos/opengles/GL10;II)V", p3);
+            if (tl_jni_pending()) log_pending("onSurfaceChanged (recreated)");
+            atomic_store(&A.force_present, true);
+            tl_log_line("javaapp: GL surface recreated; renderer told");
+        }
         uint64_t q = app_frame_seq();
         bool app_fresh = q != app_seq;
         app_seq = q;
-        if (drew || fresh || app_fresh) {
+        if (drew || fresh || app_fresh || atomic_exchange(&A.force_present, false)) {
             makeCurrent(dpy, surf, surf, ui);
             if (!app) { clearColor(0, 0, 0, tl_web_any_visible() && !app_frame_on() ? 0 : 1); clear(0x4000); }     /* web views show through from under the screen */
             if (!app) app_frame_draw(&appov, &appup, A.cfg.width, A.cfg.height);
             if (tl_ui_has_frame()) ov_draw(&ov, A.cfg.width, A.cfg.height);
-            swapBuffers(dpy, surf);
+            if (!swapBuffers(dpy, surf)) {
+                /* a stale EGL surface (backgrounding took the drawable): rebuild it, and the app context if it went too */
+                tl_log_line("javaapp: swap failed (egl error 0x%x); recreating the EGL surface", getError ? (unsigned)getError() : 0);
+                makeCurrent(dpy, NULL, NULL, NULL);
+                if (destroySurface) destroySurface(dpy, surf);
+                surf = createWindowSurface(dpy, cfg, tl_nwindow_get(), NULL);
+                if (!surf || !makeCurrent(dpy, surf, surf, ui)) { tl_log_line("javaapp: EGL surface recreation failed; render thread ends"); break; }
+                if (app && !makeCurrent(dpy, surf, surf, app)) {
+                    tl_log_line("javaapp: app GL context lost; recreating it");
+                    if (destroyContext) destroyContext(dpy, app);
+                    app = NULL;
+                    atomic_store(&A.gl_surface_recreated, true);
+                }
+                makeCurrent(dpy, surf, surf, ui);
+                if (tl_ui_has_frame()) ov_draw(&ov, A.cfg.width, A.cfg.height);
+                swapBuffers(dpy, surf);
+            }
             atomic_fetch_add(&A.frames, 1);
         }
         next += 1000000000ll / 60;
@@ -1060,6 +1098,7 @@ static void *gl_main(void *arg)
         if (late > 100000000ll) next = now_ns();
         else if (late < 0) { struct timespec ts = { 0, (long)(-late) }; nanosleep(&ts, NULL); }
     }
+    atomic_store(&A.gl_done, true);
     return NULL;
 }
 
@@ -1186,9 +1225,11 @@ static void *app_main(void *arg)
     if (!ok) {
         char buf[800];
         tl_log_line("javaapp: the app's main thread ended with %s", tl_dvm_describe_pending(buf, sizeof(buf)) ? buf : "?");
+        snprintf(A.fatal_reason, sizeof(A.fatal_reason), "java %s", buf);
         log_pending_stack();
         atomic_store(&A.ended, true);
     }
+    atomic_store(&A.app_done, true);
     return NULL;
 }
 
@@ -1204,6 +1245,7 @@ static void stub_lib(const char *name, uint64_t size, void *dir)
 
 bool tl_javaapp_start(const tl_javaapp_config *cfg)
 {
+    atomic_store(&A.app_done, false); atomic_store(&A.gl_done, false);
     atomic_store(&A.ended, false);
     atomic_store(&A.paused, false);
     atomic_store(&A.frames, 0);
@@ -1259,11 +1301,19 @@ bool tl_javaapp_start(const tl_javaapp_config *cfg)
     return A.app_started;
 }
 
-void tl_javaapp_stop(void)
+static bool join_bounded(pthread_t t, atomic_bool *done, const char *what)
+{
+    for (int i = 0; i < 300 && !atomic_load(done); i++) usleep(10000);
+    if (atomic_load(done)) { pthread_join(t, NULL); return true; }
+    tl_log_line("javaapp: %s thread did not stop in 3s (stuck guest code); the session cannot be reused", what);
+    return false;
+}
+bool tl_javaapp_stop(void)
 {
     atomic_store(&A.ended, true);
-    if (A.app_started) { pthread_join(A.app_thread, NULL); A.app_started = false; }
-    if (A.gl_thread_started) { pthread_join(A.gl_thread, NULL); A.gl_thread_started = false; }
+    bool ok = true;
+    if (A.app_started) { ok = join_bounded(A.app_thread, &A.app_done, "app") && ok; A.app_started = false; }
+    if (A.gl_thread_started) { ok = join_bounded(A.gl_thread, &A.gl_done, "GL") && ok; A.gl_thread_started = false; }
     A.gl_started = false;
     A.gl_view = NULL; A.gl_renderer = NULL; A.content = NULL;
     pthread_mutex_lock(&A.q_lock); A.qn = 0; pthread_mutex_unlock(&A.q_lock);
@@ -1272,6 +1322,7 @@ void tl_javaapp_stop(void)
     atomic_store(&A.ended, false);
     atomic_store(&A.paused, false);
     atomic_store(&A.frames, 0);
+    return ok;
 }
 
 void tl_javaapp_touch(int phase, int id, float x, float y)
@@ -1286,6 +1337,8 @@ void tl_javaapp_back(void) { tl_javaapp_touch(5, 0, 0, 0); }
 void tl_javaapp_set_paused(bool p)
 {
     if (atomic_exchange(&A.paused, p) != p) tl_javaapp_touch(6, p ? 1 : 0, 0, 0);     /* the activity pauses and resumes with the host */
+    if (!p) { atomic_store(&A.force_present, true); atomic_store(&A.render_requested, true); }   /* the Metal drawable does not survive backgrounding: present again at once */
 }
 unsigned long tl_javaapp_frames(void) { return atomic_load(&A.frames); }
 bool tl_javaapp_ended(void) { return atomic_load(&A.ended); }
+const char *tl_javaapp_fatal_reason(void) { return A.fatal_reason[0] ? A.fatal_reason : "java main thread ended"; }

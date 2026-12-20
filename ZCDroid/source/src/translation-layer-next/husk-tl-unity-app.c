@@ -61,6 +61,7 @@ static struct {
     void (*share)(const char *utf8);
     void (*orientation)(int android_orientation);
     void (*pick_documents)(const char *mime_types, int multiple);
+    void (*bar_colors)(int status_color, int nav_color, int light_status, int light_nav, int status_visible, int nav_visible, int status_set, int nav_set);
 } g_java_host;
 
 static unsigned long engine_frames(void);
@@ -358,7 +359,7 @@ static void *launch_thread(void *arg)
                 .density = g_java_density, .metal_layer = A.layer, .angle_egl = A.angle, .angle_gles = NULL,
                 .framework_res = fwres, .show_keyboard = g_java_host.keyboard, .set_clipboard = g_java_host.set_clipboard,
                 .get_clipboard = g_java_host.get_clipboard, .share = g_java_host.share, .set_orientation = g_java_host.orientation,
-                .pick_documents = g_java_host.pick_documents,
+                .pick_documents = g_java_host.pick_documents, .bar_colors = g_java_host.bar_colors,
                 .insets = { g_java_insets[0], g_java_insets[1], g_java_insets[2], g_java_insets[3] }, .night_mode = g_java_night,
                 /* Phone semantics (1.0.11): ZC Droid runs on a phone, so apps
                  * hear UI_MODE_TYPE_NORMAL like on a real phone. Reporting
@@ -432,24 +433,27 @@ static void *launch_thread(void *arg)
     for (;;) pause();
 }
 
-void husk_native_unload(void)
+bool husk_native_unload(void)
 {
     int st = atomic_load(&A.state);
-    if (st == HUSK_UNITY_IDLE) return;
+    if (st == HUSK_UNITY_IDLE) return true;
     for (int i = 0; i < 200 && atomic_load(&A.state) == HUSK_UNITY_STARTING; i++) usleep(50000);
     st = atomic_load(&A.state);
-    if (st == HUSK_UNITY_IDLE) return;
+    if (st == HUSK_UNITY_IDLE) return true;
     husk_unity_set_paused(true);
-    if (A.engine == ENGINE_JAVA) tl_javaapp_stop();
+    bool ok = true;
+    if (A.engine == ENGINE_JAVA) ok = tl_javaapp_stop();
     else if (A.engine == ENGINE_COCOS) tl_cocos_stop();
     else if (A.engine == ENGINE_GODOT) tl_godot_stop();
     else if (A.engine == ENGINE_UNITY) tl_unity_stop();
+    if (!ok) { atomic_store(&A.state, HUSK_UNITY_FAILED); return false; }
     if (tl_dvm_running()) tl_dvm_drop_app();
     tl_ld_reset_session();
     A.nextra = 0;
     A.apk[0] = 0;
     atomic_store(&A.state, HUSK_UNITY_IDLE);
     tl_log_line("native: session cleared; another app can start");
+    return true;
 }
 
 static bool launch(int engine, const char *apk, const char *data_dir, void *metal_layer, int width, int height,
@@ -461,11 +465,8 @@ static bool launch(int engine, const char *apk, const char *data_dir, void *meta
     if (st == HUSK_UNITY_STARTING) return false;
     if (st != HUSK_UNITY_IDLE) {
         if (st == HUSK_UNITY_RUNNING && A.apk[0] && !strcmp(A.apk, apk)) return false;
-        if (A.apk[0] && strcmp(A.apk, apk) != 0) {
-            tl_log_line("native: %s is still loaded; close Husk to start %s", A.apk, apk);
-            return false;
-        }
-        husk_native_unload();
+        if (A.apk[0] && strcmp(A.apk, apk) != 0) tl_log_line("native: switching apps: unloading %s to start %s", A.apk, apk);
+        if (!husk_native_unload()) { tl_log_line("native: the old session is stuck; a fresh process is needed"); return false; }
     }
     if (!atomic_compare_exchange_strong(&A.state, &expected, HUSK_UNITY_STARTING)) return false;
     A.engine = engine;
@@ -557,10 +558,13 @@ void husk_java_set_host(void (*keyboard)(int show, int input_type, int ime_optio
     g_java_host.keyboard = keyboard; g_java_host.set_clipboard = set_clipboard; g_java_host.get_clipboard = get_clipboard;
     g_java_host.share = share; g_java_host.orientation = orientation;
 }
+void tl_egl_set_bar_sample_insets(int top_px, int bottom_px);
+int tl_egl_bar_sample(unsigned *top_argb, unsigned *bottom_argb, unsigned long *seq);
 static bool java_running(void) { return atomic_load(&A.state) == HUSK_UNITY_RUNNING && A.engine == ENGINE_JAVA; }
 void husk_java_set_insets(int left, int top, int right, int bottom, int keyboard)
 {
     g_java_insets[0] = left; g_java_insets[1] = top; g_java_insets[2] = right; g_java_insets[3] = bottom;
+    tl_egl_set_bar_sample_insets(top, bottom);
     if (java_running()) tl_javaapp_set_insets(left, top, right, bottom, keyboard);
 }
 void husk_java_set_night_mode(int night)
@@ -569,12 +573,23 @@ void husk_java_set_night_mode(int night)
     if (java_running()) tl_javaapp_set_night_mode(g_java_night);
 }
 void husk_java_resize(int width, int height) { if (java_running()) tl_javaapp_resize(width, height); }
+int husk_java_ended(void) { bool tl_javaapp_ended(void); return tl_javaapp_ended() ? 1 : 0; }
+const char *husk_java_fatal_reason(void) { const char *tl_javaapp_fatal_reason(void); return tl_javaapp_fatal_reason(); }
 void husk_java_set_locale(const char *tag) { tl_set_locale_override(tag); }
 void husk_java_set_location(double latitude, double longitude, double accuracy, long long time_ms) { tl_set_host_location(latitude, longitude, accuracy, time_ms); }
 void husk_java_insert_text(const char *utf8) { if (java_running()) tl_javaapp_text(utf8); }
 void husk_java_delete_backward(void) { if (java_running()) tl_javaapp_text_delete(); }
 void husk_java_text_action(void) { if (java_running()) tl_javaapp_text_action(); }
 void husk_java_set_document_picker(void (*pick)(const char *mime_types, int multiple)) { g_java_host.pick_documents = pick; }
+void husk_java_set_bar_colors(void (*cb)(int status_color, int nav_color, int light_status, int light_nav, int status_visible, int nav_visible, int status_set, int nav_set)) { g_java_host.bar_colors = cb; }
+int husk_bar_sample(int *top_argb, int *bottom_argb, unsigned long *seq)
+{
+    unsigned t = 0, b = 0;
+    int ok = tl_egl_bar_sample(&t, &b, seq);
+    if (top_argb) *top_argb = (int)t;
+    if (bottom_argb) *bottom_argb = (int)b;
+    return ok;
+}
 void husk_java_documents_picked(const char *const *paths, int n) { if (java_running()) tl_javaapp_documents_picked(paths, n); }
 void husk_java_keyboard_closed(void) { if (java_running()) tl_javaapp_keyboard_closed(); }
 void husk_java_back(void) { if (atomic_load(&A.state) == HUSK_UNITY_RUNNING && A.engine == ENGINE_JAVA) tl_javaapp_back(); }

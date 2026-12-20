@@ -1,5 +1,5 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 22d3100，核心 1.0.16）
-# 共 3692 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 4ccb04c，核心 1.0.19）
+# 共 3757 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
   .github/ISSUE_TEMPLATE/3-feature.yml
@@ -18,6 +18,8 @@
   Screenshots/settings.png
   altsource.json
   catalog/source.json
+* dex_methods.py
+* dex_types.py
   docs/00-architecture.md
   docs/01-licensing.md
   docs/02-jit-substrate.md
@@ -816,7 +818,7 @@
   src/java-framework/gen-src/android/content/pm/verify/domain/DomainVerificationManager.java
   src/java-framework/gen-src/android/content/pm/verify/domain/DomainVerificationUserState.java
   src/java-framework/gen-src/android/content/pm/verify/domain/IDomainVerificationManager.java
-  src/java-framework/gen-src/android/content/res/ApkAssets.java
+* src/java-framework/gen-src/android/content/res/ApkAssets.java
   src/java-framework/gen-src/android/content/res/CameraCompatibilityInfo.java
   src/java-framework/gen-src/android/content/res/FontScaleConverter.java
   src/java-framework/gen-src/android/content/res/ObbInfo.java
@@ -906,7 +908,7 @@
   src/java-framework/gen-src/android/graphics/fonts/FontVariationAxis.java
   src/java-framework/gen-src/android/graphics/fonts/SystemFonts.java
   src/java-framework/gen-src/android/graphics/pdf/LoadParams.java
-  src/java-framework/gen-src/android/graphics/pdf/PdfDocument.java
+* src/java-framework/gen-src/android/graphics/pdf/PdfDocument.java
   src/java-framework/gen-src/android/graphics/pdf/PdfRenderer.java
   src/java-framework/gen-src/android/graphics/pdf/PdfRendererPreV.java
   src/java-framework/gen-src/android/graphics/pdf/RenderParams.java
@@ -968,7 +970,7 @@
   src/java-framework/gen-src/android/hardware/biometrics/PromptContentViewWithMoreOptionsButton.java
   src/java-framework/gen-src/android/hardware/biometrics/PromptVerticalListContentView.java
   src/java-framework/gen-src/android/hardware/camera2/CameraAccessException.java
-  src/java-framework/gen-src/android/hardware/camera2/CameraCaptureSession.java
+* src/java-framework/gen-src/android/hardware/camera2/CameraCaptureSession.java
   src/java-framework/gen-src/android/hardware/camera2/CameraCharacteristics.java
   src/java-framework/gen-src/android/hardware/camera2/CameraConstrainedHighSpeedCaptureSession.java
   src/java-framework/gen-src/android/hardware/camera2/CameraDevice.java
@@ -1239,11 +1241,11 @@
   src/java-framework/gen-src/android/location/GnssMeasurement.java
   src/java-framework/gen-src/android/location/GnssMeasurementCorrections.java
   src/java-framework/gen-src/android/location/GnssMeasurementRequest.java
-  src/java-framework/gen-src/android/location/GnssMeasurementsEvent.java
-  src/java-framework/gen-src/android/location/GnssNavigationMessage.java
+* src/java-framework/gen-src/android/location/GnssMeasurementsEvent.java
+* src/java-framework/gen-src/android/location/GnssNavigationMessage.java
   src/java-framework/gen-src/android/location/GnssRequest.java
   src/java-framework/gen-src/android/location/GnssSignalType.java
-  src/java-framework/gen-src/android/location/GnssStatus.java
+* src/java-framework/gen-src/android/location/GnssStatus.java
   src/java-framework/gen-src/android/location/GpsMeasurementsEvent.java
   src/java-framework/gen-src/android/location/GpsNavigationMessageEvent.java
   src/java-framework/gen-src/android/location/GpsSatellite.java
@@ -1282,7 +1284,7 @@
   src/java-framework/gen-src/android/media/CameraProfile.java
   src/java-framework/gen-src/android/media/DeniedByServerException.java
   src/java-framework/gen-src/android/media/DrmInitData.java
-  src/java-framework/gen-src/android/media/EncoderProfiles.java
+* src/java-framework/gen-src/android/media/EncoderProfiles.java
   src/java-framework/gen-src/android/media/ExifInterface.java
   src/java-framework/gen-src/android/media/FaceDetector.java
   src/java-framework/gen-src/android/media/IAudioService.java
@@ -1479,7 +1481,7 @@
   src/java-framework/gen-src/android/net/IConnectivityManager.java
   src/java-framework/gen-src/android/net/IIpSecService.java
   src/java-framework/gen-src/android/net/INetworkAgentRegistry.java
-  src/java-framework/gen-src/android/net/INetworkStatsService.java
+* src/java-framework/gen-src/android/net/INetworkStatsService.java
   src/java-framework/gen-src/android/net/INetworkStatsSession.java
   src/java-framework/gen-src/android/net/IVpnManager.java
   src/java-framework/gen-src/android/net/Ikev2VpnProfile.java
@@ -1504,7 +1506,7 @@
   src/java-framework/gen-src/android/net/PlatformVpnProfile.java
   src/java-framework/gen-src/android/net/Proxy.java
   src/java-framework/gen-src/android/net/RouteInfo.java
-  src/java-framework/gen-src/android/net/SSLCertificateSocketFactory.java
+* src/java-framework/gen-src/android/net/SSLCertificateSocketFactory.java
   src/java-framework/gen-src/android/net/SSLSessionCache.java
   src/java-framework/gen-src/android/net/SocketKeepalive.java
   src/java-framework/gen-src/android/net/StaticIpConfiguration.java
@@ -2385,7 +2387,7 @@
   src/java-framework/gen-src/android/view/ScrollCaptureTarget.java
   src/java-framework/gen-src/android/view/ScrollFeedbackProvider.java
   src/java-framework/gen-src/android/view/SurfaceControlInputReceiver.java
-  src/java-framework/gen-src/android/view/SurfaceControlViewHost.java
+* src/java-framework/gen-src/android/view/SurfaceControlViewHost.java
   src/java-framework/gen-src/android/view/VerifiedInputEvent.java
   src/java-framework/gen-src/android/view/VerifiedKeyEvent.java
   src/java-framework/gen-src/android/view/VerifiedMotionEvent.java
@@ -2600,13 +2602,15 @@
   src/java-framework/src/android/animation/TimeInterpolator.java
   src/java-framework/src/android/animation/TypeEvaluator.java
   src/java-framework/src/android/animation/ValueAnimator.java
+* src/java-framework/src/android/annotation/NonNull.java
+* src/java-framework/src/android/annotation/Nullable.java
   src/java-framework/src/android/annotation/SuppressLint.java
   src/java-framework/src/android/annotation/TargetApi.java
   src/java-framework/src/android/app/ActionBar.java
 * src/java-framework/src/android/app/Activity.java
-  src/java-framework/src/android/app/ActivityManager.java
+* src/java-framework/src/android/app/ActivityManager.java
   src/java-framework/src/android/app/ActivityOptions.java
-  src/java-framework/src/android/app/ActivityThread.java
+* src/java-framework/src/android/app/ActivityThread.java
   src/java-framework/src/android/app/AlarmManager.java
   src/java-framework/src/android/app/AlertDialog.java
   src/java-framework/src/android/app/AppComponentFactory.java
@@ -2619,15 +2623,16 @@
   src/java-framework/src/android/app/Fragment.java
   src/java-framework/src/android/app/FragmentManager.java
   src/java-framework/src/android/app/FragmentTransaction.java
-  src/java-framework/src/android/app/Instrumentation.java
+* src/java-framework/src/android/app/IActivityManager.java
+* src/java-framework/src/android/app/Instrumentation.java
   src/java-framework/src/android/app/IntentService.java
 * src/java-framework/src/android/app/KeyguardManager.java
   src/java-framework/src/android/app/ListActivity.java
-  src/java-framework/src/android/app/LoadedApk.java
+* src/java-framework/src/android/app/LoadedApk.java
   src/java-framework/src/android/app/LoaderManager.java
   src/java-framework/src/android/app/LoaderManagerImpl.java
   src/java-framework/src/android/app/LocaleManager.java
-  src/java-framework/src/android/app/Notification.java
+* src/java-framework/src/android/app/Notification.java
   src/java-framework/src/android/app/NotificationChannel.java
   src/java-framework/src/android/app/NotificationChannelGroup.java
   src/java-framework/src/android/app/NotificationManager.java
@@ -2636,7 +2641,8 @@
   src/java-framework/src/android/app/PictureInPictureParams.java
   src/java-framework/src/android/app/ProgressDialog.java
   src/java-framework/src/android/app/RemoteAction.java
-  src/java-framework/src/android/app/RemoteInput.java
+* src/java-framework/src/android/app/RemoteInput.java
+* src/java-framework/src/android/app/ResourcesManager.java
   src/java-framework/src/android/app/Service.java
   src/java-framework/src/android/app/SharedElementCallback.java
   src/java-framework/src/android/app/TimePickerDialog.java
@@ -2646,6 +2652,11 @@
   src/java-framework/src/android/app/job/JobScheduler.java
   src/java-framework/src/android/app/job/JobService.java
   src/java-framework/src/android/app/job/JobWorkItem.java
+* src/java-framework/src/android/app/servertransaction/ActivityLifecycleItem.java
+* src/java-framework/src/android/app/servertransaction/ClientTransaction.java
+* src/java-framework/src/android/app/servertransaction/ClientTransactionItem.java
+* src/java-framework/src/android/app/servertransaction/LaunchActivityItem.java
+* src/java-framework/src/android/app/servertransaction/ResumeActivityItem.java
   src/java-framework/src/android/appwidget/AppWidgetManager.java
   src/java-framework/src/android/content/ActivityNotFoundException.java
   src/java-framework/src/android/content/AsyncTaskLoader.java
@@ -2663,11 +2674,13 @@
 * src/java-framework/src/android/content/ContentResolver.java
   src/java-framework/src/android/content/ContentUris.java
   src/java-framework/src/android/content/ContentValues.java
-  src/java-framework/src/android/content/Context.java
+* src/java-framework/src/android/content/Context.java
   src/java-framework/src/android/content/ContextWrapper.java
   src/java-framework/src/android/content/CursorLoader.java
   src/java-framework/src/android/content/DialogInterface.java
   src/java-framework/src/android/content/HuskSharedPreferences.java
+* src/java-framework/src/android/content/IContentProvider.java
+* src/java-framework/src/android/content/IIntentReceiver.java
   src/java-framework/src/android/content/Intent.java
   src/java-framework/src/android/content/IntentFilter.java
   src/java-framework/src/android/content/IntentSender.java
@@ -2688,6 +2701,7 @@
   src/java-framework/src/android/content/pm/PackageInstaller.java
   src/java-framework/src/android/content/pm/PackageItemInfo.java
 * src/java-framework/src/android/content/pm/PackageManager.java
+* src/java-framework/src/android/content/pm/PackageParser.java
   src/java-framework/src/android/content/pm/PermissionInfo.java
   src/java-framework/src/android/content/pm/ProviderInfo.java
   src/java-framework/src/android/content/pm/ResolveInfo.java
@@ -2699,9 +2713,12 @@
   src/java-framework/src/android/content/res/AssetFileDescriptor.java
   src/java-framework/src/android/content/res/AssetManager.java
   src/java-framework/src/android/content/res/ColorStateList.java
+* src/java-framework/src/android/content/res/CompatibilityInfo.java
   src/java-framework/src/android/content/res/Configuration.java
   src/java-framework/src/android/content/res/ResTable.java
   src/java-framework/src/android/content/res/Resources.java
+* src/java-framework/src/android/content/res/ResourcesImpl.java
+* src/java-framework/src/android/content/res/ResourcesKey.java
   src/java-framework/src/android/content/res/TypedArray.java
   src/java-framework/src/android/content/res/XmlAttrs.java
   src/java-framework/src/android/content/res/XmlBlock.java
@@ -2767,7 +2784,7 @@
   src/java-framework/src/android/graphics/ColorFilter.java
   src/java-framework/src/android/graphics/ColorMatrix.java
   src/java-framework/src/android/graphics/ColorMatrixColorFilter.java
-  src/java-framework/src/android/graphics/ColorSpace.java
+* src/java-framework/src/android/graphics/ColorSpace.java
   src/java-framework/src/android/graphics/ComposePathEffect.java
   src/java-framework/src/android/graphics/ComposeShader.java
   src/java-framework/src/android/graphics/CornerPathEffect.java
@@ -2799,11 +2816,11 @@
   src/java-framework/src/android/graphics/Rect.java
   src/java-framework/src/android/graphics/RectF.java
   src/java-framework/src/android/graphics/Region.java
-  src/java-framework/src/android/graphics/RenderNode.java
+* src/java-framework/src/android/graphics/RenderNode.java
   src/java-framework/src/android/graphics/Shader.java
   src/java-framework/src/android/graphics/SurfaceTexture.java
   src/java-framework/src/android/graphics/SweepGradient.java
-  src/java-framework/src/android/graphics/Typeface.java
+* src/java-framework/src/android/graphics/Typeface.java
   src/java-framework/src/android/graphics/Xfermode.java
   src/java-framework/src/android/graphics/drawable/Animatable.java
   src/java-framework/src/android/graphics/drawable/Animatable2.java
@@ -2814,7 +2831,7 @@
   src/java-framework/src/android/graphics/drawable/ClipDrawable.java
   src/java-framework/src/android/graphics/drawable/ColorDrawable.java
   src/java-framework/src/android/graphics/drawable/ColorStateListDrawable.java
-  src/java-framework/src/android/graphics/drawable/Drawable.java
+* src/java-framework/src/android/graphics/drawable/Drawable.java
   src/java-framework/src/android/graphics/drawable/DrawableContainer.java
   src/java-framework/src/android/graphics/drawable/DrawableWrapper.java
   src/java-framework/src/android/graphics/drawable/GradientDrawable.java
@@ -2822,7 +2839,7 @@
   src/java-framework/src/android/graphics/drawable/InsetDrawable.java
   src/java-framework/src/android/graphics/drawable/LayerDrawable.java
   src/java-framework/src/android/graphics/drawable/LevelListDrawable.java
-  src/java-framework/src/android/graphics/drawable/NinePatchDrawable.java
+* src/java-framework/src/android/graphics/drawable/NinePatchDrawable.java
   src/java-framework/src/android/graphics/drawable/PaintDrawable.java
   src/java-framework/src/android/graphics/drawable/PictureDrawable.java
   src/java-framework/src/android/graphics/drawable/RippleDrawable.java
@@ -2858,14 +2875,20 @@
 * src/java-framework/src/android/icu/number/NumberFormatterSettings.java
 * src/java-framework/src/android/icu/number/Precision.java
 * src/java-framework/src/android/icu/number/UnlocalizedNumberFormatter.java
+* src/java-framework/src/android/icu/text/AlphabeticIndex.java
 * src/java-framework/src/android/icu/text/BreakIterator.java
 * src/java-framework/src/android/icu/text/DateFormat.java
+* src/java-framework/src/android/icu/text/DateTimePatternGenerator.java
 * src/java-framework/src/android/icu/text/DecimalFormat.java
 * src/java-framework/src/android/icu/text/DecimalFormatSymbols.java
+* src/java-framework/src/android/icu/text/DisplayContext.java
 * src/java-framework/src/android/icu/text/Format.java
 * src/java-framework/src/android/icu/text/NumberFormat.java
 * src/java-framework/src/android/icu/text/SimpleDateFormat.java
+* src/java-framework/src/android/icu/util/BuddhistCalendar.java
 * src/java-framework/src/android/icu/util/Calendar.java
+* src/java-framework/src/android/icu/util/GregorianCalendar.java
+* src/java-framework/src/android/icu/util/MeasureUnit.java
 * src/java-framework/src/android/icu/util/TimeZone.java
 * src/java-framework/src/android/icu/util/ULocale.java
   src/java-framework/src/android/media/AudioAttributes.java
@@ -2877,11 +2900,11 @@
   src/java-framework/src/android/media/AudioRecord.java
   src/java-framework/src/android/media/AudioRouting.java
   src/java-framework/src/android/media/AudioTimestamp.java
-  src/java-framework/src/android/media/AudioTrack.java
+* src/java-framework/src/android/media/AudioTrack.java
   src/java-framework/src/android/media/MediaCodec.java
   src/java-framework/src/android/media/MediaCodecInfo.java
   src/java-framework/src/android/media/MediaCodecList.java
-  src/java-framework/src/android/media/MediaDataSource.java
+* src/java-framework/src/android/media/MediaDataSource.java
   src/java-framework/src/android/media/MediaFormat.java
   src/java-framework/src/android/media/MediaPlayer.java
   src/java-framework/src/android/media/MediaRouter.java
@@ -2904,6 +2927,10 @@
   src/java-framework/src/android/net/Uri.java
 * src/java-framework/src/android/net/http/AndroidHttpClient.java
   src/java-framework/src/android/net/http/X509TrustManagerExtensions.java
+* src/java-framework/src/android/net/sip/SipAudioCall.java
+* src/java-framework/src/android/net/sip/SipManager.java
+* src/java-framework/src/android/net/sip/SipProfile.java
+* src/java-framework/src/android/net/sip/SipRegistrationListener.java
 * src/java-framework/src/android/net/ssl/SSLSockets.java
   src/java-framework/src/android/opengl/EGL14.java
   src/java-framework/src/android/opengl/EGLConfig.java
@@ -2920,7 +2947,7 @@
   src/java-framework/src/android/opengl/GLES31.java
   src/java-framework/src/android/opengl/GLES32.java
   src/java-framework/src/android/opengl/GLException.java
-  src/java-framework/src/android/opengl/GLSurfaceView.java
+* src/java-framework/src/android/opengl/GLSurfaceView.java
   src/java-framework/src/android/opengl/GLU.java
   src/java-framework/src/android/opengl/GLUtils.java
   src/java-framework/src/android/opengl/HuskGL10.java
@@ -2929,8 +2956,9 @@
   src/java-framework/src/android/os/BadParcelableException.java
   src/java-framework/src/android/os/BaseBundle.java
   src/java-framework/src/android/os/BatteryManager.java
+* src/java-framework/src/android/os/BatteryStats.java
   src/java-framework/src/android/os/Binder.java
-  src/java-framework/src/android/os/Build.java
+* src/java-framework/src/android/os/Build.java
   src/java-framework/src/android/os/Bundle.java
   src/java-framework/src/android/os/CancellationSignal.java
   src/java-framework/src/android/os/CombinedVibration.java
@@ -2944,6 +2972,7 @@
   src/java-framework/src/android/os/HandlerThread.java
   src/java-framework/src/android/os/IBinder.java
   src/java-framework/src/android/os/IInterface.java
+* src/java-framework/src/android/os/IServiceManager.java
   src/java-framework/src/android/os/LocaleList.java
   src/java-framework/src/android/os/Looper.java
   src/java-framework/src/android/os/Message.java
@@ -2952,11 +2981,12 @@
   src/java-framework/src/android/os/NetworkOnMainThreadException.java
   src/java-framework/src/android/os/OperationCanceledException.java
   src/java-framework/src/android/os/Parcel.java
-  src/java-framework/src/android/os/ParcelFileDescriptor.java
+* src/java-framework/src/android/os/ParcelFileDescriptor.java
   src/java-framework/src/android/os/Parcelable.java
   src/java-framework/src/android/os/PersistableBundle.java
 * src/java-framework/src/android/os/PowerManager.java
   src/java-framework/src/android/os/Process.java
+* src/java-framework/src/android/os/ProfilingTrigger.java
   src/java-framework/src/android/os/RemoteException.java
   src/java-framework/src/android/os/ResultReceiver.java
 * src/java-framework/src/android/os/ServiceManager.java
@@ -3000,15 +3030,26 @@
   src/java-framework/src/android/security/keystore/KeyInfo.java
   src/java-framework/src/android/security/keystore/KeyProtection.java
   src/java-framework/src/android/service/notification/StatusBarNotification.java
+* src/java-framework/src/android/support/annotation/AnyThread.java
+* src/java-framework/src/android/support/annotation/CheckResult.java
+* src/java-framework/src/android/support/annotation/GuardedBy.java
+* src/java-framework/src/android/support/annotation/MainThread.java
+* src/java-framework/src/android/support/annotation/RequiresApi.java
+* src/java-framework/src/android/support/annotation/RequiresPermission.java
+* src/java-framework/src/android/support/annotation/UiThread.java
+* src/java-framework/src/android/support/annotation/WorkerThread.java
 * src/java-framework/src/android/system/ErrnoException.java
+* src/java-framework/src/android/system/Int64Ref.java
 * src/java-framework/src/android/system/Os.java
 * src/java-framework/src/android/system/OsConstants.java
+* src/java-framework/src/android/system/StructPollfd.java
 * src/java-framework/src/android/system/StructStat.java
 * src/java-framework/src/android/system/StructStatVfs.java
 * src/java-framework/src/android/system/StructTimespec.java
 * src/java-framework/src/android/system/StructUtsname.java
+* src/java-framework/src/android/telephony/HwTelephonyManager.java
 * src/java-framework/src/android/telephony/TelephonyManager.java
-  src/java-framework/src/android/text/BoringLayout.java
+* src/java-framework/src/android/text/BoringLayout.java
   src/java-framework/src/android/text/ClipboardManager.java
   src/java-framework/src/android/text/DynamicLayout.java
   src/java-framework/src/android/text/Editable.java
@@ -3031,7 +3072,7 @@
   src/java-framework/src/android/text/TextDirectionHeuristic.java
   src/java-framework/src/android/text/TextDirectionHeuristics.java
   src/java-framework/src/android/text/TextPaint.java
-  src/java-framework/src/android/text/TextUtils.java
+* src/java-framework/src/android/text/TextUtils.java
   src/java-framework/src/android/text/TextWatcher.java
   src/java-framework/src/android/text/format/DateFormat.java
   src/java-framework/src/android/text/format/DateUtils.java
@@ -3065,7 +3106,7 @@
   src/java-framework/src/android/text/style/ClickableSpan.java
   src/java-framework/src/android/text/style/DynamicDrawableSpan.java
   src/java-framework/src/android/text/style/EasyEditSpan.java
-  src/java-framework/src/android/text/style/ForegroundColorSpan.java
+* src/java-framework/src/android/text/style/ForegroundColorSpan.java
   src/java-framework/src/android/text/style/IconMarginSpan.java
   src/java-framework/src/android/text/style/ImageSpan.java
   src/java-framework/src/android/text/style/LeadingMarginSpan.java
@@ -3087,7 +3128,7 @@
   src/java-framework/src/android/text/style/TabStopSpan.java
   src/java-framework/src/android/text/style/TextAppearanceSpan.java
   src/java-framework/src/android/text/style/TypefaceSpan.java
-  src/java-framework/src/android/text/style/URLSpan.java
+* src/java-framework/src/android/text/style/URLSpan.java
   src/java-framework/src/android/text/style/UnderlineSpan.java
   src/java-framework/src/android/text/style/UpdateAppearance.java
   src/java-framework/src/android/text/style/UpdateLayout.java
@@ -3119,8 +3160,8 @@
   src/java-framework/src/android/transition/VisibilityPropagation.java
   src/java-framework/src/android/util/AndroidException.java
   src/java-framework/src/android/util/AndroidRuntimeException.java
-  src/java-framework/src/android/util/ArrayMap.java
-  src/java-framework/src/android/util/ArraySet.java
+* src/java-framework/src/android/util/ArrayMap.java
+* src/java-framework/src/android/util/ArraySet.java
   src/java-framework/src/android/util/AtomicFile.java
   src/java-framework/src/android/util/AttributeSet.java
   src/java-framework/src/android/util/Base64.java
@@ -3159,7 +3200,9 @@
   src/java-framework/src/android/view/ContextMenu.java
   src/java-framework/src/android/view/ContextThemeWrapper.java
   src/java-framework/src/android/view/Display.java
-  src/java-framework/src/android/view/DisplayCutout.java
+* src/java-framework/src/android/view/DisplayCutout.java
+* src/java-framework/src/android/view/DisplayEventReceiver.java
+* src/java-framework/src/android/view/DisplayList.java
 * src/java-framework/src/android/view/DisplayListCanvas.java
   src/java-framework/src/android/view/DragAndDropPermissions.java
   src/java-framework/src/android/view/DragEvent.java
@@ -3167,15 +3210,19 @@
   src/java-framework/src/android/view/GestureDetector.java
   src/java-framework/src/android/view/Gravity.java
   src/java-framework/src/android/view/HapticFeedbackConstants.java
+* src/java-framework/src/android/view/HardwareCanvas.java
   src/java-framework/src/android/view/InflateException.java
   src/java-framework/src/android/view/InputDevice.java
   src/java-framework/src/android/view/InputEvent.java
+* src/java-framework/src/android/view/InputEventCompatProcessor.java
+* src/java-framework/src/android/view/InputEventReceiver.java
   src/java-framework/src/android/view/InputQueue.java
   src/java-framework/src/android/view/KeyCharacterMap.java
   src/java-framework/src/android/view/KeyEvent.java
   src/java-framework/src/android/view/KeyboardShortcutGroup.java
   src/java-framework/src/android/view/KeyboardShortcutInfo.java
   src/java-framework/src/android/view/LayoutInflater.java
+* src/java-framework/src/android/view/LetterboxScrollProcessor.java
   src/java-framework/src/android/view/Menu.java
   src/java-framework/src/android/view/MenuInflater.java
   src/java-framework/src/android/view/MenuItem.java
@@ -3190,25 +3237,27 @@
   src/java-framework/src/android/view/Surface.java
   src/java-framework/src/android/view/SurfaceControl.java
   src/java-framework/src/android/view/SurfaceHolder.java
-  src/java-framework/src/android/view/SurfaceView.java
-  src/java-framework/src/android/view/TextureView.java
+* src/java-framework/src/android/view/SurfaceView.java
+* src/java-framework/src/android/view/TextureView.java
   src/java-framework/src/android/view/TouchDelegate.java
   src/java-framework/src/android/view/VelocityTracker.java
-  src/java-framework/src/android/view/View.java
-  src/java-framework/src/android/view/ViewConfiguration.java
-  src/java-framework/src/android/view/ViewGroup.java
+* src/java-framework/src/android/view/View.java
+* src/java-framework/src/android/view/ViewConfiguration.java
+* src/java-framework/src/android/view/ViewGroup.java
   src/java-framework/src/android/view/ViewGroupOverlay.java
   src/java-framework/src/android/view/ViewManager.java
   src/java-framework/src/android/view/ViewOutlineProvider.java
   src/java-framework/src/android/view/ViewOverlay.java
   src/java-framework/src/android/view/ViewParent.java
   src/java-framework/src/android/view/ViewPropertyAnimator.java
+* src/java-framework/src/android/view/ViewRootImpl.java
   src/java-framework/src/android/view/ViewStub.java
 * src/java-framework/src/android/view/ViewTreeObserver.java
-  src/java-framework/src/android/view/Window.java
+* src/java-framework/src/android/view/Window.java
   src/java-framework/src/android/view/WindowInsets.java
   src/java-framework/src/android/view/WindowInsetsController.java
   src/java-framework/src/android/view/WindowManager.java
+* src/java-framework/src/android/view/WindowManagerGlobal.java
   src/java-framework/src/android/view/WindowManagerImpl.java
   src/java-framework/src/android/view/WindowMetrics.java
   src/java-framework/src/android/view/accessibility/AccessibilityManager.java
@@ -3236,6 +3285,8 @@
   src/java-framework/src/android/view/animation/Transformation.java
   src/java-framework/src/android/view/animation/TranslateAnimation.java
   src/java-framework/src/android/view/autofill/AutofillId.java
+* src/java-framework/src/android/view/input/InputEventCompatHandler.java
+* src/java-framework/src/android/view/input/LetterboxScrollProcessor.java
   src/java-framework/src/android/view/inputmethod/BaseInputConnection.java
   src/java-framework/src/android/view/inputmethod/CompletionInfo.java
   src/java-framework/src/android/view/inputmethod/CorrectionInfo.java
@@ -3260,8 +3311,10 @@
   src/java-framework/src/android/webkit/JsPromptResult.java
   src/java-framework/src/android/webkit/JsResult.java
   src/java-framework/src/android/webkit/MimeTypeMap.java
+* src/java-framework/src/android/webkit/PacProcessor.java
   src/java-framework/src/android/webkit/ServiceWorkerController.java
   src/java-framework/src/android/webkit/ServiceWorkerWebSettings.java
+* src/java-framework/src/android/webkit/TokenBindingService.java
   src/java-framework/src/android/webkit/TracingController.java
   src/java-framework/src/android/webkit/URLUtil.java
   src/java-framework/src/android/webkit/ValueCallback.java
@@ -3273,7 +3326,11 @@
   src/java-framework/src/android/webkit/WebView.java
   src/java-framework/src/android/webkit/WebViewClient.java
   src/java-framework/src/android/webkit/WebViewDatabase.java
-  src/java-framework/src/android/widget/AbsListView.java
+* src/java-framework/src/android/webkit/WebViewDelegate.java
+* src/java-framework/src/android/webkit/WebViewFactory.java
+* src/java-framework/src/android/webkit/WebViewFactoryProvider.java
+* src/java-framework/src/android/webkit/WebViewProvider.java
+* src/java-framework/src/android/widget/AbsListView.java
   src/java-framework/src/android/widget/AbsSeekBar.java
   src/java-framework/src/android/widget/AbsSpinner.java
   src/java-framework/src/android/widget/AbsoluteLayout.java
@@ -3308,10 +3365,10 @@
   src/java-framework/src/android/widget/ImageButton.java
   src/java-framework/src/android/widget/ImageSwitcher.java
   src/java-framework/src/android/widget/ImageView.java
-  src/java-framework/src/android/widget/LinearLayout.java
+* src/java-framework/src/android/widget/LinearLayout.java
   src/java-framework/src/android/widget/ListAdapter.java
   src/java-framework/src/android/widget/ListPopupWindow.java
-  src/java-framework/src/android/widget/ListView.java
+* src/java-framework/src/android/widget/ListView.java
   src/java-framework/src/android/widget/MediaController.java
   src/java-framework/src/android/widget/MultiAutoCompleteTextView.java
   src/java-framework/src/android/widget/NumberPicker.java
@@ -3320,7 +3377,7 @@
   src/java-framework/src/android/widget/PopupWindow.java
 * src/java-framework/src/android/widget/ProgressBar.java
   src/java-framework/src/android/widget/RadioButton.java
-  src/java-framework/src/android/widget/RadioGroup.java
+* src/java-framework/src/android/widget/RadioGroup.java
   src/java-framework/src/android/widget/RatingBar.java
   src/java-framework/src/android/widget/RelativeLayout.java
 * src/java-framework/src/android/widget/RemoteViews.java
@@ -3340,8 +3397,8 @@
   src/java-framework/src/android/widget/Switch.java
   src/java-framework/src/android/widget/TabHost.java
   src/java-framework/src/android/widget/TabWidget.java
-  src/java-framework/src/android/widget/TableLayout.java
-  src/java-framework/src/android/widget/TableRow.java
+* src/java-framework/src/android/widget/TableLayout.java
+* src/java-framework/src/android/widget/TableRow.java
   src/java-framework/src/android/widget/TextClock.java
   src/java-framework/src/android/widget/TextSwitcher.java
   src/java-framework/src/android/widget/TextView.java
@@ -3362,12 +3419,12 @@
   src/java-framework/src/android/window/SplashScreen.java
   src/java-framework/src/android/window/SplashScreenView.java
   src/java-framework/src/husk/ApkSigner.java
-  src/java-framework/src/husk/AppRunner.java
+* src/java-framework/src/husk/AppRunner.java
   src/java-framework/src/husk/Audio.java
   src/java-framework/src/husk/BackDispatcher.java
   src/java-framework/src/husk/Broadcasts.java
 * src/java-framework/src/husk/ContextImpl.java
-  src/java-framework/src/husk/DecorView.java
+* src/java-framework/src/husk/DecorView.java
   src/java-framework/src/husk/Documents.java
   src/java-framework/src/husk/EGLNative.java
   src/java-framework/src/husk/Gfx.java
@@ -3502,7 +3559,7 @@
   src/translation-layer-next/husk-tl-dvm-gles32.c
   src/translation-layer-next/husk-tl-dvm-graphics.c
   src/translation-layer-next/husk-tl-dvm-internal.h
-  src/translation-layer-next/husk-tl-dvm-javaapp.h
+* src/translation-layer-next/husk-tl-dvm-javaapp.h
   src/translation-layer-next/husk-tl-dvm-jvm.c
   src/translation-layer-next/husk-tl-dvm-media.c
   src/translation-layer-next/husk-tl-dvm-natives.c
@@ -3513,8 +3570,8 @@
 * src/translation-layer-next/husk-tl-dvm.c
   src/translation-layer-next/husk-tl-dvm.h
   src/translation-layer-next/husk-tl-egl-es31.inc
-  src/translation-layer-next/husk-tl-egl.c
-  src/translation-layer-next/husk-tl-egl.h
+* src/translation-layer-next/husk-tl-egl.c
+* src/translation-layer-next/husk-tl-egl.h
   src/translation-layer-next/husk-tl-flutter-codec.c
   src/translation-layer-next/husk-tl-flutter-codec.h
   src/translation-layer-next/husk-tl-flutter-plugins.c
@@ -3555,7 +3612,7 @@
   src/translation-layer-next/husk-tl-jni-ue4.c
   src/translation-layer-next/husk-tl-jni.c
   src/translation-layer-next/husk-tl-jni.h
-  src/translation-layer-next/husk-tl-ld.c
+* src/translation-layer-next/husk-tl-ld.c
   src/translation-layer-next/husk-tl-ld.h
 * src/translation-layer-next/husk-tl-nativeactivity.c
 * src/translation-layer-next/husk-tl-nativeactivity.h
@@ -3692,3 +3749,11 @@
   tools/va-test.c
   tools/webapp/build.sh
   tools/webapp/main.swift
+* verify113.py
+* verify114.py
+* verify115.py
+* verify116.py
+* verify117.py
+* verify117_geom.py
+* verify118.py
+* verify119.py
