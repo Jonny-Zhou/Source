@@ -1541,7 +1541,6 @@ final class LocalFileServer: @unchecked Sendable {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.jonny.sourcebox.localserver")
     private var servedContinuation: CheckedContinuation<Void, Never>?
-    private var served = false
 
     init(fileURL: URL) {
         self.fileURL = fileURL
@@ -1578,13 +1577,36 @@ final class LocalFileServer: @unchecked Sendable {
         }
     }
 
+    /// Waits until the host has drained the file:
+    /// at least one response completed and no
+    /// connection has been active for a few seconds
+    /// (2.0.0.60). The host's engine probes, then
+    /// opens more connections for the remaining
+    /// chunks; stopping after the first response
+    /// left it with a truncated package.
     func waitUntilServedOrTimeout(seconds: TimeInterval) async {
-        if served { return }
         await withCheckedContinuation { continuation in
             servedContinuation = continuation
             queue.asyncAfter(deadline: .now() + seconds) { [weak self] in
                 self?.finishWaiting()
             }
+            scheduleDrainCheck()
+        }
+    }
+
+    private var activeConnections = 0
+    private var lastActivity = Date.distantPast
+    private var completedResponses = 0
+
+    private func scheduleDrainCheck() {
+        queue.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.servedContinuation != nil else { return }
+            if self.completedResponses > 0, self.activeConnections == 0,
+               Date().timeIntervalSince(self.lastActivity) >= 3 {
+                self.finishWaiting()
+                return
+            }
+            self.scheduleDrainCheck()
         }
     }
 
@@ -1618,64 +1640,174 @@ final class LocalFileServer: @unchecked Sendable {
     }
 
     private func handle(_ connection: NWConnection) {
+        activeConnections += 1
+        lastActivity = Date()
         connection.start(queue: queue)
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, _, _ in
+        receiveRequest(on: connection, buffer: Data())
+    }
+
+    private func endConnection(_ connection: NWConnection) {
+        activeConnections = max(0, activeConnections - 1)
+        lastActivity = Date()
+        connection.cancel()
+    }
+
+    /// Reads one request head (up to the blank line),
+    /// answers it, then reads the next on the same
+    /// connection unless the client asked to close
+    /// (2.0.0.60): the host engine reuses connections
+    /// and probes with Range/HEAD before the bulk
+    /// transfer.
+    private func receiveRequest(on connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             guard let self else {
                 connection.cancel()
                 return
             }
-            let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            // Serve the one file this server was started for,
-            // matched by its real file name (app.ipa / app.apk).
-            // The old "/app.ipa"-only guard 404'd every APK
-            // dispatch: dispatchViaLocalServer preserves the
-            // .apk extension in the URL so the host can route
-            // it to the Android core, and the host surfaced
-            // this server's 404 as 「错误 HTTP 404」 (Jonny
-            // 2026-12-21, share-in APK install).
-            guard Self.requestTargets(request, fileName: self.fileURL.lastPathComponent) else {
-                let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            self.lastActivity = Date()
+            var buffer = buffer
+            if let data {
+                buffer.append(data)
+            }
+            if error != nil || (isComplete && buffer.isEmpty) {
+                self.endConnection(connection)
                 return
             }
-            self.sendFile(on: connection)
+            guard let headEnd = buffer.range(of: Data("\r\n\r\n".utf8))?.upperBound else {
+                if buffer.count > 65536 {
+                    self.endConnection(connection)
+                    return
+                }
+                self.receiveRequest(on: connection, buffer: buffer)
+                return
+            }
+            let head = String(data: buffer[..<headEnd], encoding: .utf8) ?? ""
+            let rest = Data(buffer[headEnd...])
+            self.respond(to: head, on: connection) { keepAlive in
+                if keepAlive {
+                    self.receiveRequest(on: connection, buffer: rest)
+                } else {
+                    self.endConnection(connection)
+                }
+            }
         }
     }
 
-    private func sendFile(on connection: NWConnection) {
+    private func respond(to request: String, on connection: NWConnection, done: @escaping (Bool) -> Void) {
+        let lines = request.split(separator: "\r\n").map(String.init)
+        let fields = (lines.first ?? "").split(separator: " ").map(String.init)
+        let method = fields.first ?? "GET"
+        let wantsClose = lines.contains { $0.lowercased().hasPrefix("connection:") && $0.lowercased().contains("close") }
+            || (fields.count >= 3 && fields[2] == "HTTP/1.0" && !lines.contains { $0.lowercased().contains("keep-alive") })
+        // Serve the one file this server was started for,
+        // matched by its real file name (app.ipa / app.apk).
+        // The old "/app.ipa"-only guard 404'd every APK
+        // dispatch: dispatchViaLocalServer preserves the
+        // .apk extension in the URL so the host can route
+        // it to the Android core, and the host surfaced
+        // this server's 404 as 「错误 HTTP 404」 (Jonny
+        // 2026-12-21, share-in APK install).
+        guard Self.requestTargets(request, fileName: fileURL.lastPathComponent) else {
+            let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: \(wantsClose ? "close" : "keep-alive")\r\n\r\n"
+            connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in done(!wantsClose) })
+            return
+        }
         guard let handle = try? FileHandle(forReadingFrom: fileURL),
               let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
               let size = (attrs[.size] as? NSNumber)?.int64Value else {
-            connection.cancel()
+            done(false)
             return
         }
-        let header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(size)\r\nConnection: close\r\n\r\n"
-        connection.send(content: Data(header.utf8), completion: .contentProcessed { [weak self] error in
-            guard error == nil else {
-                connection.cancel()
+        // Range (2.0.0.60): the host engine probes with
+        // a ranged GET and resumes by ranges; ignoring
+        // the header handed it a whole body it then
+        // mis-accounted. One range per request.
+        var start: Int64 = 0
+        var end: Int64 = size - 1
+        var ranged = false
+        if let rangeLine = lines.first(where: { $0.lowercased().hasPrefix("range:") }) {
+            let spec = rangeLine.dropFirst("range:".count).trimmingCharacters(in: .whitespaces)
+            if let parsed = Self.parseRange(spec, size: size) {
+                start = parsed.0
+                end = parsed.1
+                ranged = true
+            } else {
+                let response = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */\(size)\r\nContent-Length: 0\r\nConnection: \(wantsClose ? "close" : "keep-alive")\r\n\r\n"
+                connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in done(!wantsClose) })
+                try? handle.close()
                 return
             }
-            self?.sendChunks(handle: handle, on: connection)
-        })
-    }
-
-    private func sendChunks(handle: FileHandle, on connection: NWConnection) {
-        guard let chunk = try? handle.read(upToCount: 256 * 1024), !chunk.isEmpty else {
+        }
+        let length = max(0, end - start + 1)
+        var header = ranged
+            ? "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes \(start)-\(end)/\(size)\r\n"
+            : "HTTP/1.1 200 OK\r\n"
+        header += "Content-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\nContent-Length: \(length)\r\nConnection: \(wantsClose ? "close" : "keep-alive")\r\n\r\n"
+        if method == "HEAD" {
             try? handle.close()
-            connection.send(content: nil, isComplete: true, completion: .contentProcessed { [weak self] _ in
-                connection.cancel()
-                self?.served = true
-                self?.finishWaiting()
+            connection.send(content: Data(header.utf8), completion: .contentProcessed { [weak self] _ in
+                self?.completedResponses += 1
+                self?.lastActivity = Date()
+                done(!wantsClose)
             })
             return
         }
-        connection.send(content: chunk, completion: .contentProcessed { [weak self] error in
-            if error != nil {
+        try? handle.seek(toOffset: UInt64(start))
+        connection.send(content: Data(header.utf8), completion: .contentProcessed { [weak self] error in
+            guard error == nil, let self else {
                 try? handle.close()
-                connection.cancel()
+                done(false)
                 return
             }
-            self?.sendChunks(handle: handle, on: connection)
+            self.sendChunks(handle: handle, remaining: length, on: connection) {
+                done(!wantsClose)
+            }
+        })
+    }
+
+    /// Parses one `bytes=` range against the file
+    /// size: `start-end`, `start-`, or `-suffix`.
+    nonisolated static func parseRange(_ spec: String, size: Int64) -> (Int64, Int64)? {
+        guard spec.hasPrefix("bytes=") else { return nil }
+        let body = spec.dropFirst("bytes=".count)
+        guard !body.contains(",") else { return nil }
+        let parts = body.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return nil }
+        let first = parts[0].trimmingCharacters(in: .whitespaces)
+        let second = parts[1].trimmingCharacters(in: .whitespaces)
+        if first.isEmpty {
+            guard let suffix = Int64(second), suffix > 0 else { return nil }
+            return (max(0, size - suffix), size - 1)
+        }
+        guard let start = Int64(first), start >= 0, start < size else { return nil }
+        if second.isEmpty {
+            return (start, size - 1)
+        }
+        guard let end = Int64(second), end >= start else { return nil }
+        return (start, min(end, size - 1))
+    }
+
+    private func sendChunks(handle: FileHandle, remaining: Int64, on connection: NWConnection, done: @escaping () -> Void) {
+        guard remaining > 0 else {
+            try? handle.close()
+            completedResponses += 1
+            lastActivity = Date()
+            done()
+            return
+        }
+        guard let chunk = try? handle.read(upToCount: Int(min(remaining, 256 * 1024))), !chunk.isEmpty else {
+            try? handle.close()
+            done()
+            return
+        }
+        connection.send(content: chunk, completion: .contentProcessed { [weak self] error in
+            guard error == nil, let self else {
+                try? handle.close()
+                done()
+                return
+            }
+            self.lastActivity = Date()
+            self.sendChunks(handle: handle, remaining: remaining - Int64(chunk.count), on: connection, done: done)
         })
     }
 }
