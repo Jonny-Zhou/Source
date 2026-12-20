@@ -129,6 +129,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.56",
+          "buildVersion": "60",
+          "date": "2026-12-20T17:07:53Z",
+          "localizedDescription": "更新时间：2026-12-21 01:08\n文件大小：1.9 MB（较上版 -1.1 KB）\n\n优化\n- 软件源、软件、更新、下载四页大标题统一到同一水平线，切换页面标题不再跳动\n- 底部「源管理」改名为「软件源」\n- 软件源页 + 号移到「编辑」右边，页面整体上提",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1921557,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.55",
           "buildVersion": "59",
           "date": "2026-12-20T17:01:38Z",
@@ -1103,11 +1121,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.55",
-      "versionDate": "2026-12-20T17:01:38Z",
-      "versionDescription": "更新时间：2026-12-21 01:05\n文件大小：1.9 MB（较上版 +10.1 KB）\n\n更新\n- 下载页左上角新增「导入安装」：从文件多选 IPA/APK，一次全部进入安装队列\n- 导入的文件在下载页以卡片显示导入与安装进度，逐个发送到容器安装，单个失败不中断其余\n- 安卓应用（APK）在 zContainer 里导入后自动走安卓核心安装\n\n优化\n- 导入完成的卡片与下载任务一样，可用「清除已完成」一键清理",
+      "version": "1.0.56",
+      "versionDate": "2026-12-20T17:07:53Z",
+      "versionDescription": "更新时间：2026-12-21 01:08\n文件大小：1.9 MB（较上版 -1.1 KB）\n\n优化\n- 软件源、软件、更新、下载四页大标题统一到同一水平线，切换页面标题不再跳动\n- 底部「源管理」改名为「软件源」\n- 软件源页 + 号移到「编辑」右边，页面整体上提",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1922693,
+      "size": 1921557,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
