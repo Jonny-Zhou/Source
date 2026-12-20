@@ -322,11 +322,17 @@ struct TabRetapScrollModifier: ViewModifier {
                     // safe-area inset, so track the maximum
                     // seen as the at-top baseline; scrolling
                     // only ever pushes the anchor below it.
+                    // The baseline is re-learned after every
+                    // scroll-to-top (see below), so a rotation
+                    // that lowers the resting position cannot
+                    // strand the at-top test (1.0.51).
                     content
                         .coordinateSpace(name: TabScrollAnchor.scrollSpace)
                         .onPreferenceChange(ScrollTopPreferenceKey.self) { minY in
-                            if minY > topBaseline { topBaseline = minY }
-                            isAtTop = minY >= topBaseline - 2
+                            let baseline = max(topBaseline, minY)
+                            if baseline != topBaseline { topBaseline = baseline }
+                            let atTop = minY >= baseline - 2
+                            if atTop != isAtTop { isAtTop = atTop }
                         }
                 }
             }
@@ -339,6 +345,14 @@ struct TabRetapScrollModifier: ViewModifier {
                         proxy.scrollTo(TabScrollAnchor.top, anchor: .top)
                     }
                     isAtTop = true
+                    // iOS 17 fallback: re-learn the at-top
+                    // baseline from the anchor's resting
+                    // position after this scroll, so rotating
+                    // (which moves the resting position) can
+                    // never leave pop-to-root unreachable.
+                    // Unused on iOS 18+, which reads scroll
+                    // geometry directly.
+                    topBaseline = 0
                 }
             }
         }

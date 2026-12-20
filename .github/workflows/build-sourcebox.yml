@@ -107,6 +107,9 @@ jobs:
           BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
           echo "version=$VERSION build=$BUILD bundle=$BID"
           [ "$BID" = "com.jonny.sourcebox" ] || { echo "::error::Unexpected bundle ID $BID"; exit 1; }
+          MINOS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
+          echo "MinimumOSVersion=$MINOS"
+          [ "$MINOS" = "17.0" ] || { echo "::error::MinimumOSVersion is $MINOS, expected 17.0 (iOS 17 floor, Jonny 2026-12-20)"; exit 1; }
           DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
           [ "$DISPLAY_NAME" = "SourceBox" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }
