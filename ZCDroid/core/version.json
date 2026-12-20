@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.23",
+  "latest": "1.0.24",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,17 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "25",
+      "date": "2026-12-20T16:18:15+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.24/ZCDroid-1.0.24.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "更新时间：2026-12-20 16:18\n\n修复：\n- 修复 1.0.23 所有安卓应用黑屏回桌面的回归：JNI 注册回写 ART 结构头时不再提前初始化类，恢复与真机一致的注册语义（此前核心类在注册阶段被提前初始化、因后续库的原生方法尚未注册而初始化失败，启动随即崩溃）。\n- 动态代理方法分发防串：合成方法的结构头索引改为唯一值，解析结果与目标方法不一致时回落到目标方法本身，代理调用不再串到同类的其他方法。\n- ART 库面文件写入增加失败原因日志与临时目录回退，写入失败不再锁死，hook 框架的 ART 符号面恢复可用。\n\n更新：\n- 保留 1.0.23 全部更新：ART 结构头与 libart 符号面、单表同源设备画像、MediaPlayer 硬解与 MediaCodec 补强、ES 文件浏览器密度与白条修复、微信与 MT管理器的兼容补强、未实现聚合日志。\n\n含 1.0.22 全部内容：微信 Matrix 初始化停滞修复与定位、虚拟文件 dup 共享、native 停滞看门狗。",
+      "patches": [],
+      "sha256": "1a1ea799db55e5b279c439ba519f215dc4fe8487345c668ee598bb8173e7d2cc",
+      "size": 55119387,
+      "version": "1.0.24"
+    },
     {
       "build": "24",
       "date": "2026-12-20T15:26:13+08:00",
