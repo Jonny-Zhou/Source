@@ -16,6 +16,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.9",
+          "buildVersion": "17",
+          "date": "2026-12-20T07:51:33Z",
+          "localizedDescription": "更新时间：2026-12-20 15:47\n更新：\n- 解析规则可远程更新：平台接口、签名参数、页面标记抽成规则表，平台改规则不用发新版\n- 启动与解析前自动拉取最新规则，失败用内置规则兜底\n- 设置新增解析规则版本显示与手动更新",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 860373,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.8",
           "buildVersion": "16",
           "date": "2026-12-20T07:43:59Z",
@@ -286,11 +303,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.8",
-      "versionDate": "2026-12-20T07:43:59Z",
-      "versionDescription": "更新时间：2026-12-20 15:41\n更新：\n- 主页保存文件卡片新增「支持解析」平台标签行（应用图标+名称）：抖音、快手、小红书、B站、微博、X、Instagram、西瓜、微视、YouTube（实验性）",
+      "version": "1.4.9",
+      "versionDate": "2026-12-20T07:51:33Z",
+      "versionDescription": "更新时间：2026-12-20 15:47\n更新：\n- 解析规则可远程更新：平台接口、签名参数、页面标记抽成规则表，平台改规则不用发新版\n- 启动与解析前自动拉取最新规则，失败用内置规则兜底\n- 设置新增解析规则版本显示与手动更新",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 830040,
+      "size": 860373,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     }
   ],
