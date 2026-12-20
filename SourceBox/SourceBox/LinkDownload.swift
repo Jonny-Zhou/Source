@@ -32,7 +32,7 @@ enum LinkError: Error {
         case .unsupportedScheme(let scheme):
             return "不支持 \(scheme):// 链接，请粘贴 http(s) IPA 直链"
         case .looksLikeSource:
-            return "这是软件源链接，不是 IPA。请到「源管理」里添加这个源"
+            return "这是软件源链接，不是 IPA。请到「软件源」里添加这个源"
         case .manifestFailed(let message):
             return "安装清单解析失败：\(message)"
         }

@@ -43,7 +43,7 @@ struct AppsView: View {
     private var emptyMessage: String {
         if !searchText.isEmpty { return "换个关键词试试" }
         if selectedSourceID != nil { return "该源暂无可显示的软件" }
-        return "先在源管理里添加并刷新软件源"
+        return "先在软件源里添加并刷新软件源"
     }
 
     private func recomputeFiltered() async {

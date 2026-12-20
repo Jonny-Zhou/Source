@@ -7,42 +7,49 @@ import SwiftUI
 /// The token lives only in this device's Keychain.
 struct GitHubUpdateToggle: View {
     @EnvironmentObject private var store: SourceStore
+
+    var body: some View {
+        Button {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                store.githubUpdatesEnabled.toggle()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(store.githubUpdatesEnabled ? Color.white : Color.secondary.opacity(0.6))
+                    .frame(width: 7, height: 7)
+                Text("GitHub更新")
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .foregroundStyle(store.githubUpdatesEnabled ? Color.white : Color.secondary)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(
+                store.githubUpdatesEnabled ? Color.green : Color.primary.opacity(0.08),
+                in: Capsule()
+            )
+            .overlay {
+                Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Token status row under the Updates title (1.0.56: moved out of
+/// the header so the header row stays 42pt and the 更新 title
+/// aligns with the other three pages).
+struct GitHubTokenRow: View {
     @State private var tokenPresent = GitHubTokenStore.hasToken
     @State private var showTokenEditor = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                    store.githubUpdatesEnabled.toggle()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(store.githubUpdatesEnabled ? Color.white : Color.secondary.opacity(0.6))
-                        .frame(width: 7, height: 7)
-                    Text("GitHub更新")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                .foregroundStyle(store.githubUpdatesEnabled ? Color.white : Color.secondary)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .background(
-                    store.githubUpdatesEnabled ? Color.green : Color.primary.opacity(0.08),
-                    in: Capsule()
-                )
-                .overlay {
-                    Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
-                }
+        tokenRow
+            .sheet(isPresented: $showTokenEditor, onDismiss: {
+                tokenPresent = GitHubTokenStore.hasToken
+            }) {
+                GitHubTokenEditor()
             }
-            .buttonStyle(.plain)
-            tokenRow
-        }
-        .sheet(isPresented: $showTokenEditor, onDismiss: {
-            tokenPresent = GitHubTokenStore.hasToken
-        }) {
-            GitHubTokenEditor()
-        }
     }
 
     private var tokenRow: some View {
@@ -153,6 +160,11 @@ struct UpdatesView: View {
                     }) {
                         LayoutToggleButton()
                     }
+                    // 1.0.56: Token row lives below the title now.
+                    // Stacked under the GitHub capsule inside the
+                    // header it made the header row taller and
+                    // pushed this page's title below the others'.
+                    GitHubTokenRow()
                     if store.githubChecking {
                         HStack(spacing: 8) {
                             ProgressView()

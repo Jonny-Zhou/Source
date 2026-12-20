@@ -42,11 +42,11 @@ struct SourcesView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 header
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 7, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 5, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 if store.records.isEmpty {
-                    EmptyStateView(symbol: "books.vertical", title: "还没有软件源", message: "点左上角 + 添加一个 AltSource 源地址")
+                    EmptyStateView(symbol: "books.vertical", title: "还没有软件源", message: "点右上角 + 添加一个 AltSource 源地址")
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 7, trailing: 16))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -153,8 +153,25 @@ struct SourcesView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
+        // 1.0.56: shared PageHeader so the 软件源 title sits on
+        // the same baseline as the other three pages. The old
+        // hand-rolled header carried a "SourceBox" subtitle line
+        // that pushed this title ~24pt below the others; dropping
+        // it also raises the whole page. The + menu moves to the
+        // right of 编辑 (independent circle next to the capsule).
+        // PageHeader's -12 top padding cancels ScrollView stack
+        // spacing; this page is a List with no such spacing, so
+        // +12 restores the shared start line (safeTop+1).
+        PageHeader(title: "软件源") {
+            HStack(spacing: 10) {
+                Button(editMode == .active ? "完成" : "编辑") {
+                    toggleEditMode()
+                }
+                .font(.system(size: 16, weight: .medium))
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .compatGlass(in: Capsule())
+                .buttonStyle(.plain)
                 Menu {
                     Button {
                         showAdd = true
@@ -181,33 +198,14 @@ struct SourcesView: View {
                     }
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 20, weight: .medium))
-                        .frame(width: 46, height: 46)
+                        .font(.system(size: 18, weight: .medium))
+                        .frame(width: 42, height: 42)
                         .compatGlass(in: Circle())
                 }
                 .buttonStyle(.plain)
-                Spacer()
-                Button(editMode == .active ? "完成" : "编辑") {
-                    toggleEditMode()
-                }
-                .font(.system(size: 16, weight: .medium))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .compatGlass(in: Capsule())
-                .buttonStyle(.plain)
             }
-            Text("SourceBox")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color(red: 0.0, green: 0.48, blue: 0.52))
-                .padding(.top, 4)
-                .wallpaperReadableText()
-            Text("软件源")
-                .font(.system(size: 38, weight: .bold))
-                .wallpaperReadableText()
         }
-        // Button row sits on the same line as the detail page's
-        // back-button row (safeTop…safeTop+43).
-        .padding(.top, 0)
+        .padding(.top, 12)
     }
 
     // MARK: Host source import

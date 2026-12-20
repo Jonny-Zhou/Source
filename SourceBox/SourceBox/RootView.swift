@@ -8,7 +8,7 @@ enum SourceBoxTab: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .sources: return "源管理"
+        case .sources: return "软件源"
         case .apps: return "软件"
         case .updates: return "更新"
         case .downloads: return "下载"

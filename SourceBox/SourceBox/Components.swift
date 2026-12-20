@@ -943,6 +943,14 @@ struct SortToggleButton: View {
 /// higher than the first cut. The -12 top padding cancels the
 /// TabTopAnchor (1pt) + stack spacing (12) that precede the header
 /// in each page's VStack.
+///
+/// 1.0.56: the button row is a FIXED 42pt height (was minHeight).
+/// Leading/trailing content taller than the row (the Updates
+/// page's GitHub capsule + Token stack) used to push that page's
+/// title below the other pages'. With the row locked, every
+/// page's title glyph top lands at safeTop+59 and the baseline
+/// matches across all four tabs. Header content must fit 42pt;
+/// anything taller goes below the title as page content.
 struct PageHeader<Leading: View, Trailing: View>: View {
     var title: String
     @ViewBuilder var leading: () -> Leading
@@ -950,12 +958,12 @@ struct PageHeader<Leading: View, Trailing: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 leading()
                 Spacer()
                 trailing()
             }
-            .frame(minHeight: 42)
+            .frame(height: 42)
             Text(title)
                 .font(.system(size: 38, weight: .bold))
                 .wallpaperReadableText()
