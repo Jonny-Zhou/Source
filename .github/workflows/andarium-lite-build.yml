@@ -273,6 +273,7 @@ jobs:
           PY
           )
           NOTES=$(cat <<EOF
+          更新版本：1.3
           更新时间：$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')
           $SIZE_LINE
 
