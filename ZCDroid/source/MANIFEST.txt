@@ -1,5 +1,5 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ f08b6d1，核心 1.0.33）
-# 共 3792 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 598a577，核心 1.0.34）
+# 共 3794 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
   .github/ISSUE_TEMPLATE/3-feature.yml
@@ -2823,7 +2823,7 @@
   src/java-framework/src/android/graphics/Region.java
 * src/java-framework/src/android/graphics/RenderNode.java
   src/java-framework/src/android/graphics/Shader.java
-  src/java-framework/src/android/graphics/SurfaceTexture.java
+* src/java-framework/src/android/graphics/SurfaceTexture.java
   src/java-framework/src/android/graphics/SweepGradient.java
 * src/java-framework/src/android/graphics/Typeface.java
   src/java-framework/src/android/graphics/Xfermode.java
@@ -3266,7 +3266,7 @@
   src/java-framework/src/android/view/ViewStub.java
 * src/java-framework/src/android/view/ViewTreeObserver.java
 * src/java-framework/src/android/view/Window.java
-  src/java-framework/src/android/view/WindowInsets.java
+* src/java-framework/src/android/view/WindowInsets.java
   src/java-framework/src/android/view/WindowInsetsController.java
   src/java-framework/src/android/view/WindowManager.java
 * src/java-framework/src/android/view/WindowManagerGlobal.java
@@ -3419,7 +3419,7 @@
   src/java-framework/src/android/widget/Toast.java
   src/java-framework/src/android/widget/ToggleButton.java
   src/java-framework/src/android/widget/Toolbar.java
-  src/java-framework/src/android/widget/VideoView.java
+* src/java-framework/src/android/widget/VideoView.java
   src/java-framework/src/android/widget/ViewAnimator.java
   src/java-framework/src/android/widget/ViewFlipper.java
   src/java-framework/src/android/widget/ViewSwitcher.java
@@ -3435,7 +3435,7 @@
 * src/java-framework/src/husk/ArchiveResources.java
   src/java-framework/src/husk/Audio.java
   src/java-framework/src/husk/BackDispatcher.java
-  src/java-framework/src/husk/Broadcasts.java
+* src/java-framework/src/husk/Broadcasts.java
 * src/java-framework/src/husk/ContextImpl.java
 * src/java-framework/src/husk/DecorView.java
   src/java-framework/src/husk/Documents.java
@@ -3458,13 +3458,14 @@
   src/java-framework/src/husk/ResInflate.java
   src/java-framework/src/husk/S.java
   src/java-framework/src/husk/Sensors.java
-  src/java-framework/src/husk/Services.java
+* src/java-framework/src/husk/Services.java
   src/java-framework/src/husk/SimpleActionBar.java
   src/java-framework/src/husk/SplashScreens.java
   src/java-framework/src/husk/Sqlite.java
   src/java-framework/src/husk/StubCreator.java
   src/java-framework/src/husk/TextRuns.java
   src/java-framework/src/husk/ToolbarActionBar.java
+* src/java-framework/src/husk/VideoDemuxer.java
 * src/java-framework/src/husk/ViewRoot.java
   src/java-framework/src/husk/Web.java
   src/java-framework/src/javax/microedition/khronos/egl/EGL.java
@@ -3534,14 +3535,14 @@
   src/translation-layer-next/husk-tl-aot.c
   src/translation-layer-next/husk-tl-aot.h
 * src/translation-layer-next/husk-tl-arm32.c
-  src/translation-layer-next/husk-tl-arm32.h
+* src/translation-layer-next/husk-tl-arm32.h
 * src/translation-layer-next/husk-tl-art.c
 * src/translation-layer-next/husk-tl-art.h
   src/translation-layer-next/husk-tl-audio.c
   src/translation-layer-next/husk-tl-audio.h
   src/translation-layer-next/husk-tl-binder.c
   src/translation-layer-next/husk-tl-binder.h
-  src/translation-layer-next/husk-tl-bionic-cxx.c
+* src/translation-layer-next/husk-tl-bionic-cxx.c
 * src/translation-layer-next/husk-tl-bionic-io.c
 * src/translation-layer-next/husk-tl-bionic-ldbl.c
 * src/translation-layer-next/husk-tl-bionic-ndk.c
@@ -3631,7 +3632,7 @@
   src/translation-layer-next/husk-tl-jni-tls.c
   src/translation-layer-next/husk-tl-jni-ue4.c
 * src/translation-layer-next/husk-tl-jni.c
-  src/translation-layer-next/husk-tl-jni.h
+* src/translation-layer-next/husk-tl-jni.h
 * src/translation-layer-next/husk-tl-ld.c
 * src/translation-layer-next/husk-tl-ld.h
 * src/translation-layer-next/husk-tl-nativeactivity.c
@@ -3791,4 +3792,5 @@
 * verify131.py
 * verify132.py
 * verify133.py
+* verify134.py
 * zcdroid-notes.md

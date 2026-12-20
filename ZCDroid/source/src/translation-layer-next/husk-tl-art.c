@@ -840,6 +840,13 @@ static void art_unregister_native_classlinker(void *self, void *thread, tl_art_m
 static void art_unregister_native_method(tl_art_method *h) { tl_art_unregister_native(h); }
 static void art_unregister_native_mirror(tl_art_method *h, void *thread) { (void)thread; tl_art_unregister_native(h); }
 
+/* ThreadList::SuspendAll/ResumeAll (crash/ANR monitors resolve these by
+   name through art_sym-style lookup; missing symbols made NPTH's thread
+   dump give up). There is no stop-the-world here -- guest threads are
+   host threads the monitor reads unsuspended, as its signal-attack
+   fallback already does -- so these report the suspend as done. */
+static void art_threadlist_suspend_all(void *self, const char *cause) { (void)self; (void)cause; }
+static void art_threadlist_resume_all(void *self) { (void)self; }
 static void *art_scoped_suspend_all_ctor(void *self, const char *cause, bool long_suspend)
 {
     (void)cause; (void)long_suspend;
@@ -995,15 +1002,34 @@ static void *art_dexloader_open_common(const uint8_t *base, const uint8_t *data,
     return r;
 }
 static int art_dbg_is_debugger_active(void) { return 0; }
-/* JavaVMExt::VisitRoots: shells scan roots for classes. Walking
-   our mirrors would hand guest code host object layouts it cannot
-   read; report the visit as done and log it so a shell that then
-   fails leaves a trace. */
+/* JavaVMExt::VisitRoots: shells scan the roots for classes (a packer
+   shell looks for its own Application/ClassLoader this way). Visit
+   every materialised class mirror as a class-linker root: the slot
+   holds the mirror's compressed reference, the same form ArtMethod
+   headers carry and our mirror HLE (GetDescriptor and friends)
+   accepts back. RootVisitor's first vtable slot is VisitRoot
+   (ObjPtr<Object>* root, const RootInfo& info). */
+typedef void (*root_visit_fn)(void *visitor, uint32_t *root, const void *info);
+struct visit_ctx { root_visit_fn fn; void *visitor; int n; };
+static void visit_one_mirror(jobj *mirror, void *user)
+{
+    struct visit_ctx *ctx = user;
+    uint32_t slot = tl_compress(mirror);
+    if (!slot) return;
+    /* RootInfo: type first (kRootClassLinkerClasses), the rest zeroed */
+    static const uint32_t info[16] = { 15 };
+    ctx->fn(ctx->visitor, &slot, info);
+    ctx->n++;
+}
 static void art_vmext_visit_roots(void *self, void *visitor)
 {
-    (void)self; (void)visitor;
-    static int said;
-    if (!said) { said = 1; tl_log_line("art: JavaVMExt::VisitRoots visited no roots (guest layouts differ)"); }
+    (void)self;
+    if (!visitor) return;
+    void **vtable = *(void ***)visitor;
+    if (!vtable || !vtable[0]) return;
+    struct visit_ctx ctx = { (root_visit_fn)vtable[0], visitor, 0 };
+    tl_jni_visit_class_mirrors(visit_one_mirror, &ctx);
+    tl_log_line("art: JavaVMExt::VisitRoots visited %d class roots", ctx.n);
 }
 /* dexFindClass(const DexFile*, const char* descriptor): the
    class_def_item for the descriptor in our wrapped dex, or NULL. */
@@ -1087,6 +1113,10 @@ static const art_sym k_art_syms[] = {
     { "_ZN3art11ClassLinker16UnregisterNativeEPNS_6ThreadEPNS_9ArtMethodE", (void *)art_unregister_native_classlinker, false },
     { "_ZN3art9ArtMethod16UnregisterNativeEv", (void *)art_unregister_native_method, false },
     { "_ZN3art6mirror9ArtMethod16UnregisterNativeEPNS_6ThreadE", (void *)art_unregister_native_mirror, false },
+    { "_ZN3art10ThreadList10SuspendAllEv", (void *)art_threadlist_suspend_all, false },
+    { "_ZN3art10ThreadList10SuspendAllEPKc", (void *)art_threadlist_suspend_all, false },
+    { "_ZN3art10ThreadList10SuspendAllEPKcb", (void *)art_threadlist_suspend_all, false },
+    { "_ZN3art10ThreadList9ResumeAllEv", (void *)art_threadlist_resume_all, false },
     { "_ZN3art16ScopedSuspendAllC1EPKcb", (void *)art_scoped_suspend_all_ctor, false },
     { "_ZN3art16ScopedSuspendAllC2EPKcb", (void *)art_scoped_suspend_all_ctor, false },
     { "_ZN3art16ScopedSuspendAllD1Ev", (void *)art_scoped_suspend_all_dtor, false },
@@ -1167,6 +1197,10 @@ const tl_bionic_entry tl_tab_art[] = {
     { "_ZN3art11ClassLinker16UnregisterNativeEPNS_6ThreadEPNS_9ArtMethodE", (void *)art_unregister_native_classlinker },
     { "_ZN3art9ArtMethod16UnregisterNativeEv", (void *)art_unregister_native_method },
     { "_ZN3art6mirror9ArtMethod16UnregisterNativeEPNS_6ThreadE", (void *)art_unregister_native_mirror },
+    { "_ZN3art10ThreadList10SuspendAllEv", (void *)art_threadlist_suspend_all },
+    { "_ZN3art10ThreadList10SuspendAllEPKc", (void *)art_threadlist_suspend_all },
+    { "_ZN3art10ThreadList10SuspendAllEPKcb", (void *)art_threadlist_suspend_all },
+    { "_ZN3art10ThreadList9ResumeAllEv", (void *)art_threadlist_resume_all },
     { "_ZN3art16ScopedSuspendAllC1EPKcb", (void *)art_scoped_suspend_all_ctor },
     { "_ZN3art16ScopedSuspendAllC2EPKcb", (void *)art_scoped_suspend_all_ctor },
     { "_ZN3art16ScopedSuspendAllD1Ev", (void *)art_scoped_suspend_all_dtor },
