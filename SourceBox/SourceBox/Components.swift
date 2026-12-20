@@ -968,10 +968,11 @@ struct PageHeader<Leading: View, Trailing: View, TitleTrailing: View>: View {
             .frame(height: 42)
             // 1.0.66: optional control on the title line itself,
             // pinned to the far right (the 软件 page's multi-select
-            // toggle). The 42pt control stays under the 38pt
-            // title's line height, so the header height — and the
-            // first content block — does not move.
-            HStack(alignment: .center, spacing: 10) {
+            // toggle), bottom-aligned with the title. The 42pt
+            // control stays under the 38pt title's line height,
+            // so the header height — and the first content
+            // block — does not move.
+            HStack(alignment: .bottom, spacing: 10) {
                 Text(title)
                     .font(.system(size: 38, weight: .bold))
                     .wallpaperReadableText()

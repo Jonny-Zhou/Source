@@ -74,20 +74,28 @@ struct AppsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     TabTopAnchor()
                     PageHeader(title: "软件", titleTrailing: {
-                        // 1.0.66: multi-select is a checkmark-circle
-                        // icon button on the title line's far right
-                        // (filled while selecting); sort/layout stay
-                        // in the top button row.
+                        // 1.0.66: multi-select is a plain circle
+                        // symbol on the title line's far right —
+                        // regular stroke, no glass/border backing
+                        // (Jonny 07:44 CST, preview v2 A). Filled
+                        // check while selecting. The 42pt frame is
+                        // the tap target; the 20pt glyph sits 2pt
+                        // low so its bottom edge aligns with the
+                        // title glyphs' bottom (38pt text descender
+                        // space ≈ 9pt below the baseline).
                         Button {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 selecting.toggle()
                                 if !selecting { selectedIDs.removeAll() }
                             }
                         } label: {
-                            Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
-                                .font(.system(size: 17, weight: .medium))
+                            Image(systemName: selecting ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 20, weight: .regular))
+                                .foregroundStyle(.primary)
+                                .wallpaperReadableText()
                                 .frame(width: 42, height: 42)
-                                .wallpaperSurface(Circle())
+                                .offset(y: 2)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(selecting ? "完成" : "多选")
