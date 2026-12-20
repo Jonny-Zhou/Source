@@ -1,6 +1,6 @@
 # ZC Droid core: stage assets from the official Husk IPA, rebuild the Java
-# framework dex, build the ZCDroid target, and publish ZCDroid-1.0.32.ipa as
-# the zcdroid-1.0.32 release. See scripts/zcdroid_stage.sh and
+# framework dex, build the ZCDroid target, and publish ZCDroid-1.0.34.ipa as
+# the zcdroid-1.0.34 release. See scripts/zcdroid_stage.sh and
 # scripts/zcdroid_package.sh for the steps and the build report.
 name: ZC Droid core
 
@@ -87,12 +87,12 @@ jobs:
           fi
 
       - name: Package IPA
-        run: bash scripts/zcdroid_package.sh "$GITHUB_WORKSPACE/build/zcdroid-dd" "$GITHUB_WORKSPACE/ZCDroid-1.0.32.ipa"
+        run: bash scripts/zcdroid_package.sh "$GITHUB_WORKSPACE/build/zcdroid-dd" "$GITHUB_WORKSPACE/ZCDroid-1.0.34.ipa"
 
       - name: Build report summary
         run: |
           {
-            echo "## ZC Droid core 1.0.32 build report"
+            echo "## ZC Droid core 1.0.34 build report"
             echo '```'
             cat build/zcdroid-report.txt
             echo '```'
@@ -102,26 +102,28 @@ jobs:
         run: |
           python3 - <<'PY'
           report = open("build/zcdroid-report.txt").read()
-          notes = f"""更新时间：2026-12-20 22:53
+          notes = f"""更新版本：1.0.34
+          更新时间：2026-12-21 04:12
 
-          ZC Droid 安卓转译核心 1.0.32（ZC 客体包，com.jonny.zcdroid）。
+          ZC Droid 安卓转译核心 1.0.34（ZC 客体包，com.jonny.zcdroid）。
 
-          修复（1.0.31 真机反馈轮：奶牛/计算器/CarMore/豌豆荚/系统设置/MarcoTV/MT/OneApp/微信/myDV/TV 应用逐项定位）：
-          - 横屏拉伸与黑屏有声（计算器、myDV、TV 应用同源）：旋转重建的呈现表面误入离屏合成分支，画面永远停在旋转前一帧被拉伸。现呈现表面专用创建，旋转后正确重排并呈现。
-          - 横屏双转（CarMore）：宿主与核心各转一次叠加成两次。现旋转只有一个权威：场景已转时核心正立呈现，不再叠加。
-          - 旋转后触摸断开：横→竖后所有应用点不动的根源是触摸指针表残留与取消事件误报。旋转时重注册输入、重算坐标变换，丢失的抬起事件自愈恢复；连转多次触摸保持可用。
-          - TV 应用触摸映射：电视模式下点按移动焦点、再次点按确认，滑动发方向键，长按返回，TV 应用可直接触摸操作。
-          - 弹窗被导航栏遮挡（豌豆荚同意按钮点不到）：对话框按可用区（扣除底部导航栏）测量与放置，按钮不再落到栏下。
-          - 竖屏顶部安全区：内容不再被状态栏压住（顶部内边距按状态栏实际高度兜底）。
-          - 系统设置类应用闪退：打开系统设置页的请求改为打开核心内建设置页，不再因无处可去而退出。
-          - 奶牛仍卡启动：32 位解释器控制流两处确定性错误（导入调用与寄存器间接调用返回时不恢复 Thumb 状态）已修；longjmp 同步修正；GL 渲染改为表面就绪后才启动（消除 0×0 尺寸竞态）；优先选 ES1 可渲染配置、上下文创建失败自动重试、GL 入口解析缓存；JNI 入口调用预算放宽到 180 秒并加进度日志；互斥锁阻塞时释放解释器锁；LDREX/STREX/SWP 原子指令补齐解码。
-          - MT 管理器闪退：类索引读写锁与启动计数竞态、归档包扫描异常防护与缓存上限、类初始化环误判、签名缓存单指针发布、预热失败可重试、应用互跳只认显式目标。
-          - 微信黑屏闪退（真机日志定位）：64 位应用里误加载 32 位 libmmkv.so 被解释器接管后跑飞。现按真机 bionic 行为拒绝 64 位应用中的 32 位库，让应用回退其 64 位库；同时 32 位解释器补齐 MMKV 所需的 mmap/文件锁/目录/syscall/fortify 等真实实现，批量拷贝加边界钳制。
-          - OneApp（加固壳+Flutter 混合）启动面：补 ART DexFileLoader 与 libdexfile、JNI DefineClass、旧版 DexPathList 元素构造、Context/Resources/AssetManager 的壳反射面、原生库目录按 arm64 形状报告。
-          - 应用名称语言：资源表按简繁脚本匹配（zh-Hans/zh-Hant 不再混选）。
+          修复：
+          - 返回键退出：应用在根界面按返回结束时干净退出回桌面，不再弹出「应用已退出」失败窗。
+          - 隐藏状态栏后内容铺开：系统栏按单栏计算内边距，只藏状态栏时顶部空间立即让出；横屏沉浸与顶部白条随之消除。
+          - 安全区跟随：启动即下发安全区（首帧弹窗不再压住底部按钮）、横屏刘海两侧安全区补齐、稳定内边距与栏可见性如实上报。
+          - 旋转不再丢状态：配置变化重建时保存并恢复界面层级与应用状态（计算器类应用旋转后内容保留）；被遮挡的界面回来时按新配置重建。
+          - 对话框尺寸：浮动窗口按内容包裹，不再被撑到屏幕三分之一高；底部弹层按钮不再落入导航栏区域。
+          - 旋转呈现去抖：转向过程中的中间尺寸不再逐个生效，表面只转一次，内边距不再毫秒级翻转；传感器横屏加迟滞，平放不再反复翻面。
+          - 分辨率与密度统一：固定原生 3 倍渲染（1290×2796、480dpi、430×932dp），Java 与原生两条上报路径口径一致；物理 ppi 如实上报。
+          - 视频：系统播放器拒绝的格式（原始 TS 流、部分 HLS、MP4）改走核心解复用+硬解回退；原生 AMediaCodec 接口补齐（原生播放器可硬解）；AC3/EAC3 音轨支持；视频按宽高比等比呈现不再拉伸压缩。
+          - 全屏与方向：传感器/全传感器/未指定/锁定等方向请求完整生效，播放器进出全屏不再卡死；应用隐藏系统栏时通知宿主同步隐藏其导航栏；启动早期隐藏系统栏的请求不再丢失。
+          - 原生图形竞态：原生 EGL 建面等待合成器就绪（修复某模拟器应用闪退）；窗口尺寸变化后原生窗口与合成面同步重建（修复旋转后画面压缩）；零尺寸建面改为拒绝等待。
+          - 启动闪退簇：应用读取自身库文件时拿到真实字节（不再是空占位文件，自检类应用不再误判被篡改而自杀）；库路径在 maps 与 dl_iterate_phdr 中统一为安卓形态；异进程 Provider 改为首次使用时才创建（不再在主进程拉起整套内核）；服务绑定失败必回空绑定（IPC 客户端不再无限等待）；隔离进程服务干净降级；系统广播异常不再穿透主线程；fd 方式加载库（android_dlopen_ext）补齐；壳扫描类根（VisitRoots）补齐。
+          - 实时信号补齐：34-64 号实时信号以软件队列承载（sigaction/pthread_kill/tgkill/sigqueue/sigwait 全通），崩溃监控的信号攻击与阻塞线程中断不再失败，线程级定向与屏蔽语义如实。
+          - 32 位游戏预加载：首帧看门狗认解释器进度为存活信号，预加载资源期间不再误判卡死；解释器内存访问与对象句柄转换提速。
+          - 性能：扫描缓存不再随核心版本失效、按最近使用淘汰（更新核心后打开不再普遍变慢）；类索引查找改为无锁快路径；库文件卫生检查加标记、未变跳过；资源查找加备忘；重资源类改为首次使用时初始化；视频帧呈现去掉整帧回拷。
 
-          说明：Kiwi 等 Chromium 多进程浏览器仍不支持（需多进程架构，非本版可修）；CarMore 界面偏大是其车机界面按更高高度设计，核心报告的分辨率与密度已核对正确。
-          注意：本版未经真机测试（CI 构建通过，需 ZC 真机验证）；回滚 1.0.31/1.0.30/1.0.28 保留，1.0.29 已知卡启动请勿停留。
+          说明：本版为 1.0.33 真机测试轮的集中修复。注意：本版未经真机测试（CI 构建通过，需 ZC 真机验证）；回滚 1.0.33/1.0.32/1.0.31/1.0.30/1.0.28 保留，1.0.29 已知卡启动请勿停留。
 
           构建报告：
           ```
@@ -165,29 +167,35 @@ jobs:
           else:
               size_line = f"文件大小：{size/1000000:.1f} MB"
           lines = open("notes.md").read().split("\n")
-          if len(lines) > 1 and lines[1].startswith("文件大小："):
-              lines[1] = size_line
+          # 更新版本行（Jonny 2026-12-21）：首行 更新版本：X.Y.Z，次行更新时间，第三行文件大小
+          _ver = cur_tag.replace("zcdroid-", "")
+          if lines and lines[0].startswith("更新版本："):
+              lines[0] = f"更新版本：{_ver}"
           else:
-              lines.insert(1, size_line)
+              lines.insert(0, f"更新版本：{_ver}")
+          if len(lines) > 2 and lines[2].startswith("文件大小："):
+              lines[2] = size_line
+          else:
+              lines.insert(2, size_line)
           open("notes.md", "w").write("\n".join(lines))
           print(size_line)
           PY
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ZCDroid-1.0.32
+          name: ZCDroid-1.0.34
           path: |
-            ZCDroid-1.0.32.ipa
+            ZCDroid-1.0.34.ipa
             build/zcdroid-report.txt
             build/zcdroid-version.json
 
-      - name: Publish GitHub release zcdroid-1.0.32
+      - name: Publish GitHub release zcdroid-1.0.34
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view zcdroid-1.0.32 >/dev/null 2>&1; then
-            gh release create zcdroid-1.0.32 --title "ZC Droid core 1.0.32" --notes-file notes.md
+          if ! gh release view zcdroid-1.0.34 >/dev/null 2>&1; then
+            gh release create zcdroid-1.0.34 --title "ZC Droid core 1.0.34" --notes-file notes.md
           fi
-          gh release upload zcdroid-1.0.32 ZCDroid-1.0.32.ipa build/zcdroid-report.txt --clobber
-          gh release edit zcdroid-1.0.32 --notes-file notes.md
-          gh release view zcdroid-1.0.32 --json url,assets
+          gh release upload zcdroid-1.0.34 ZCDroid-1.0.34.ipa build/zcdroid-report.txt --clobber
+          gh release edit zcdroid-1.0.34 --notes-file notes.md
+          gh release view zcdroid-1.0.34 --json url,assets
