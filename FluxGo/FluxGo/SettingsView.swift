@@ -106,7 +106,7 @@ struct SettingsView: View {
                 .padding(.vertical, 4)
             }
 
-            Section("存储") {
+            Section("存储与关于") {
                 settingRow(icon: "folder.fill", color: .orange, title: "已完成文件") {
                     Text(Format.bytes(completedBytes)).foregroundStyle(.secondary)
                 }
@@ -118,9 +118,6 @@ struct SettingsView: View {
                 } label: {
                     settingLabel(icon: "trash.fill", color: .red, title: "清除未完成缓存")
                 }
-            }
-
-            Section("诊断") {
                 Button {
                     let log = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                         .appending(path: "Logs/FluxGo.log")
@@ -130,13 +127,10 @@ struct SettingsView: View {
                 } label: {
                     settingLabel(icon: "doc.text.magnifyingglass", color: .teal, title: "分享日志")
                 }
-            }
-
-            Section("关于") {
                 settingRow(icon: "info.circle.fill", color: .blue, title: "版本") {
                     Text(versionText).foregroundStyle(.secondary)
                 }
-                Text("FluxGo 是专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接并解析出真实下载地址。下载引擎与 zContainer / SourceBox 共用同一套方案。")
+                Text("FluxGo 是专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接、发现页面媒体资源并解析出真实下载地址；抖音、快手、小红书、哔哩哔哩、微博、X、Instagram、西瓜、微视、YouTube 链接可直接解析下载。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

@@ -78,6 +78,7 @@ enum FileKind: String, CaseIterable, Identifiable {
 /// opens the browser so nothing is lost.
 enum LinkRoute {
     case douyin
+    case media
     case download
     case browse
     case probe
@@ -96,6 +97,7 @@ enum SmartRouter {
 
     static func classify(_ url: URL) -> LinkRoute {
         if DouyinLink.isDouyin(url) { return .douyin }
+        if MediaPlatform.detect(url) != nil { return .media }
         let scheme = url.scheme?.lowercased() ?? ""
         // itms-services must go through the browser's OTA
         // interception to become a real download.

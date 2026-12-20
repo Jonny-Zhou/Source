@@ -159,8 +159,7 @@ struct DownloadsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                SpeedCard()
-                linkInput
+                heroCard
                 if let candidate = clipboardCandidate {
                     clipboardBanner(candidate)
                 }
@@ -176,11 +175,15 @@ struct DownloadsView: View {
                         groupSection(group)
                     }
                     CompletedFilesSection(kindFilter: kindFilter)
+                    SpeedCard()
                 }
             }
             .padding(.horizontal, 14)
             .padding(.top, 6)
             .padding(.bottom, 16)
+        }
+        .sheet(item: $manager.pendingResolution) { pending in
+            ResolutionPicker(pending: pending)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("FluxGo")
@@ -229,13 +232,45 @@ struct DownloadsView: View {
 
     // MARK: Pieces
 
-    private var linkInput: some View {
-        HStack(spacing: 8) {
+    /// Hero input card: brand row, supported-format
+    /// chips, link field and the paste-and-go button.
+    /// Same smart routing underneath — presentation only.
+    private var heroCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color.accentColor)
+                    .frame(width: 52, height: 52)
+                    .overlay {
+                        Image(systemName: "arrow.down")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("保存文件")
+                        .font(.title3.weight(.bold))
+                    Text("粘贴直链、网页或平台链接，自动识别")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            HStack(spacing: 6) {
+                ForEach(["IPA", "APK", "MP4", "MP3", "PDF", "ZIP"], id: \.self) { fmt in
+                    Text(fmt)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
+                }
+                Spacer()
+            }
             HStack(spacing: 6) {
                 Image(systemName: "link")
                     .foregroundStyle(.secondary)
                     .font(.footnote)
-                TextField("粘贴链接，自动识别", text: $linkText)
+                TextField("粘贴链接，自动识别…", text: $linkText)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
@@ -250,22 +285,37 @@ struct DownloadsView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-            Button {
-                submitLink()
-            } label: {
-                if probing {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Text("前往")
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            HStack(spacing: 10) {
+                Button {
+                    pasteAndGo()
+                } label: {
+                    if probing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text("粘贴并前往")
+                    }
                 }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.roundedRectangle(radius: 12))
+                Text("直链下载 · 网页开浏览器 · 平台解析去水印")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .disabled(probing || linkText.trimmingCharacters(in: .whitespaces).isEmpty)
         }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private func pasteAndGo() {
+        if linkText.trimmingCharacters(in: .whitespaces).isEmpty,
+           let pasted = UIPasteboard.general.string {
+            linkText = pasted
+        }
+        submitLink()
     }
 
     private func clipboardBanner(_ candidate: URL) -> some View {
@@ -315,39 +365,37 @@ struct DownloadsView: View {
         return Button {
             withAnimation(.easeInOut(duration: 0.15)) { kindFilter = kind }
         } label: {
-            Text(title)
-                .font(.footnote.weight(selected ? .semibold : .regular))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(selected ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
-                .foregroundStyle(selected ? Color.white : Color.primary)
+            HStack(spacing: 4) {
+                Image(systemName: kind?.iconName ?? "square.grid.2x2")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(title)
+                    .font(.footnote.weight(selected ? .semibold : .regular))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(selected ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
+            .foregroundStyle(selected ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .stroke(Color.accentColor.opacity(0.18), lineWidth: 14)
-                    .frame(width: 112, height: 112)
-                Circle()
-                    .stroke(Color.accentColor.opacity(0.32), lineWidth: 10)
-                    .frame(width: 82, height: 82)
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(Color.accentColor)
-            }
-            .padding(.top, 28)
-            Text(manager.tasks.isEmpty ? "暂无下载任务" : "这个类别下暂无任务")
+        VStack(spacing: 8) {
+            Image(systemName: "arrow.down.circle")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(Color.accentColor)
+                .padding(.bottom, 2)
+            Text(manager.tasks.isEmpty ? "这里还没有任务" : "这个类别下暂无任务")
                 .font(.headline)
-            Text("粘贴链接自动识别：直链直接下载，网页打开浏览器，抖音无水印解析。")
+            Text("复制任意链接，点上方「粘贴并前往」\n直链直接下载，网页打开浏览器，平台链接自动解析")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.bottom, 32)
+        .padding(.vertical, 36)
+        .padding(.horizontal, 20)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
     }
 
     // MARK: Grouping
@@ -406,7 +454,8 @@ struct DownloadsView: View {
 
     private func clipboardActionTitle(_ url: URL) -> String {
         switch SmartRouter.classify(url) {
-        case .douyin, .download: return "下载"
+        case .douyin, .media: return "解析下载"
+        case .download: return "下载"
         case .browse, .probe: return "打开"
         }
     }
@@ -434,7 +483,7 @@ struct DownloadsView: View {
             return
         }
         switch SmartRouter.classify(url) {
-        case .douyin, .download:
+        case .douyin, .media, .download:
             manager.addSmart(url: url)
             linkText = ""
             clipboardCandidate = nil
@@ -528,6 +577,10 @@ struct TaskCard: View {
 
     private var speed: Double { manager.speeds[task.id] ?? 0 }
     private var kind: FileKind { FileKind.of(fileName: task.fileName) }
+    private var formatTag: String {
+        let ext = (task.fileName as NSString).pathExtension.uppercased()
+        return ext.isEmpty ? kind.label : ext
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -536,6 +589,17 @@ struct TaskCard: View {
                 Text(task.fileName)
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(formatTag)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(kind.color)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(kind.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
+                    Text("\(Format.bytes(task.bytesWritten)) / \(Format.bytes(task.totalBytes))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 statusLine
                 SegmentMapView(
                     segments: manager.segments[task.id] ?? [],
@@ -579,7 +643,7 @@ struct TaskCard: View {
             switch task.state {
             case .resolving:
                 ProgressView().controlSize(.mini)
-                Text("抖音解析中…")
+                Text("解析中…")
                     .foregroundStyle(Color.accentColor)
             case .downloading, .waiting:
                 Text("\(Format.speed(speed)) · \(Format.eta(remaining: max(0, task.totalBytes - task.bytesWritten), speed: speed))")
@@ -605,9 +669,8 @@ struct TaskCard: View {
 
     private var metaLine: some View {
         HStack(spacing: 4) {
-            Text("\(Format.bytes(task.bytesWritten)) / \(Format.bytes(task.totalBytes))")
             if let host = task.url?.host {
-                Text("· \(host)")
+                Text(host)
                     .lineLimit(1)
             }
             Spacer()
@@ -758,5 +821,83 @@ struct ProgressRingButton: View {
         case .failed: return "重试 \(task.fileName)"
         case .completed: return "已完成 \(task.fileName)"
         }
+    }
+}
+
+// MARK: - Resolution quality picker
+
+/// Shown after a platform link resolves to several
+/// downloadable streams: pick a quality/format, the
+/// first (highest) option is preselected.
+struct ResolutionPicker: View {
+    @EnvironmentObject private var manager: DownloadManager
+    @Environment(\.dismiss) private var dismiss
+    let pending: DownloadManager.PendingResolution
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(pending.media.title)
+                            .font(.headline)
+                            .lineLimit(2)
+                        if !pending.media.author.isEmpty {
+                            Text("\(pending.media.platform.label) · \(pending.media.author)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(pending.media.platform.label)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Section("选择画质 / 格式") {
+                    ForEach(Array(pending.media.options.enumerated()), id: \.element.id) { index, option in
+                        Button {
+                            manager.applyMedia(pending.media, option: option, to: pending.id)
+                            manager.pendingResolution = nil
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: option.kind == .image ? "photo" : "film")
+                                    .foregroundStyle(Color.accentColor)
+                                    .frame(width: 24)
+                                Text(option.label)
+                                    .foregroundStyle(Color.primary)
+                                if index == 0 {
+                                    Text("推荐")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(Color.accentColor)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                }
+                                Spacer()
+                                if let size = option.sizeHint, size > 0 {
+                                    Text(Format.bytes(size))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("解析完成")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        manager.cancelPendingResolution()
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

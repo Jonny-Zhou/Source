@@ -117,7 +117,7 @@ final class DownloadManager: ObservableObject {
     /// fluxgo://add alike.
     func routeSmart(url: URL) {
         switch SmartRouter.classify(url) {
-        case .douyin, .download:
+        case .douyin, .media, .download:
             addSmart(url: url)
         case .browse:
             openInBrowser(url)
@@ -149,17 +149,100 @@ final class DownloadManager: ObservableObject {
     /// task in .resolving), everything else downloads direct.
     @discardableResult
     func addSmart(url: URL) -> DownloadTask {
-        guard DouyinLink.isDouyin(url) else { return add(url: url) }
-        let task = DownloadTask(
-            id: UUID(), urlString: url.absoluteString, fileName: "抖音作品",
-            state: .resolving, bytesWritten: 0, totalBytes: -1,
-            createdAt: Date(), finishedAt: nil, errorMessage: nil,
-            headers: nil
-        )
-        tasks.insert(task, at: 0)
+        if DouyinLink.isDouyin(url) {
+            let task = DownloadTask(
+                id: UUID(), urlString: url.absoluteString, fileName: "抖音作品",
+                state: .resolving, bytesWritten: 0, totalBytes: -1,
+                createdAt: Date(), finishedAt: nil, errorMessage: nil,
+                headers: nil
+            )
+            tasks.insert(task, at: 0)
+            persist()
+            resolveDouyin(task.id)
+            return task
+        }
+        if let platform = MediaPlatform.detect(url) {
+            let task = DownloadTask(
+                id: UUID(), urlString: url.absoluteString, fileName: "\(platform.label)作品",
+                state: .resolving, bytesWritten: 0, totalBytes: -1,
+                createdAt: Date(), finishedAt: nil, errorMessage: nil,
+                headers: nil
+            )
+            tasks.insert(task, at: 0)
+            persist()
+            resolveMedia(task.id)
+            return task
+        }
+        return add(url: url)
+    }
+
+    /// Resolution awaiting the user's quality choice.
+    struct PendingResolution: Identifiable {
+        let id: UUID
+        var media: ResolvedMedia
+    }
+    @Published var pendingResolution: PendingResolution?
+    private var dashAudio: [UUID: URL] = [:]
+
+    private func resolveMedia(_ id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }),
+              let url = tasks[index].url else { return }
+        tasks[index].state = .resolving
+        tasks[index].errorMessage = nil
         persist()
-        resolveDouyin(task.id)
-        return task
+        Task { [weak self] in
+            do {
+                let media = try await MediaResolver.resolve(url)
+                guard let self else { return }
+                if media.isAlbum || media.options.count == 1 {
+                    self.applyMedia(media, option: media.options[0], to: id)
+                } else {
+                    self.pendingResolution = PendingResolution(id: id, media: media)
+                }
+            } catch {
+                guard let self, let i = self.tasks.firstIndex(where: { $0.id == id }) else { return }
+                self.tasks[i].state = .failed
+                self.tasks[i].errorMessage = error.localizedDescription
+                FluxLog.write("media resolve failed: \(error.localizedDescription)")
+                self.persist()
+            }
+        }
+    }
+
+    func applyMedia(_ media: ResolvedMedia, option: MediaOption, to id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|")
+        var stem = media.title.components(separatedBy: illegal).joined(separator: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if stem.count > 60 { stem = String(stem.prefix(60)) }
+        if stem.isEmpty { stem = "\(media.platform.label)作品" }
+        if media.isAlbum {
+            let first = media.options[0]
+            tasks[index].urlString = first.url.absoluteString
+            tasks[index].fileName = uniqueFileName("\(stem)-1.\(first.fileExtension)")
+            tasks[index].headers = media.headers.isEmpty ? nil : media.headers
+            tasks[index].state = .waiting
+            persist()
+            start(id)
+            for (offset, opt) in media.options.dropFirst().enumerated() {
+                add(url: opt.url, fileName: "\(stem)-\(offset + 2).\(opt.fileExtension)", headers: media.headers)
+            }
+        } else {
+            tasks[index].urlString = option.url.absoluteString
+            tasks[index].fileName = uniqueFileName("\(stem).\(option.fileExtension)")
+            tasks[index].headers = media.headers.isEmpty ? nil : media.headers
+            tasks[index].state = .waiting
+            if let audio = option.audioURL { dashAudio[id] = audio }
+            persist()
+            start(id)
+        }
+        FluxLog.write("media resolved: \(media.platform.rawValue) \(option.label) album=\(media.isAlbum)")
+    }
+
+    func cancelPendingResolution() {
+        guard let pending = pendingResolution else { return }
+        pendingResolution = nil
+        cancelAndDelete(pending.id)
     }
 
     private func resolveDouyin(_ id: UUID) {
@@ -300,6 +383,12 @@ final class DownloadManager: ObservableObject {
             resolveDouyin(id)
             return
         }
+        if let task = tasks.first(where: { $0.id == id }),
+           let url = task.url, MediaPlatform.detect(url) != nil,
+           task.state == .failed {
+            resolveMedia(id)
+            return
+        }
         start(id)
     }
 
@@ -382,6 +471,11 @@ final class DownloadManager: ObservableObject {
         } else if let error {
             tasks[index].state = .failed
             tasks[index].errorMessage = error.localizedDescription
+        } else if let audioURL = dashAudio[id] {
+            dashAudio[id] = nil
+            mergeDash(id, audioURL: audioURL)
+            persist()
+            return
         } else {
             tasks[index].state = .completed
             tasks[index].finishedAt = Date()
@@ -398,6 +492,32 @@ final class DownloadManager: ObservableObject {
             }
         }
         persist()
+    }
+
+    /// DASH second stage: download the audio track,
+    /// passthrough-mux it with the finished video
+    /// track, then complete the task.
+    private func mergeDash(_ id: UUID, audioURL: URL) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let task = tasks[index]
+        let videoFile = fileURL(for: task)
+        let audioFile = FileManager.default.temporaryDirectory.appending(path: "fluxgo-audio-\(id.uuidString).m4s")
+        let mergedFile = FileManager.default.temporaryDirectory.appending(path: "fluxgo-merged-\(id.uuidString).mp4")
+        tasks[index].errorMessage = "正在合并音视频…"
+        persist()
+        running[id] = Task { [weak self] in
+            do {
+                try await DownloadEngine.shared.download(from: audioURL, to: audioFile, headers: task.headers ?? [:]) { _ in }
+                try await DashMerger.merge(video: videoFile, audio: audioFile, output: mergedFile)
+                try FileManager.default.removeItem(at: videoFile)
+                try FileManager.default.moveItem(at: mergedFile, to: videoFile)
+                try? FileManager.default.removeItem(at: audioFile)
+                self?.finish(id, error: nil)
+            } catch {
+                try? FileManager.default.removeItem(at: audioFile)
+                self?.finish(id, error: error)
+            }
+        }
     }
 
     private func notifyCompletion(_ task: DownloadTask) {

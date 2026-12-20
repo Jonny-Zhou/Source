@@ -43,8 +43,7 @@ struct CompletedFilesSection: View {
             ActivityView(url: item.url)
         }
         .sheet(item: $previewItem) { item in
-            QuickLookPreview(url: item.url)
-                .ignoresSafeArea()
+            QuickLookPreview(url: item.url) { previewItem = nil }
         }
         .fileExporter(
             isPresented: Binding(get: { exportItem != nil }, set: { if !$0 { exportItem = nil } }),
@@ -452,23 +451,44 @@ struct SwipeFileRow<Content: View>: View {
 }
 
 /// QuickLook preview for downloaded files (video,
-/// images, PDFs, text, audio and more).
+/// images, PDFs, text, audio and more). Wrapped in a
+/// navigation controller so the system Done button is
+/// always visible: a bare QLPreviewController in a
+/// SwiftUI sheet shows no close button, and video
+/// playback controls can swallow the sheet's
+/// swipe-down gesture. Done sits in the navigation
+/// bar, above the preview content, so playback
+/// controls never cover it.
 struct QuickLookPreview: UIViewControllerRepresentable {
     let url: URL
+    let onClose: () -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(url: url) }
+    func makeCoordinator() -> Coordinator { Coordinator(url: url, onClose: onClose) }
 
-    func makeUIViewController(context: Context) -> QLPreviewController {
+    func makeUIViewController(context: Context) -> UINavigationController {
         let controller = QLPreviewController()
         controller.dataSource = context.coordinator
-        return controller
+        controller.navigationItem.rightBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .done,
+            target: context.coordinator,
+            action: #selector(Coordinator.close)
+        )
+        let navigation = UINavigationController(rootViewController: controller)
+        // Keep the sheet's swipe-down-to-dismiss gesture.
+        navigation.isModalInPresentation = false
+        return navigation
     }
 
-    func updateUIViewController(_ vc: QLPreviewController, context: Context) {}
+    func updateUIViewController(_ vc: UINavigationController, context: Context) {}
 
     final class Coordinator: NSObject, QLPreviewControllerDataSource {
         let url: URL
-        init(url: URL) { self.url = url }
+        let onClose: () -> Void
+        init(url: URL, onClose: @escaping () -> Void) {
+            self.url = url
+            self.onClose = onClose
+        }
+        @objc func close() { onClose() }
         func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
             url as NSURL

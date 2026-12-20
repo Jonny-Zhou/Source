@@ -1,0 +1,857 @@
+import Foundation
+import CryptoKit
+import WebKit
+import AVFoundation
+
+// MARK: - Multi-platform media resolver
+//
+// Local parsing only — no third-party parse services.
+// Each platform follows the route its own web client
+// uses: public APIs where they exist (Bilibili WBI,
+// Weibo ajax, X syndication, YouTube InnerTube),
+// SSR page state where that is the stable surface
+// (Kuaishou, Xiaohongshu, Xigua, Weishi), and the
+// in-app browser's login cookies where a platform
+// requires them (Instagram, Bilibili HD).
+// Mechanisms informed by yt-dlp's public extractor
+// behaviour; code written independently.
+
+enum MediaPlatform: String, CaseIterable {
+    case kuaishou, xiaohongshu, bilibili, weibo, twitter, instagram, youtube, xigua, weishi
+
+    var label: String {
+        switch self {
+        case .kuaishou: return "快手"
+        case .xiaohongshu: return "小红书"
+        case .bilibili: return "哔哩哔哩"
+        case .weibo: return "微博"
+        case .twitter: return "X"
+        case .instagram: return "Instagram"
+        case .youtube: return "YouTube"
+        case .xigua: return "西瓜视频"
+        case .weishi: return "微视"
+        }
+    }
+
+    static func detect(_ url: URL) -> MediaPlatform? {
+        let host = (url.host ?? "").lowercased()
+        switch host {
+        case "v.kuaishou.com", "www.kuaishou.com", "kuaishou.com", "m.gifshow.com", "www.gifshow.com":
+            return .kuaishou
+        case "xhslink.cn", "xhslink.com", "www.xiaohongshu.com", "xiaohongshu.com":
+            return .xiaohongshu
+        case "b23.tv", "www.bilibili.com", "bilibili.com", "m.bilibili.com":
+            return .bilibili
+        case "weibo.com", "www.weibo.com", "m.weibo.cn", "video.weibo.com", "h5.video.weibo.com", "t.cn":
+            return .weibo
+        case "x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "t.co":
+            return .twitter
+        case "instagram.com", "www.instagram.com":
+            return .instagram
+        case "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com":
+            return .youtube
+        case "www.ixigua.com", "ixigua.com", "m.ixigua.com", "v.ixigua.com":
+            return .xigua
+        case "h5.weishi.qq.com", "video.weishi.qq.com", "m.weishi.qq.com", "isee.weishi.qq.com", "weishi.qq.com":
+            return .weishi
+        default:
+            return nil
+        }
+    }
+}
+
+struct MediaOption: Identifiable {
+    let id = UUID()
+    var label: String          // e.g. "1080P · MP4", "原图 1"
+    var kind: Kind
+    var url: URL               // video/image direct link (video track for DASH)
+    var audioURL: URL?         // DASH audio track, merged after download
+    var fileExtension: String
+    var sizeHint: Int64?       // bytes when known
+    enum Kind { case video, image, audio }
+}
+
+struct ResolvedMedia {
+    var platform: MediaPlatform
+    var title: String
+    var author: String
+    var options: [MediaOption]
+    var headers: [String: String]
+    var isAlbum: Bool { options.count > 1 && options.allSatisfy { $0.kind == .image } }
+}
+
+enum MediaResolveError: LocalizedError {
+    case unsupported(String)
+    case notFound(String)
+    case needsLogin(String)
+    case network(String)
+    var errorDescription: String? {
+        switch self {
+        case .unsupported(let m), .notFound(let m), .needsLogin(let m), .network(let m): return m
+        }
+    }
+}
+
+// MARK: - HTTP helpers
+
+enum MediaHTTP {
+    static let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    static let mobileUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+
+    /// Follows redirects manually so short links resolve
+    /// to their landing URL with share tokens intact.
+    static func expand(_ url: URL, ua: String = desktopUA) async throws -> URL {
+        var current = url
+        for _ in 0..<8 {
+            var req = URLRequest(url: current)
+            req.httpMethod = "HEAD"
+            req.setValue(ua, forHTTPHeaderField: "User-Agent")
+            let session = URLSession(configuration: .ephemeral, delegate: RedirectBlocker(), delegateQueue: nil)
+            let (_, response) = try await session.data(for: req)
+            guard let http = response as? HTTPURLResponse else { return current }
+            if (300..<400).contains(http.statusCode),
+               let loc = http.value(forHTTPHeaderField: "Location"),
+               let next = URL(string: loc, relativeTo: current) {
+                current = next
+                continue
+            }
+            return http.url ?? current
+        }
+        return current
+    }
+
+    static func get(_ url: URL, ua: String = desktopUA, headers: [String: String] = [:]) async throws -> Data {
+        var req = URLRequest(url: url)
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+        req.setValue("zh-CN,zh;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
+            throw MediaResolveError.network("请求失败（\((response as? HTTPURLResponse)?.statusCode ?? -1)）")
+        }
+        return data
+    }
+
+    static func getJSON(_ url: URL, ua: String = desktopUA, headers: [String: String] = [:]) async throws -> Any {
+        let data = try await get(url, ua: ua, headers: headers)
+        return try JSONSerialization.jsonObject(with: data)
+    }
+
+    static func postJSON(_ url: URL, body: [String: Any], ua: String = desktopUA, headers: [String: String] = [:]) async throws -> Any {
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
+            throw MediaResolveError.network("请求失败（\((response as? HTTPURLResponse)?.statusCode ?? -1)）")
+        }
+        return try JSONSerialization.jsonObject(with: data)
+    }
+
+    /// Cookies the in-app browser holds for a domain
+    /// (login sessions the user created there).
+    @MainActor
+    static func browserCookies(for domainSuffix: String) async -> [String: String] {
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        let cookies = await store.allCookies()
+        var out: [String: String] = [:]
+        for c in cookies where c.domain.hasSuffix(domainSuffix) {
+            out[c.name] = c.value
+        }
+        return out
+    }
+
+    static func cookieHeader(_ cookies: [String: String]) -> String {
+        cookies.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
+    }
+}
+
+private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+// MARK: - JSON helpers
+
+enum JSONWalk {
+    static func dict(_ v: Any?) -> [String: Any] { v as? [String: Any] ?? [:] }
+    static func arr(_ v: Any?) -> [Any] { v as? [Any] ?? [] }
+    static func str(_ v: Any?) -> String? {
+        if let s = v as? String, !s.isEmpty { return s }
+        if let n = v as? NSNumber { return n.stringValue }
+        return nil
+    }
+    static func int(_ v: Any?) -> Int64? {
+        if let n = v as? NSNumber { return n.int64Value }
+        if let s = v as? String { return Int64(s) }
+        return nil
+    }
+
+    /// First string value found for any of `keys`, depth-first.
+    static func deepFind(_ root: Any, keys: Set<String>) -> String? {
+        if let d = root as? [String: Any] {
+            for (k, v) in d where keys.contains(k) {
+                if let s = str(v), s.hasPrefix("http") { return s }
+            }
+            for v in d.values { if let hit = deepFind(v, keys: keys) { return hit } }
+        } else if let a = root as? [Any] {
+            for v in a { if let hit = deepFind(v, keys: keys) { return hit } }
+        }
+        return nil
+    }
+
+    /// All dicts anywhere in the tree that contain `key`.
+    static func deepCollect(_ root: Any, key: String) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        func walk(_ v: Any) {
+            if let d = v as? [String: Any] {
+                if d[key] != nil { out.append(d) }
+                for x in d.values { walk(x) }
+            } else if let a = v as? [Any] {
+                for x in a { walk(x) }
+            }
+        }
+        walk(root)
+        return out
+    }
+
+    /// Extracts the balanced `{...}` object following a
+    /// marker (e.g. `window.__INITIAL_STATE__=`), tolerant
+    /// of nested strings and escapes. Replaces JS-only
+    /// literals so JSONSerialization can parse it.
+    static func extractObject(from html: String, marker: String) -> Any? {
+        guard let range = html.range(of: marker) else { return nil }
+        let rest = html[range.upperBound...]
+        guard let start = rest.firstIndex(of: "{") else { return nil }
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var idx = start
+        while idx < rest.endIndex {
+            let ch = rest[idx]
+            if inString {
+                if escaped { escaped = false }
+                else if ch == "\\" { escaped = true }
+                else if ch == "\"" { inString = false }
+            } else {
+                if ch == "\"" { inString = true }
+                else if ch == "{" { depth += 1 }
+                else if ch == "}" {
+                    depth -= 1
+                    if depth == 0 {
+                        var slice = String(rest[start...idx])
+                        slice = slice.replacingOccurrences(of: ":undefined", with: ":null")
+                            .replacingOccurrences(of: "new Map([])", with: "{}")
+                            .replacingOccurrences(of: "new Set([])", with: "[]")
+                        return try? JSONSerialization.jsonObject(with: Data(slice.utf8))
+                    }
+                }
+            }
+            idx = rest.index(after: idx)
+        }
+        return nil
+    }
+}
+
+// MARK: - Resolver
+
+enum MediaResolver {
+    static func resolve(_ url: URL) async throws -> ResolvedMedia {
+        guard let platform = MediaPlatform.detect(url) else {
+            throw MediaResolveError.unsupported("不支持的平台链接")
+        }
+        switch platform {
+        case .kuaishou: return try await resolveKuaishou(url)
+        case .xiaohongshu: return try await resolveXiaohongshu(url)
+        case .bilibili: return try await resolveBilibili(url)
+        case .weibo: return try await resolveWeibo(url)
+        case .twitter: return try await resolveTwitter(url)
+        case .instagram: return try await resolveInstagram(url)
+        case .youtube: return try await resolveYouTube(url)
+        case .xigua: return try await resolveXigua(url)
+        case .weishi: return try await resolveWeishi(url)
+        }
+    }
+
+    // MARK: Kuaishou
+
+    private static func resolveKuaishou(_ url: URL) async throws -> ResolvedMedia {
+        let landing = try await MediaHTTP.expand(url)
+        let html = String(decoding: try await MediaHTTP.get(landing), as: UTF8.self)
+        var options: [MediaOption] = []
+        var title = "快手作品"
+        var author = ""
+        for marker in ["window.__APOLLO_STATE__=", "window.__APOLLO_STATE__ =", "window.__INITIAL_STATE__=", "window.__INITIAL_STATE__ ="] {
+            guard let state = JSONWalk.extractObject(from: html, marker: marker) else { continue }
+            if let video = JSONWalk.deepFind(state, keys: ["photoUrl", "mainUrl", "videoUrl", "playUrl"]),
+               let videoURL = URL(string: video) {
+                options.append(MediaOption(label: "MP4 · 原画", kind: .video, url: videoURL, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+            }
+            if let caption = JSONWalk.deepFind(state, keys: ["caption", "title"]) { title = caption }
+            if let name = JSONWalk.deepFind(state, keys: ["userName", "name", "nickName"]) { author = name }
+            if !options.isEmpty { break }
+        }
+        if options.isEmpty {
+            // Album: collect image URLs from the state blob.
+            if let state = JSONWalk.extractObject(from: html, marker: "window.__APOLLO_STATE__=") {
+                let imgs = JSONWalk.deepCollect(state, key: "url").compactMap { JSONWalk.str($0["url"]) }
+                    .filter { $0.contains(".jpg") || $0.contains(".png") || $0.contains(".webp") }
+                for (i, s) in Array(Set(imgs)).sorted().enumerated() {
+                    if let u = URL(string: s) {
+                        options.append(MediaOption(label: "原图 \(i + 1)", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+                    }
+                }
+            }
+        }
+        guard !options.isEmpty else { throw MediaResolveError.notFound("快手解析失败：页面未返回作品数据") }
+        return ResolvedMedia(platform: .kuaishou, title: title, author: author, options: options,
+                             headers: ["Referer": "https://www.kuaishou.com/"])
+    }
+
+    // MARK: Xiaohongshu
+
+    private static func resolveXiaohongshu(_ url: URL) async throws -> ResolvedMedia {
+        let landing = try await MediaHTTP.expand(url)
+        var headers: [String: String] = [:]
+        let cookies = await MediaHTTP.browserCookies(for: "xiaohongshu.com")
+        if !cookies.isEmpty { headers["Cookie"] = MediaHTTP.cookieHeader(cookies) }
+        let html = String(decoding: try await MediaHTTP.get(landing, headers: headers), as: UTF8.self)
+        guard let state = JSONWalk.extractObject(from: html, marker: "window.__INITIAL_STATE__=") else {
+            throw MediaResolveError.notFound("小红书解析失败：笔记数据为空（链接可能已失效）")
+        }
+        let note = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(state)["note"])["noteDetailMap"])
+        guard let entry = note.values.first, let n = JSONWalk.dict(entry)["note"] as? [String: Any] else {
+            throw MediaResolveError.notFound("小红书解析失败：未找到笔记内容")
+        }
+        let title = JSONWalk.str(n["title"]) ?? JSONWalk.str(n["desc"]) ?? "小红书笔记"
+        let author = JSONWalk.str(JSONWalk.dict(n["user"])["nickname"]) ?? ""
+        var options: [MediaOption] = []
+        if let video = n["video"] as? [String: Any] {
+            var streams: [[String: Any]] = []
+            let media = JSONWalk.dict(video["media"])
+            let streamDict = JSONWalk.dict(media["stream"])
+            for (_, v) in streamDict { streams.append(contentsOf: JSONWalk.arr(v).map { JSONWalk.dict($0) }) }
+            if streams.isEmpty, let mediaV2 = JSONWalk.str(video["mediaV2"]),
+               let parsed = try? JSONSerialization.jsonObject(with: Data(mediaV2.utf8)) {
+                let sd = JSONWalk.dict(JSONWalk.dict(parsed)["stream"])
+                for (_, v) in sd { streams.append(contentsOf: JSONWalk.arr(v).map { JSONWalk.dict($0) }) }
+            }
+            let sorted = streams.sorted {
+                (JSONWalk.int($0["height"]) ?? 0) > (JSONWalk.int($1["height"]) ?? 0)
+            }
+            for s in sorted {
+                guard let master = JSONWalk.str(s["masterUrl"]), let u = URL(string: master.replacingOccurrences(of: "http://", with: "https://")) else { continue }
+                let h = JSONWalk.int(s["height"]) ?? 0
+                let codec = (JSONWalk.str(s["videoCodec"]) ?? "").lowercased()
+                let codecLabel = codec.contains("265") || codec.contains("hevc") ? "HEVC" : (codec.contains("av1") ? "AV1" : "H.264")
+                options.append(MediaOption(label: "\(h > 0 ? "\(h)P" : "视频") · \(codecLabel)", kind: .video,
+                                           url: u, audioURL: nil, fileExtension: "mp4", sizeHint: JSONWalk.int(s["size"])))
+            }
+        }
+        if options.isEmpty {
+            for (i, item) in JSONWalk.arr(n["imageList"]).enumerated() {
+                let d = JSONWalk.dict(item)
+                if let s = JSONWalk.str(d["urlDefault"]) ?? JSONWalk.str(d["urlPre"]),
+                   let u = URL(string: s.replacingOccurrences(of: "http://", with: "https://")) {
+                    options.append(MediaOption(label: "原图 \(i + 1)", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+                }
+            }
+        }
+        guard !options.isEmpty else { throw MediaResolveError.notFound("小红书解析失败：未找到可下载的媒体") }
+        return ResolvedMedia(platform: .xiaohongshu, title: title, author: author, options: options,
+                             headers: ["Referer": "https://www.xiaohongshu.com/"])
+    }
+
+    // MARK: Bilibili
+
+    private static let wbiTab = [46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13,37,48,7,16,24,55,40,61,26,17,0,1,60,51,30,4,22,25,54,21,56,59,6,63,57,62,11,36,20,34,44,52]
+
+    private static func wbiMixinKey(imgKey: String, subKey: String) -> String {
+        let raw = Array(imgKey + subKey)
+        return String(wbiTab.compactMap { $0 < raw.count ? raw[$0] : nil }.prefix(32))
+    }
+
+    private static func wbiSign(_ params: [String: String], mixin: String) -> [String: String] {
+        var p = params
+        p["wts"] = String(Int(Date().timeIntervalSince1970))
+        let query = p.keys.sorted().map { k in
+            let v = p[k]!.filter { !"!'()*".contains($0) }
+            return "\(k)=\(v.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? v)"
+        }.joined(separator: "&")
+        let digest = Insecure.MD5.hash(data: Data((query + mixin).utf8))
+        p["w_rid"] = digest.map { String(format: "%02x", $0) }.joined()
+        return p
+    }
+
+    private static func resolveBilibili(_ url: URL) async throws -> ResolvedMedia {
+        let landing = try await MediaHTTP.expand(url)
+        let text = landing.absoluteString
+        guard let bvid = text.range(of: #"BV[0-9A-Za-z]{10}"#, options: .regularExpression).map({ String(text[$0]) }) else {
+            throw MediaResolveError.unsupported("B站暂只支持普通稿件（BV 号）")
+        }
+        let part = URLComponents(url: landing, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "p" })?.value.flatMap(Int.init) ?? 1
+        var headers = ["Referer": "https://www.bilibili.com/"]
+        let cookies = await MediaHTTP.browserCookies(for: "bilibili.com")
+        if !cookies.isEmpty { headers["Cookie"] = MediaHTTP.cookieHeader(cookies) }
+
+        let view = try await MediaHTTP.getJSON(URL(string: "https://api.bilibili.com/x/web-interface/view?bvid=\(bvid)")!, headers: headers)
+        let vdata = JSONWalk.dict(JSONWalk.dict(view)["data"])
+        let pages = JSONWalk.arr(vdata["pages"]).map { JSONWalk.dict($0) }
+        guard let page = pages.first(where: { JSONWalk.int($0["page"]) == part }) ?? pages.first,
+              let cid = JSONWalk.int(page["cid"]) else {
+            throw MediaResolveError.notFound("B站解析失败：未找到分P信息")
+        }
+        let title = JSONWalk.str(vdata["title"]) ?? "哔哩哔哩视频"
+        let author = JSONWalk.str(JSONWalk.dict(vdata["owner"])["name"]) ?? ""
+
+        let nav = try await MediaHTTP.getJSON(URL(string: "https://api.bilibili.com/x/web-interface/nav")!, headers: headers)
+        let wbi = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(nav)["data"])["wbi_img"])
+        func keyOf(_ u: String?) -> String {
+            guard let u, let name = u.split(separator: "/").last else { return "" }
+            return String(name.split(separator: ".").first ?? "")
+        }
+        let mixin = wbiMixinKey(imgKey: keyOf(JSONWalk.str(wbi["img_url"])), subKey: keyOf(JSONWalk.str(wbi["sub_url"])))
+        let signed = wbiSign(["bvid": bvid, "cid": String(cid), "qn": "127", "fnval": "4048", "fnver": "0", "fourk": "1"], mixin: mixin)
+        var comps = URLComponents(string: "https://api.bilibili.com/x/player/wbi/playurl")!
+        comps.queryItems = signed.map { URLQueryItem(name: $0.key, value: $0.value) }
+        let play = try await MediaHTTP.getJSON(comps.url!, headers: headers)
+        let pdata = JSONWalk.dict(JSONWalk.dict(play)["data"])
+        var options: [MediaOption] = []
+        let qnLabel: [Int64: String] = [16: "360P", 32: "480P", 64: "720P", 80: "1080P", 112: "1080P+", 116: "1080P60", 120: "4K", 125: "HDR", 126: "杜比视界", 127: "8K"]
+        if let dash = pdata["dash"] as? [String: Any] {
+            let audios = JSONWalk.arr(dash["audio"]).map { JSONWalk.dict($0) }
+                .sorted { (JSONWalk.int($0["bandwidth"]) ?? 0) > (JSONWalk.int($1["bandwidth"]) ?? 0) }
+            let bestAudio = audios.first.flatMap { JSONWalk.str($0["baseUrl"]) }.flatMap(URL.init(string:))
+            let videos = JSONWalk.arr(dash["video"]).map { JSONWalk.dict($0) }
+                .sorted {
+                    let qa = JSONWalk.int($0["id"]) ?? 0, qb = JSONWalk.int($1["id"]) ?? 0
+                    if qa != qb { return qa > qb }
+                    return (JSONWalk.int($0["codecid"]) == 7) && (JSONWalk.int($1["codecid"]) != 7)
+                }
+            for v in videos {
+                guard let base = JSONWalk.str(v["baseUrl"]), let u = URL(string: base) else { continue }
+                let qn = JSONWalk.int(v["id"]) ?? 0
+                let codec = JSONWalk.int(v["codecid"]) == 12 ? "HEVC" : (JSONWalk.int(v["codecid"]) == 13 ? "AV1" : "H.264")
+                options.append(MediaOption(label: "\(qnLabel[qn] ?? "\(qn)") · \(codec)", kind: .video,
+                                           url: u, audioURL: bestAudio, fileExtension: "mp4", sizeHint: nil))
+            }
+        }
+        if options.isEmpty {
+            for d in JSONWalk.arr(pdata["durl"]).map({ JSONWalk.dict($0) }) {
+                if let s = JSONWalk.str(d["url"]), let u = URL(string: s) {
+                    options.append(MediaOption(label: "MP4 · 流畅", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: JSONWalk.int(d["size"])))
+                }
+            }
+        }
+        guard !options.isEmpty else {
+            throw MediaResolveError.notFound("B站解析失败：未返回播放地址（高清需在浏览器登录B站）")
+        }
+        return ResolvedMedia(platform: .bilibili, title: title, author: author, options: options, headers: headers)
+    }
+
+    // MARK: Weibo
+
+    private static func resolveWeibo(_ url: URL) async throws -> ResolvedMedia {
+        let landing = try await MediaHTTP.expand(url)
+        let text = landing.absoluteString
+        var headers = ["Referer": "https://weibo.com/", "Origin": "https://weibo.com"]
+        let cookies = await MediaHTTP.browserCookies(for: "weibo.com")
+        if !cookies.isEmpty { headers["Cookie"] = MediaHTTP.cookieHeader(cookies) }
+
+        if let oidRange = text.range(of: #"1034:\d+"#, options: .regularExpression) {
+            let oid = String(text[oidRange])
+            var req = URLRequest(url: URL(string: "https://weibo.com/tv/api/component?page=/tv/show/\(oid)")!)
+            req.httpMethod = "POST"
+            req.httpBody = "data={\"Component_Play_Playinfo\":{\"oid\":\"\(oid)\"}}".data(using: .utf8)
+            req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            req.setValue("https://weibo.com/tv/home", forHTTPHeaderField: "Referer")
+            req.setValue(MediaHTTP.desktopUA, forHTTPHeaderField: "User-Agent")
+            let (data, _) = try await URLSession.shared.data(for: req)
+            let json = try JSONSerialization.jsonObject(with: data)
+            let info = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(json)["data"])["Component_Play_Playinfo"])
+            var options: [MediaOption] = []
+            for (k, v) in JSONWalk.dict(info["urls"]) {
+                if let s = JSONWalk.str(v), let u = URL(string: s.hasPrefix("http") ? s : "https:\(s)") {
+                    options.append(MediaOption(label: "MP4 · \(k)", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                }
+            }
+            guard !options.isEmpty else { throw MediaResolveError.notFound("微博视频解析失败") }
+            return ResolvedMedia(platform: .weibo, title: JSONWalk.str(info["title"]) ?? "微博视频", author: "", options: options, headers: headers)
+        }
+
+        let id = landing.pathComponents.last ?? ""
+        guard !id.isEmpty else { throw MediaResolveError.unsupported("无法识别的微博链接") }
+        let json = try await MediaHTTP.getJSON(URL(string: "https://weibo.com/ajax/statuses/show?id=\(id)&isGetLongText=true")!, headers: headers)
+        let status = JSONWalk.dict(json)
+        let title = JSONWalk.str(status["text_raw"]) ?? "微博作品"
+        let author = JSONWalk.str(JSONWalk.dict(status["user"])["screen_name"]) ?? ""
+        var options: [MediaOption] = []
+        let pageInfo = JSONWalk.dict(status["page_info"])
+        let mediaInfo = JSONWalk.dict(pageInfo["media_info"])
+        for entry in JSONWalk.arr(mediaInfo["playback_list"]) {
+            let play = JSONWalk.dict(JSONWalk.dict(entry)["play_info"])
+            if let s = JSONWalk.str(play["url"]), let u = URL(string: s) {
+                let h = JSONWalk.int(play["height"]) ?? 0
+                options.append(MediaOption(label: h > 0 ? "\(h)P · MP4" : "MP4", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+            }
+        }
+        if options.isEmpty {
+            for key in ["mp4_720p_mp4", "mp4_hd_url", "stream_url_hd", "mp4_sd_url", "stream_url"] {
+                if let s = JSONWalk.str(mediaInfo[key]), let u = URL(string: s) {
+                    options.append(MediaOption(label: "MP4", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                    break
+                }
+            }
+        }
+        if options.isEmpty {
+            let pics = JSONWalk.dict(status["pic_infos"])
+            for (i, pid) in JSONWalk.arr(status["pic_ids"]).compactMap({ JSONWalk.str($0) }).enumerated() {
+                let info = JSONWalk.dict(pics[pid])
+                if let s = JSONWalk.str(JSONWalk.dict(info["largest"])["url"]), let u = URL(string: s) {
+                    options.append(MediaOption(label: "原图 \(i + 1)", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+                }
+            }
+        }
+        guard !options.isEmpty else { throw MediaResolveError.notFound("微博解析失败：未找到媒体") }
+        return ResolvedMedia(platform: .weibo, title: title, author: author, options: options, headers: headers)
+    }
+
+    // MARK: X / Twitter
+
+    private static func xToken(for id: String) -> String {
+        let value = (Double(id) ?? 0) / 1e15 * Double.pi
+        // JS Number.toString(36): integer + fractional digits.
+        var intPart = Int(value)
+        var frac = value - Double(intPart)
+        let digits = Array("0123456789abcdefghijklmnopqrstuvwxyz")
+        var intStr = ""
+        if intPart == 0 { intStr = "0" }
+        while intPart > 0 { intStr = String(digits[intPart % 36]) + intStr; intPart /= 36 }
+        var fracStr = ""
+        for _ in 0..<12 {
+            frac *= 36
+            let d = Int(frac)
+            fracStr += String(digits[d])
+            frac -= Double(d)
+            if frac == 0 { break }
+        }
+        let full = fracStr.isEmpty ? intStr : "\(intStr).\(fracStr)"
+        return full.filter { $0 != "0" && $0 != "." }
+    }
+
+    private static func resolveTwitter(_ url: URL) async throws -> ResolvedMedia {
+        let landing = try await MediaHTTP.expand(url)
+        let comps = landing.pathComponents
+        guard let idx = comps.firstIndex(of: "status"), idx + 1 < comps.count else {
+            throw MediaResolveError.unsupported("无法识别的 X 链接")
+        }
+        let id = comps[idx + 1]
+        let api = URL(string: "https://cdn.syndication.twimg.com/tweet-result?id=\(id)&lang=en&token=\(xToken(for: id))")!
+        let json = try await MediaHTTP.getJSON(api)
+        let root = JSONWalk.dict(json)
+        let title = JSONWalk.str(root["text"]) ?? "X 帖子"
+        let author = JSONWalk.str(JSONWalk.dict(root["user"])["name"]) ?? ""
+        var options: [MediaOption] = []
+        for media in JSONWalk.arr(root["mediaDetails"]).map({ JSONWalk.dict($0) }) {
+            if JSONWalk.str(media["type"]) == "photo" {
+                if let s = JSONWalk.str(media["media_url_https"]), let u = URL(string: "\(s)?format=jpg&name=orig") {
+                    options.append(MediaOption(label: "原图", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+                }
+            } else if let info = media["video_info"] as? [String: Any] {
+                let variants = JSONWalk.arr(info["variants"]).map { JSONWalk.dict($0) }
+                    .filter { JSONWalk.str($0["content_type"]) == "video/mp4" }
+                    .sorted { (JSONWalk.int($0["bitrate"]) ?? 0) > (JSONWalk.int($1["bitrate"]) ?? 0) }
+                for v in variants {
+                    guard let s = JSONWalk.str(v["url"]), let u = URL(string: s) else { continue }
+                    let res = s.range(of: #"\d+x\d+"#, options: .regularExpression).map { String(s[$0]) } ?? ""
+                    options.append(MediaOption(label: res.isEmpty ? "MP4" : "MP4 · \(res)", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                }
+            }
+        }
+        guard !options.isEmpty else { throw MediaResolveError.notFound("X 解析失败：帖子无可下载媒体或需登录") }
+        return ResolvedMedia(platform: .twitter, title: title, author: author, options: options, headers: [:])
+    }
+
+    // MARK: Instagram
+
+    private static func shortcodeToPK(_ code: String) -> String {
+        let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+        var value: UInt64 = 0
+        for ch in code {
+            guard let i = alphabet.firstIndex(of: ch) else { return "" }
+            value = value &* 64 &+ UInt64(i)
+        }
+        return String(value)
+    }
+
+    private static func resolveInstagram(_ url: URL) async throws -> ResolvedMedia {
+        let landing = try await MediaHTTP.expand(url)
+        let comps = landing.pathComponents
+        guard let idx = comps.firstIndex(where: { ["p", "reel", "reels", "tv"].contains($0) }), idx + 1 < comps.count else {
+            throw MediaResolveError.unsupported("无法识别的 Instagram 链接")
+        }
+        let code = comps[idx + 1]
+        var options: [MediaOption] = []
+        var title = "Instagram 作品"
+        var author = ""
+
+        // Channel A: embed page (public posts, no login).
+        let embedURL = URL(string: "https://www.instagram.com/p/\(code)/embed/captioned/")!
+        if let data = try? await MediaHTTP.get(embedURL),
+           let html = String(data: data, encoding: .utf8),
+           let ctx = JSONWalk.extractObject(from: html, marker: "\"contextJSON\":") ?? JSONWalk.extractObject(from: html, marker: "contextJSON") {
+            let media = JSONWalk.deepCollect(ctx, key: "shortcode_media").first
+                .flatMap { JSONWalk.dict($0["shortcode_media"]) } ?? [:]
+            if let v = JSONWalk.str(media["video_url"]), let u = URL(string: v) {
+                options.append(MediaOption(label: "MP4 · 原画", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+            }
+            let sidecarEdges = JSONWalk.arr(JSONWalk.dict(media["edge_sidecar_to_children"])["edges"])
+            for edge in sidecarEdges.map({ JSONWalk.dict($0) }) {
+                let node = JSONWalk.dict(edge["node"])
+                if let v = JSONWalk.str(node["video_url"]), let u = URL(string: v) {
+                    options.append(MediaOption(label: "MP4", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                } else if let s = JSONWalk.str(node["display_url"]), let u = URL(string: s) {
+                    options.append(MediaOption(label: "原图", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+                }
+            }
+            if options.isEmpty, let s = JSONWalk.str(media["display_url"]), let u = URL(string: s) {
+                options.append(MediaOption(label: "原图", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+            }
+            author = JSONWalk.str(JSONWalk.dict(media["owner"])["username"]) ?? ""
+        }
+
+        // Channel B: private media API with browser login.
+        if options.isEmpty {
+            let cookies = await MediaHTTP.browserCookies(for: "instagram.com")
+            guard cookies["sessionid"] != nil else {
+                throw MediaResolveError.needsLogin("Instagram 需登录：在浏览器页登录 Instagram 后再解析")
+            }
+            let pk = shortcodeToPK(code)
+            let api = URL(string: "https://i.instagram.com/api/v1/media/\(pk)/info/")!
+            var headers = ["X-IG-App-ID": "936619743392459", "X-ASBD-ID": "198387",
+                           "Origin": "https://www.instagram.com", "X-Requested-With": "XMLHttpRequest",
+                           "Cookie": MediaHTTP.cookieHeader(cookies)]
+            if let csrf = cookies["csrftoken"] { headers["X-CSRFToken"] = csrf }
+            let json = try await MediaHTTP.getJSON(api, headers: headers)
+            guard let item = JSONWalk.arr(JSONWalk.dict(json)["items"]).first.map({ JSONWalk.dict($0) }) else {
+                throw MediaResolveError.notFound("Instagram 解析失败：接口未返回媒体")
+            }
+            author = JSONWalk.str(JSONWalk.dict(item["user"])["username"]) ?? ""
+            title = JSONWalk.str(JSONWalk.dict(item["caption"])["text"]) ?? title
+            func collect(_ node: [String: Any]) {
+                let versions = JSONWalk.arr(node["video_versions"]).map { JSONWalk.dict($0) }
+                    .sorted { (JSONWalk.int($0["width"]) ?? 0) > (JSONWalk.int($1["width"]) ?? 0) }
+                if let v = versions.first, let s = JSONWalk.str(v["url"]), let u = URL(string: s) {
+                    let w = JSONWalk.int(v["width"]) ?? 0, h = JSONWalk.int(v["height"]) ?? 0
+                    options.append(MediaOption(label: "MP4 · \(w)×\(h)", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                    return
+                }
+                let cands = JSONWalk.arr(JSONWalk.dict(node["image_versions2"])["candidates"]).map { JSONWalk.dict($0) }
+                    .sorted { (JSONWalk.int($0["width"]) ?? 0) > (JSONWalk.int($1["width"]) ?? 0) }
+                if let c = cands.first, let s = JSONWalk.str(c["url"]), let u = URL(string: s) {
+                    options.append(MediaOption(label: "原图", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+                }
+            }
+            let carousel = JSONWalk.arr(item["carousel_media"]).map { JSONWalk.dict($0) }
+            if carousel.isEmpty { collect(item) } else { carousel.forEach(collect) }
+        }
+        guard !options.isEmpty else { throw MediaResolveError.notFound("Instagram 解析失败") }
+        return ResolvedMedia(platform: .instagram, title: title, author: author, options: options,
+                             headers: ["Referer": "https://www.instagram.com/"])
+    }
+
+    // MARK: YouTube (experimental)
+
+    private struct YTClient { let name: String; let version: String; let ua: String; let extra: [String: Any] }
+
+    private static func resolveYouTube(_ url: URL) async throws -> ResolvedMedia {
+        var videoID: String?
+        if url.host?.contains("youtu.be") == true {
+            videoID = url.pathComponents.dropFirst().first
+        } else if let v = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "v" })?.value {
+            videoID = v
+        } else {
+            videoID = url.pathComponents.last(where: { $0.count == 11 })
+        }
+        guard let videoID, videoID.count == 11 else {
+            throw MediaResolveError.unsupported("无法识别的 YouTube 链接")
+        }
+        var visitorData: String?
+        if let watch = try? await MediaHTTP.get(URL(string: "https://www.youtube.com/watch?v=\(videoID)")!),
+           let html = String(data: watch, encoding: .utf8),
+           let r = html.range(of: "\"visitorData\":\"") {
+            visitorData = String(html[r.upperBound...].prefix(while: { $0 != "\"" }))
+        }
+        let clients: [YTClient] = [
+            YTClient(name: "VISIONOS", version: "1.02", ua: "com.google.VisionPro/1.02 (Vision Pro; U; CPU OS 1_0 like Mac OS X)",
+                     extra: ["deviceMake": "Apple", "deviceModel": "RealityDevice17,1", "osName": "visionOS", "osVersion": "1.0.0.22N301"]),
+            YTClient(name: "IOS", version: "20.10.4", ua: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 17_5 like Mac OS X)",
+                     extra: ["deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iOS", "osVersion": "17.5.1.21F90"]),
+            YTClient(name: "TVHTML5_SIMPLY_EMBEDDED_PLAYER", version: "2.0", ua: MediaHTTP.desktopUA, extra: [:]),
+        ]
+        var lastError = "YouTube 解析失败"
+        for client in clients {
+            var clientDict: [String: Any] = ["clientName": client.name, "clientVersion": client.version,
+                                             "hl": "zh-CN", "gl": "CN"]
+            for (k, v) in client.extra { clientDict[k] = v }
+            if let visitorData { clientDict["visitorData"] = visitorData }
+            let body: [String: Any] = [
+                "context": ["client": clientDict],
+                "videoId": videoID,
+                "playbackContext": ["contentPlaybackContext": ["html5Preference": "HTML5_PREF_WANTS"]],
+                "contentCheckOk": true, "racyCheckOk": true,
+            ]
+            guard let json = try? await MediaHTTP.postJSON(
+                URL(string: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false")!,
+                body: body, ua: client.ua) else { continue }
+            let root = JSONWalk.dict(json)
+            let status = JSONWalk.str(JSONWalk.dict(root["playabilityStatus"])["status"]) ?? ""
+            guard status == "OK", let streaming = root["streamingData"] as? [String: Any] else {
+                lastError = "YouTube 解析失败：\(JSONWalk.str(JSONWalk.dict(root["playabilityStatus"])["reason"]) ?? status)"
+                continue
+            }
+            let details = JSONWalk.dict(root["videoDetails"])
+            let title = JSONWalk.str(details["title"]) ?? "YouTube 视频"
+            let author = JSONWalk.str(details["author"]) ?? ""
+            var options: [MediaOption] = []
+            for f in JSONWalk.arr(streaming["formats"]).map({ JSONWalk.dict($0) }) {
+                guard let s = JSONWalk.str(f["url"]), let u = URL(string: s) else { continue }
+                let q = JSONWalk.str(f["qualityLabel"]) ?? "MP4"
+                options.append(MediaOption(label: "\(q) · MP4", kind: .video, url: u, audioURL: nil,
+                                           fileExtension: "mp4", sizeHint: JSONWalk.int(f["contentLength"])))
+            }
+            let adaptive = JSONWalk.arr(streaming["adaptiveFormats"]).map { JSONWalk.dict($0) }
+            let bestAudio = adaptive.filter { (JSONWalk.str($0["mimeType"]) ?? "").contains("audio/mp4") }
+                .sorted { (JSONWalk.int($0["bitrate"]) ?? 0) > (JSONWalk.int($1["bitrate"]) ?? 0) }
+                .first.flatMap { JSONWalk.str($0["url"]) }.flatMap(URL.init(string:))
+            let videos = adaptive.filter {
+                let m = JSONWalk.str($0["mimeType"]) ?? ""
+                return m.contains("video/mp4") && JSONWalk.str($0["url"]) != nil
+            }.sorted { (JSONWalk.int($0["height"]) ?? 0) > (JSONWalk.int($1["height"]) ?? 0) }
+            for v in videos {
+                guard let s = JSONWalk.str(v["url"]), let u = URL(string: s) else { continue }
+                let q = JSONWalk.str(v["qualityLabel"]) ?? "\(JSONWalk.int(v["height"]) ?? 0)P"
+                options.append(MediaOption(label: "\(q) · MP4 高清", kind: .video, url: u, audioURL: bestAudio,
+                                           fileExtension: "mp4", sizeHint: JSONWalk.int(v["contentLength"])))
+            }
+            if !options.isEmpty {
+                return ResolvedMedia(platform: .youtube, title: title, author: author, options: options,
+                                     headers: ["User-Agent": client.ua])
+            }
+            lastError = "YouTube 解析失败：该客户端未返回直链"
+        }
+        throw MediaResolveError.notFound("\(lastError)（YouTube 解析为实验性，可换网络或登录后重试）")
+    }
+
+    // MARK: Xigua
+
+    private static func resolveXigua(_ url: URL) async throws -> ResolvedMedia {
+        let landing = try await MediaHTTP.expand(url)
+        let id = landing.pathComponents.reversed().first(where: { !$0.isEmpty && $0.allSatisfy(\.isNumber) })
+        guard let id else { throw MediaResolveError.unsupported("无法识别的西瓜视频链接") }
+        let html = String(decoding: try await MediaHTTP.get(URL(string: "https://m.toutiao.com/article/\(id)/")!, ua: MediaHTTP.mobileUA), as: UTF8.self)
+        guard let renderRange = html.range(of: "id=\"RENDER_DATA\""),
+              let gt = html[renderRange.upperBound...].firstIndex(of: ">"),
+              let lt = html[gt...].range(of: "</script>") else {
+            throw MediaResolveError.notFound("西瓜解析失败：页面无作品数据")
+        }
+        let encoded = String(html[html.index(after: gt)..<lt.lowerBound])
+        let decoded = encoded.removingPercentEncoding ?? encoded
+        guard let root = try? JSONSerialization.jsonObject(with: Data(decoded.utf8)) else {
+            throw MediaResolveError.notFound("西瓜解析失败：数据格式异常")
+        }
+        let info = JSONWalk.dict(JSONWalk.dict(root)["articleInfo"])
+        let title = JSONWalk.str(info["title"]) ?? "西瓜视频"
+        guard let tokenB64 = JSONWalk.str(info["playAuthTokenV2"]), !tokenB64.isEmpty,
+              let tokenData = Data(base64Encoded: tokenB64),
+              let tokenJSON = try? JSONSerialization.jsonObject(with: tokenData),
+              let token = JSONWalk.str(JSONWalk.dict(tokenJSON)["GetPlayInfoToken"]) else {
+            throw MediaResolveError.notFound("西瓜解析失败：未取得播放令牌")
+        }
+        let vod = try await MediaHTTP.getJSON(URL(string: "https://vod.bytedanceapi.com/?\(token)")!)
+        let vodData = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(vod)["Result"])["Data"])
+        let playList = JSONWalk.arr(vodData["PlayInfoList"])
+        var options: [MediaOption] = []
+        for p in playList.map({ JSONWalk.dict($0) }).sorted(by: { (JSONWalk.int($0["Height"]) ?? 0) > (JSONWalk.int($1["Height"]) ?? 0) }) {
+            if let s = JSONWalk.str(p["MainPlayUrl"]), let u = URL(string: s) {
+                let h = JSONWalk.int(p["Height"]) ?? 0
+                options.append(MediaOption(label: h > 0 ? "\(h)P · MP4" : "MP4", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+            }
+        }
+        guard !options.isEmpty else { throw MediaResolveError.notFound("西瓜解析失败：未返回播放地址") }
+        return ResolvedMedia(platform: .xigua, title: title, author: "", options: options,
+                             headers: ["Referer": "https://www.ixigua.com/"])
+    }
+
+    // MARK: Weishi
+
+    private static func resolveWeishi(_ url: URL) async throws -> ResolvedMedia {
+        let landing = try await MediaHTTP.expand(url, ua: MediaHTTP.mobileUA)
+        let html = String(decoding: try await MediaHTTP.get(landing, ua: MediaHTTP.mobileUA), as: UTF8.self)
+        guard let state = JSONWalk.extractObject(from: html, marker: "window.Vise.initState") else {
+            throw MediaResolveError.notFound("微视解析失败：页面无作品数据")
+        }
+        let feeds = JSONWalk.deepCollect(state, key: "videoSpecUrls")
+        guard let feed = feeds.first else { throw MediaResolveError.notFound("微视解析失败：未找到作品") }
+        var options: [MediaOption] = []
+        var seen = Set<String>()
+        for spec in JSONWalk.arr(feed["videoSpecUrls"]).map({ JSONWalk.dict($0) }) {
+            guard JSONWalk.int(spec["haveWatermark"]) == 0,
+                  let s = JSONWalk.str(spec["url"]) ?? JSONWalk.str(spec["videoUrl"]),
+                  let u = URL(string: s) else { continue }
+            let key = u.path
+            guard !seen.contains(key) else { continue }
+            seen.insert(key)
+            let h = JSONWalk.int(spec["height"]) ?? 0
+            options.append(MediaOption(label: h > 0 ? "\(h)P · MP4 无水印" : "MP4 无水印", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+        }
+        guard !options.isEmpty else { throw MediaResolveError.notFound("微视解析失败：无无水印档") }
+        let title = JSONWalk.str(feed["feedDesc"]) ?? "微视作品"
+        let author = JSONWalk.str(JSONWalk.dict(feed["poster"])["nick"]) ?? ""
+        return ResolvedMedia(platform: .weishi, title: title, author: author, options: options,
+                             headers: ["Referer": "https://h5.weishi.qq.com/"])
+    }
+}
+
+// MARK: - DASH merge
+
+enum DashMerger {
+    /// Passthrough-muxes a downloaded video track with
+    /// its audio track into one MP4 (Bilibili / YouTube
+    /// DASH). Returns the merged file URL.
+    static func merge(video: URL, audio: URL, output: URL) async throws {
+        let videoAsset = AVURLAsset(url: video)
+        let audioAsset = AVURLAsset(url: audio)
+        let composition = AVMutableComposition()
+        guard let vTrack = try await videoAsset.loadTracks(withMediaType: .video).first,
+              let aTrack = try await audioAsset.loadTracks(withMediaType: .audio).first else {
+            throw MediaResolveError.network("音视频合并失败：轨道缺失")
+        }
+        let duration = try await videoAsset.load(.duration)
+        guard let cv = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+              let ca = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            throw MediaResolveError.network("音视频合并失败")
+        }
+        try cv.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: vTrack, at: .zero)
+        let aDuration = try await audioAsset.load(.duration)
+        try ca.insertTimeRange(CMTimeRange(start: .zero, duration: CMTimeMinimum(duration, aDuration)), of: aTrack, at: .zero)
+        cv.preferredTransform = try await vTrack.load(.preferredTransform)
+        try? FileManager.default.removeItem(at: output)
+        guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
+            throw MediaResolveError.network("音视频合并失败")
+        }
+        export.outputURL = output
+        export.outputFileType = .mp4
+        await export.export()
+        guard export.status == .completed else {
+            throw MediaResolveError.network("音视频合并失败：\(export.error?.localizedDescription ?? "未知")")
+        }
+    }
+}

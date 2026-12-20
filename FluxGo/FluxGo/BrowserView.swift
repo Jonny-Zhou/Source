@@ -305,12 +305,14 @@ final class BrowserModel: ObservableObject {
         let generation = sniffGeneration
         sniff(openSheet: false)
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            guard generation == sniffGeneration else { return }
-            sniff(openSheet: false)
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-            guard generation == sniffGeneration else { return }
-            sniff(openSheet: false)
+            // Repeated passes: SPA install buttons render
+            // late, and media resources only appear once
+            // the page's video starts playing.
+            for delay in [1_500_000_000, 2_500_000_000, 4_000_000_000, 6_000_000_000] as [UInt64] {
+                try? await Task.sleep(nanoseconds: delay)
+                guard generation == sniffGeneration else { return }
+                sniff(openSheet: false)
+            }
         }
     }
 
@@ -345,6 +347,9 @@ final class BrowserModel: ObservableObject {
         let ext = url.pathExtension.lowercased()
         if ext == "plist" { return "安装清单" }
         if ext == "mobileconfig" { return "描述文件" }
+        if ext == "m3u8" { return "HLS 流" }
+        if ["mp4", "mov", "m4v", "webm", "mkv"].contains(ext) { return "视频" }
+        if ["mp3", "m4a", "aac", "ogg", "wav", "flac"].contains(ext) { return "音频" }
         if downloadExtensions.contains(ext) { return "直链" }
         return nil
     }
@@ -354,12 +359,21 @@ final class BrowserModel: ObservableObject {
       var out=[]; var seen={};
       function add(u,t){ try{ var a=document.createElement('a'); a.href=u; var h=a.href;
         if(h && !seen[h]){ seen[h]=1; out.push({url:h, text:(t||'').trim().slice(0,80)}); } }catch(e){} }
+      // Playing media first: currentSrc is the real stream.
+      document.querySelectorAll('video, audio').forEach(function(v){
+        if(v.currentSrc) add(v.currentSrc, '正在播放');
+        if(v.src) add(v.src, '媒体');
+        v.querySelectorAll('source[src]').forEach(function(s){ add(s.src, '媒体源'); });
+      });
       document.querySelectorAll('a[href]').forEach(function(a){ add(a.href, a.innerText||a.textContent); });
       document.querySelectorAll('iframe[src]').forEach(function(f){ add(f.src, 'iframe'); });
+      // Resources the page already fetched (streams show
+      // up here after playback starts).
+      try{ performance.getEntriesByType('resource').forEach(function(r){ add(r.name, '已加载资源'); }); }catch(e){}
       var html=document.documentElement.innerHTML;
-      var re=/(itms-services:\\/\\/[^\\s"'<>]+|https?:\\/\\/[^\\s"'<>]+\\.(?:ipa|plist|zip|mobileconfig)(?:\\?[^\\s"'<>]*)?)/gi;
+      var re=/(itms-services:\\/\\/[^\\s"'<>]+|https?:\\/\\/[^\\s"'<>]+\\.(?:ipa|plist|zip|mobileconfig|mp4|m4v|mov|webm|mp3|m4a|m3u8)(?:\\?[^\\s"'<>]*)?)/gi;
       var m; while((m=re.exec(html))!==null){ add(m[1].replace(/&amp;/g,'&'), '页面源码'); }
-      return JSON.stringify(out.slice(0,120));
+      return JSON.stringify(out.slice(0,200));
     })()
     """
 
@@ -770,7 +784,7 @@ struct BrowserView: View {
                         HStack(spacing: 5) {
                             Image(systemName: "waveform.path.ecg.magnifyingglass")
                                 .font(.footnote.weight(.semibold))
-                            Text("\(model.sniffed.count)")
+                            Text("发现的资源 \(model.sniffed.count)")
                                 .font(.footnote.weight(.bold))
                                 .monospacedDigit()
                         }
@@ -782,7 +796,7 @@ struct BrowserView: View {
                     .buttonStyle(.plain)
                     .padding(.trailing, 14)
                     .padding(.bottom, 12)
-                    .accessibilityLabel("嗅探到 \(model.sniffed.count) 个链接")
+                    .accessibilityLabel("发现的资源 \(model.sniffed.count) 个")
                 }
             }
             bottomBar
@@ -1012,7 +1026,7 @@ struct BrowserView: View {
         NavigationStack {
             List {
                 if model.sniffed.isEmpty {
-                    Text("当前页面没有发现下载或安装链接。先点站点的下载/安装按钮，或切换设备模式后刷新再嗅探。")
+                    Text("还没有发现资源。播放网页里的视频后，这里会列出可下载的媒体；也可以先点站点的下载/安装按钮。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -1025,6 +1039,15 @@ struct BrowserView: View {
                             model.resolveManifest(link.url)
                         } else if link.kind == "描述文件" {
                             model.pendingProfile = link.url
+                        } else if link.kind == "HLS 流" {
+                            // Playlist only — route through
+                            // the platform resolver when the
+                            // page is a known platform.
+                            if MediaPlatform.detect(model.currentURL ?? link.url) != nil, let page = model.currentURL {
+                                manager.routeSmart(url: page)
+                            } else {
+                                model.confirmDownload(url: link.url, suggestedName: nil)
+                            }
                         } else {
                             model.confirmDownload(url: link.url, suggestedName: nil)
                         }
@@ -1048,7 +1071,7 @@ struct BrowserView: View {
                     }
                 }
             }
-            .navigationTitle("嗅探结果")
+            .navigationTitle("发现的资源")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
