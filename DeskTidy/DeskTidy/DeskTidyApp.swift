@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct DeskGoApp: App {
+struct DeskTidyApp: App {
     var body: some Scene {
         WindowGroup { ContentView() }
     }

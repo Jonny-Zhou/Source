@@ -1,6 +1,6 @@
 import Foundation
 
-/// DeskGo → zContainer 宿主的整理请求通道。
+/// DeskTidy → zContainer 宿主的整理请求通道。
 ///
 /// 协议（v1）：通过 Zeus 应用组共享容器传递文件（与 SourceBox 同通道）。
 /// - 请求：<group>/zContainer/DesktopOrganize/request.json
@@ -85,7 +85,7 @@ enum OrganizeChannel {
     private static func teamIdentifier() -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccount as String: "deskgo-bundle-seed",
+            kSecAttrAccount as String: "desktidy-bundle-seed",
             kSecAttrService as String: "",
             kSecReturnAttributes as String: true,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,

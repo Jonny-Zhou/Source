@@ -1,13 +1,13 @@
-name: Build DeskGo
+name: Build DeskTidy
 
-# 构建 DeskGo 并发布到 release 分支（AltStore 源「Jonny's Apps」）。
+# 构建 DeskTidy 并发布到 release 分支（AltStore 源「Jonny's Apps」）。
 # 与 SourceBox 管线一致：未签名归档 → ad-hoc 签名 → 校验 → IPA。
 
 on:
   push:
     paths:
-      - "DeskGo/**"
-      - ".github/workflows/build-deskgo.yml"
+      - "DeskTidy/**"
+      - ".github/workflows/build-desktidy.yml"
   workflow_dispatch:
 
 permissions:
@@ -34,8 +34,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild archive \
-            -project DeskGo/DeskGo.xcodeproj \
-            -scheme DeskGo \
+            -project DeskTidy/DeskTidy.xcodeproj \
+            -scheme DeskTidy \
             -configuration Release \
             -sdk iphoneos \
             -arch arm64 \
@@ -61,15 +61,15 @@ jobs:
           APP_SRC=$(find archive.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -1)
           echo "Built app: $APP_SRC"
           mkdir -p Payload
-          cp -R "$APP_SRC" Payload/DeskGo.app
-          ls Payload/DeskGo.app
+          cp -R "$APP_SRC" Payload/DeskTidy.app
+          ls Payload/DeskTidy.app
 
       # LiveContainer 等容器按 CFBundleIconFiles 读散装图标，只靠 Assets.car 会显示空白。
       # 从 1024 主图生成各尺寸散装 PNG 并补齐 Info.plist，签名之前完成。
       - name: Add loose icon PNGs
         run: |
-          APP=Payload/DeskGo.app
-          SRC=DeskGo/DeskGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+          APP=Payload/DeskTidy.app
+          SRC=DeskTidy/DeskTidy/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
           sips -z 180 180 "$SRC" --out "$APP/AppIcon60x60@3x.png" >/dev/null
           sips -z 120 120 "$SRC" --out "$APP/AppIcon60x60@2x.png" >/dev/null
           sips -z 167 167 "$SRC" --out "$APP/AppIcon83.5x83.5@2x~ipad.png" >/dev/null
@@ -92,22 +92,22 @@ jobs:
 
       - name: Ad-hoc sign
         run: |
-          codesign --force --sign - --timestamp=none Payload/DeskGo.app
-          codesign --verify --strict Payload/DeskGo.app
-          codesign -dv Payload/DeskGo.app 2>&1 | head -n 12
+          codesign --force --sign - --timestamp=none Payload/DeskTidy.app
+          codesign --verify --strict Payload/DeskTidy.app
+          codesign -dv Payload/DeskTidy.app 2>&1 | head -n 12
 
       - name: Verify bundle
         id: meta
         run: |
-          APP=Payload/DeskGo.app
+          APP=Payload/DeskTidy.app
           PLIST="$APP/Info.plist"
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
           BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
           BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
           echo "version=$VERSION build=$BUILD bundle=$BID"
-          [ "$BID" = "com.jonny.deskgo" ] || { echo "::error::Unexpected bundle ID $BID"; exit 1; }
+          [ "$BID" = "com.jonny.desktidy" ] || { echo "::error::Unexpected bundle ID $BID"; exit 1; }
           DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
-          [ "$DISPLAY_NAME" = "DeskGo" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
+          [ "$DISPLAY_NAME" = "DeskTidy" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }
           xcrun assetutil --info "$APP/Assets.car" > /tmp/assets-info.txt
           grep -qi "AppIcon" /tmp/assets-info.txt || { echo "::error::Assets.car has no AppIcon"; exit 1; }
@@ -138,17 +138,17 @@ jobs:
 
       - name: Package IPA
         run: |
-          zip -qrX -y DeskGo.ipa Payload
-          ls -lh DeskGo.ipa
-          shasum -a 256 DeskGo.ipa
+          zip -qrX -y DeskTidy.ipa Payload
+          ls -lh DeskTidy.ipa
+          shasum -a 256 DeskTidy.ipa
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: deskgo-artifacts
+          name: desktidy-artifacts
           path: |
-            DeskGo.ipa
-            DeskGo/DeskGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+            DeskTidy.ipa
+            DeskTidy/DeskTidy/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
 
   publish:
     name: Publish to release
@@ -163,7 +163,7 @@ jobs:
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
-          name: deskgo-artifacts
+          name: desktidy-artifacts
 
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -190,20 +190,20 @@ jobs:
           BUILD: ${{ needs.build.outputs.build }}
           DESCRIPTION: ${{ needs.build.outputs.description }}
         run: |
-          cp ../DeskGo.ipa DeskGo.ipa
-          cp ../DeskGo/DeskGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png deskgo-icon.png
-          cp ../DeskGo/DeskGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png deskgo-icon-v2.png
+          cp ../DeskTidy.ipa DeskTidy.ipa
+          cp ../DeskTidy/DeskTidy/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png desktidy-icon.png
+          cp ../DeskTidy/DeskTidy/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png desktidy-icon-v2.png
           python3 - <<'PY'
           import json, os, datetime
 
           version = os.environ["VERSION"]
           build = os.environ["BUILD"]
           desc = os.environ["DESCRIPTION"].strip()
-          size = os.path.getsize("DeskGo.ipa")
+          size = os.path.getsize("DeskTidy.ipa")
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           base = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release"
-          url = base + "/DeskGo.ipa"
-          icon = base + "/deskgo-icon-v2.png"
+          url = base + "/DeskTidy.ipa"
+          icon = base + "/desktidy-icon-v2.png"
 
           if os.path.exists("apps.json"):
               with open("apps.json", encoding="utf-8") as f:
@@ -233,7 +233,7 @@ jobs:
           lines = desc.split("\n")
           prev_size = None
           for a in src.get("apps", []):
-              if a.get("bundleIdentifier") == "com.jonny.deskgo" and a.get("versions"):
+              if a.get("bundleIdentifier") == "com.jonny.desktidy" and a.get("versions"):
                   prev_size = a["versions"][0].get("size")
           if prev_size:
               delta = size - prev_size
@@ -260,12 +260,12 @@ jobs:
           apps = src.get("apps", [])
           app = None
           for candidate in apps:
-              if candidate.get("bundleIdentifier") == "com.jonny.deskgo":
+              if candidate.get("bundleIdentifier") == "com.jonny.desktidy":
                   app = candidate
                   break
           if app is None:
               app = {
-                  "bundleIdentifier": "com.jonny.deskgo",
+                  "bundleIdentifier": "com.jonny.desktidy",
                   "developerName": "Jonny",
                   "localizedDescription": "一键整理 zContainer 桌面：iOS 应用在前、安卓应用在后，各自按名称排序，Dock 不动。",
                   "tintColor": "#2563EB",
@@ -276,7 +276,7 @@ jobs:
               apps.append(app)
 
           src["apps"] = apps
-          app["name"] = "DeskGo"
+          app["name"] = "DeskTidy"
           app["subtitle"] = "桌面整理"
           app["localizedDescription"] = "桌面整理工具：画笔、智能点选、套索、线条、印章与快速修复，自动识别人物、物体与文字候选，保护主体开关防误伤。AI 模型内置本机运行，照片零上传；导出支持 JPG/PNG/HEIC/TIFF 与质量、尺寸选项，另存副本、修改原图、复制与分享，EXIF 与原图一致。"
           app["appPermissions"] = permissions
@@ -297,7 +297,7 @@ jobs:
           with open("apps.json", "w", encoding="utf-8") as f:
               json.dump(src, f, ensure_ascii=False, indent=2)
               f.write("\n")
-          print(f"apps.json updated: DeskGo {version} ({build}), size {size}, date {now}")
+          print(f"apps.json updated: DeskTidy {version} ({build}), size {size}, date {now}")
           PY
 
       - name: Commit and push
@@ -306,6 +306,6 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           BUILD: ${{ needs.build.outputs.build }}
         run: |
-          git add DeskGo.ipa apps.json deskgo-icon.png deskgo-icon-v2.png
-          git commit -m "DeskGo $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
+          git add DeskTidy.ipa apps.json desktidy-icon.png desktidy-icon-v2.png
+          git commit -m "DeskTidy $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
           git push origin release

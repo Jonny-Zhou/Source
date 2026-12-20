@@ -1,4 +1,4 @@
-# DeskGo
+# DeskTidy
 
 zContainer 桌面整理工具。
 

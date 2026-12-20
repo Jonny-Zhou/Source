@@ -1,8 +1,8 @@
-# DeskGo 宿主配合协议（v1）
+# DeskTidy 宿主配合协议（v1）
 
 通道：Zeus 应用组共享容器（`group.app.reiko.zeus.<team>`），与 SourceBox 同路。
 
-## 请求（DeskGo → 宿主）
+## 请求（DeskTidy → 宿主）
 
 路径：`<group>/zContainer/DesktopOrganize/request.json`
 
@@ -10,7 +10,7 @@
 { "id": "<uuid>", "mode": "iosFirstByName", "ts": 1766240000.0 }
 ```
 
-## 结果（宿主 → DeskGo）
+## 结果（宿主 → DeskTidy）
 
 路径：`<group>/zContainer/DesktopOrganize/result.json`
 
