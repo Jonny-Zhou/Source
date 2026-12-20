@@ -16,4 +16,4 @@ zContainer 签名小组件的独立应用。
 （`zContainer/SigningWidget/`）：宿主提供桌面位置、续签通道与签名数据，
 本应用只读数据、发请求。协议见 `HOST-PROTOCOL.md`。
 
-需要 ZC 2.0.0.51 或更新版本。最低系统 iOS 17。
+需要 ZC 2.0.0.51 或更新版本。最低系统 iOS 16。

@@ -44,7 +44,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee xcodebuild.log | tail -n 60
 
@@ -119,7 +119,7 @@ jobs:
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
           file "$APP/$EXEC"
           MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
-          [ "$MIN_OS" = "17.0" ] || { echo "::error::MinimumOSVersion is $MIN_OS, expected 17.0"; exit 1; }
+          [ "$MIN_OS" = "16.0" ] || { echo "::error::MinimumOSVersion is $MIN_OS, expected 16.0"; exit 1; }
           DESC_CHECK=1
           DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
           [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
@@ -261,7 +261,7 @@ jobs:
               "localizedDescription": desc,
               "downloadURL": url,
               "size": size,
-              "minOSVersion": "17.0",
+              "minOSVersion": "16.0",
               "appPermissions": permissions,
           }
 
