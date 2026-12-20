@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.24",
+  "latest": "1.0.25",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,17 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "26",
+      "date": "2026-12-20T16:42:24+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.25/ZCDroid-1.0.25.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "更新时间：2026-12-20 16:42\n\n修复：\n- 修复 1.0.24 打开安卓应用黑屏后退回桌面的问题：VarHandle 字段访问改为按 ART 结构头解析目标字段（此前把结构头地址误当内部字段结构读取，应用启动初始化阶段即崩溃）。此前能跑的应用（MarcoTV/CarMore/ES/2048 等）应恢复。\n- 保留 1.0.24 的注册语义修复：JNI 注册回写不再提前初始化类。\n\n含 1.0.23 全部更新：ART 结构头与 libart 符号面、单表同源设备画像、MediaPlayer 硬解与 MediaCodec 补强、ES 文件浏览器密度与白条修复、微信与 MT管理器的兼容补强、未实现聚合日志。\n含 1.0.22 全部内容：微信 Matrix 初始化停滞修复与定位、虚拟文件 dup 共享、native 停滞看门狗。",
+      "patches": [],
+      "sha256": "ef8066dc0aa42f331c1e8ee927dfdc8d0ab28670c4204d00bf6361d7a21fe5fa",
+      "size": 55119385,
+      "version": "1.0.25"
+    },
     {
       "build": "25",
       "date": "2026-12-20T16:18:15+08:00",
