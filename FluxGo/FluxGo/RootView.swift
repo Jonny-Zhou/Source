@@ -225,8 +225,21 @@ struct DownloadsView: View {
         .navigationTitle("FluxGo")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                settingsCapsule
+            // iOS 26 wraps toolbar items in its own shared
+            // glass capsule; the settings button already
+            // carries glassEffect, so the shared background
+            // must hide or the button shows two capsules
+            // (Jonny 2026-12-21, 1.4.27). One layer only:
+            // the button's own liquid glass.
+            if #available(iOS 26, *) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    settingsCapsule
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    settingsCapsule
+                }
             }
         }
         .onChange(of: scenePhase) { phase in
