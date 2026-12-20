@@ -16,6 +16,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.23",
+          "buildVersion": "31",
+          "date": "2026-12-20T17:22:54Z",
+          "localizedDescription": "更新时间：2026-12-21 01:20\n文件大小：1.2 MB（较上版 -0.0 MB）\n优化：\n- 顶部标题改为「下载·解析」，说明改为「粘贴直链、网页或平台链接可自动识别并下载」，用途一眼看懂\n- 标题下方直接接支持解析平台图标，页面更简洁",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 1228841,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.4.22",
           "buildVersion": "30",
           "date": "2026-12-20T17:17:24Z",
@@ -527,11 +545,11 @@
           "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
         }
       },
-      "version": "1.4.22",
-      "versionDate": "2026-12-20T17:17:24Z",
-      "versionDescription": "更新时间：2026-12-21 01:16\n文件大小：1.2 MB（较上版 +0.0 MB）\n更新：\n- 已完成文件新增列表/网格两种显示，筛选行右侧切换，网格为图标瓷砖\n- 新增「编辑」多选：勾选多个文件后底部栏批量分享或删除\n- 文件缩略图按后缀名显示（IPA/APK/MP4/PDF/ZIP 等），每种格式一个颜色\n优化：\n- 支持解析只留平台图标，名称去掉，图标整齐两行排列\n- 顶部格式胶囊行删除，避免误以为未列出的格式不能下载",
+      "version": "1.4.23",
+      "versionDate": "2026-12-20T17:22:54Z",
+      "versionDescription": "更新时间：2026-12-21 01:20\n文件大小：1.2 MB（较上版 -0.0 MB）\n优化：\n- 顶部标题改为「下载·解析」，说明改为「粘贴直链、网页或平台链接可自动识别并下载」，用途一眼看懂\n- 标题下方直接接支持解析平台图标，页面更简洁",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 1228948,
+      "size": 1228841,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     }
   ],
