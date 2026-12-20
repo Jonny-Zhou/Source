@@ -838,6 +838,39 @@ extension View {
                 }
         }
     }
+
+    /// Source-detail toolbar: the sort + layout pills as two
+    /// separate items. iOS 26 hides the toolbar's shared
+    /// glass background so the pills don't nest inside it;
+    /// below 26 there is no shared background to hide.
+    func sourceDetailToolbar() -> some View {
+        modifier(SourceDetailToolbarModifier())
+    }
+}
+
+private struct SourceDetailToolbarModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 10) {
+                        SortToggleButton()
+                        LayoutToggleButton()
+                    }
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 10) {
+                        SortToggleButton()
+                        LayoutToggleButton()
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Layout switch shared by 软件 / 更新 / 下载 (one @AppStorage key = synced).

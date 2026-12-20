@@ -932,18 +932,11 @@ struct SourceAppsView: View {
         }
         .navigationTitle(record.map { store.sourceName(for: $0) } ?? source?.name ?? "软件源")
         .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            // Same two separate pills as the 软件 page header (sort
-            // capsule + circular layout button); hide the toolbar's
-            // shared glass background so they don't nest inside it.
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 10) {
-                    SortToggleButton()
-                    LayoutToggleButton()
-                }
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
+        // Same two separate pills as the 软件 page header (sort
+        // capsule + circular layout button); on iOS 26 the
+        // toolbar's shared glass background is hidden so they
+        // don't nest inside it (compat modifier, 1.0.50).
+        .sourceDetailToolbar()
         .refreshable {
             await store.refreshSource(sourceID, force: true)
         }

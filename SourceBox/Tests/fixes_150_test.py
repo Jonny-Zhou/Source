@@ -56,7 +56,7 @@ workflow = open(os.path.expanduser("~/workspace/SourceBox/.github/workflows/buil
 # --- (1) Update-check speed: candidate racing ---
 check("raceCandidates exists", "func raceCandidates(" in store)
 check("race uses task group over candidates",
-      "withTaskGroup(of: (URL, Result<(Data, HTTPURLResponse), Error>).self)" in store)
+      "withThrowingTaskGroup(of: (URL, Result<(Data, HTTPURLResponse), Error>).self)" in store)
 check("first success cancels losers",
       "group.cancelAll()" in store and "case .success(let value):" in store)
 check("sequential candidate loop removed",
@@ -120,6 +120,9 @@ check("container background guarded 18",
       "if #available(iOS 18.0, *)" in wall and "containerBackground(Color.clear, for: .navigation)" in wall)
 check("iOS17 wallpaper fallback paints backdrop",
       "content.background { WallpaperBackdrop() }" in wall)
+check("shared toolbar background guarded 26",
+      "sharedBackgroundVisibility" in components and "SourceDetailToolbarModifier" in components
+      and "sharedBackgroundVisibility" not in sources and ".sourceDetailToolbar()" in sources)
 check("retap geometry guarded 18",
       "if #available(iOS 18.0, *)" in root and "onScrollGeometryChange" in root)
 check("retap iOS17 preference fallback",
