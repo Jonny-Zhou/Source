@@ -1010,11 +1010,26 @@
     {
       "bundleIdentifier": "com.jonny.mimicstore",
       "developerName": "Jonny",
-      "localizedDescription": "更新时间：2026-12-19 16:37\n修复：\n- 从图标起手滑动桌面仍误入编辑模式：重做手势仲裁，触摸落下即追踪移动，菜单出现前移动或甩动即让位给翻页，静止满时长才出菜单\n更新：\n- 玻璃换回之前的磨砂玻璃，并去掉玻璃面那圈边框式描边渲染\n优化：\n- App 图标瘦身：去掉 iPad 尺寸，只留 iPhone 尺寸与默认/深色/染色主图，安装包更小",
+      "localizedDescription": "更新时间：2026-12-20 18:51\n\n更新\n- 最低系统要求降至 iOS 17.0：iOS 17 设备可直接安装使用，桌面功能与新系统一致\n- 状态栏文字颜色全系统生效：iOS 17 上同样按壁纸明暗自动适配，不再只在新系统上生效\n\n优化\n- 玻璃效果在 iOS 17 上与新系统一致：继续使用预渲染磨砂玻璃，不依赖新系统玻璃接口",
       "tintColor": "#5AC8FA",
       "screenshotURLs": [],
       "category": "utilities",
       "versions": [
+        {
+          "version": "0.3.35",
+          "date": "2026-12-20T10:53:58Z",
+          "localizedDescription": "更新时间：2026-12-20 18:51\n\n更新\n- 最低系统要求降至 iOS 17.0：iOS 17 设备可直接安装使用，桌面功能与新系统一致\n- 状态栏文字颜色全系统生效：iOS 17 上同样按壁纸明暗自动适配，不再只在新系统上生效\n\n优化\n- 玻璃效果在 iOS 17 上与新系统一致：继续使用预渲染磨砂玻璃，不依赖新系统玻璃接口",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
+          "size": 1749871,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups",
+              "keychain-access-groups"
+            ],
+            "privacy": {}
+          }
+        },
         {
           "version": "0.3.34",
           "date": "2026-12-19T08:37:08Z",
@@ -1423,12 +1438,12 @@
       ],
       "name": "MimicStore",
       "subtitle": "拟态商店 · 桌面骨架",
-      "version": "0.3.34",
-      "versionDate": "2026-12-19T08:37:08Z",
-      "versionDescription": "更新时间：2026-12-19 16:37\n修复：\n- 从图标起手滑动桌面仍误入编辑模式：重做手势仲裁，触摸落下即追踪移动，菜单出现前移动或甩动即让位给翻页，静止满时长才出菜单\n更新：\n- 玻璃换回之前的磨砂玻璃，并去掉玻璃面那圈边框式描边渲染\n优化：\n- App 图标瘦身：去掉 iPad 尺寸，只留 iPhone 尺寸与默认/深色/染色主图，安装包更小",
+      "version": "0.3.35",
+      "versionDate": "2026-12-20T10:53:58Z",
+      "versionDescription": "更新时间：2026-12-20 18:51\n\n更新\n- 最低系统要求降至 iOS 17.0：iOS 17 设备可直接安装使用，桌面功能与新系统一致\n- 状态栏文字颜色全系统生效：iOS 17 上同样按壁纸明暗自动适配，不再只在新系统上生效\n\n优化\n- 玻璃效果在 iOS 17 上与新系统一致：继续使用预渲染磨砂玻璃，不依赖新系统玻璃接口",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
-      "size": 2659374,
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon-v2.png",
+      "size": 1749871,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
       "appPermissions": {
         "entitlements": [
           "com.apple.security.application-groups",
