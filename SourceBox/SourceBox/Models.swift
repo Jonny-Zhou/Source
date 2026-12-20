@@ -1341,6 +1341,21 @@ enum Format {
         guard bytesPerSecond > 0 else { return "" }
         return ByteCountFormatter.string(fromByteCount: Int64(bytesPerSecond), countStyle: .file) + "/s"
     }
+
+    /// Compact speed for the fixed-width state capsules
+    /// (1.0.50): "54.0M/s", "850K/s". The full ByteCount
+    /// form ("54 MB/s") overflowed the unified capsule width
+    /// next to the percentage.
+    static func speedShort(_ bytesPerSecond: Double) -> String {
+        guard bytesPerSecond > 0 else { return "" }
+        if bytesPerSecond >= 1_000_000 {
+            return String(format: "%.1fM/s", bytesPerSecond / 1_000_000)
+        }
+        if bytesPerSecond >= 1_000 {
+            return String(format: "%.0fK/s", bytesPerSecond / 1_000)
+        }
+        return String(format: "%.0fB/s", bytesPerSecond)
+    }
 }
 
 extension Color {

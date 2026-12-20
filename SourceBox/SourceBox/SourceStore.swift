@@ -2125,9 +2125,24 @@ final class SourceStore: ObservableObject {
     /// Each landing payload republishes the catalog on its own
     /// (payloads.didSet), so updates surface incrementally while
     /// slower sources are still in flight.
+    ///
+    /// Targets run quick-first (1.0.50): small non-store payloads
+    /// land in a second or two and their updates surface at
+    /// once, while multi-MB store payloads — NAS generation
+    /// stalls, tens of MB to download and parse — fill the
+    /// remaining slots. Records order used to queue a fast
+    /// source behind two slow stores, so the whole round read
+    /// as slow even though most sources were already done
+    /// (Jonny 18:45 CST: "进来得等着，要好一会儿才能检查出更新").
     private func refreshTargets(_ targets: [SourceRecord], force: Bool) async {
+        let ordered = targets.sorted { a, b in
+            let aSlow = isStoreSource(a) || (a.lastBytes ?? 0) > 2_000_000
+            let bSlow = isStoreSource(b) || (b.lastBytes ?? 0) > 2_000_000
+            if aSlow != bSlow { return !aSlow }
+            return (a.lastBytes ?? 0) < (b.lastBytes ?? 0)
+        }
         await withTaskGroup(of: Void.self) { group in
-            var iterator = targets.makeIterator()
+            var iterator = ordered.makeIterator()
             func enqueueNext() {
                 guard let record = iterator.next() else { return }
                 group.addTask { await self.refreshSource(record.id, force: force) }
@@ -2584,54 +2599,136 @@ final class SourceStore: ObservableObject {
     /// store sources never sit on a single opaque wait.
     /// Returns (data, etag, lastModified, notModified).
     private func fetchSourceData(url: URL, record: SourceRecord) async throws -> (Data?, String?, String?, Bool) {
-        var lastError: Error = StoreError.badResponse
         var attemptLog: [String] = []
         // Large sources (known from the last fetch, or any UDID store) get a
         // longer inactivity budget: NAS-hosted stores stall while generating.
         let isLarge = record.isStore || (record.lastBytes ?? 0) > 2_000_000
+        let candidates = candidateURLs(for: url)
         for attempt in 0..<3 {
             try Task.checkCancellation()
             if attempt > 0 {
                 try? await Task.sleep(for: .seconds(attempt == 1 ? 2 : 5))
             }
-            for candidate in candidateURLs(for: url) {
-                try Task.checkCancellation()
-                markRefreshProgress(record.id)
-                do {
-                    var request = URLRequest(url: candidate)
-                    request.timeoutInterval = candidate == url ? (isLarge ? 90 : 30) : 30
-                    request.cachePolicy = .reloadIgnoringLocalCacheData
-                    request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
-                    // Conditional validators only when a payload is on
-                    // hand to fall back on: a 304 with no cached payload
-                    // would otherwise "succeed" into an empty catalog.
-                    if candidate == url, payloads[record.id] != nil {
-                        if let etag = record.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
-                        if let modified = record.lastModified { request.setValue(modified, forHTTPHeaderField: "If-Modified-Since") }
-                    }
-                    let (data, http) = try await streamData(request: request, sourceID: record.id)
-                    if http.statusCode == 304 {
-                        return (nil, record.etag, record.lastModified, true)
-                    }
-                    guard (200...299).contains(http.statusCode) else {
-                        throw StoreError.http(http.statusCode)
-                    }
-                    return (data, http.value(forHTTPHeaderField: "ETag"), http.value(forHTTPHeaderField: "Last-Modified"), false)
-                } catch let storeError as StoreError {
-                    lastError = storeError
-                    attemptLog.append("\(candidate.host ?? candidate.absoluteString)：\(storeError.message)")
-                    if case .http(let code) = storeError, (400...499).contains(code) {
-                        throw StoreError.fetchFailed(underlying: storeError, attempts: attemptLog)
-                    }
-                    continue
-                } catch {
-                    lastError = error
-                    attemptLog.append("\(candidate.host ?? candidate.absoluteString)：\(Self.briefError(error))")
-                    continue
+            do {
+                let (data, http) = try await raceCandidates(candidates, direct: url, record: record, isLarge: isLarge)
+                if http.statusCode == 304 {
+                    return (nil, record.etag, record.lastModified, true)
+                }
+                return (data, http.value(forHTTPHeaderField: "ETag"), http.value(forHTTPHeaderField: "Last-Modified"), false)
+            } catch let raceError as CandidateRaceError {
+                attemptLog += raceError.attempts
+                // A 4xx means the address itself is wrong;
+                // retrying the same routes cannot fix it (the
+                // sequential chain failed fast on 4xx too).
+                if raceError.hasClientError || attempt == 2 {
+                    throw StoreError.fetchFailed(underlying: raceError.lastError, attempts: attemptLog)
                 }
             }
         }
-        throw StoreError.fetchFailed(underlying: lastError, attempts: attemptLog)
+        throw StoreError.fetchFailed(underlying: StoreError.badResponse, attempts: attemptLog)
+    }
+
+    /// Carries every route's failure out of a candidate race so
+    /// the attempt log and the 4xx fast-fail rule survive it.
+    private struct CandidateRaceError: Error {
+        var lastError: Error
+        var attempts: [String]
+        var hasClientError: Bool
+    }
+
+    /// Fetches one source through every candidate route at once
+    /// (direct + mirrors, 1.0.50) and takes the first success.
+    /// The old sequential chain tried the direct route first:
+    /// on CN networks raw.githubusercontent.com often stalls
+    /// until its 30s timeout before a mirror even starts, so
+    /// the quick sources in a refresh round landed half a
+    /// minute late and update checks read as slow (Jonny
+    /// 18:45 CST). Racing turns that stall into a lost race
+    /// instead of a serial wait; losers are cancelled the
+    /// moment a route succeeds. A 304 from the direct route
+    /// (the only one carrying validators) wins like any 2xx.
+    private func raceCandidates(_ candidates: [URL], direct: URL, record: SourceRecord, isLarge: Bool) async throws -> (Data, HTTPURLResponse) {
+        if candidates.count == 1 {
+            do {
+                return try await fetchCandidate(candidates[0], direct: direct, record: record, isLarge: isLarge)
+            } catch {
+                if Self.isCancellation(error) { throw CancellationError() }
+                throw CandidateRaceError(
+                    lastError: error,
+                    attempts: [Self.attemptLine(candidates[0], error)],
+                    hasClientError: Self.isClientError(error)
+                )
+            }
+        }
+        return try await withTaskGroup(of: (URL, Result<(Data, HTTPURLResponse), Error>).self) { group in
+            for candidate in candidates {
+                group.addTask {
+                    do {
+                        return (candidate, .success(try await self.fetchCandidate(candidate, direct: direct, record: record, isLarge: isLarge)))
+                    } catch {
+                        return (candidate, .failure(error))
+                    }
+                }
+            }
+            var attempts: [String] = []
+            var lastError: Error = StoreError.badResponse
+            var hasClientError = false
+            while let (candidate, result) = await group.next() {
+                switch result {
+                case .success(let value):
+                    group.cancelAll()
+                    return value
+                case .failure(let error):
+                    if Self.isCancellation(error), Task.isCancelled {
+                        group.cancelAll()
+                        throw CancellationError()
+                    }
+                    lastError = error
+                    if Self.isClientError(error) { hasClientError = true }
+                    attempts.append(Self.attemptLine(candidate, error))
+                }
+            }
+            throw CandidateRaceError(lastError: lastError, attempts: attempts, hasClientError: hasClientError)
+        }
+    }
+
+    /// One candidate route: conditional validators ride only
+    /// the direct route (and only when a payload is on hand to
+    /// fall back on — a 304 with no cached payload would
+    /// otherwise "succeed" into an empty catalog). 304 and 2xx
+    /// return; anything else throws for the race to log.
+    private func fetchCandidate(_ candidate: URL, direct: URL, record: SourceRecord, isLarge: Bool) async throws -> (Data, HTTPURLResponse) {
+        markRefreshProgress(record.id)
+        var request = URLRequest(url: candidate)
+        request.timeoutInterval = candidate == direct ? (isLarge ? 90 : 30) : 30
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        if candidate == direct, payloads[record.id] != nil {
+            if let etag = record.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+            if let modified = record.lastModified { request.setValue(modified, forHTTPHeaderField: "If-Modified-Since") }
+        }
+        let (data, http) = try await streamData(request: request, sourceID: record.id)
+        if http.statusCode == 304 { return (data, http) }
+        guard (200...299).contains(http.statusCode) else {
+            throw StoreError.http(http.statusCode)
+        }
+        return (data, http)
+    }
+
+    private static func attemptLine(_ candidate: URL, _ error: Error) -> String {
+        let detail = (error as? StoreError)?.message ?? briefError(error)
+        return "\(candidate.host ?? candidate.absoluteString)：\(detail)"
+    }
+
+    private static func isClientError(_ error: Error) -> Bool {
+        if let storeError = error as? StoreError,
+           case .http(let code) = storeError,
+           (400...499).contains(code) { return true }
+        return false
+    }
+
+    private static func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 
     /// One-line error identity for attempt logs: domain + code for

@@ -183,7 +183,7 @@ struct SourcesView: View {
                     Image(systemName: "plus")
                         .font(.system(size: 20, weight: .medium))
                         .frame(width: 46, height: 46)
-                        .glassEffect(.regular, in: Circle())
+                        .compatGlass(in: Circle())
                 }
                 .buttonStyle(.plain)
                 Spacer()
@@ -193,7 +193,7 @@ struct SourcesView: View {
                 .font(.system(size: 16, weight: .medium))
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
-                .glassEffect(.regular, in: Capsule())
+                .compatGlass(in: Capsule())
                 .buttonStyle(.plain)
             }
             Text("SourceBox")

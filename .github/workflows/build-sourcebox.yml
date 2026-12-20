@@ -44,7 +44,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            IPHONEOS_DEPLOYMENT_TARGET=26.0 \
+            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee xcodebuild.log | tail -n 60
 
@@ -239,7 +239,7 @@ jobs:
               "localizedDescription": desc,
               "downloadURL": url,
               "size": size,
-              "minOSVersion": "26.0",
+              "minOSVersion": "17.0",
               "appPermissions": permissions,
           }
 

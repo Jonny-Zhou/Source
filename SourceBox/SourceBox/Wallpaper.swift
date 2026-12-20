@@ -209,7 +209,14 @@ struct WallpaperScrollEdgeModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if wallpaperActive {
-            content.scrollEdgeEffectHidden(true, for: [.top, .bottom])
+            if #available(iOS 26.0, *) {
+                content.scrollEdgeEffectHidden(true, for: [.top, .bottom])
+            } else {
+                // Below iOS 26 there is no scroll edge effect
+                // to hide; the wallpaper already shows edge
+                // to edge.
+                content
+            }
         } else {
             content
         }
@@ -233,7 +240,18 @@ struct WallpaperTransparentNavigationModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if wallpaperActive {
-            content.containerBackground(Color.clear, for: .navigation)
+            if #available(iOS 18.0, *) {
+                content.containerBackground(Color.clear, for: .navigation)
+            } else {
+                // iOS 17 has no container-background API
+                // (1.0.50 compat): paint the photo as the
+                // scroll content's own background instead —
+                // it sits above the container background
+                // inside the scroll bounds and the backdrop
+                // ignores the safe area, so the result is
+                // the same full-screen wallpaper.
+                content.background { WallpaperBackdrop() }
+            }
         } else {
             content
         }

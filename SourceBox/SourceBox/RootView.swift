@@ -164,16 +164,52 @@ struct GlassDock: View {
     private var selectedPill: Color { Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88) }
 
     var body: some View {
-        GlassEffectContainer(spacing: 6) {
-            HStack(spacing: 2) {
-                ForEach(SourceBoxTab.allCases, id: \.rawValue) { item in
-                    dockItem(item)
+        Group {
+            if #available(iOS 26.0, *) {
+                GlassEffectContainer(spacing: 6) {
+                    dockBar
+                        .glassEffect(.regular, in: Capsule())
                 }
+            } else {
+                // Pre-26 fallback (1.0.50): the same bar in
+                // frosted material; the selection pill slides
+                // with matched geometry instead of morphing
+                // glass. Same layout, same motion feel.
+                dockBar
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay {
+                        Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                    }
             }
-            .padding(5)
-            .glassEffect(.regular, in: Capsule())
         }
         .shadow(color: .black.opacity(0.14), radius: 18, y: 6)
+    }
+
+    private var dockBar: some View {
+        HStack(spacing: 2) {
+            ForEach(SourceBoxTab.allCases, id: \.rawValue) { item in
+                dockItem(item)
+            }
+        }
+        .padding(5)
+    }
+
+    /// The sliding selection pill: morphing tinted glass on
+    /// iOS 26, the same dark capsule on matched geometry
+    /// below it.
+    @ViewBuilder
+    private var selectionPillView: some View {
+        if #available(iOS 26.0, *) {
+            Capsule()
+                .fill(selectedPill)
+                .glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(), in: Capsule())
+                .glassEffectID("dockSelection", in: dockNamespace)
+                .glassEffectTransition(.matchedGeometry)
+        } else {
+            Capsule()
+                .fill(selectedPill)
+                .matchedGeometryEffect(id: "dockSelection", in: dockNamespace)
+        }
     }
 
     private func dockItem(_ item: SourceBoxTab) -> some View {
@@ -210,11 +246,7 @@ struct GlassDock: View {
             .padding(.vertical, 8)
             .background {
                 if selected {
-                    Capsule()
-                        .fill(selectedPill)
-                        .glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(), in: Capsule())
-                        .glassEffectID("dockSelection", in: dockNamespace)
-                        .glassEffectTransition(.matchedGeometry)
+                    selectionPillView
                 }
             }
             .contentShape(Capsule())
@@ -227,6 +259,7 @@ struct GlassDock: View {
 /// tab page (and of the source detail page).
 enum TabScrollAnchor {
     static let top = "sourcebox.tabTop"
+    static let scrollSpace = "sourcebox.scrollSpace"
 }
 
 struct TabTopAnchor: View {
@@ -234,6 +267,28 @@ struct TabTopAnchor: View {
         Color.clear
             .frame(height: 1)
             .id(TabScrollAnchor.top)
+            // Pre-iOS 18 at-top detection (1.0.50): report the
+            // anchor's position in the page's scroll coordinate
+            // space; the retap modifier reads it where
+            // onScrollGeometryChange is unavailable. Harmless
+            // on iOS 18+, which uses the geometry API instead.
+            .background {
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: ScrollTopPreferenceKey.self,
+                        value: geo.frame(in: .named(TabScrollAnchor.scrollSpace)).minY
+                    )
+                }
+            }
+    }
+}
+
+/// Anchor minY in the page scroll space, for the pre-iOS 18
+/// retap fallback.
+private struct ScrollTopPreferenceKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 
@@ -247,26 +302,45 @@ struct TabRetapScrollModifier: ViewModifier {
     var enabled: Bool = true
     var onPopToRoot: () -> Void = {}
     @State private var isAtTop = true
+    /// At-top anchor position for the iOS 17 fallback.
+    @State private var topBaseline: CGFloat = 0
 
     func body(content: Content) -> some View {
         ScrollViewReader { proxy in
-            content
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    geometry.visibleRect.minY <= 1
-                } action: { _, atTop in
-                    isAtTop = atTop
-                }
-                .onChange(of: retapCount) { _, _ in
-                    guard enabled else { return }
-                    if isAtTop {
-                        onPopToRoot()
-                    } else {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            proxy.scrollTo(TabScrollAnchor.top, anchor: .top)
+            Group {
+                if #available(iOS 18.0, *) {
+                    content
+                        .onScrollGeometryChange(for: Bool.self) { geometry in
+                            geometry.visibleRect.minY <= 1
+                        } action: { _, atTop in
+                            isAtTop = atTop
                         }
-                        isAtTop = true
-                    }
+                } else {
+                    // iOS 17 fallback: the top anchor reports
+                    // its position in the scroll space. Its
+                    // resting value at the top includes the
+                    // safe-area inset, so track the maximum
+                    // seen as the at-top baseline; scrolling
+                    // only ever pushes the anchor below it.
+                    content
+                        .coordinateSpace(name: TabScrollAnchor.scrollSpace)
+                        .onPreferenceChange(ScrollTopPreferenceKey.self) { minY in
+                            if minY > topBaseline { topBaseline = minY }
+                            isAtTop = minY >= topBaseline - 2
+                        }
                 }
+            }
+            .onChange(of: retapCount) { _, _ in
+                guard enabled else { return }
+                if isAtTop {
+                    onPopToRoot()
+                } else {
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        proxy.scrollTo(TabScrollAnchor.top, anchor: .top)
+                    }
+                    isAtTop = true
+                }
+            }
         }
     }
 }

@@ -596,6 +596,17 @@ struct StatePillButton: View {
 
     private var capsuleHeight: CGFloat { compact ? 26 : 30 }
 
+    /// One fixed capsule size for every state (1.0.50): idle
+    /// titles used to size to their text while progress
+    /// capsules ran 118–122pt wide, so tapping 安装 visibly
+    /// stretched the capsule to twice its idle length (Jonny
+    /// 18:45 CST). Every state now renders in the same frame;
+    /// progress fills inside it and the capsule never changes
+    /// size. Width fits the longest label ("100% · 54.0M/s",
+    /// "安装中… 1m05s", "失败 · 重试") at the progress font.
+    private var capsuleWidth: CGFloat { compact ? 92 : 104 }
+    private var progressFontSize: CGFloat { compact ? 10.5 : 11 }
+
     private var isTransfer: Bool {
         switch state {
         case .preparing, .downloading, .paused, .queued: return true
@@ -609,7 +620,7 @@ struct StatePillButton: View {
                 if case .preparing(let progress) = state {
                     preparingCapsule(progress: progress)
                 } else if case .queued = state {
-                    ProgressCapsuleView(progress: 0, text: "等待中", width: compact ? 76 : 76, height: capsuleHeight)
+                    ProgressCapsuleView(progress: 0, text: "等待中", width: capsuleWidth, height: capsuleHeight, fontSize: progressFontSize)
                 } else if case .downloading(let progress) = state {
                     fillCapsule(progress: progress)
                 } else if case .paused(let progress) = state {
@@ -628,17 +639,13 @@ struct StatePillButton: View {
                     }
                     .font(.system(size: compact ? 13 : 15, weight: .semibold))
                     .foregroundStyle(Color.orange)
-                    .padding(.horizontal, compact ? 15 : 14)
-                    .padding(.vertical, compact ? 5 : 7)
-                    .frame(minWidth: compact ? 80 : 0)
+                    .frame(width: capsuleWidth, height: capsuleHeight)
                     .background(Color.orange.opacity(0.14), in: Capsule())
                 } else {
                     Text(state.buttonTitle)
                         .font(.system(size: compact ? 13 : 15, weight: .semibold))
                         .foregroundStyle(foreground)
-                        .padding(.horizontal, compact ? 17 : 16)
-                        .padding(.vertical, compact ? 5 : 7)
-                        .frame(minWidth: compact ? 80 : 0)
+                        .frame(width: capsuleWidth, height: capsuleHeight)
                         .background(background, in: Capsule())
                 }
             }
@@ -666,9 +673,7 @@ struct StatePillButton: View {
         }
         .font(.system(size: compact ? 13 : 15, weight: .semibold))
         .foregroundStyle(Color.red)
-        .padding(.horizontal, compact ? 15 : 14)
-        .padding(.vertical, compact ? 5 : 7)
-        .frame(minWidth: compact ? 80 : 0)
+        .frame(width: capsuleWidth, height: capsuleHeight)
         .background(Color.red.opacity(0.14), in: Capsule())
     }
 
@@ -677,7 +682,7 @@ struct StatePillButton: View {
     private func preparingCapsule(progress: Double) -> some View {
         let clamped = min(max(progress, 0), 1)
         let text = clamped > 0 ? "\(Int(clamped * 100))% · 连接中" : "连接中…"
-        return ProgressCapsuleView(progress: clamped, text: text, width: clamped > 0 ? (compact ? 104 : 122) : (compact ? 80 : 84), height: capsuleHeight)
+        return ProgressCapsuleView(progress: clamped, text: text, width: capsuleWidth, height: capsuleHeight, fontSize: progressFontSize)
     }
 
     /// Paused capsule: same fill, frozen, with a resume affordance.
@@ -689,8 +694,9 @@ struct StatePillButton: View {
             symbol: "play.fill",
             fillColor: Color.primary.opacity(0.62),
             filledTextColor: Color(uiColor: .systemBackground),
-            width: compact ? 76 : 76,
-            height: capsuleHeight
+            width: capsuleWidth,
+            height: capsuleHeight,
+            fontSize: progressFontSize
         )
     }
 
@@ -707,8 +713,9 @@ struct StatePillButton: View {
             ProgressCapsuleView(
                 progress: Self.installFill(elapsed: elapsed),
                 text: "安装中… \(Format.elapsed(elapsed))",
-                width: compact ? 104 : 118,
+                width: capsuleWidth,
                 height: capsuleHeight,
+                fontSize: progressFontSize,
                 fillAnimation: .linear(duration: 1.0)
             )
         }
@@ -727,14 +734,15 @@ struct StatePillButton: View {
         return ProgressCapsuleView(
             progress: clamped,
             text: capsuleText(clamped),
-            width: speed > 0 ? (compact ? 104 : 122) : (compact ? 76 : 76),
-            height: capsuleHeight
+            width: capsuleWidth,
+            height: capsuleHeight,
+            fontSize: progressFontSize
         )
     }
 
     private func capsuleText(_ clamped: Double) -> String {
         let pct = "\(Int(clamped * 100))%"
-        let speedText = Format.speed(speed)
+        let speedText = Format.speedShort(speed)
         return speedText.isEmpty ? pct : "\(pct) · \(speedText)"
     }
 
@@ -763,6 +771,10 @@ struct ProgressCapsuleView: View {
     var filledTextColor: Color = .white
     var width: CGFloat? = nil
     var height: CGFloat = 30
+    /// Label size: the state capsules pass a smaller size so
+    /// "100% · 54.0M/s" fits the unified fixed width (1.0.50);
+    /// the full-width download rows keep the default.
+    var fontSize: CGFloat = 12
     /// How the fill width animates when progress changes. The
     /// installing capsule passes a 1s linear glide matched to its
     /// 1s tick so the fill moves continuously left→right.
@@ -799,11 +811,32 @@ struct ProgressCapsuleView: View {
                     .font(.system(size: 9, weight: .bold))
             }
             Text(text)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: fontSize, weight: .bold))
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .foregroundStyle(color)
         .frame(width: size.width, height: size.height)
+    }
+}
+
+extension View {
+    /// Liquid-glass surface on iOS 26, material + hairline
+    /// stroke below (1.0.50, Jonny 18:46 CST: every
+    /// self-developed app stays downward compatible, iOS 17
+    /// minimum). One visual language across OS versions:
+    /// the fallback reads as the same frosted button the
+    /// glass replaced.
+    @ViewBuilder
+    func compatGlass<S: Shape>(in shape: S) -> some View {
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+                .overlay {
+                    shape.stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                }
+        }
     }
 }
 
