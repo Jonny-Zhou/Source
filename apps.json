@@ -112,6 +112,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.46",
+          "buildVersion": "50",
+          "date": "2026-12-20T09:35:00Z",
+          "localizedDescription": "更新时间：2026-12-20 17:33\n\n修复：\n- 设置壁纸后背景多了一层白色/黑色覆盖、颜色发闷：去掉覆盖层，壁纸直接做背景\n- 没设置壁纸时界面和以前完全一样，不再有额外颜色层；恢复默认壁纸回到原来样子\n\n优化：\n- 设置壁纸后主界面卡片改为半透明材质，壁纸透出来更沉浸，文字保持可读",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1832816,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.45",
           "buildVersion": "49",
           "date": "2026-12-20T09:20:01Z",
@@ -906,11 +924,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.45",
-      "versionDate": "2026-12-20T09:20:01Z",
-      "versionDescription": "更新时间：2026-12-20 17:17\n\n修复：\n- 设置壁纸后界面不显示、只有切换页面时闪一下：壁纸背景改到每个页面内部，设置后立即在所有页面稳定显示\n- 壁纸图片铺满更可靠，不再被页面层遮挡",
+      "version": "1.0.46",
+      "versionDate": "2026-12-20T09:35:00Z",
+      "versionDescription": "更新时间：2026-12-20 17:33\n\n修复：\n- 设置壁纸后背景多了一层白色/黑色覆盖、颜色发闷：去掉覆盖层，壁纸直接做背景\n- 没设置壁纸时界面和以前完全一样，不再有额外颜色层；恢复默认壁纸回到原来样子\n\n优化：\n- 设置壁纸后主界面卡片改为半透明材质，壁纸透出来更沉浸，文字保持可读",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1829686,
+      "size": 1832816,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
