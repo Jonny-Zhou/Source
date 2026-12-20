@@ -1307,6 +1307,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.6",
+          "buildVersion": "14",
+          "date": "2026-12-20T00:45:51Z",
+          "localizedDescription": "更新时间：2026-12-20 08:44\n\n更新：\n- 去掉底部 Dock，改单页\n- 设置移到主页右上角胶囊，点开弹出\n- 下载中状态条保留在底部",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 591997,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.5",
           "buildVersion": "13",
           "date": "2026-12-20T00:26:04Z",
@@ -1526,11 +1543,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.5",
-      "versionDate": "2026-12-20T00:26:04Z",
-      "versionDescription": "FluxGo 1.4.5：Dock 中等宽度居中，液态玻璃强化（高光描边+强调色玻璃选中项）",
+      "version": "1.4.6",
+      "versionDate": "2026-12-20T00:45:51Z",
+      "versionDescription": "更新时间：2026-12-20 08:44\n\n更新：\n- 去掉底部 Dock，改单页\n- 设置移到主页右上角胶囊，点开弹出\n- 下载中状态条保留在底部",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 595015,
+      "size": 591997,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
