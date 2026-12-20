@@ -282,21 +282,48 @@ extension Notification.Name {
 }
 
 enum LinkParser {
-    /// Pulls the first http(s) URL out of arbitrary text
+    /// Pulls the first link out of arbitrary text
     /// (clipboard, share sheet payloads, pasted share text).
     static func extractURL(from text: String) -> URL? {
+        extractURLs(from: text).first
+    }
+
+    /// Every http(s)/itms link in the text, in order,
+    /// deduped. Share text from video apps wraps the
+    /// link in prose, and install links use
+    /// itms-services, which NSDataDetector does not
+    /// know — both must survive extraction so the
+    /// router can send them to parse / browser-OTA.
+    static func extractURLs(from text: String) -> [URL] {
+        var results: [URL] = []
+        var seen = Set<String>()
+        func add(_ url: URL?) {
+            guard let url, seen.insert(url.absoluteString).inserted else { return }
+            results.append(url)
+        }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
-           scheme == "http" || scheme == "https" {
-            return url
+           ["http", "https", "itms-services", "itms"].contains(scheme) {
+            add(url)
         }
-        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-        let range = NSRange(trimmed.startIndex..., in: trimmed)
-        guard let match = detector?.firstMatch(in: trimmed, range: range),
-              let url = match.url,
-              let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https" else { return nil }
-        return url
+        if let regex = try? NSRegularExpression(pattern: #"itms(?:-services)?://[^\s"'<>]+"#, options: [.caseInsensitive]) {
+            let range = NSRange(trimmed.startIndex..., in: trimmed)
+            for match in regex.matches(in: trimmed, range: range) {
+                if let r = Range(match.range, in: trimmed) {
+                    add(URL(string: String(trimmed[r])))
+                }
+            }
+        }
+        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
+            let range = NSRange(trimmed.startIndex..., in: trimmed)
+            for match in detector.matches(in: trimmed, range: range) {
+                guard let url = match.url,
+                      let scheme = url.scheme?.lowercased(),
+                      scheme == "http" || scheme == "https" else { continue }
+                add(url)
+            }
+        }
+        return results
     }
 
     static func suggestedFileName(for url: URL) -> String {

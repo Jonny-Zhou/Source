@@ -29,7 +29,7 @@ struct FluxGoApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
-                        manager.checkPendingSharedURL()
+                        manager.checkPendingSharedItems()
                     }
                 }
         }
@@ -45,6 +45,12 @@ struct FluxGoApp: App {
                 } else {
                     manager.routeSmart(url: target)
                 }
+            } else {
+                // fluxgo://add from the share extension:
+                // the payload sits in the app-group queue.
+                // Drain it now — when the app was already
+                // active, no scene-phase change follows.
+                manager.checkPendingSharedItems()
             }
             return
         }

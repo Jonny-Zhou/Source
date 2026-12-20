@@ -24,6 +24,15 @@ final class DownloadManager: ObservableObject {
 
     static let appGroup = "group.com.jonny.fluxgo"
     static let pendingURLKey = "fluxgo.pendingURL"
+    static let pendingQueueKey = "fluxgo.pendingQueue"
+
+    /// One payload parked by the share extension.
+    /// `type` is "url" (route it) or "text" (search it).
+    /// Mirrored in ShareViewController — keep in sync.
+    struct SharedItem: Codable {
+        var type: String
+        var value: String
+    }
 
     private var running: [UUID: Task<Void, Never>] = [:]
     private var lastPersist = Date.distantPast
@@ -83,7 +92,7 @@ final class DownloadManager: ObservableObject {
         for task in tasks where task.state == .resolving {
             resolveDouyin(task.id)
         }
-        checkPendingSharedURL()
+        checkPendingSharedItems()
         speedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sampleTotalSpeed() }
         }
@@ -312,17 +321,46 @@ final class DownloadManager: ObservableObject {
         return task
     }
 
-    func checkPendingSharedURL() {
-        guard let defaults = UserDefaults(suiteName: Self.appGroup),
-              let pending = defaults.string(forKey: Self.pendingURLKey),
-              let url = LinkParser.extractURL(from: pending) else { return }
-        defaults.removeObject(forKey: Self.pendingURLKey)
-        routeSmart(url: url)
+    /// Drains the share-extension queue: every parked
+    /// link goes through the smart router (download /
+    /// parse / browser), parked plain text becomes a
+    /// browser search. The queue is cleared before
+    /// routing so overlapping triggers (cold-start
+    /// init, scene activation, fluxgo://add) can never
+    /// process the same share twice.
+    func checkPendingSharedItems() {
+        guard let defaults = UserDefaults(suiteName: Self.appGroup) else { return }
+        var items: [SharedItem] = []
+        if let data = defaults.data(forKey: Self.pendingQueueKey),
+           let decoded = try? JSONDecoder().decode([SharedItem].self, from: data) {
+            items = decoded
+            defaults.removeObject(forKey: Self.pendingQueueKey)
+        }
+        // Pre-queue builds parked a single URL string.
+        if let legacy = defaults.string(forKey: Self.pendingURLKey) {
+            defaults.removeObject(forKey: Self.pendingURLKey)
+            items.append(SharedItem(type: "url", value: legacy))
+        }
+        guard !items.isEmpty else { return }
+        FluxLog.write("share-in: \(items.count) item(s)")
+        for item in items {
+            if item.type == "text" {
+                let query = item.value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? item.value
+                if let url = URL(string: "https://www.baidu.com/s?wd=" + query) {
+                    FluxLog.write("share-in text -> search: \(item.value)")
+                    openInBrowser(url)
+                }
+            } else if let url = LinkParser.extractURL(from: item.value) {
+                FluxLog.write("share-in url: \(url.absoluteString)")
+                routeSmart(url: url)
+            }
+        }
     }
 
     func clipboardURL() -> URL? {
         if let url = UIPasteboard.general.url,
-           let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+           let scheme = url.scheme?.lowercased(),
+           ["http", "https", "itms-services", "itms"].contains(scheme) {
             return url
         }
         guard let text = UIPasteboard.general.string else { return nil }
