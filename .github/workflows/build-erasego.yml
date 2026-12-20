@@ -196,7 +196,7 @@ jobs:
         run: |
           cp ../EraseGo.ipa EraseGo.ipa
           cp ../EraseGo/EraseGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png erasego-icon.png
-          cp ../EraseGo/EraseGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png erasego-icon-v1.png
+          cp ../EraseGo/EraseGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png erasego-icon-v2.png
           python3 - <<'PY'
           import json, os, datetime
 
@@ -207,7 +207,7 @@ jobs:
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           base = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release"
           url = base + "/EraseGo.ipa"
-          icon = base + "/erasego-icon-v1.png"
+          icon = base + "/erasego-icon-v2.png"
 
           if os.path.exists("apps.json"):
               with open("apps.json", encoding="utf-8") as f:
@@ -297,6 +297,6 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           BUILD: ${{ needs.build.outputs.build }}
         run: |
-          git add EraseGo.ipa apps.json erasego-icon.png erasego-icon-v1.png
+          git add EraseGo.ipa apps.json erasego-icon.png erasego-icon-v2.png
           git commit -m "EraseGo $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
           git push origin release
