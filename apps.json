@@ -129,6 +129,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.51",
+          "buildVersion": "55",
+          "date": "2026-12-20T11:09:57Z",
+          "localizedDescription": "更新时间：2026-12-20 19:07\n\n优化\n- iOS 17 上旋转屏幕后，重复点按底部栏回顶、返回根页的判定更准确\n- 构建发布时自动校验最低系统版本为 iOS 17，防止兼容范围被误改",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1880065,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.50",
           "buildVersion": "54",
           "date": "2026-12-20T11:02:18Z",
@@ -1013,11 +1031,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.50",
-      "versionDate": "2026-12-20T11:02:18Z",
-      "versionDescription": "更新时间：2026-12-20 19:00\n\n优化\n- 检查更新提速：源拉取改为直连与镜像同时竞速、先到先得，不再等直连超时才走镜像；刷新顺序改为小源优先、大源随后，更新更快出现。\n- 兼容 iOS 17 起的系统：最低系统降至 iOS 17，新系统界面效果在低版本自动换用等效呈现。\n\n修复\n- 安装进度胶囊与安装/已安装等状态胶囊尺寸统一，进度在胶囊内呈现，不再变长。",
+      "version": "1.0.51",
+      "versionDate": "2026-12-20T11:09:57Z",
+      "versionDescription": "更新时间：2026-12-20 19:07\n\n优化\n- iOS 17 上旋转屏幕后，重复点按底部栏回顶、返回根页的判定更准确\n- 构建发布时自动校验最低系统版本为 iOS 17，防止兼容范围被误改",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1880057,
+      "size": 1880065,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
