@@ -129,6 +129,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.57",
+          "buildVersion": "61",
+          "date": "2026-12-20T17:14:04Z",
+          "localizedDescription": "更新时间：2026-12-21 01:15\n\n修复\n- 构建流程去掉写死的系统版本覆盖，应用与分享扩展统一按 iOS 17 构建",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1950620,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.56",
           "buildVersion": "60",
           "date": "2026-12-20T17:07:53Z",
@@ -1121,11 +1139,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.56",
-      "versionDate": "2026-12-20T17:07:53Z",
-      "versionDescription": "更新时间：2026-12-21 01:08\n文件大小：1.9 MB（较上版 -1.1 KB）\n\n优化\n- 软件源、软件、更新、下载四页大标题统一到同一水平线，切换页面标题不再跳动\n- 底部「源管理」改名为「软件源」\n- 软件源页 + 号移到「编辑」右边，页面整体上提",
+      "version": "1.0.57",
+      "versionDate": "2026-12-20T17:14:04Z",
+      "versionDescription": "更新时间：2026-12-21 01:15\n\n修复\n- 构建流程去掉写死的系统版本覆盖，应用与分享扩展统一按 iOS 17 构建",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1921557,
+      "size": 1950620,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
