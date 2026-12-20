@@ -111,7 +111,6 @@ struct DownloadsView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 97)
             }
-            .wallpaperBackdrop()
             .wallpaperScrollEdges()
             .navigationBarHidden(true)
             .tabRetapScroll(retapCount: retapCount)
@@ -328,6 +327,7 @@ struct DownloadsView: View {
         Text(title)
             .font(.headline)
             .padding(.top, 6)
+            .wallpaperReadableText()
     }
 
     private func activeRow(_ job: DownloadJob) -> some View {

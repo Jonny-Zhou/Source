@@ -30,7 +30,22 @@ struct SourceBoxApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(pendingTab: $pendingTab)
+            // 1.0.48: one wallpaper layer at the window root,
+            // full-bleed including the status-bar safe area;
+            // every page above it is transparent. (Per-page
+            // backdrops were clipped to the pages' safe-area
+            // bounds and left a white/black block across the
+            // status bar.) With no wallpaper the layer is the
+            // system grouped background, exactly as before.
+            ZStack {
+                WallpaperBackdrop()
+                RootView(pendingTab: $pendingTab)
+            }
+            // While a wallpaper is set, the UI polarity follows
+            // the photo's brightness (bright photo → light UI)
+            // so text, glass and the status bar stay readable
+            // on it in both system appearances.
+            .preferredColorScheme(wallpaper.image == nil ? nil : (wallpaper.isBright ? .light : .dark))
                 .environmentObject(store)
                 .environmentObject(downloads)
                 .environmentObject(wallpaper)

@@ -887,6 +887,7 @@ struct PageHeader<Leading: View, Trailing: View>: View {
             .frame(minHeight: 42)
             Text(title)
                 .font(.system(size: 38, weight: .bold))
+                .wallpaperReadableText()
                 .padding(.top, 4)
                 .padding(.bottom, 3)
         }
@@ -907,17 +908,17 @@ extension PageHeader where Leading == EmptyView {
 /// Shared app-card surface: grouped fill with a hairline rim and a
 /// soft shadow, matching the liquid-glass Dock language without
 /// per-card material sampling cost in long lists. Over a custom
-/// wallpaper the fill becomes translucent material instead
-/// (1.0.46): the photo reads through the card, and the material's
-/// blur keeps the card text readable without any tint layer over
-/// the wallpaper itself. 1.0.47: thinMaterial was still too
-/// opaque over the photo, so the wallpaper branch uses
-/// ultraThinMaterial with a slightly stronger rim to keep the
-/// card edge defined. With no wallpaper the card is exactly
-/// the original opaque grouped fill.
+/// wallpaper the fill becomes the shared translucent glass
+/// (1.0.48, see WallpaperSurfaceModifier): a light blur under a
+/// low-opacity fill in the photo's polarity, so the wallpaper
+/// clearly shows through and the card itself carries the text
+/// contrast — plain materials read too solid even at ultraThin
+/// (1.0.47). With no wallpaper the card is exactly the
+/// original opaque grouped fill.
 struct AppCardStyle: ViewModifier {
     var cornerRadius: CGFloat = 22
     @Environment(\.wallpaperActive) private var wallpaperActive
+    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         content
@@ -925,9 +926,16 @@ struct AppCardStyle: ViewModifier {
                 if wallpaperActive {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(.ultraThinMaterial)
+                        .opacity(0.30)
                         .overlay {
                             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.16), lineWidth: 1)
+                                .fill(colorScheme == .dark
+                                      ? Color.black.opacity(0.26)
+                                      : Color.white.opacity(0.26))
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
                         }
                         .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
                 } else {
@@ -1118,6 +1126,7 @@ struct EmptyStateView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 48)
         .padding(.horizontal, 24)
+        .wallpaperReadableText()
     }
 }
 

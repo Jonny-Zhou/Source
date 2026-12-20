@@ -81,6 +81,7 @@ struct SourcesView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
+                    .wallpaperReadableText()
                     .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 0, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -93,7 +94,6 @@ struct SourcesView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .wallpaperBackdrop()
             .wallpaperScrollEdges()
             .environment(\.editMode, $editMode)
             .environment(\.defaultMinListRowHeight, 1)
@@ -199,8 +199,10 @@ struct SourcesView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color(red: 0.0, green: 0.48, blue: 0.52))
                 .padding(.top, 4)
+                .wallpaperReadableText()
             Text("软件源")
                 .font(.system(size: 38, weight: .bold))
+                .wallpaperReadableText()
         }
         // Button row sits on the same line as the detail page's
         // back-button row (safeTop…safeTop+43).
@@ -339,18 +341,18 @@ struct SourceCard: View {
     private var statusLine: (text: String, color: Color) {
         let hasData = store.payloads[record.id] != nil || store.metadata[record.id] != nil
         if store.refreshing.contains(record.id) {
-            return (hasData ? refreshStatusText : "刷新中…", .white.opacity(0.85))
+            return (hasData ? refreshStatusText : "刷新中…", wallpaperActive ? Color.primary.opacity(0.75) : .white.opacity(0.85))
         }
         if showUpdated, let finished = store.refreshFinishedAt[record.id] {
-            return ("已更新 \(Self.timeText(finished))\(filteredSuffix)", .white.opacity(0.9))
+            return ("已更新 \(Self.timeText(finished))\(filteredSuffix)", wallpaperActive ? Color.primary.opacity(0.85) : .white.opacity(0.9))
         }
         if let error = record.lastError {
-            return (hasData ? "缓存数据 · 刷新失败（\(error)）" : error, .yellow)
+            return (hasData ? "缓存数据 · 刷新失败（\(error)）" : error, wallpaperActive ? .orange : .yellow)
         }
         if store.isStoreSource(record), store.lockedCount(for: record) > 0 {
-            return ("\(store.lockedCount(for: record)) 个软件需解锁 · \(SourceBoxDate.relative(record.lastFetchedAt))\(filteredSuffix)", .white.opacity(0.85))
+            return ("\(store.lockedCount(for: record)) 个软件需解锁 · \(SourceBoxDate.relative(record.lastFetchedAt))\(filteredSuffix)", wallpaperActive ? Color.primary.opacity(0.75) : .white.opacity(0.85))
         }
-        return ("\(SourceBoxDate.relative(record.lastFetchedAt))\(filteredSuffix)", .white.opacity(0.75))
+        return ("\(SourceBoxDate.relative(record.lastFetchedAt))\(filteredSuffix)", wallpaperActive ? Color.primary.opacity(0.65) : .white.opacity(0.75))
     }
 
     private static func timeText(_ date: Date) -> String {
@@ -395,7 +397,7 @@ struct SourceCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.sourceName(for: record))
                             .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(wallpaperActive ? Color.primary : .white)
                             .lineLimit(1)
                         Text(statusLine.text)
                             .font(.system(size: 13))
@@ -406,7 +408,7 @@ struct SourceCard: View {
                         // with the status line above it.
                         Text(urlLineText)
                             .font(.system(size: 11))
-                            .foregroundStyle(.white.opacity(0.5))
+                            .foregroundStyle(wallpaperActive ? Color.primary.opacity(0.55) : .white.opacity(0.5))
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .frame(maxWidth: 340, alignment: .leading)
@@ -425,16 +427,16 @@ struct SourceCard: View {
                 VStack(spacing: 6) {
                     if store.refreshing.contains(record.id), appCount == nil {
                         ProgressView()
-                            .tint(.white)
+                            .tint(wallpaperActive ? Color.primary : .white)
                             .frame(height: 30)
                     } else if let appCount {
                         Text("\(appCount)")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(wallpaperActive ? Color.primary : .white)
                             .frame(minWidth: 34)
                             .frame(height: 30)
                             .padding(.horizontal, 4)
-                            .background(Color.white.opacity(0.28), in: Capsule())
+                            .background(wallpaperActive ? Color.primary.opacity(0.12) : Color.white.opacity(0.28), in: Capsule())
                     } else {
                         Color.clear.frame(height: 30)
                     }
@@ -453,21 +455,22 @@ struct SourceCard: View {
         .frame(height: 96, alignment: .center)
         .background {
             if wallpaperActive {
-                // 1.0.47: thinMaterial + 0.72 tint still read as a
-                // solid card over the photo (Jonny: 源卡片没有做
-                // 透明处理）. ultraThinMaterial under a lighter
-                // tint keeps the source's color identity while
-                // the wallpaper clearly shows through; the rim
-                // keeps the card edge defined on bright photos.
+                // 1.0.48: the shared translucent glass (light
+                // blur + low-opacity polarity fill) under a
+                // light source tint — the wallpaper clearly
+                // shows through while the source keeps its
+                // color identity; card text takes the photo's
+                // polarity from the forced color scheme.
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .fill(.ultraThinMaterial)
+                    .opacity(0.30)
                     .overlay {
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(tint.opacity(record.enabled ? 0.48 : 0.22))
+                            .fill(tint.opacity(record.enabled ? 0.30 : 0.14))
                     }
                     .overlay {
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                            .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
                     }
             } else {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -693,6 +696,7 @@ struct QRScannerView: UIViewControllerRepresentable {
 
 struct SourceAppsView: View {
     @EnvironmentObject private var store: SourceStore
+    @Environment(\.wallpaperActive) private var wallpaperActive
     @AppStorage("sourcebox.layoutMode") private var layoutRaw: String = CatalogLayout.banner.rawValue
     @AppStorage("sourcebox.sortMode") private var sortRaw: String = CatalogSort.defaultOrder.rawValue
     var sourceID: UUID
@@ -941,7 +945,6 @@ struct SourceAppsView: View {
         .refreshable {
             await store.refreshSource(sourceID, force: true)
         }
-        .wallpaperBackdrop()
         .wallpaperScrollEdges()
         .tabRetapScroll(retapCount: retapCount, onPopToRoot: onPopToRoot)
         .sheet(isPresented: $showUnlock) {
@@ -961,6 +964,7 @@ struct SourceAppsView: View {
                         .font(.body)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
+                        .wallpaperReadableText()
                 }
                 .wallpaperBackdrop()
                 .wallpaperScrollEdges()
@@ -984,9 +988,25 @@ struct SourceAppsView: View {
         return Text(text)
             .font(.subheadline)
             .lineSpacing(-1)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(wallpaperActive ? Color.primary.opacity(0.85) : Color.secondary)
             .lineLimit(expanded ? 4 : 2)
             .frame(maxWidth: .infinity, minHeight: expanded ? 100 : 46, alignment: .topLeading)
+            // Over a wallpaper the description sits on the shared
+            // glass so it never drowns in the photo (1.0.48);
+            // the fixed slot height keeps page alignment.
+            .padding(.horizontal, wallpaperActive ? 10 : 0)
+            .padding(.vertical, wallpaperActive ? 6 : 0)
+            .background {
+                if wallpaperActive {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .opacity(0.30)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.primary.opacity(0.10))
+                        }
+                }
+            }
             .contentShape(Rectangle())
             .onTapGesture {
                 if tappable { showDescription = true }
@@ -1021,6 +1041,7 @@ struct RefreshErrorSheet: View {
                                 .font(.system(size: 14))
                                 .foregroundStyle(.secondary)
                         }
+                        .wallpaperReadableText()
                     }
                     Text(liveRecord.lastErrorDetail ?? liveRecord.lastError ?? "没有更多详情")
                         .font(.system(size: 13, design: .monospaced))

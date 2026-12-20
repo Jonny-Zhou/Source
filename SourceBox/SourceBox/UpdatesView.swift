@@ -175,7 +175,9 @@ struct UpdatesView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                         }
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     if !store.refreshing.isEmpty {
                         HStack(spacing: 8) {
@@ -235,6 +237,7 @@ struct UpdatesView: View {
                         } label: {
                             Text("已是最新（\(store.upToDate.count)）")
                                 .font(.headline)
+                                .wallpaperReadableText()
                         }
                         .padding(.top, 6)
                     }
@@ -258,6 +261,7 @@ struct UpdatesView: View {
                         } label: {
                             Text("已忽略（\(store.ignoredUpdates.count)）")
                                 .font(.headline)
+                                .wallpaperReadableText()
                         }
                         .padding(.top, 6)
                     }
@@ -265,7 +269,6 @@ struct UpdatesView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 97)
             }
-            .wallpaperBackdrop()
             .wallpaperScrollEdges()
             .navigationBarHidden(true)
             .refreshable {

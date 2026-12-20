@@ -76,16 +76,10 @@ struct RootView: View {
                 .padding(.bottom, 24)
                 .ignoresSafeArea(.container, edges: .bottom)
         }
-        // Custom wallpaper (1.0.44): each page carries its own
-        // backdrop inside its NavigationStack (1.0.45 — the
-        // composited page layer covers anything behind the
-        // stack); this root backdrop remains for the dock's
-        // glass sampling and the safe-area edges. With a
-        // wallpaper the photo is the background as-is, no tint
-        // layer over it (1.0.46); without one both are the
-        // system grouped background, following light/dark as
-        // before.
-        .background { WallpaperBackdrop() }
+        // Custom wallpaper (1.0.48): the single backdrop lives
+        // at the window root (SourceBoxApp) behind this view;
+        // pages are transparent and show it through. Only the
+        // active flag is published here for card surfaces.
         .environment(\.wallpaperActive, wallpaper.image != nil)
         .task {
             // Proactive check at launch: cache paints first, stale

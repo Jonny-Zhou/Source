@@ -101,6 +101,7 @@ struct AppsView: View {
                                     .font(.system(size: 13))
                                     .foregroundStyle(.secondary)
                             }
+                            .wallpaperReadableText()
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 40)
                         } else {
@@ -125,7 +126,6 @@ struct AppsView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 97)
             }
-            .wallpaperBackdrop()
             .wallpaperScrollEdges()
             .navigationBarHidden(true)
             .refreshable {
@@ -680,6 +680,7 @@ struct AppDetailView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(selected.app.name)
                     .font(.title2.bold())
+                    .wallpaperReadableText()
                 if let developer = selected.app.developerName {
                     Text(developer)
                         .font(.subheadline)
@@ -831,7 +832,9 @@ struct AppDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.headline)
+                .wallpaperReadableText()
             content()
+                .wallpaperReadableText()
         }
     }
 }
