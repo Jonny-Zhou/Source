@@ -2,7 +2,7 @@
 
 完整源码 = Husk 上游 + 本目录的增量文件。
 
-- 上游：[Leviidev/Husk](https://github.com/Leviidev/Husk)，钉住提交 `a1c8039`。
+- 上游：[Leviidev/Husk](https://github.com/Leviidev/Husk)，钉住提交 `a1c8039`；增量基于 fork `f08b6d1`（核心 1.0.33），增量文件 341 个。
 - 增量：本目录下与上游路径一致的文件，覆盖上游即得核心源码；完整清单见 `MANIFEST.txt`（增量文件以 `*` 标记）。
 
 ## 增量内容
