@@ -1,5 +1,5 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ e6cea8a，核心 1.0.22）
-# 共 3768 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 6dd05ae，核心 1.0.23）
+# 共 3777 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
   .github/ISSUE_TEMPLATE/3-feature.yml
@@ -16,6 +16,7 @@
   Screenshots/library.png
   Screenshots/minecraft-dungeons.jpeg
   Screenshots/settings.png
+  __pycache__/dex_types.cpython-312.pyc
   altsource.json
   catalog/source.json
 * dex_methods.py
@@ -281,7 +282,7 @@
 * src/app/ZCDroid/ZCDroidApp.swift
   src/app/ZCDroid/ZCDroidBridge.h
   src/app/ZCDroid/shim/tcg/tcg-apple-jit.h
-  src/app/project.yml
+* src/app/project.yml
   src/art-support/libartpalette-system.c
   src/ios-jit/husk-audio.c
   src/ios-jit/husk-audio.h
@@ -2566,6 +2567,7 @@
   src/java-framework/gen-src/javax/microedition/khronos/opengles/GL11.java
   src/java-framework/gen-src/javax/microedition/khronos/opengles/GL11Ext.java
   src/java-framework/gen-src/javax/microedition/khronos/opengles/GL11ExtensionPack.java
+  src/java-framework/gen/__pycache__/arsc.cpython-314.pyc
   src/java-framework/gen/android_r.py
   src/java-framework/gen/arsc.py
   src/java-framework/gen/gl10.py
@@ -2719,7 +2721,7 @@
 * src/java-framework/src/android/content/res/CompatibilityInfo.java
   src/java-framework/src/android/content/res/Configuration.java
   src/java-framework/src/android/content/res/ResTable.java
-  src/java-framework/src/android/content/res/Resources.java
+* src/java-framework/src/android/content/res/Resources.java
 * src/java-framework/src/android/content/res/ResourcesImpl.java
 * src/java-framework/src/android/content/res/ResourcesKey.java
   src/java-framework/src/android/content/res/TypedArray.java
@@ -2904,12 +2906,12 @@
   src/java-framework/src/android/media/AudioRouting.java
   src/java-framework/src/android/media/AudioTimestamp.java
 * src/java-framework/src/android/media/AudioTrack.java
-  src/java-framework/src/android/media/MediaCodec.java
-  src/java-framework/src/android/media/MediaCodecInfo.java
+* src/java-framework/src/android/media/MediaCodec.java
+* src/java-framework/src/android/media/MediaCodecInfo.java
   src/java-framework/src/android/media/MediaCodecList.java
 * src/java-framework/src/android/media/MediaDataSource.java
   src/java-framework/src/android/media/MediaFormat.java
-  src/java-framework/src/android/media/MediaPlayer.java
+* src/java-framework/src/android/media/MediaPlayer.java
   src/java-framework/src/android/media/MediaRouter.java
   src/java-framework/src/android/media/MediaTimestamp.java
   src/java-framework/src/android/media/PlaybackParams.java
@@ -3331,7 +3333,7 @@
   src/java-framework/src/android/webkit/WebMessage.java
   src/java-framework/src/android/webkit/WebResourceResponse.java
   src/java-framework/src/android/webkit/WebSettings.java
-  src/java-framework/src/android/webkit/WebView.java
+* src/java-framework/src/android/webkit/WebView.java
   src/java-framework/src/android/webkit/WebViewClient.java
   src/java-framework/src/android/webkit/WebViewDatabase.java
 * src/java-framework/src/android/webkit/WebViewDelegate.java
@@ -3442,7 +3444,8 @@
   src/java-framework/src/husk/InputMethods.java
   src/java-framework/src/husk/KeyStoreProvider.java
   src/java-framework/src/husk/Manifest.java
-  src/java-framework/src/husk/MediaCodecNative.java
+* src/java-framework/src/husk/MediaCodecNative.java
+* src/java-framework/src/husk/MediaPlayerNative.java
   src/java-framework/src/husk/MenuImpl.java
 * src/java-framework/src/husk/Native.java
   src/java-framework/src/husk/PathData.java
@@ -3528,6 +3531,8 @@
   src/translation-layer-next/husk-tl-aot.h
   src/translation-layer-next/husk-tl-arm32.c
   src/translation-layer-next/husk-tl-arm32.h
+* src/translation-layer-next/husk-tl-art.c
+* src/translation-layer-next/husk-tl-art.h
   src/translation-layer-next/husk-tl-audio.c
   src/translation-layer-next/husk-tl-audio.h
   src/translation-layer-next/husk-tl-binder.c
@@ -3537,9 +3542,9 @@
   src/translation-layer-next/husk-tl-bionic-ldbl.c
 * src/translation-layer-next/husk-tl-bionic-ndk.c
   src/translation-layer-next/husk-tl-bionic-net.c
-  src/translation-layer-next/husk-tl-bionic-pthread.c
+* src/translation-layer-next/husk-tl-bionic-pthread.c
 * src/translation-layer-next/husk-tl-bionic-str.c
-  src/translation-layer-next/husk-tl-bionic-sys.c
+* src/translation-layer-next/husk-tl-bionic-sys.c
 * src/translation-layer-next/husk-tl-bionic.c
 * src/translation-layer-next/husk-tl-bionic.h
   src/translation-layer-next/husk-tl-cocos-text.c
@@ -3566,15 +3571,16 @@
   src/translation-layer-next/husk-tl-dvm-gles31.c
   src/translation-layer-next/husk-tl-dvm-gles32.c
   src/translation-layer-next/husk-tl-dvm-graphics.c
-  src/translation-layer-next/husk-tl-dvm-internal.h
+* src/translation-layer-next/husk-tl-dvm-internal.h
 * src/translation-layer-next/husk-tl-dvm-javaapp.h
   src/translation-layer-next/husk-tl-dvm-jvm.c
-  src/translation-layer-next/husk-tl-dvm-media.c
+* src/translation-layer-next/husk-tl-dvm-media.c
+* src/translation-layer-next/husk-tl-dvm-mediaplayer.m
 * src/translation-layer-next/husk-tl-dvm-natives.c
   src/translation-layer-next/husk-tl-dvm-proxy.c
   src/translation-layer-next/husk-tl-dvm-sensors.m
   src/translation-layer-next/husk-tl-dvm-sqlite.c
-  src/translation-layer-next/husk-tl-dvm-web.m
+* src/translation-layer-next/husk-tl-dvm-web.m
 * src/translation-layer-next/husk-tl-dvm.c
   src/translation-layer-next/husk-tl-dvm.h
   src/translation-layer-next/husk-tl-egl-es31.inc
@@ -3594,6 +3600,8 @@
   src/translation-layer-next/husk-tl-gamemaker.h
   src/translation-layer-next/husk-tl-gamepad.c
   src/translation-layer-next/husk-tl-gamepad.h
+* src/translation-layer-next/husk-tl-gap.c
+* src/translation-layer-next/husk-tl-gap.h
   src/translation-layer-next/husk-tl-geode.c
   src/translation-layer-next/husk-tl-geode.h
   src/translation-layer-next/husk-tl-godot.c
@@ -3618,7 +3626,7 @@
   src/translation-layer-next/husk-tl-jni-security.c
   src/translation-layer-next/husk-tl-jni-tls.c
   src/translation-layer-next/husk-tl-jni-ue4.c
-  src/translation-layer-next/husk-tl-jni.c
+* src/translation-layer-next/husk-tl-jni.c
   src/translation-layer-next/husk-tl-jni.h
 * src/translation-layer-next/husk-tl-ld.c
 * src/translation-layer-next/husk-tl-ld.h
@@ -3768,3 +3776,4 @@
 * verify120.py
 * verify121.py
 * verify122.py
+* verify123.py
