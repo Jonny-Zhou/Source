@@ -1,7 +1,7 @@
 {
  "bundleIdentifier": "com.jonny.zcdroid",
  "displayName": "ZC Droid",
- "latest": "1.0.21",
+ "latest": "1.0.22",
  "name": "ZC Droid",
  "releaseTemplate": {
   "build": "5",
@@ -16,11 +16,22 @@
  },
  "releases": [
   {
+   "build": "23",
+   "date": "2026-12-20T10:23:03+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.22/ZCDroid-1.0.22.ipa",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "微信 8.0.81 arm64 启动停滞修复（CSO 链与 Matrix JNI hook 初始化后无下文、心跳停在 3 秒）：反射交出 artMethod 前先把 native 方法的入口点填好（与 ART 链接时一致），Matrix 的 JniHook 按占位方法扫描入口点时不再越过方法结构读到相邻内存；虚拟文件（APK 内存储条目，如 CSO 解压输入）的 fd 被 dup/dup2/fcntl 复制时共享同一映射状态，不再退化为从 APK 头部读字节。\n新增启动停滞定位：每个 JNI native 调用与库加载（映射、构造函数、JNI_OnLoad）都登记在案，超过 2 秒未返回的调用由看门狗在日志中点名（线程、方法、其上 Java 帧），解释器周期性发布当前位置，纯 Java 死循环与 monitor 阻塞同样可见；超过 200ms 的慢调用在返回时记录。RegisterNatives 现始终记录汇总（类与方法数），System.load/loadLibrary 与 JNI_OnLoad 增加入口日志，下一个停点可直接从日志读出。\n含 1.0.21 全部内容：/proc 进程身份合成（cmdline/comm/stat 等，进程名为真实包名）。含 1.0.20 全部内容：虚拟文件 mmap 按条目偏移、画面永不挤压、TV 应用 television 界面、基准轮框架与原生补齐。",
+   "patches": [],
+   "sha256": "6ec833d0b70dcfe2119912d0b7e424eb7091c93401b03dbea028eb58eca25f6b",
+   "size": 55080742,
+   "version": "1.0.22"
+  },
+  {
    "build": "22",
    "date": "2026-12-20T09:56:52+08:00",
    "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.21/ZCDroid-1.0.21.ipa",
    "minimumZCVersion": "2.0.0.25",
-   "notes": "豌豆荚启动即崩修复：其日志库在类初始化时读 /proc/<pid>/cmdline 取进程名再 split，核心此前没有这个文件，读回 null 直接空指针死在第一帧前。现核心按真实包名合成 /proc 进程身份：cmdline（self 与 pid 两种路径，NUL 结尾）、comm、stat、statm、schedstat、cgroup、oom_adj、attr/current、smaps、status（pid 路径同样可读），以及 /proc/version、loadavg、stat、mounts、xt_qtaguid 流量统计与 SELinux enforce。\n微信与一个木函同类修复：两者都在 Application 阶段读 cmdline 判断是否主进程（微信还读 stat/status），此前读不到进程名，主进程初始化被误判跳过或走错分支导致启动崩溃；现进程名真实返回包名，主进程判断恢复正常。\nMarcoTV、CarMore、ES 文件管理器画面（1.0.20 已真机确认正常）本轮未触碰呈现与方向逻辑，无回归面。\n含 1.0.20 全部内容：微信 CSO 虚拟文件 mmap 条目偏移修复、画面永不挤压（旋转填充/窗口形状取向/活动方向重应用）、TV 应用 television 界面、MT/Kiwi/豌豆荚基准轮框架与原生补齐、fts 真实现。",
+   "notes": "豌豆荚启动即崩修复：其日志库在类初始化时读 /proc/<pid>/cmdline 取进程名再 split，核心此前没有这个文件，读回 null 直接空指针死在第一帧前。现核心按真实包名合成 /proc 进程身份：cmdline（self 与 pid 两种路径，NUL 结尾）、comm、stat、statm、schedstat、cgroup、oom_adj、attr/current、smaps、status（pid 路径同样可读），以及 /proc/version、loadavg、stat、mounts、xt_qtaguid 流量统计与 SELinux enforce。\n微信与同类应用修复：这类应用都在 Application 阶段读 cmdline 判断是否主进程（微信还读 stat/status），此前读不到进程名，主进程初始化被误判跳过或走错分支导致启动崩溃；现进程名真实返回包名，主进程判断恢复正常。\nMarcoTV、CarMore、ES 文件管理器画面（1.0.20 已真机确认正常）本轮未触碰呈现与方向逻辑，无回归面。\n含 1.0.20 全部内容：微信 CSO 虚拟文件 mmap 条目偏移修复、画面永不挤压（旋转填充/窗口形状取向/活动方向重应用）、TV 应用 television 界面、MT/Kiwi/豌豆荚基准轮框架与原生补齐、fts 真实现。",
    "patches": [],
    "sha256": "535cf8f8d47be5b1e57cfd4bd30d1c7cd05c4b190dec5c4ea82a974ee3f15ce4",
    "size": 55078955,
