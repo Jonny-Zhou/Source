@@ -17,7 +17,6 @@ struct CompletedFilesSection: View {
     @State private var photoAlert: PhotoSaveAlert?
     @State private var savingIDs: Set<UUID> = []
     @State private var openSwipeID: UUID?
-    @State private var pendingDelete: DownloadTask?
     @State private var previewItem: ShareItem?
 
     var body: some View {
@@ -52,15 +51,6 @@ struct CompletedFilesSection: View {
             defaultFilename: exportItem?.url.lastPathComponent
         ) { _ in
             exportItem = nil
-        }
-        .confirmationDialog("删除这个文件？", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
-            Button("删除", role: .destructive) {
-                if let task = pendingDelete { manager.deleteCompleted(task.id) }
-                pendingDelete = nil
-            }
-            Button("取消", role: .cancel) { pendingDelete = nil }
-        } message: {
-            Text(pendingDelete?.fileName ?? "")
         }
         .alert(item: $photoAlert) { alert in
             Alert(
@@ -190,7 +180,9 @@ struct CompletedFilesSection: View {
         return groups
     }
 
-    /// Swipe wrapper: left reveals 删除 (confirm first),
+    /// Swipe wrapper: left reveals 删除 (tap deletes
+    /// directly, no confirmation dialog — the swipe
+    /// reveal itself is the deliberate first step),
     /// right reveals 保存到相册 for media / 分享 otherwise.
     /// The … menu stays for the full action set.
     private func swipeRow(_ task: DownloadTask) -> some View {
@@ -208,7 +200,7 @@ struct CompletedFilesSection: View {
                     shareItem = ShareItem(url: manager.fileURL(for: task))
                 }
             },
-            onDelete: { pendingDelete = task }
+            onDelete: { manager.deleteCompleted(task.id) }
         ) {
             fileRow(task)
         }
@@ -344,7 +336,8 @@ struct CompletedFilesSection: View {
 /// Custom swipe actions for file rows (the page is a
 /// ScrollView, not a List, so native swipeActions are
 /// unavailable). Horizontal-dominant drags reveal the
-/// actions; a long left swipe asks to delete directly.
+/// actions; a long left swipe deletes directly (the
+/// system full-swipe delete behaviour, no dialog).
 /// Only one row stays open at a time.
 struct SwipeFileRow<Content: View>: View {
     let id: UUID
