@@ -44,6 +44,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee xcodebuild.log | tail -n 60
 
@@ -109,6 +110,20 @@ jobs:
           BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
           echo "version=$VERSION build=$BUILD bundle=$BID"
           [ "$BID" = "com.jonny.sourcebox" ] || { echo "::error::Unexpected bundle ID $BID"; exit 1; }
+          MINOS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
+          echo "MinimumOSVersion=$MINOS"
+          [ "$MINOS" = "17.0" ] || { echo "::error::MinimumOSVersion is $MINOS, expected 17.0 (iOS 17 floor, Jonny 2026-12-20)"; exit 1; }
+          EXT=$(find "$APP/PlugIns" -maxdepth 1 -name "*.appex" | head -1)
+          [ -n "$EXT" ] || { echo "::error::Share extension missing from bundle"; exit 1; }
+          EXT_BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$EXT/Info.plist")
+          EXT_VER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$EXT/Info.plist")
+          EXT_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$EXT/Info.plist")
+          EXT_MINOS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$EXT/Info.plist")
+          echo "extension=$EXT_BID $EXT_VER ($EXT_BUILD) minos=$EXT_MINOS"
+          [ "$EXT_BID" = "com.jonny.sourcebox.ShareExtension" ] || { echo "::error::Unexpected extension bundle ID $EXT_BID"; exit 1; }
+          [ "$EXT_VER" = "$VERSION" ] || { echo "::error::Extension version $EXT_VER != app $VERSION"; exit 1; }
+          [ "$EXT_BUILD" = "$BUILD" ] || { echo "::error::Extension build $EXT_BUILD != app $BUILD"; exit 1; }
+          [ "$EXT_MINOS" = "17.0" ] || { echo "::error::Extension MinimumOSVersion is $EXT_MINOS, expected 17.0"; exit 1; }
           DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
           [ "$DISPLAY_NAME" = "SourceBox" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }
@@ -121,22 +136,13 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles' "$PLIST" >/dev/null || { echo "::error::Missing CFBundleIconFiles"; exit 1; }
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
           file "$APP/$EXEC"
-          EXT=$(find "$APP/PlugIns" -maxdepth 1 -name "*.appex" | head -1)
-          EXT_BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$EXT/Info.plist")
-          EXT_VER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$EXT/Info.plist")
-          EXT_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$EXT/Info.plist")
-          echo "extension=$EXT_BID $EXT_VER ($EXT_BUILD)"
-          [ "$EXT_BID" = "com.jonny.sourcebox.ShareExtension" ] || { echo "::error::Unexpected extension bundle ID $EXT_BID"; exit 1; }
-          [ "$EXT_VER" = "$VERSION" ] || { echo "::error::Extension version $EXT_VER != app $VERSION"; exit 1; }
-          [ "$EXT_BUILD" = "$BUILD" ] || { echo "::error::Extension build $EXT_BUILD != app $BUILD"; exit 1; }
-          MINOS=$(xcrun vtool -show-build "$APP/$EXEC" | awk '/minos/{print $2; exit}')
-          EXT_EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$EXT/Info.plist")
-          EXT_MINOS=$(xcrun vtool -show-build "$EXT/$EXT_EXEC" | awk '/minos/{print $2; exit}')
-          echo "minos app=$MINOS extension=$EXT_MINOS"
-          [ "$MINOS" = "17.0" ] || { echo "::error::App MinimumOSVersion is $MINOS, expected 17.0"; exit 1; }
-          [ "$EXT_MINOS" = "17.0" ] || { echo "::error::Extension MinimumOSVersion is $EXT_MINOS, expected 17.0"; exit 1; }
           DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
           [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
+          case "$DESC" in
+            更新时间：*) ;;
+            *) echo "::error::release notes must start with 更新时间 (write them in the commit body)"; exit 1 ;;
+          esac
+          if printf '%s' "$DESC" | grep -qE "欲火|一个木函"; then echo "::error::banned app name in release notes"; exit 1; fi
           {
             echo "version=$VERSION"
             echo "build=$BUILD"
@@ -278,6 +284,31 @@ jobs:
           app["appPermissions"] = permissions
 
           versions = app.get("versions", [])
+
+          # 文件大小行（Jonny 2026-12-20）：「更新时间」下一行加本版大小与较上版增减
+          _prev_size = None
+          for _v in versions:
+              if _v.get("version") != version:
+                  _prev_size = _v.get("size")
+                  break
+          if _prev_size:
+              _delta = size - _prev_size
+              if abs(_delta) >= 50000:
+                  _delta_text = f"{_delta/1000000:+.1f} MB"
+              elif abs(_delta) >= 1000:
+                  _delta_text = f"{_delta/1000:+.1f} KB"
+              else:
+                  _delta_text = f"{_delta:+d} B"
+              _size_line = f"文件大小：{size/1000000:.1f} MB（较上版 {_delta_text}）"
+          else:
+              _size_line = f"文件大小：{size/1000000:.1f} MB"
+          _lines = desc.split("\n")
+          if len(_lines) > 1 and _lines[1].startswith("文件大小："):
+              _lines[1] = _size_line
+          else:
+              _lines.insert(1, _size_line)
+          desc = "\n".join(_lines)
+          entry["localizedDescription"] = desc
           if versions and versions[0].get("version") == version and versions[0].get("buildVersion") == build:
               versions[0] = entry
           else:
