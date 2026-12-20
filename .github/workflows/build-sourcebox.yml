@@ -278,7 +278,14 @@ jobs:
                   _prev_size = _v.get("size")
                   break
           if _prev_size:
-              _size_line = f"文件大小：{size/1000000:.1f} MB（较上版 {(size-_prev_size)/1000000:+.1f} MB）"
+              _delta = size - _prev_size
+              if abs(_delta) >= 50000:
+                  _delta_text = f"{_delta/1000000:+.1f} MB"
+              elif abs(_delta) >= 1000:
+                  _delta_text = f"{_delta/1000:+.1f} KB"
+              else:
+                  _delta_text = f"{_delta:+d} B"
+              _size_line = f"文件大小：{size/1000000:.1f} MB（较上版 {_delta_text}）"
           else:
               _size_line = f"文件大小：{size/1000000:.1f} MB"
           _lines = desc.split("\n")
