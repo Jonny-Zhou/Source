@@ -952,10 +952,11 @@ struct SortToggleButton: View {
 /// page's title glyph top lands at safeTop+59 and the baseline
 /// matches across all four tabs. Header content must fit 42pt;
 /// anything taller goes below the title as page content.
-struct PageHeader<Leading: View, Trailing: View>: View {
+struct PageHeader<Leading: View, Trailing: View, TitleTrailing: View>: View {
     var title: String
     @ViewBuilder var leading: () -> Leading
     @ViewBuilder var trailing: () -> Trailing
+    @ViewBuilder var titleTrailing: () -> TitleTrailing
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -965,21 +966,49 @@ struct PageHeader<Leading: View, Trailing: View>: View {
                 trailing()
             }
             .frame(height: 42)
-            Text(title)
-                .font(.system(size: 38, weight: .bold))
-                .wallpaperReadableText()
-                .padding(.top, 4)
-                .padding(.bottom, 3)
+            // 1.0.66: optional control on the title line itself,
+            // pinned to the far right (the 软件 page's multi-select
+            // toggle). The 42pt control stays under the 38pt
+            // title's line height, so the header height — and the
+            // first content block — does not move.
+            HStack(alignment: .center, spacing: 10) {
+                Text(title)
+                    .font(.system(size: 38, weight: .bold))
+                    .wallpaperReadableText()
+                Spacer()
+                titleTrailing()
+            }
+            .padding(.top, 4)
+            .padding(.bottom, 3)
         }
         .padding(.top, -12)
     }
 }
 
+extension PageHeader where TitleTrailing == EmptyView {
+    init(title: String, @ViewBuilder leading: @escaping () -> Leading, @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.title = title
+        self.leading = leading
+        self.trailing = trailing
+        self.titleTrailing = { EmptyView() }
+    }
+}
+
 extension PageHeader where Leading == EmptyView {
+    init(title: String, @ViewBuilder titleTrailing: @escaping () -> TitleTrailing, @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.title = title
+        self.leading = { EmptyView() }
+        self.trailing = trailing
+        self.titleTrailing = titleTrailing
+    }
+}
+
+extension PageHeader where Leading == EmptyView, TitleTrailing == EmptyView {
     init(title: String, @ViewBuilder trailing: @escaping () -> Trailing) {
         self.title = title
         self.leading = { EmptyView() }
         self.trailing = trailing
+        self.titleTrailing = { EmptyView() }
     }
 }
 

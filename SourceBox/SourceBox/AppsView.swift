@@ -73,19 +73,29 @@ struct AppsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     TabTopAnchor()
-                    PageHeader(title: "软件") {
-                        if store.catalogUpdating || filtering {
-                            ProgressView()
-                                .controlSize(.small)
-                        }
-                        Button(selecting ? "完成" : "多选") {
+                    PageHeader(title: "软件", titleTrailing: {
+                        // 1.0.66: multi-select is a checkmark-circle
+                        // icon button on the title line's far right
+                        // (filled while selecting); sort/layout stay
+                        // in the top button row.
+                        Button {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 selecting.toggle()
                                 if !selecting { selectedIDs.removeAll() }
                             }
+                        } label: {
+                            Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
+                                .font(.system(size: 17, weight: .medium))
+                                .frame(width: 42, height: 42)
+                                .wallpaperSurface(Circle())
                         }
-                        .font(.system(size: 15, weight: .semibold))
                         .buttonStyle(.plain)
+                        .accessibilityLabel(selecting ? "完成" : "多选")
+                    }) {
+                        if store.catalogUpdating || filtering {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
                         SortToggleButton()
                         LayoutToggleButton()
                     }
