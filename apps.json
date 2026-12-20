@@ -2267,6 +2267,45 @@
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png"
     },
     {
+      "bundleIdentifier": "com.jonny.widget",
+      "developerName": "Jonny",
+      "localizedDescription": "zContainer 签名小组件：查看已签名应用的剩余天数，一键续签全部，并把 2×2 / 4×2 小组件添加到 ZC 桌面。需 ZC 2.0.0.51。",
+      "tintColor": "#0A84FF",
+      "screenshotURLs": [],
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.1",
+          "buildVersion": "2",
+          "date": "2026-12-20T18:32:22Z",
+          "localizedDescription": "更新版本：1.0.1\n更新时间：2026-12-21 02:30\n文件大小：1.7 MB（较上版 +1.6 MB）\n更新：\n- 应用图标换为定稿图：MoYo 主体 3D 液态玻璃、天蓝背景；源图标同步换新文件，避免缓存旧图\n优化：\n- 更新说明改用新格式：更新版本、更新时间、文件大小三行在前",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
+          "size": 1769118,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        }
+      ],
+      "name": "Widget",
+      "subtitle": "签名小组件",
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {}
+      },
+      "version": "1.0.1",
+      "versionDate": "2026-12-20T18:32:22Z",
+      "versionDescription": "更新版本：1.0.1\n更新时间：2026-12-21 02:30\n文件大小：1.7 MB（较上版 +1.6 MB）\n更新：\n- 应用图标换为定稿图：MoYo 主体 3D 液态玻璃、天蓝背景；源图标同步换新文件，避免缓存旧图\n优化：\n- 更新说明改用新格式：更新版本、更新时间、文件大小三行在前",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
+      "size": 1769118,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png"
+    },
+    {
       "beta": false,
       "name": "zContainer（Jonny）",
       "bundleIdentifier": "app.reiko.zcontainer",
@@ -2407,7 +2446,7 @@
       "bundleIdentifier": "com.imxieyi.andarium",
       "developerName": "Jonny",
       "subtitle": "在 iPhone 和 iPad 上运行安卓",
-      "localizedDescription": "更新版本：1.3\n更新时间：2026-12-20 09:30\n文件大小：179.9 MB（较上版 +1.2 KB）\n\n修复\n- 精简系统镜像开机黑屏：精简改为保守裁剪，只去掉自带应用、铃声与 shell 工具，系统服务、字体与全部系统组件保留\n- 已下载旧精简镜像的安装升级后会自动替换为修复版镜像，客体数据保留\n\n更新\n- 首次启动默认选择全量版镜像，精简版改为可选",
+      "localizedDescription": "更新版本：None\n更新时间：2026-12-20 09:30\n文件大小：179.9 MB（较上版 +1.2 KB）\n\n修复\n- 精简系统镜像开机黑屏：精简改为保守裁剪，只去掉自带应用、铃声与 shell 工具，系统服务、字体与全部系统组件保留\n- 已下载旧精简镜像的安装升级后会自动替换为修复版镜像，客体数据保留\n\n更新\n- 首次启动默认选择全量版镜像，精简版改为可选",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/andarium-lite.png",
       "versions": [
         {
@@ -2518,45 +2557,6 @@
       },
       "version": "1.3",
       "size": 188691149
-    },
-    {
-      "bundleIdentifier": "com.jonny.widget",
-      "developerName": "Jonny",
-      "localizedDescription": "zContainer 签名小组件：查看已签名应用的剩余天数，一键续签全部，并把 2×2 / 4×2 小组件添加到 ZC 桌面。需 ZC 2.0.0.51。",
-      "tintColor": "#0A84FF",
-      "screenshotURLs": [],
-      "category": "utilities",
-      "versions": [
-        {
-          "version": "1.0.1",
-          "buildVersion": "2",
-          "date": "2026-12-20T18:32:22Z",
-          "localizedDescription": "更新版本：1.0.1\n更新时间：2026-12-21 02:30\n文件大小：1.7 MB（较上版 +1.6 MB）\n更新：\n- 应用图标换为定稿图：MoYo 主体 3D 液态玻璃、天蓝背景；源图标同步换新文件，避免缓存旧图\n优化：\n- 更新说明改用新格式：更新版本、更新时间、文件大小三行在前",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
-          "size": 1769118,
-          "minOSVersion": "17.0",
-          "appPermissions": {
-            "entitlements": [
-              "com.apple.security.application-groups"
-            ],
-            "privacy": {}
-          }
-        }
-      ],
-      "name": "Widget",
-      "subtitle": "签名小组件",
-      "appPermissions": {
-        "entitlements": [
-          "com.apple.security.application-groups"
-        ],
-        "privacy": {}
-      },
-      "version": "1.0.1",
-      "versionDate": "2026-12-20T18:32:22Z",
-      "versionDescription": "更新版本：1.0.1\n更新时间：2026-12-21 02:30\n文件大小：1.7 MB（较上版 +1.6 MB）\n更新：\n- 应用图标换为定稿图：MoYo 主体 3D 液态玻璃、天蓝背景；源图标同步换新文件，避免缓存旧图\n优化：\n- 更新说明改用新格式：更新版本、更新时间、文件大小三行在前",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
-      "size": 1769118,
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png"
     }
   ],
   "news": []
