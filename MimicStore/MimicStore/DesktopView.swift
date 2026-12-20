@@ -897,7 +897,7 @@ struct DesktopView: View {
             // 都能调出。0.3.21 前它挂在编辑顶栏内，非编辑时
             // 点菜单「编辑壁纸」实际调不出来。
             .photosPicker(isPresented: $showWallpaperPicker, selection: $wallpaperPickerItem, matching: .images)
-            .coordinateSpace(.named(Self.rootSpace))
+            .coordinateSpace(name: Self.rootSpace)
             // 模拟玻璃壁纸快照注入环境：各玻璃面按自身帧裁切。
             .environment(\.simulatedGlassBackdrop, glassBackdrop)
             .task(id: GlassBackdropKey(
@@ -3610,12 +3610,30 @@ struct JiggleMotion: Equatable {
     }
 
     private static func swing(_ time: Double, oneWay: Double) -> Double {
-        let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.36, y: 0), endControlPoint: UnitPoint(x: 0.63, y: 1))
         let cycle = (time / oneWay).truncatingRemainder(dividingBy: 2)
         if cycle < 1 {
-            return 1 - 2 * curve.value(at: cycle)
+            return 1 - 2 * bezierValue(at: cycle)
         }
-        return -1 + 2 * curve.value(at: cycle - 1)
+        return -1 + 2 * bezierValue(at: cycle - 1)
+    }
+
+    /// Cubic-bezier(0.36, 0, 0.63, 1) evaluated at x (the curve
+    /// UnitCurve.bezier provided on iOS 17+; solved by bisection
+    /// so iOS 16 gets the identical swing).
+    private static func bezierValue(at x: Double) -> Double {
+        let x1 = 0.36, y1 = 0.0, x2 = 0.63, y2 = 1.0
+        func bx(_ t: Double) -> Double {
+            3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t
+        }
+        func by(_ t: Double) -> Double {
+            3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t
+        }
+        var lo = 0.0, hi = 1.0
+        for _ in 0..<24 {
+            let mid = (lo + hi) / 2
+            if bx(mid) < x { lo = mid } else { hi = mid }
+        }
+        return by((lo + hi) / 2)
     }
 
     private static func start(_ seed: Int, motion: UInt64) -> Double {
