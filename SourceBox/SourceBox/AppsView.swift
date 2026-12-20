@@ -85,7 +85,7 @@ struct AppsView: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     searchField
                     filterChips
@@ -173,7 +173,7 @@ struct AppsView: View {
         // Fixed 46pt: the source-detail description slot uses the
         // same height so both pages' first grid row aligns.
         .frame(height: 46)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .wallpaperSurface(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var filterChips: some View {
@@ -193,7 +193,7 @@ struct AppsView: View {
         // Fixed 42pt: the source-detail filtered row uses the same
         // height so both pages' first grid row aligns.
         .frame(height: 42)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .wallpaperSurface(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func chip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -724,7 +724,7 @@ struct AppDetailView: View {
                             }
                         }
                         .padding(12)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -791,7 +791,7 @@ struct AppDetailView: View {
             }
         }
         .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .wallpaperSurface(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var infoSection: some View {

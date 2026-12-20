@@ -62,10 +62,15 @@ final class WallpaperStore: ObservableObject {
     }
 }
 
-/// Full-bleed page backdrop: the wallpaper photo under a light
-/// scrim (white in light mode, black in dark) so card text
-/// stays readable over busy photos; without a wallpaper it is
-/// exactly the system grouped background the box always used.
+/// Full-bleed page backdrop. With a wallpaper set the photo
+/// IS the background, edge to edge, with nothing generated
+/// over it (1.0.46, Jonny: no white/black layer on top — the
+/// 1.0.44 scrim read as an immersive tint the box never had;
+/// readability now comes from the cards' own translucent
+/// material). Without a wallpaper it is exactly the system
+/// grouped background the box always used, following
+/// light/dark — restoring the default returns the original
+/// look untouched.
 ///
 /// 1.0.45: the backdrop must live INSIDE each page (on its
 /// List/ScrollView), not only behind the root ZStack. Every
@@ -79,25 +84,61 @@ final class WallpaperStore: ObservableObject {
 /// the dock's glass sampling and the safe-area edges.
 struct WallpaperBackdrop: View {
     @EnvironmentObject private var wallpaper: WallpaperStore
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        ZStack {
-            Color(uiColor: .systemGroupedBackground)
+        Group {
             if let image = wallpaper.image {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
-                colorScheme == .dark
-                    ? Color.black.opacity(0.45)
-                    : Color.white.opacity(0.35)
+            } else {
+                Color(uiColor: .systemGroupedBackground)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .clipped()
+    }
+}
+
+/// Form variant of the backdrop. Only while a wallpaper is
+/// set does it hide the form's own grouped background so the
+/// photo shows through the sections; with no wallpaper the
+/// form is left completely untouched, exactly as it was
+/// before the wallpaper feature (1.0.46).
+private struct WallpaperFormBackdropModifier: ViewModifier {
+    @EnvironmentObject private var wallpaper: WallpaperStore
+
+    func body(content: Content) -> some View {
+        if wallpaper.image != nil {
+            content
+                .scrollContentBackground(.hidden)
+                .background { WallpaperBackdrop() }
+        } else {
+            content
+        }
+    }
+}
+
+/// Card/bar surface that follows the wallpaper state: the
+/// original grouped fill while no wallpaper is set, and a
+/// translucent material over a wallpaper so the photo reads
+/// through the surface while its text stays on a blurred,
+/// readable layer (1.0.46).
+struct WallpaperSurfaceModifier<S: Shape>: ViewModifier {
+    var shape: S
+    @Environment(\.wallpaperActive) private var wallpaperActive
+
+    func body(content: Content) -> some View {
+        content.background {
+            if wallpaperActive {
+                shape.fill(.thinMaterial)
+            } else {
+                shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
+            }
+        }
     }
 }
 
@@ -108,10 +149,16 @@ extension View {
     }
 
     /// Form variant: hides the form's own grouped background so
-    /// the wallpaper shows through its sections.
+    /// the wallpaper shows through its sections (only while a
+    /// wallpaper is set; otherwise the form is untouched).
     func wallpaperFormBackdrop() -> some View {
-        scrollContentBackground(.hidden)
-            .background { WallpaperBackdrop() }
+        modifier(WallpaperFormBackdropModifier())
+    }
+
+    /// Grouped-fill surface that turns into translucent
+    /// material over a custom wallpaper.
+    func wallpaperSurface<S: Shape>(_ shape: S) -> some View {
+        modifier(WallpaperSurfaceModifier(shape: shape))
     }
 }
 

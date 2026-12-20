@@ -164,7 +164,7 @@ struct UpdatesView: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     } else if store.githubUpdatesEnabled, !store.githubStatusText.isEmpty {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle")
@@ -188,7 +188,7 @@ struct UpdatesView: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     if store.visibleUpdates.isEmpty {
                         EmptyStateView(symbol: "checkmark.circle", title: "已是最新", message: "容器里已安装的软件没有可用更新")

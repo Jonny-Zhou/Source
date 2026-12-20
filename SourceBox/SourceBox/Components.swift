@@ -821,7 +821,7 @@ struct LayoutToggleButton: View {
             Image(systemName: layout.symbol)
                 .font(.system(size: 17, weight: .medium))
                 .frame(width: 42, height: 42)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+                .wallpaperSurface(Circle())
         }
         .buttonStyle(.plain)
     }
@@ -854,7 +854,7 @@ struct SortToggleButton: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 42)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+            .wallpaperSurface(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -906,25 +906,36 @@ extension PageHeader where Leading == EmptyView {
 
 /// Shared app-card surface: grouped fill with a hairline rim and a
 /// soft shadow, matching the liquid-glass Dock language without
-/// per-card material sampling cost in long lists.
+/// per-card material sampling cost in long lists. Over a custom
+/// wallpaper the fill becomes translucent material instead
+/// (1.0.46): the photo reads through the card, and the material's
+/// blur keeps the card text readable without any tint layer over
+/// the wallpaper itself. With no wallpaper the card is exactly
+/// the original opaque grouped fill.
 struct AppCardStyle: ViewModifier {
     var cornerRadius: CGFloat = 22
-    /// Over a custom wallpaper the card fill goes slightly
-    /// translucent so the photo reads through the card layer
-    /// while text stays on a near-opaque surface.
     @Environment(\.wallpaperActive) private var wallpaperActive
 
     func body(content: Content) -> some View {
         content
             .background {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground)
-                        .opacity(wallpaperActive ? 0.86 : 1))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(wallpaperActive ? 0.10 : 0.06), lineWidth: 1)
-                    }
-                    .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
+                if wallpaperActive {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.thinMaterial)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                        }
+                        .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
+                } else {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                        }
+                        .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
+                }
             }
     }
 }

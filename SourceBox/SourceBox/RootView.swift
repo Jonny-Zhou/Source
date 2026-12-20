@@ -80,9 +80,11 @@ struct RootView: View {
         // backdrop inside its NavigationStack (1.0.45 — the
         // composited page layer covers anything behind the
         // stack); this root backdrop remains for the dock's
-        // glass sampling and the safe-area edges. Without a
-        // wallpaper both are the system grouped background,
-        // following light/dark as before.
+        // glass sampling and the safe-area edges. With a
+        // wallpaper the photo is the background as-is, no tint
+        // layer over it (1.0.46); without one both are the
+        // system grouped background, following light/dark as
+        // before.
         .background { WallpaperBackdrop() }
         .environment(\.wallpaperActive, wallpaper.image != nil)
         .task {

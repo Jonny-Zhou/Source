@@ -309,6 +309,11 @@ private struct SourceCardMenu: ViewModifier {
 
 struct SourceCard: View {
     @EnvironmentObject private var store: SourceStore
+    /// Over a custom wallpaper the tinted card goes translucent
+    /// (material under a lighter tint) so the photo reads
+    /// through; with no wallpaper the card is the original
+    /// opaque tint (1.0.46).
+    @Environment(\.wallpaperActive) private var wallpaperActive
     var record: SourceRecord
     var editMode: Bool
     var onTap: () -> Void
@@ -445,7 +450,19 @@ struct SourceCard: View {
         }
         .padding(.horizontal, 18)
         .frame(height: 96, alignment: .center)
-        .background(tint.opacity(record.enabled ? 1 : 0.45), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .background {
+            if wallpaperActive {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(.thinMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(tint.opacity(record.enabled ? 0.72 : 0.32))
+                    }
+            } else {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(tint.opacity(record.enabled ? 1 : 0.45))
+            }
+        }
         .saturation(record.enabled ? 1 : 0.35)
         .task(id: store.refreshFinishedAt[record.id]) {
             guard store.refreshFinishedAt[record.id] != nil else { return }
@@ -702,7 +719,7 @@ struct SourceAppsView: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     if let record, let error = record.lastError {
                         // Cached data stays on screen; the failure is a
@@ -734,7 +751,7 @@ struct SourceAppsView: View {
                             .buttonStyle(.plain)
                         }
                         .padding(12)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
                     if source.isStore, let record {
                         let stats = store.unlockStats(for: record)
@@ -761,7 +778,7 @@ struct SourceAppsView: View {
                                     .buttonStyle(.plain)
                             }
                             .padding(12)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .wallpaperSurface(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         } else if stats.downloadable > 0 {
                             HStack(spacing: 10) {
                                 Image(systemName: "lock.open.fill")
@@ -771,7 +788,7 @@ struct SourceAppsView: View {
                                 Spacer()
                             }
                             .padding(12)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .wallpaperSurface(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         }
                     }
                     // Fixed-height header block aligned with the 软件
@@ -804,7 +821,7 @@ struct SourceAppsView: View {
                                 }
                                 .padding(.horizontal, 12)
                                 .frame(height: 42)
-                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .wallpaperSurface(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                         }
                     }
@@ -997,7 +1014,7 @@ struct RefreshErrorSheet: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     HStack(spacing: 12) {
                         Button {
                             UIPasteboard.general.string = liveRecord.lastErrorDetail ?? liveRecord.lastError ?? ""
