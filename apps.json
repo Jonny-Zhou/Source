@@ -142,6 +142,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.62",
+          "buildVersion": "66",
+          "date": "2026-12-20T20:47:57Z",
+          "localizedDescription": "更新版本：1.0.62\n更新时间：2026-12-21 04:47\n文件大小：2.0 MB（较上版 +4.6 KB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1968384,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.61",
           "buildVersion": "65",
           "date": "2026-12-20T20:10:14Z",
@@ -1206,11 +1224,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.61",
-      "versionDate": "2026-12-20T20:10:14Z",
-      "versionDescription": "更新版本：1.0.61\n更新时间：2026-12-21 04:10\n文件大小：2.0 MB（较上版 +6.0 KB）\n\n修复\n- 派发安装包的本地服务支持分段下载与断点续传，宿主多连接取包不再拿到残包\n- 服务在宿主取完并排空后才停，不再发完第一段就关门",
+      "version": "1.0.62",
+      "versionDate": "2026-12-20T20:47:57Z",
+      "versionDescription": "更新版本：1.0.62\n更新时间：2026-12-21 04:47\n文件大小：2.0 MB（较上版 +4.6 KB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1963768,
+      "size": 1968384,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
