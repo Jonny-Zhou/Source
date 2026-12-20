@@ -252,7 +252,7 @@ jobs:
           更新时间：$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')
 
           修复
-          - 精简系统镜像开机黑屏：恢复带启动类路径的系统组件与开机动画，精简镜像可正常开机进桌面
+          - 精简系统镜像开机黑屏：精简改为保守裁剪，只去掉自带应用、铃声与 shell 工具，系统服务、字体与全部系统组件保留
           - 已下载旧精简镜像的安装升级后会自动替换为修复版镜像，客体数据保留
 
           更新
@@ -266,6 +266,6 @@ jobs:
           EOF
           )
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
-            --title "Andarium Lite 精简版 v4（Andarium 1.3）" --notes "$NOTES"
+            --title "Andarium Lite 精简版 v5（Andarium 1.3）" --notes "$NOTES"
           gh release upload "$TAG" "build/handoff/Andarium-Lite-1.3-$BUILD_NUMBER-slim.ipa" build/system-assets/* --clobber
           gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"'
