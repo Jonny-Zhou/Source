@@ -1708,6 +1708,63 @@
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
+      "bundleIdentifier": "com.jonny.erasego",
+      "developerName": "Jonny",
+      "localizedDescription": "本地图片消除工具：画笔、智能点选、套索、线条、印章与快速修复，自动识别人物、物体与文字候选，保护主体开关防误伤。AI 模型内置本机运行，照片零上传；导出支持 JPG/PNG/HEIC/TIFF 与质量、尺寸选项，另存副本、修改原图、复制与分享，EXIF 与原图一致。",
+      "tintColor": "#00BFA5",
+      "screenshotURLs": [],
+      "category": "photo-video",
+      "versions": [
+        {
+          "version": "1.0.1",
+          "buildVersion": "2",
+          "date": "2026-12-20T10:06:11Z",
+          "localizedDescription": "更新时间：2026-12-20 18:10\n更新：图标定版，换天空青 3D 照片消除图标。\n功能：画笔、智能点选、套索、线条、印章、橡皮擦、快速修复；自动识别人物、物体与文字候选，点选即除；人物消除连带影子。\n优化：保护主体开关默认开，涂抹自动避开主体；AI 模型内置本机运行，照片零上传；导出保留原图 EXIF。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
+          "size": 14238898,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
+              "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
+            }
+          }
+        },
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-20T10:03:59Z",
+          "localizedDescription": "更新时间：2026-12-20 18:07\n更新：EraseGo 首版发布，本地图片消除工具上线。\n功能：画笔、智能点选、套索、线条、印章、橡皮擦、快速修复；自动识别人物、物体与文字候选，点选即除；人物消除连带影子。\n优化：保护主体开关默认开，涂抹自动避开主体；AI 模型内置本机运行，照片零上传；导出保留原图 EXIF。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
+          "size": 15191862,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
+              "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
+            }
+          }
+        }
+      ],
+      "name": "EraseGo",
+      "subtitle": "本地图片消除",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
+          "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
+        }
+      },
+      "version": "1.0.1",
+      "versionDate": "2026-12-20T10:06:11Z",
+      "versionDescription": "更新时间：2026-12-20 18:10\n更新：图标定版，换天空青 3D 照片消除图标。\n功能：画笔、智能点选、套索、线条、印章、橡皮擦、快速修复；自动识别人物、物体与文字候选，点选即除；人物消除连带影子。\n优化：保护主体开关默认开，涂抹自动避开主体；AI 模型内置本机运行，照片零上传；导出保留原图 EXIF。",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
+      "size": 14238898,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png"
+    },
+    {
       "beta": false,
       "name": "zContainer（Jonny）",
       "bundleIdentifier": "app.reiko.zcontainer",
@@ -1959,63 +2016,6 @@
       },
       "version": "1.3",
       "size": 188691149
-    },
-    {
-      "bundleIdentifier": "com.jonny.erasego",
-      "developerName": "Jonny",
-      "localizedDescription": "本地图片消除工具：画笔、智能点选、套索、线条、印章与快速修复，自动识别人物、物体与文字候选，保护主体开关防误伤。AI 模型内置本机运行，照片零上传；导出支持 JPG/PNG/HEIC/TIFF 与质量、尺寸选项，另存副本、修改原图、复制与分享，EXIF 与原图一致。",
-      "tintColor": "#00BFA5",
-      "screenshotURLs": [],
-      "category": "photo-video",
-      "versions": [
-        {
-          "version": "1.0.1",
-          "buildVersion": "2",
-          "date": "2026-12-20T10:06:11Z",
-          "localizedDescription": "更新时间：2026-12-20 18:10\n更新：图标定版，换天空青 3D 照片消除图标。\n功能：画笔、智能点选、套索、线条、印章、橡皮擦、快速修复；自动识别人物、物体与文字候选，点选即除；人物消除连带影子。\n优化：保护主体开关默认开，涂抹自动避开主体；AI 模型内置本机运行，照片零上传；导出保留原图 EXIF。",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
-          "size": 14238898,
-          "minOSVersion": "26.0",
-          "appPermissions": {
-            "entitlements": [],
-            "privacy": {
-              "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
-              "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
-            }
-          }
-        },
-        {
-          "version": "1.0.0",
-          "buildVersion": "1",
-          "date": "2026-12-20T10:03:59Z",
-          "localizedDescription": "更新时间：2026-12-20 18:07\n更新：EraseGo 首版发布，本地图片消除工具上线。\n功能：画笔、智能点选、套索、线条、印章、橡皮擦、快速修复；自动识别人物、物体与文字候选，点选即除；人物消除连带影子。\n优化：保护主体开关默认开，涂抹自动避开主体；AI 模型内置本机运行，照片零上传；导出保留原图 EXIF。",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
-          "size": 15191862,
-          "minOSVersion": "26.0",
-          "appPermissions": {
-            "entitlements": [],
-            "privacy": {
-              "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
-              "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
-            }
-          }
-        }
-      ],
-      "name": "EraseGo",
-      "subtitle": "本地图片消除",
-      "appPermissions": {
-        "entitlements": [],
-        "privacy": {
-          "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
-          "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
-        }
-      },
-      "version": "1.0.1",
-      "versionDate": "2026-12-20T10:06:11Z",
-      "versionDescription": "更新时间：2026-12-20 18:10\n更新：图标定版，换天空青 3D 照片消除图标。\n功能：画笔、智能点选、套索、线条、印章、橡皮擦、快速修复；自动识别人物、物体与文字候选，点选即除；人物消除连带影子。\n优化：保护主体开关默认开，涂抹自动避开主体；AI 模型内置本机运行，照片零上传；导出保留原图 EXIF。",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
-      "size": 14238898,
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png"
     }
   ],
   "news": []
