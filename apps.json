@@ -1255,10 +1255,10 @@
         {
           "version": "1.4.3",
           "buildVersion": "11",
-          "date": "2026-12-20T00:21:32Z",
-          "localizedDescription": "FluxGo 1.4.3：浏览器藏到下载页后分层滑出；清除浏览数据真正生效（新 WebView+状态重置），清除按钮带文字",
+          "date": "2026-12-20T00:22:00Z",
+          "localizedDescription": "FluxGo 1.4.3：文字搜索改百度；路由定稿（下载链接下载、其余全进浏览器）",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-          "size": 593483,
+          "size": 593480,
           "minOSVersion": "26.0",
           "appPermissions": {
             "entitlements": [
@@ -1439,10 +1439,10 @@
         }
       },
       "version": "1.4.3",
-      "versionDate": "2026-12-20T00:21:32Z",
-      "versionDescription": "FluxGo 1.4.3：浏览器藏到下载页后分层滑出；清除浏览数据真正生效（新 WebView+状态重置），清除按钮带文字",
+      "versionDate": "2026-12-20T00:22:00Z",
+      "versionDescription": "FluxGo 1.4.3：文字搜索改百度；路由定稿（下载链接下载、其余全进浏览器）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 593483,
+      "size": 593480,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
