@@ -454,6 +454,20 @@ final class DownloadManager: ObservableObject {
     }
 
     func retry(_ id: UUID) {
+        // Visible restart: clear the failure state so
+        // the card shows the retry actually running.
+        // The engine re-checks its chunk files on
+        // disk and re-downloads whatever is missing,
+        // so a retry after a lost-chunk failure
+        // self-heals instead of failing the same way.
+        if let index = tasks.firstIndex(where: { $0.id == id }), tasks[index].state == .failed {
+            tasks[index].state = .waiting
+            tasks[index].errorMessage = nil
+            tasks[index].bytesWritten = 0
+            speeds[id] = 0
+            FluxLog.write("retry task: \(tasks[index].fileName)")
+            persist()
+        }
         // A failed Douyin placeholder still carries the
         // original share link: re-resolve instead of
         // handing the share page to the engine.
@@ -497,10 +511,16 @@ final class DownloadManager: ObservableObject {
 
     /// Drops every unfinished task's chunk cache and
     /// resets its progress; completed files are untouched.
+    /// Goes through the engine's discard so its
+    /// in-memory jobs forget the deleted folders too —
+    /// deleting the folder behind the engine's back
+    /// left zombie jobs that failed every later
+    /// download with a missing chunk-0.part.
     func clearPartialCache() {
         for task in tasks where task.state != .completed {
             running[task.id]?.cancel()
             running[task.id] = nil
+            DownloadEngine.shared.discard(destination: fileURL(for: task))
         }
         let root = documents.appending(path: "Downloads/DownloadEngine", directoryHint: .isDirectory)
         try? FileManager.default.removeItem(at: root)
@@ -754,21 +774,17 @@ final class DownloadManager: ObservableObject {
         return candidate
     }
 
-    /// Removes engine job folders for a destination (the
-    /// engine keeps them for resume; cancel/delete drops
-    /// them so a later same-name download starts clean).
+    /// Forgets engine jobs for a destination (the
+    /// engine keeps them for resume; cancel/delete
+    /// drops them so a later same-name download
+    /// starts clean). Must go through the engine:
+    /// deleting only the folder leaves the engine's
+    /// in-memory Job pointing at a missing directory,
+    /// and the next download of that destination
+    /// fails merging a chunk-0.part that was never
+    /// written (FluxGo 1.4.17).
     private func discardEngineJobs(destination: URL) {
-        let root = documents.appending(path: "Downloads/DownloadEngine", directoryHint: .isDirectory)
-        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: root.path) else { return }
-        struct Record: Decodable { var destination: String }
-        for entry in entries {
-            let dir = root.appending(path: entry, directoryHint: .isDirectory)
-            let file = dir.appending(path: "job.json", directoryHint: .notDirectory)
-            guard let data = try? Data(contentsOf: file),
-                  let record = try? JSONDecoder().decode(Record.self, from: data),
-                  record.destination == destination.path else { continue }
-            try? FileManager.default.removeItem(at: dir)
-        }
+        DownloadEngine.shared.discard(destination: destination)
     }
 }
 

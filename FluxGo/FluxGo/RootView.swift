@@ -725,6 +725,24 @@ struct TaskCard: View {
                     .lineLimit(1)
             }
             Spacer()
+            if task.state == .failed {
+                // Explicit, recognizable retry: the
+                // ring's small circular arrow alone
+                // read as decoration, not a button.
+                Button {
+                    manager.retry(task.id)
+                } label: {
+                    Label("重试", systemImage: "arrow.clockwise")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(Color.red, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("重试 \(task.fileName)")
+            }
         }
         .font(.caption2)
         .foregroundStyle(.secondary)

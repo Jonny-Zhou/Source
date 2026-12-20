@@ -411,8 +411,11 @@ struct SwipeFileRow<Content: View>: View {
             .foregroundStyle(.white)
             .frame(width: actionWidth)
             .frame(maxHeight: .infinity)
-            .background(color)
-            .contentShape(Rectangle())
+            // Rounded like the card (16pt): a square
+            // red block clashed with the card's
+            // corners when revealed.
+            .background(color, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

@@ -72,6 +72,7 @@ public enum DownloadEngineError: Error, LocalizedError {
     case http(Int)
     case stalledOut
     case badResponse
+    case chunkMissing(Int)
 
     public var errorDescription: String? {
         switch self {
@@ -81,6 +82,8 @@ public enum DownloadEngineError: Error, LocalizedError {
             return "download stalled"
         case .badResponse:
             return "bad response"
+        case .chunkMissing(let index):
+            return "下载分片 \(index) 丢失"
         }
     }
 }
@@ -146,6 +149,9 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         var failure: Error?
         var continuations: [CheckedContinuation<Void, Error>] = []
         var running = false
+        /// Bumped on every worker start so a finishing
+        /// run cannot clear a newer run's flag.
+        var runGeneration = 0
         /// Foreground stream tasks by chunk, so a
         /// background handoff can cut them.
         var foregroundTasks: [Int: URLSessionDataTask] = [:]
@@ -287,11 +293,22 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
                 return
             }
             // The finished file was consumed and deleted
-            // (the core installer does this): start over.
+            // (the core installer does this): start over
+            // with a fresh probe. The job directory may
+            // have been deleted with the file (host
+            // delete / cache clear) while this Job lived
+            // on in memory — recreate storage and drop
+            // stale chunk files, or every write lands
+            // nowhere and the merge dies on a missing
+            // chunk-0.part (FluxGo 1.4.17).
             job.lock.lock()
             job.finished = false
-            job.chunkBytes = [Int64](repeating: 0, count: job.chunkBytes.count)
+            job.total = -1
+            job.chunkBytes = []
+            job.finalURL = nil
             job.lock.unlock()
+            ensureStorage(job)
+            removeChunkFiles(job)
             persist(job)
         }
         try await withTaskCancellationHandler {
@@ -354,6 +371,19 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
     /// Drops job records for a destination (one-shot
     /// data() downloads), so their folders do not pile up.
     private func discardJobs(forDestination destination: URL) {
+        discard(destination: destination)
+    }
+
+    /// Forgets every job for a destination: in-memory
+    /// state, foreground/background tasks and the job
+    /// folder. Hosts must call this (not just delete
+    /// the folder) when a download is deleted or its
+    /// partial cache cleared — a folder deleted behind
+    /// the engine's back leaves a zombie Job whose
+    /// chunk writes silently fail and whose merge
+    /// throws "chunk-0.part does not exist" on the
+    /// next download of the same destination.
+    public func discard(destination: URL) {
         lock.lock()
         let doomed = jobs.values.filter { $0.record.destination == destination.path }
         for job in doomed {
@@ -361,7 +391,83 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         }
         lock.unlock()
         for job in doomed {
+            job.lock.lock()
+            let foreground = Array(job.foregroundTasks.values)
+            job.foregroundTasks = [:]
+            job.lock.unlock()
+            foreground.forEach { $0.cancel() }
+            backgroundSession.getAllTasks { tasks in
+                for task in tasks where task.taskDescription?.hasPrefix(job.record.id) == true {
+                    task.cancel()
+                }
+            }
             try? FileManager.default.removeItem(at: job.directory)
+        }
+        // Orphan folders from a previous process.
+        let fm = FileManager.default
+        if let entries = try? fm.contentsOfDirectory(atPath: engineRoot.path) {
+            for entry in entries {
+                let dir = engineRoot.appending(path: entry, directoryHint: .isDirectory)
+                if let record = loadRecord(in: dir), record.destination == destination.path {
+                    try? fm.removeItem(at: dir)
+                }
+            }
+        }
+    }
+
+    /// Recreates the job folder and any missing chunk
+    /// files. Safe to call anytime: existing chunk
+    /// bytes are never touched.
+    private func ensureStorage(_ job: Job) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: job.directory, withIntermediateDirectories: true)
+        job.lock.lock()
+        let count = job.chunkBytes.count
+        job.lock.unlock()
+        for index in 0..<count {
+            let file = job.chunkFile(index)
+            if !fm.fileExists(atPath: file.path) {
+                fm.createFile(atPath: file.path, contents: nil)
+            }
+        }
+    }
+
+    /// The files are truth: set every chunk's byte
+    /// count from its file size (capped at the chunk
+    /// size), trimming any stale tail. A chunk whose
+    /// file vanished drops to 0 and is re-downloaded
+    /// instead of failing the merge.
+    private func reconcileChunkBytesFromDisk(_ job: Job) {
+        let fm = FileManager.default
+        job.lock.lock()
+        var changed = false
+        for index in job.chunkBytes.indices {
+            let file = job.chunkFile(index)
+            let size = (try? fm.attributesOfItem(atPath: file.path))?[.size] as? Int64 ?? 0
+            var actual = size
+            if job.total > 0 {
+                let range = job.chunkRange(index)
+                actual = min(size, range.end - range.start + 1)
+            }
+            if size > actual, let handle = try? FileHandle(forWritingTo: file) {
+                try? handle.truncate(atOffset: UInt64(actual))
+                try? handle.close()
+            }
+            if actual != job.chunkBytes[index] {
+                Self.log("[DownloadEngine] chunk \(index) record=\(job.chunkBytes[index]) disk=\(size), disk wins url=\(job.record.url)")
+                job.chunkBytes[index] = actual
+                changed = true
+            }
+        }
+        job.lock.unlock()
+        if changed { persist(job) }
+    }
+
+    private func removeChunkFiles(_ job: Job) {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(atPath: job.directory.path) else { return }
+        for entry in entries where entry.hasPrefix("chunk-") && entry.hasSuffix(".part") {
+            try? fm.removeItem(at: job.directory.appending(path: entry, directoryHint: .notDirectory))
         }
     }
 
@@ -378,6 +484,12 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
                 job.lock.unlock()
                 persist(job)
             }
+            // The folder may have been deleted while
+            // this Job lived in memory (host delete /
+            // cache clear): recreate it and let the
+            // files on disk correct the byte table.
+            ensureStorage(job)
+            reconcileChunkBytesFromDisk(job)
             return job
         }
         let fm = FileManager.default
@@ -390,6 +502,8 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
                     let job = Job(record: record, directory: dir)
                     job.headers = headers.isEmpty ? (record.headers ?? [:]) : headers
                     jobs[record.id] = job
+                    ensureStorage(job)
+                    reconcileChunkBytesFromDisk(job)
                     return job
                 }
             }
@@ -484,37 +598,64 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
     private func startWorkers(_ job: Job) {
         job.lock.lock()
         let alreadyRunning = job.running
-        if !alreadyRunning { job.running = true }
+        if !alreadyRunning {
+            job.running = true
+            job.runGeneration += 1
+        }
+        let generation = job.runGeneration
         job.lock.unlock()
         guard !alreadyRunning else { return }
+        ensureStorage(job)
         Self.log("[DownloadEngine] start url=\(job.record.url) resumeBytes=\(job.downloadedBytes)")
         Task.detached(priority: .userInitiated) { [weak self] in
-            await self?.runJob(job)
+            await self?.runJob(job, generation: generation)
         }
     }
 
-    private func runJob(_ job: Job) async {
+    private func runJob(_ job: Job, generation: Int) async {
         defer {
             job.lock.lock()
-            job.running = false
+            if job.runGeneration == generation {
+                job.running = false
+            }
             job.lock.unlock()
         }
-        do {
-            if job.total < 0 {
-                try await probeFirstChunk(job)
-            }
-            if job.isComplete {
-                finishJob(job)
+        // A chunk file can vanish under a complete-
+        // looking byte table (deleted cache, zombie
+        // job reuse). finishJob re-checks the disk;
+        // when it reports incomplete, loop and
+        // re-download the missing bytes instead of
+        // failing the task on a missing chunk file.
+        var redownloadRounds = 0
+        while true {
+            do {
+                if job.total < 0 {
+                    try await probeFirstChunk(job)
+                }
+                if job.isComplete {
+                    if finishJob(job) { return }
+                    redownloadRounds += 1
+                    if redownloadRounds > 3 { throw DownloadEngineError.chunkMissing(0) }
+                    continue
+                }
+                try await runWorkers(job)
+                if job.isComplete {
+                    if finishJob(job) { return }
+                    redownloadRounds += 1
+                    if redownloadRounds > 3 { throw DownloadEngineError.chunkMissing(0) }
+                    continue
+                }
+                // Workers drained with chunks still
+                // owned by the background session; its
+                // delegate finishes or resumes us.
+                return
+            } catch is CancellationError {
+                // cancel() already resumed the continuation.
+                return
+            } catch {
+                failJob(job, error: error)
                 return
             }
-            try await runWorkers(job)
-            if job.isComplete {
-                finishJob(job)
-            }
-        } catch is CancellationError {
-            // cancel() already resumed the continuation.
-        } catch {
-            failJob(job, error: error)
         }
     }
 
@@ -523,9 +664,31 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
     /// stream. No HEAD, no speed test, no wait.
     private func probeFirstChunk(_ job: Job) async throws {
         guard let url = URL(string: job.record.url) else { throw DownloadEngineError.badResponse }
-        let (status, finalURL, total, firstChunk) = try await streamChunk(
-            job: job, url: url, chunk: 0, from: 0, to: Self.chunkSize - 1, probing: true
-        )
+        var attempt = 0
+        var status = 0
+        var finalURL = url
+        var total: Int64 = -1
+        var firstChunk: Int64 = 0
+        while true {
+            attempt += 1
+            do {
+                ensureStorage(job)
+                (status, finalURL, total, firstChunk) = try await streamChunk(
+                    job: job, url: url, chunk: 0, from: 0, to: Self.chunkSize - 1, probing: true
+                )
+                break
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                guard attempt < Self.chunkAttempts else { throw error }
+                Self.log("[DownloadEngine] probe retry \(attempt + 1): \(error.localizedDescription)")
+                try? await Task.sleep(for: .seconds(Double(min(attempt, 5))))
+            }
+        }
+        // Bytes counted in flight can overstate the
+        // file after a write hiccup; the file wins.
+        let onDisk = (try? FileManager.default.attributesOfItem(atPath: job.chunkFile(0).path))?[.size] as? Int64 ?? 0
+        firstChunk = min(firstChunk, onDisk)
         job.lock.lock()
         job.finalURL = finalURL
         job.lock.unlock()
@@ -641,6 +804,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             if have >= range.end - range.start + 1 { return }
             if inBackground { return } // background session owns it now
             attempt += 1
+            ensureStorage(job)
             do {
                 _ = try await streamChunk(
                     job: job, url: url, chunk: chunk,
@@ -723,6 +887,9 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             }
             throw error
         }
+        if let writeError = state.writeError {
+            throw writeError
+        }
         let status = state.status
         if (400...599).contains(status) {
             throw DownloadEngineError.http(status)
@@ -788,19 +955,25 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             }
             throw error
         }
+        if let writeError = state.writeError {
+            throw writeError
+        }
         if (400...599).contains(state.status) {
             throw DownloadEngineError.http(state.status)
         }
     }
 
     private func appendChunkData(job: Job, chunk: Int, data: Data, state: StreamState) {
-        _ = state
         // Cap the write at the chunk's remaining size
         // (chunked mode): a background task and a
         // foreground stream can overlap for a beat at
         // handoff, and neither may write past the
         // chunk's end. The lock makes write+count one
-        // step per chunk.
+        // step per chunk. Bytes are counted only
+        // after they are on disk: a swallowed write
+        // failure used to advance the byte table
+        // anyway, so the merge later died on a
+        // missing chunk-0.part (FluxGo 1.4.17).
         job.lock.lock()
         var slice = data
         if job.total > 0, chunk < job.chunkBytes.count {
@@ -815,22 +988,44 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             }
         }
         let file = job.chunkFile(chunk)
-        if let handle = try? FileHandle(forWritingTo: file) {
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: slice)
-            try? handle.close()
+        let offset: Int64
+        if chunk < job.chunkBytes.count {
+            offset = job.chunkBytes[chunk]
         } else {
-            try? slice.write(to: file)
+            // Probe phase (no byte table yet): append
+            // at the file's current end.
+            offset = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int64 ?? 0
+        }
+        do {
+            let fm = FileManager.default
+            try fm.createDirectory(at: job.directory, withIntermediateDirectories: true)
+            if !fm.fileExists(atPath: file.path) {
+                fm.createFile(atPath: file.path, contents: nil)
+            }
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.seek(toOffset: UInt64(offset))
+            try handle.write(contentsOf: slice)
+            try handle.truncate(atOffset: UInt64(offset + Int64(slice.count)))
+        } catch {
+            job.lock.unlock()
+            Self.log("[DownloadEngine] chunk \(chunk) write failed: \(error.localizedDescription) url=\(job.record.url)")
+            state.noteWriteError(error)
+            return
         }
         if chunk < job.chunkBytes.count {
-            job.chunkBytes[chunk] += Int64(slice.count)
+            job.chunkBytes[chunk] = offset + Int64(slice.count)
         }
         job.lock.unlock()
         reportProgress(job)
     }
 
     private func truncateChunk(job: Job, chunk: Int, to bytes: Int64) {
+        ensureStorage(job)
         let file = job.chunkFile(chunk)
+        if !FileManager.default.fileExists(atPath: file.path) {
+            FileManager.default.createFile(atPath: file.path, contents: nil)
+        }
         if let handle = try? FileHandle(forWritingTo: file) {
             try? handle.truncate(atOffset: UInt64(max(0, bytes)))
             try? handle.close()
@@ -845,11 +1040,32 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
 
     // MARK: Completion
 
-    private func finishJob(_ job: Job) {
+    /// Merges and completes the job when every chunk
+    /// is verifiably on disk. Returns false when the
+    /// disk disagrees with the byte table (missing
+    /// or short chunk file): the table has been
+    /// corrected from the files and the caller
+    /// re-downloads the gap instead of failing.
+    @discardableResult
+    private func finishJob(_ job: Job) -> Bool {
+        ensureStorage(job)
+        reconcileChunkBytesFromDisk(job)
+        guard job.isComplete else {
+            persist(job)
+            Self.log("[DownloadEngine] finish check: chunks incomplete on disk, redownloading url=\(job.record.url) bytes=\(job.downloadedBytes)/\(job.total)")
+            job.lock.lock()
+            let waiting = !job.continuations.isEmpty
+            let runningNow = job.running
+            job.lock.unlock()
+            if waiting && !runningNow {
+                startWorkers(job)
+            }
+            return false
+        }
         job.lock.lock()
         if job.finished {
             job.lock.unlock()
-            return
+            return true
         }
         job.finished = true
         let continuations = job.continuations
@@ -867,11 +1083,25 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             for index in 0..<job.chunkCount {
                 try? FileManager.default.removeItem(at: job.chunkFile(index))
             }
+            return true
         } catch {
             job.lock.lock()
             job.finished = false
             job.lock.unlock()
+            if case DownloadEngineError.chunkMissing = error {
+                // A chunk vanished between the disk
+                // check and the merge: correct the
+                // table and let the caller retry.
+                job.lock.lock()
+                job.continuations = continuations
+                job.lock.unlock()
+                reconcileChunkBytesFromDisk(job)
+                persist(job)
+                Self.log("[DownloadEngine] merge hit missing chunk, redownloading url=\(job.record.url)")
+                return false
+            }
             continuations.forEach { $0.resume(throwing: error) }
+            return true
         }
     }
 
@@ -884,7 +1114,13 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         let out = try FileHandle(forWritingTo: temp)
         defer { try? out.close() }
         for index in 0..<job.chunkCount {
-            let data = try Data(contentsOf: job.chunkFile(index))
+            let file = job.chunkFile(index)
+            let size = (try? fm.attributesOfItem(atPath: file.path))?[.size] as? Int64 ?? -1
+            let range = job.chunkRange(index)
+            guard size >= range.end - range.start + 1 else {
+                throw DownloadEngineError.chunkMissing(index)
+            }
+            let data = try Data(contentsOf: file)
             try out.write(contentsOf: data)
         }
         try out.close()
@@ -1021,6 +1257,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         private var _total: Int64 = -1
         private var _finalURL: URL?
         private var _error: Error?
+        private var _writeError: Error?
         private var continuation: CheckedContinuation<Void, Error>?
         var task: URLSessionDataTask?
 
@@ -1029,6 +1266,13 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         var total: Int64 { lock.lock(); defer { lock.unlock() }; return _total }
         var finalURL: URL? { lock.lock(); defer { lock.unlock() }; return _finalURL }
         var error: Error? { lock.lock(); defer { lock.unlock() }; return _error }
+        var writeError: Error? { lock.lock(); defer { lock.unlock() }; return _writeError }
+
+        func noteWriteError(_ error: Error) {
+            lock.lock()
+            if _writeError == nil { _writeError = error }
+            lock.unlock()
+        }
         var isDone: Bool { lock.lock(); defer { lock.unlock() }; return _done }
         var secondsSinceByte: TimeInterval {
             lock.lock()
@@ -1204,8 +1448,11 @@ extension DownloadEngine: URLSessionDownloadDelegate {
                 Self.log("[DownloadEngine] bg chunk \(chunk) size \(data.count) != \(expected), foreground will retry")
             }
         }
+        reconcileChunkBytesFromDisk(job)
         if job.isComplete {
-            finishJob(job)
+            if !finishJob(job) {
+                resumeForeground()
+            }
         } else {
             resumeForeground()
         }
