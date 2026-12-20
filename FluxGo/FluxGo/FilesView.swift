@@ -75,6 +75,29 @@ struct CompletedFilesSection: View {
                 .padding(.vertical, 2)
                 .background(Color(.secondarySystemGroupedBackground), in: Capsule())
             Spacer()
+            if !manager.completedTasks.isEmpty {
+                // One-tap cleanup: clears every completed
+                // file immediately, no confirmation dialog
+                // (same direct-delete rule as swipe delete).
+                Button {
+                    openSwipeID = nil
+                    manager.clearCompleted()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "trash")
+                            .font(.caption.weight(.semibold))
+                        Text("一键清理")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.red.opacity(0.12), in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("一键清理全部已完成文件")
+            }
         }
     }
 

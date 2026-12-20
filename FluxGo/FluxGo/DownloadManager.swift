@@ -699,6 +699,23 @@ final class DownloadManager: ObservableObject {
         persist()
     }
 
+    /// One-tap cleanup of every completed file: files
+    /// and records go together, engine jobs discarded
+    /// so no zombie state survives (same discipline as
+    /// deleteCompleted, batched with a single persist).
+    func clearCompleted() {
+        let completed = tasks.filter { $0.state == .completed }
+        guard !completed.isEmpty else { return }
+        for task in completed {
+            try? FileManager.default.removeItem(at: fileURL(for: task))
+            discardEngineJobs(destination: fileURL(for: task))
+            segments[task.id] = nil
+        }
+        tasks.removeAll { $0.state == .completed }
+        persist()
+        FluxLog.write("clear completed: \(completed.count) files")
+    }
+
     /// Drops every unfinished task's chunk cache and
     /// resets its progress; completed files are untouched.
     /// Goes through the engine's discard so its
