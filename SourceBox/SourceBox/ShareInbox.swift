@@ -13,6 +13,9 @@ struct SharedItem: Codable {
 /// on the downloads page; shared links/text go through the
 /// same link handling as sourcebox:// deep links (download
 /// links download, source links are added as sources).
+/// The extension parks files under SourceBoxShareInbox in the
+/// Zeus group container; the engine deletes each parked copy
+/// after its import finishes.
 enum ShareInbox {
     static let appGroup = "group.app.reiko.zeus"
     static let pendingQueueKey = "sourcebox.shareQueue"
