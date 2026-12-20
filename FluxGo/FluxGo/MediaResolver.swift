@@ -404,7 +404,7 @@ enum MediaResolver {
         let view = try await MediaHTTP.getJSON(URL(string: "https://api.bilibili.com/x/web-interface/view?bvid=\(bvid)")!, headers: headers)
         let vdata = JSONWalk.dict(JSONWalk.dict(view)["data"])
         let pages = JSONWalk.arr(vdata["pages"]).map { JSONWalk.dict($0) }
-        guard let page = pages.first(where: { JSONWalk.int($0["page"]) == part }) ?? pages.first,
+        guard let page = pages.first(where: { JSONWalk.int($0["page"]) == Int64(part) }) ?? pages.first,
               let cid = JSONWalk.int(page["cid"]) else {
             throw MediaResolveError.notFound("B站解析失败：未找到分P信息")
         }
