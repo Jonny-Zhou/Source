@@ -41,11 +41,12 @@ struct SourceBoxApp: App {
                 WallpaperBackdrop()
                 RootView(pendingTab: $pendingTab)
             }
-            // While a wallpaper is set, the UI polarity follows
-            // the photo's brightness (bright photo → light UI)
-            // so text, glass and the status bar stay readable
-            // on it in both system appearances.
-            .preferredColorScheme(wallpaper.image == nil ? nil : (wallpaper.isBright ? .light : .dark))
+            // 1.0.49: no preferredColorScheme — the wallpaper
+            // is only a background image and light/dark
+            // follows the system exactly as without one. (The
+            // 1.0.48 brightness-forced scheme locked the UI
+            // dark even after system dark mode was turned
+            // off; Jonny 18:37 CST.)
                 .environmentObject(store)
                 .environmentObject(downloads)
                 .environmentObject(wallpaper)

@@ -910,11 +910,11 @@ extension PageHeader where Leading == EmptyView {
 /// per-card material sampling cost in long lists. Over a custom
 /// wallpaper the fill becomes the shared translucent glass
 /// (1.0.48, see WallpaperSurfaceModifier): a light blur under a
-/// low-opacity fill in the photo's polarity, so the wallpaper
-/// clearly shows through and the card itself carries the text
-/// contrast — plain materials read too solid even at ultraThin
-/// (1.0.47). With no wallpaper the card is exactly the
-/// original opaque grouped fill.
+/// low-opacity fill in the system scheme's polarity, so the
+/// wallpaper clearly shows through and the card itself carries
+/// the text contrast — plain materials read too solid even at
+/// ultraThin (1.0.47). With no wallpaper the card is exactly
+/// the original opaque grouped fill.
 struct AppCardStyle: ViewModifier {
     var cornerRadius: CGFloat = 22
     @Environment(\.wallpaperActive) private var wallpaperActive

@@ -126,6 +126,7 @@ struct AppsView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 97)
             }
+            .wallpaperTransparentNavigation()
             .wallpaperScrollEdges()
             .navigationBarHidden(true)
             .refreshable {
@@ -663,6 +664,7 @@ struct AppDetailView: View {
                 .padding(16)
             }
             .wallpaperBackdrop()
+            .wallpaperTransparentNavigation()
             .wallpaperScrollEdges()
             .navigationTitle(entry.app.name)
             .navigationBarTitleDisplayMode(.inline)

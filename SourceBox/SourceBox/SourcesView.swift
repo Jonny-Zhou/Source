@@ -94,6 +94,7 @@ struct SourcesView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .wallpaperTransparentNavigation()
             .wallpaperScrollEdges()
             .environment(\.editMode, $editMode)
             .environment(\.defaultMinListRowHeight, 1)
@@ -459,8 +460,9 @@ struct SourceCard: View {
                 // blur + low-opacity polarity fill) under a
                 // light source tint — the wallpaper clearly
                 // shows through while the source keeps its
-                // color identity; card text takes the photo's
-                // polarity from the forced color scheme.
+                // color identity; card text follows the
+                // system color scheme (1.0.49: the wallpaper
+                // never forces a scheme).
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .fill(.ultraThinMaterial)
                     .opacity(0.30)
@@ -945,6 +947,7 @@ struct SourceAppsView: View {
         .refreshable {
             await store.refreshSource(sourceID, force: true)
         }
+        .wallpaperTransparentNavigation()
         .wallpaperScrollEdges()
         .tabRetapScroll(retapCount: retapCount, onPopToRoot: onPopToRoot)
         .sheet(isPresented: $showUnlock) {

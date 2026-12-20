@@ -17,26 +17,19 @@ import UIKit
 /// overlay layers. Restoring the default puts back the
 /// original system black/white grouped background untouched.
 ///
-/// Text contrast over a photo cannot follow the system
-/// appearance — a bright photo in dark mode made white
-/// titles invisible (1.0.47 screenshots). While a wallpaper
-/// is set the whole UI takes the appearance matching the
-/// photo's measured brightness (bright photo → light UI,
-/// dark photo → dark UI, status bar included), so primary
-/// text, card glass and the Dock all stay readable on the
-/// photo. Cards use one simple translucent glass (light
-/// blur + low-opacity fill in the matching polarity) so the
-/// wallpaper clearly shows through and the card itself
-/// carries the contrast.
+/// 1.0.49 (Jonny 18:37 CST, 1.0.48 device test): the
+/// wallpaper is only a background image — light/dark
+/// follows the system exactly as without one. The 1.0.48
+/// brightness-driven forced color scheme locked the UI to
+/// the photo's polarity (turning system dark mode off in
+/// Control Center left the box dark), so it is removed:
+/// no luminance measurement, no preferredColorScheme.
+/// Cards keep one simple translucent glass whose fill
+/// polarity follows the system color scheme, so the
+/// wallpaper shows through and card text stays readable
+/// in both appearances.
 final class WallpaperStore: ObservableObject {
     @Published private(set) var image: UIImage?
-    /// Average luminance (0...1) of the current wallpaper,
-    /// measured once when the image is set or loaded.
-    @Published private(set) var luminance: Double = 0
-
-    /// Whether the wallpaper reads as a bright photo; drives
-    /// the light/dark UI polarity while it is set.
-    var isBright: Bool { luminance > 0.55 }
 
     private var fileURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -47,7 +40,6 @@ final class WallpaperStore: ObservableObject {
     init() {
         if let loaded = UIImage(contentsOfFile: fileURL.path) {
             image = loaded
-            luminance = Self.measuredLuminance(of: loaded)
         }
     }
 
@@ -65,7 +57,6 @@ final class WallpaperStore: ObservableObject {
         do {
             try jpeg.write(to: url, options: .atomic)
             image = scaled
-            luminance = Self.measuredLuminance(of: scaled)
         } catch {
             // A failed write leaves the previous wallpaper (or
             // the default) untouched rather than half-applied.
@@ -75,7 +66,6 @@ final class WallpaperStore: ObservableObject {
     func clear() {
         try? FileManager.default.removeItem(at: fileURL)
         image = nil
-        luminance = 0
     }
 
     private static func downscaled(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
@@ -92,36 +82,6 @@ final class WallpaperStore: ObservableObject {
         }
     }
 
-    /// Average luminance of the photo, sampled from a 24×24
-    /// reduction. One number decides the UI polarity over the
-    /// wallpaper: bright photos get dark text on light glass,
-    /// dark photos the reverse.
-    private static func measuredLuminance(of image: UIImage) -> Double {
-        let side = 24
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let reduced = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
-            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
-        }
-        guard let cg = reduced.cgImage,
-              let data = cg.dataProvider?.data,
-              let bytes = CFDataGetBytePtr(data) else { return 0 }
-        let bytesPerPixel = cg.bitsPerPixel / 8
-        guard bytesPerPixel >= 3 else { return 0 }
-        var total = 0.0
-        var count = 0
-        for y in 0..<cg.height {
-            for x in 0..<cg.width {
-                let offset = y * cg.bytesPerRow + x * bytesPerPixel
-                let r = Double(bytes[offset]) / 255
-                let g = Double(bytes[offset + 1]) / 255
-                let b = Double(bytes[offset + 2]) / 255
-                total += 0.299 * r + 0.587 * g + 0.114 * b
-                count += 1
-            }
-        }
-        return count > 0 ? total / Double(count) : 0
-    }
 }
 
 /// The one root background layer (1.0.48). It sits behind
@@ -181,14 +141,14 @@ private struct WallpaperFormBackdropModifier: ViewModifier {
 }
 
 /// The one card/bar glass over a wallpaper (1.0.48): a light
-/// blur under a low-opacity fill in the polarity matching
-/// the photo (the root forces the color scheme to the
-/// photo's brightness, so light scheme here always means a
-/// bright photo). The wallpaper clearly shows through —
-/// plain materials read too solid even at ultraThin
-/// (1.0.47) — while the fill polarity keeps card text
-/// readable. With no wallpaper the surface is exactly the
-/// original grouped fill.
+/// blur under a low-opacity fill in the system color
+/// scheme's polarity (dark system → dark fill under light
+/// text, light system → light fill under dark text; the
+/// wallpaper never changes the scheme, 1.0.49). The
+/// wallpaper clearly shows through — plain materials read
+/// too solid even at ultraThin (1.0.47) — while the fill
+/// polarity keeps card text readable. With no wallpaper
+/// the surface is exactly the original grouped fill.
 struct WallpaperSurfaceModifier<S: Shape>: ViewModifier {
     var shape: S
     @Environment(\.wallpaperActive) private var wallpaperActive
@@ -216,11 +176,10 @@ struct WallpaperSurfaceModifier<S: Shape>: ViewModifier {
 
 /// Contrast aid for bare text sitting directly on the
 /// wallpaper (page titles, empty states, hints): a soft
-/// halo in the opposite polarity of the text. The forced
-/// color scheme already picks dark text on bright photos
-/// and light text on dark ones; the halo keeps glyphs
-/// readable over busy mid-tone areas of the photo. Inert
-/// with no wallpaper.
+/// halo in the opposite polarity of the text (system dark
+/// scheme → light text with a dark halo, and the reverse
+/// in light scheme), keeping glyphs readable over busy
+/// areas of the photo. Inert with no wallpaper.
 struct WallpaperReadableTextModifier: ViewModifier {
     @Environment(\.wallpaperActive) private var wallpaperActive
     @Environment(\.colorScheme) private var colorScheme
@@ -257,6 +216,30 @@ struct WallpaperScrollEdgeModifier: ViewModifier {
     }
 }
 
+/// Makes the navigation container transparent while a
+/// wallpaper is set (1.0.49). SwiftUI paints an opaque
+/// container background behind every NavigationStack's
+/// content (system background — solid black in dark mode),
+/// which covered the root wallpaper layer at rest; the
+/// photo only flashed through mid-crossfade while both
+/// pages sat at partial opacity (Jonny 18:37/18:38 CST).
+/// Clearing the navigation container background removes
+/// that opaque layer at its source, so the root backdrop
+/// shows through every page stably. With no wallpaper the
+/// container keeps its system default, byte-for-byte the
+/// pre-wallpaper look Jonny confirmed OK.
+struct WallpaperTransparentNavigationModifier: ViewModifier {
+    @Environment(\.wallpaperActive) private var wallpaperActive
+
+    func body(content: Content) -> some View {
+        if wallpaperActive {
+            content.containerBackground(Color.clear, for: .navigation)
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
     /// Paints the wallpaper backdrop behind a sheet (pages
     /// rely on the single root backdrop instead, 1.0.48).
@@ -286,6 +269,13 @@ extension View {
     /// set, so no material band presses over the photo's top.
     func wallpaperScrollEdges() -> some View {
         modifier(WallpaperScrollEdgeModifier())
+    }
+
+    /// Clears the navigation container's opaque background
+    /// while a wallpaper is set, so the root backdrop shows
+    /// through the page at rest, not only mid-transition.
+    func wallpaperTransparentNavigation() -> some View {
+        modifier(WallpaperTransparentNavigationModifier())
     }
 }
 

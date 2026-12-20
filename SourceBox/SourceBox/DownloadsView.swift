@@ -111,6 +111,7 @@ struct DownloadsView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 97)
             }
+            .wallpaperTransparentNavigation()
             .wallpaperScrollEdges()
             .navigationBarHidden(true)
             .tabRetapScroll(retapCount: retapCount)
