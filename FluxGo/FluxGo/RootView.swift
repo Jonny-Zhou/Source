@@ -304,7 +304,7 @@ struct DownloadsView: View {
                 Image(systemName: "link")
                     .foregroundStyle(.secondary)
                     .font(.footnote)
-                TextField("粘贴链接，自动识别…", text: $linkText)
+                TextField("输入网址或粘贴链接，自动识别", text: $linkText)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
