@@ -192,9 +192,6 @@ final class DownloadManager: ObservableObject {
     }
     @Published var pendingResolution: PendingResolution?
     private var dashAudio: [UUID: URL] = [:]
-    /// Tasks whose download is an X GIF served as MP4:
-    /// converted to a real .gif file on completion.
-    private var gifTasks: Set<UUID> = []
 
     private func resolveMedia(_ id: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == id }),
@@ -206,9 +203,13 @@ final class DownloadManager: ObservableObject {
             do {
                 let media = try await MediaResolver.resolve(url)
                 guard let self else { return }
-                if media.isAlbum || media.options.count == 1 {
+                if media.options.count == 1 {
                     self.applyMedia(media, option: media.options[0], to: id)
                 } else {
+                    // Several streams or several media
+                    // items: the user picks (quality for
+                    // tiers, checkboxes for items) —
+                    // nothing downloads automatically.
                     self.pendingResolution = PendingResolution(id: id, media: media)
                 }
             } catch {
@@ -221,35 +222,69 @@ final class DownloadManager: ObservableObject {
         }
     }
 
-    func applyMedia(_ media: ResolvedMedia, option: MediaOption, to id: UUID) {
-        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+    private func mediaStem(_ media: ResolvedMedia) -> String {
         let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|")
         var stem = media.title.components(separatedBy: illegal).joined(separator: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if stem.count > 60 { stem = String(stem.prefix(60)) }
         if stem.isEmpty { stem = "\(media.platform.label)作品" }
+        return stem
+    }
+
+    /// Points an existing (placeholder) task at one
+    /// resolved option and starts it.
+    private func applyOption(_ option: MediaOption, media: ResolvedMedia, fileName: String, to id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        tasks[index].urlString = option.url.absoluteString
+        tasks[index].fileName = uniqueFileName(fileName)
+        tasks[index].headers = media.headers.isEmpty ? nil : media.headers
+        tasks[index].state = .waiting
+        tasks[index].gifPending = option.kind == .gif ? true : nil
+        tasks[index].gifFailed = nil
+        if let audio = option.audioURL { dashAudio[id] = audio }
+        persist()
+        start(id)
+    }
+
+    func applyMedia(_ media: ResolvedMedia, option: MediaOption, to id: UUID) {
+        let stem = mediaStem(media)
         if media.isAlbum {
-            let first = media.options[0]
-            tasks[index].urlString = first.url.absoluteString
-            tasks[index].fileName = uniqueFileName("\(stem)-1.\(first.fileExtension)")
-            tasks[index].headers = media.headers.isEmpty ? nil : media.headers
-            tasks[index].state = .waiting
-            persist()
-            start(id)
+            // Legacy whole-album apply (selection page
+            // is the normal route now): every item
+            // keeps its GIF flag so conversion cannot
+            // be skipped.
+            applyOption(media.options[0], media: media, fileName: "\(stem)-1.\(media.options[0].fileExtension)", to: id)
             for (offset, opt) in media.options.dropFirst().enumerated() {
-                add(url: opt.url, fileName: "\(stem)-\(offset + 2).\(opt.fileExtension)", headers: media.headers)
+                add(url: opt.url, fileName: "\(stem)-\(offset + 2).\(opt.fileExtension)", headers: media.headers, gifPending: opt.kind == .gif, audioURL: opt.audioURL)
             }
         } else {
-            tasks[index].urlString = option.url.absoluteString
-            tasks[index].fileName = uniqueFileName("\(stem).\(option.fileExtension)")
-            tasks[index].headers = media.headers.isEmpty ? nil : media.headers
-            tasks[index].state = .waiting
-            if let audio = option.audioURL { dashAudio[id] = audio }
-            if option.kind == .gif { gifTasks.insert(id) }
-            persist()
-            start(id)
+            applyOption(option, media: media, fileName: "\(stem).\(option.fileExtension)", to: id)
         }
         FluxLog.write("media resolved: \(media.platform.rawValue) \(option.label) album=\(media.isAlbum)")
+    }
+
+    /// Multi-select page confirmed: download exactly
+    /// the chosen items. The first reuses the
+    /// placeholder task, the rest become new tasks.
+    func applySelection(_ media: ResolvedMedia, chosen: [MediaOption], to id: UUID) {
+        guard let first = chosen.first else {
+            cancelPendingResolution()
+            return
+        }
+        let stem = mediaStem(media)
+        func name(for option: MediaOption, position: Int) -> String {
+            guard chosen.count > 1 else { return "\(stem).\(option.fileExtension)" }
+            let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|")
+            let tag = option.source.components(separatedBy: illegal).joined(separator: "_")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let suffix = tag.isEmpty ? "\(position + 1)" : tag
+            return "\(stem)-\(suffix).\(option.fileExtension)"
+        }
+        applyOption(first, media: media, fileName: name(for: first, position: 0), to: id)
+        for (offset, opt) in chosen.dropFirst().enumerated() {
+            add(url: opt.url, fileName: name(for: opt, position: offset + 1), headers: media.headers, gifPending: opt.kind == .gif, audioURL: opt.audioURL)
+        }
+        FluxLog.write("media selection: \(media.platform.rawValue) chose \(chosen.count)/\(media.options.count)")
     }
 
     func cancelPendingResolution() {
@@ -311,15 +346,17 @@ final class DownloadManager: ObservableObject {
     }
 
     @discardableResult
-    func add(url: URL, fileName: String? = nil, headers: [String: String] = [:]) -> DownloadTask {
+    func add(url: URL, fileName: String? = nil, headers: [String: String] = [:], gifPending: Bool = false, audioURL: URL? = nil) -> DownloadTask {
         let name = uniqueFileName(fileName ?? LinkParser.suggestedFileName(for: url))
         let task = DownloadTask(
             id: UUID(), urlString: url.absoluteString, fileName: name,
             state: .waiting, bytesWritten: 0, totalBytes: -1,
             createdAt: Date(), finishedAt: nil, errorMessage: nil,
-            headers: headers.isEmpty ? nil : headers
+            headers: headers.isEmpty ? nil : headers,
+            gifPending: gifPending ? true : nil
         )
         tasks.insert(task, at: 0)
+        if let audioURL { dashAudio[task.id] = audioURL }
         persist()
         start(task.id)
         return task
@@ -518,8 +555,7 @@ final class DownloadManager: ObservableObject {
             mergeDash(id, audioURL: audioURL)
             persist()
             return
-        } else if gifTasks.contains(id) {
-            gifTasks.remove(id)
+        } else if tasks[index].needsGifConversion {
             convertGif(id)
             persist()
             return
@@ -571,7 +607,10 @@ final class DownloadManager: ObservableObject {
     /// content in a .gif-named file; convert it into a
     /// real animated GIF in place. On failure the MP4
     /// is kept (renamed .mp4) so the download is never
-    /// lost.
+    /// lost — but the failure is flagged on the task
+    /// and shown on the file row, with a retry action
+    /// in the file menu, instead of silently leaving
+    /// a video behind.
     private func convertGif(_ id: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
         let task = tasks[index]
@@ -585,8 +624,10 @@ final class DownloadManager: ObservableObject {
                 try FileManager.default.removeItem(at: file)
                 try FileManager.default.moveItem(at: converted, to: file)
                 FluxLog.write("gif converted: \(task.fileName)")
-                if let i = self?.tasks.firstIndex(where: { $0.id == id }) {
-                    self?.tasks[i].errorMessage = nil
+                if let self, let i = self.tasks.firstIndex(where: { $0.id == id }) {
+                    self.tasks[i].gifPending = nil
+                    self.tasks[i].gifFailed = nil
+                    self.tasks[i].errorMessage = nil
                 }
                 self?.finish(id, error: nil)
             } catch {
@@ -598,10 +639,53 @@ final class DownloadManager: ObservableObject {
                     let mp4File = self.filesDirectory.appending(path: mp4Name, directoryHint: .notDirectory)
                     try? FileManager.default.moveItem(at: file, to: mp4File)
                     self.tasks[i].fileName = mp4Name
-                    self.tasks[i].errorMessage = "GIF 转换失败，已保留 MP4"
+                    self.tasks[i].gifPending = nil
+                    self.tasks[i].gifFailed = true
+                    self.tasks[i].errorMessage = "GIF 转换失败，已保留为 MP4 视频"
                 }
                 self?.finish(id, error: nil)
             }
+        }
+    }
+
+    /// File-menu retry for a GIF whose conversion
+    /// failed earlier: convert the kept MP4 now and
+    /// rename it back to .gif on success.
+    func retryGifConversion(_ id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }),
+              tasks[index].gifFailed == true, running[id] == nil else { return }
+        let task = tasks[index]
+        let file = fileURL(for: task)
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        let converted = FileManager.default.temporaryDirectory.appending(path: "fluxgo-gif-retry-\(id.uuidString).gif")
+        tasks[index].errorMessage = "正在转换 GIF…"
+        persist()
+        running[id] = Task { [weak self] in
+            do {
+                try await GifConverter.convert(video: file, to: converted)
+                guard let self, let i = self.tasks.firstIndex(where: { $0.id == id }) else { return }
+                let stem = (task.fileName as NSString).deletingPathExtension
+                let gifName = self.uniqueFileName("\(stem).gif")
+                let gifFile = self.filesDirectory.appending(path: gifName, directoryHint: .notDirectory)
+                try FileManager.default.moveItem(at: converted, to: gifFile)
+                try? FileManager.default.removeItem(at: file)
+                self.tasks[i].fileName = gifName
+                self.tasks[i].gifFailed = nil
+                self.tasks[i].errorMessage = nil
+                if let size = try? FileManager.default.attributesOfItem(atPath: gifFile.path)[.size] as? Int64 {
+                    self.tasks[i].totalBytes = size
+                    self.tasks[i].bytesWritten = size
+                }
+                FluxLog.write("gif retry converted: \(gifName)")
+            } catch {
+                FluxLog.write("gif retry failed: \(task.fileName) \(error.localizedDescription)")
+                try? FileManager.default.removeItem(at: converted)
+                if let self, let i = self.tasks.firstIndex(where: { $0.id == id }) {
+                    self.tasks[i].errorMessage = "GIF 转换失败，已保留为 MP4 视频"
+                }
+            }
+            self?.running[id] = nil
+            self?.persist()
         }
     }
 
@@ -625,6 +709,30 @@ final class DownloadManager: ObservableObject {
         guard let data = try? Data(contentsOf: storeFile),
               let decoded = try? JSONDecoder().decode([DownloadTask].self, from: data) else { return }
         tasks = decoded
+        repairGifLeftovers()
+    }
+
+    /// Repairs X GIFs that finished as video: tasks
+    /// flagged for conversion whose file is not a
+    /// real GIF yet, plus pre-1.4.14 leftovers (a
+    /// .gif-named file holding MP4 bytes, from when
+    /// the conversion flag lived only in memory).
+    /// Runs once at launch; conversion itself is
+    /// async and leaves the file untouched on failure
+    /// beyond the flagged MP4 rename.
+    private func repairGifLeftovers() {
+        for task in tasks where task.state == .completed {
+            let file = fileURL(for: task)
+            guard FileManager.default.fileExists(atPath: file.path),
+                  !GifConverter.isGIFFile(file) else { continue }
+            let isGifNamed = (task.fileName as NSString).pathExtension.lowercased() == "gif"
+            guard task.needsGifConversion || isGifNamed else { continue }
+            FluxLog.write("gif repair queued: \(task.fileName)")
+            if let i = tasks.firstIndex(where: { $0.id == task.id }) {
+                tasks[i].gifPending = true
+            }
+            convertGif(task.id)
+        }
     }
 
     private func persist() {

@@ -78,6 +78,14 @@ struct MediaOption: Identifiable {
     var audioURL: URL?         // DASH audio track, merged after download
     var fileExtension: String
     var sizeHint: Int64?       // bytes when known
+    /// Thumbnail for the multi-select page (X media
+    /// poster / album image). Nil falls back to the
+    /// image URL itself or a kind icon.
+    var previewURL: URL? = nil
+    /// Where the item came from in a multi-item
+    /// resolve: "主帖", "评论 @name", "引用 @name".
+    /// Empty for single-post media and albums.
+    var source: String = ""
     /// .gif: the URL serves an MP4 (X animated_gif);
     /// the download is converted to a real .gif file
     /// after it lands.
@@ -90,6 +98,12 @@ struct ResolvedMedia {
     var author: String
     var options: [MediaOption]
     var headers: [String: String]
+    /// Options are distinct media items (post + reply
+    /// media, albums) rather than quality tiers of one
+    /// video: the user picks which ones to download
+    /// on the multi-select page instead of everything
+    /// downloading automatically.
+    var multiItem: Bool = false
     var isAlbum: Bool { options.count > 1 && options.allSatisfy { $0.kind == .image } }
 }
 
@@ -818,44 +832,55 @@ enum MediaResolver {
             func rank(_ t: XTweet) -> Int { t.id == id ? 0 : (t.quoted ? 2 : 1) }
             return rank(a) < rank(b)
         }
+        // Distinct media items across the conversation
+        // decide the flow: one lone focal video keeps
+        // the quality-tier picker; anything else is a
+        // multi-item pick list (best tier per video).
+        let itemCount = ordered.reduce(0) { $0 + $1.media.count }
+        let multiItem = itemCount > 1
+        func preview(_ media: [String: Any]) -> URL? {
+            guard let s = JSONWalk.str(media["media_url_https"]) else { return nil }
+            return URL(string: "\(s)?format=jpg&name=small")
+        }
         var options: [MediaOption] = []
         var gifCount = 0
         var replyMediaCount = 0
         for tweet in ordered {
             let isFocal = tweet.id == id
+            let source = sourceLabel(tweet)
             for media in tweet.media {
                 let type = JSONWalk.str(media["type"]) ?? ""
                 if type == "animated_gif" {
                     guard let best = xBestVariant(media) else { continue }
                     gifCount += 1
                     if !isFocal { replyMediaCount += 1 }
-                    options.append(MediaOption(label: "GIF · \(sourceLabel(tweet))", kind: .gif, url: best.url, audioURL: nil, fileExtension: "gif", sizeHint: nil))
+                    options.append(MediaOption(label: "GIF · \(source)", kind: .gif, url: best.url, audioURL: nil, fileExtension: "gif", sizeHint: nil, previewURL: preview(media), source: source))
                 } else if type == "video" {
-                    if isFocal {
+                    if isFocal && !multiItem {
                         let variants = JSONWalk.arr(JSONWalk.dict(media["video_info"])["variants"]).map { JSONWalk.dict($0) }
                             .filter { JSONWalk.str($0["content_type"]) == "video/mp4" }
                             .sorted { (JSONWalk.int($0["bitrate"]) ?? 0) > (JSONWalk.int($1["bitrate"]) ?? 0) }
                         for v in variants.prefix(3) {
                             guard let s = JSONWalk.str(v["url"]), let u = URL(string: s) else { continue }
                             let res = s.range(of: #"\d+x\d+"#, options: .regularExpression).map { String(s[$0]) } ?? ""
-                            options.append(MediaOption(label: res.isEmpty ? "MP4 · 主帖" : "MP4 · \(res)", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                            options.append(MediaOption(label: res.isEmpty ? "MP4 · 主帖" : "MP4 · \(res)", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil, previewURL: preview(media), source: source))
                         }
                     } else if let best = xBestVariant(media) {
-                        replyMediaCount += 1
-                        options.append(MediaOption(label: "视频 · \(sourceLabel(tweet))", kind: .video, url: best.url, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                        if !isFocal { replyMediaCount += 1 }
+                        options.append(MediaOption(label: "视频 · \(source)", kind: .video, url: best.url, audioURL: nil, fileExtension: "mp4", sizeHint: nil, previewURL: preview(media), source: source))
                     }
                 } else if type == "photo" {
                     guard let s = JSONWalk.str(media["media_url_https"]), let u = URL(string: "\(s)?format=jpg&name=orig") else { continue }
                     if !isFocal { replyMediaCount += 1 }
-                    options.append(MediaOption(label: isFocal ? "原图" : "图片 · \(sourceLabel(tweet))", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+                    options.append(MediaOption(label: isFocal ? "原图" : "图片 · \(source)", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil, previewURL: preview(media), source: source))
                 }
             }
         }
         guard !options.isEmpty else {
             throw MediaResolveError.notFound("X 解析失败：帖子与评论均无可下载媒体")
         }
-        FluxLog.write("x resolved: tweets=\(tweets.count) options=\(options.count) gifs=\(gifCount) replyMedia=\(replyMediaCount)")
-        return ResolvedMedia(platform: .twitter, title: title.isEmpty ? "X 帖子" : title, author: author, options: options, headers: [:])
+        FluxLog.write("x resolved: tweets=\(tweets.count) options=\(options.count) gifs=\(gifCount) replyMedia=\(replyMediaCount) multi=\(multiItem)")
+        return ResolvedMedia(platform: .twitter, title: title.isEmpty ? "X 帖子" : title, author: author, options: options, headers: [:], multiItem: multiItem)
     }
 
     private static func resolveTwitterSyndication(id: String) async throws -> ResolvedMedia {
@@ -866,29 +891,35 @@ enum MediaResolver {
         let root = JSONWalk.dict(json)
         let title = JSONWalk.str(root["text"]) ?? "X 帖子"
         let author = JSONWalk.str(JSONWalk.dict(root["user"])["name"]) ?? ""
+        let mediaList = JSONWalk.arr(root["mediaDetails"]).map { JSONWalk.dict($0) }
+        let multiItem = mediaList.count > 1
+        func preview(_ media: [String: Any]) -> URL? {
+            guard let s = JSONWalk.str(media["media_url_https"]) else { return nil }
+            return URL(string: "\(s)?format=jpg&name=small")
+        }
         var options: [MediaOption] = []
-        for media in JSONWalk.arr(root["mediaDetails"]).map({ JSONWalk.dict($0) }) {
+        for media in mediaList {
             if JSONWalk.str(media["type"]) == "photo" {
                 if let s = JSONWalk.str(media["media_url_https"]), let u = URL(string: "\(s)?format=jpg&name=orig") {
-                    options.append(MediaOption(label: "原图", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+                    options.append(MediaOption(label: "原图", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil, previewURL: preview(media), source: "主帖"))
                 }
             } else if JSONWalk.str(media["type"]) == "animated_gif" {
                 if let best = xBestVariant(media) {
-                    options.append(MediaOption(label: "GIF · 主帖", kind: .gif, url: best.url, audioURL: nil, fileExtension: "gif", sizeHint: nil))
+                    options.append(MediaOption(label: "GIF · 主帖", kind: .gif, url: best.url, audioURL: nil, fileExtension: "gif", sizeHint: nil, previewURL: preview(media), source: "主帖"))
                 }
             } else if let info = media["video_info"] as? [String: Any] {
                 let variants = JSONWalk.arr(info["variants"]).map { JSONWalk.dict($0) }
                     .filter { JSONWalk.str($0["content_type"]) == "video/mp4" }
                     .sorted { (JSONWalk.int($0["bitrate"]) ?? 0) > (JSONWalk.int($1["bitrate"]) ?? 0) }
-                for v in variants {
+                for v in (multiItem ? Array(variants.prefix(1)) : variants) {
                     guard let s = JSONWalk.str(v["url"]), let u = URL(string: s) else { continue }
                     let res = s.range(of: #"\d+x\d+"#, options: .regularExpression).map { String(s[$0]) } ?? ""
-                    options.append(MediaOption(label: res.isEmpty ? "MP4" : "MP4 · \(res)", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                    options.append(MediaOption(label: multiItem ? "视频 · 主帖" : (res.isEmpty ? "MP4" : "MP4 · \(res)"), kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil, previewURL: preview(media), source: "主帖"))
                 }
             }
         }
         guard !options.isEmpty else { throw MediaResolveError.notFound("X 解析失败：帖子无可下载媒体或需登录") }
-        return ResolvedMedia(platform: .twitter, title: title, author: author, options: options, headers: [:])
+        return ResolvedMedia(platform: .twitter, title: title, author: author, options: options, headers: [:], multiItem: multiItem)
     }
 
     // MARK: Instagram
@@ -1150,10 +1181,28 @@ enum MediaResolver {
 // MARK: - MP4 → GIF conversion (X animated_gif, 1.4.13)
 
 enum GifConverter {
+    /// True when the file starts with the GIF magic
+    /// bytes ("GIF8") — used to verify conversion
+    /// output and to spot .gif-named MP4 leftovers.
+    static func isGIFFile(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        let head = (try? handle.read(upToCount: 4)) ?? nil
+        return head == Data("GIF8".utf8)
+    }
+
     /// Converts a downloaded X GIF (served as MP4) into
     /// a real animated GIF: frames sampled at up to
     /// 15 fps, width capped at 480, frame count capped
     /// so a long clip cannot balloon the file.
+    ///
+    /// Frame extraction is tolerant: a failed frame is
+    /// skipped instead of failing the whole conversion
+    /// (1.4.13 used zero time tolerance and `try` per
+    /// frame, so one out-of-range timestamp silently
+    /// left the download as MP4 video). A loose second
+    /// pass runs when the first yields too few frames,
+    /// and the output is verified as a real GIF.
     static func convert(video: URL, to gif: URL) async throws {
         let asset = AVURLAsset(url: video)
         let duration = try await asset.load(.duration)
@@ -1167,38 +1216,64 @@ enum GifConverter {
             let rate = try await track.load(.nominalFrameRate)
             if rate > 0 { fps = min(max(Double(rate), 5), 15) }
         }
-        let frameCount = max(1, min(Int(seconds * fps), 240))
+        let frameCount = max(2, min(Int(seconds * fps), 240))
         let effectiveFPS = Double(frameCount) / seconds
+        let interval = 1.0 / effectiveFPS
 
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 480, height: 480)
-        generator.requestedTimeToleranceBefore = .zero
-        generator.requestedTimeToleranceAfter = .zero
+
+        // Pass 1: half-interval tolerance. Pass 2 (only
+        // if pass 1 produced < 2 frames): unlimited
+        // tolerance, which AVFoundation satisfies with
+        // the nearest decodable frame.
+        var frames: [CGImage] = []
+        for pass in 0..<2 {
+            let tolerance = pass == 0
+                ? CMTime(seconds: interval / 2, preferredTimescale: 600)
+                : CMTime.positiveInfinity
+            generator.requestedTimeToleranceBefore = tolerance
+            generator.requestedTimeToleranceAfter = tolerance
+            frames = []
+            for i in 0..<frameCount {
+                // Stay strictly inside the timeline: the
+                // final timestamp sits half an interval
+                // before the end so it always decodes.
+                let t = min(Double(i) * interval, max(0, seconds - interval / 2))
+                let time = CMTime(seconds: t, preferredTimescale: 600)
+                if let image = try? await generator.image(at: time).image {
+                    frames.append(image)
+                }
+            }
+            if frames.count >= 2 { break }
+        }
+        guard frames.count >= 2 else {
+            throw MediaResolveError.network("GIF 转换失败：无法抽取画面帧")
+        }
 
         try? FileManager.default.removeItem(at: gif)
-        guard let destination = CGImageDestinationCreateWithURL(gif as CFURL, UTType.gif.identifier as CFString, frameCount, nil) else {
+        guard let destination = CGImageDestinationCreateWithURL(gif as CFURL, UTType.gif.identifier as CFString, frames.count, nil) else {
             throw MediaResolveError.network("GIF 转换失败：无法创建文件")
         }
         let gifProperties: [String: Any] = [
             kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFLoopCount as String: 0],
         ]
         CGImageDestinationSetProperties(destination, gifProperties as CFDictionary)
-        let delay = 1.0 / effectiveFPS
+        // Frame delay follows the frames actually
+        // written, so skipped frames do not stretch
+        // the animation's duration.
+        let delay = seconds / Double(frames.count)
         let frameProperties: [String: Any] = [
             kCGImagePropertyGIFDictionary as String: [
                 kCGImagePropertyGIFDelayTime as String: delay,
                 kCGImagePropertyGIFUnclampedDelayTime as String: delay,
             ],
         ]
-        var added = 0
-        for i in 0..<frameCount {
-            let time = CMTime(seconds: Double(i) / effectiveFPS, preferredTimescale: 600)
-            let image = try await generator.image(at: time).image
+        for image in frames {
             CGImageDestinationAddImage(destination, image, frameProperties as CFDictionary)
-            added += 1
         }
-        guard added > 0, CGImageDestinationFinalize(destination) else {
+        guard CGImageDestinationFinalize(destination), isGIFFile(gif) else {
             throw MediaResolveError.network("GIF 转换失败：写出失败")
         }
     }

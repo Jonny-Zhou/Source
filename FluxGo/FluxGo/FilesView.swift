@@ -225,6 +225,15 @@ struct CompletedFilesSection: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if let warning = task.errorMessage, !warning.isEmpty {
+                    // Completed-with-warning (e.g. GIF
+                    // conversion failed, MP4 kept): say
+                    // so on the row, not silently.
+                    Text(warning)
+                        .font(.caption)
+                        .foregroundStyle(Color.orange)
+                        .lineLimit(2)
+                }
             }
             Spacer()
             if savingIDs.contains(task.id) {
@@ -280,6 +289,13 @@ struct CompletedFilesSection: View {
                 MenuRowLabel(title: "保存到相册", systemImage: "photo")
             }
             .disabled(savingIDs.contains(task.id))
+        }
+        if task.gifFailed == true {
+            Button {
+                manager.retryGifConversion(task.id)
+            } label: {
+                MenuRowLabel(title: "重新转换 GIF", systemImage: "arrow.triangle.2.circlepath")
+            }
         }
         Button {
             exportItem = ShareItem(url: manager.fileURL(for: task))
@@ -560,7 +576,16 @@ enum PhotoLibrarySaver {
                 if kind == .video {
                     created = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) != nil
                 } else {
-                    created = PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url) != nil
+                    // Explicit resource type: a .gif must
+                    // land in Photos as an animated GIF,
+                    // never as a still or a video.
+                    let request = PHAssetCreationRequest.forAsset()
+                    let options = PHAssetResourceCreationOptions()
+                    if let type = UTType(filenameExtension: url.pathExtension.lowercased()) {
+                        options.uniformTypeIdentifier = type.identifier
+                    }
+                    request.addResource(with: .photo, fileURL: url, options: options)
+                    created = true
                 }
             }) { success, error in
                 if success && created {

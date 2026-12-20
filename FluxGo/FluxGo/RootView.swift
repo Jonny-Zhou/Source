@@ -879,13 +879,23 @@ struct ProgressRingButton: View {
 
 /// Shown after a platform link resolves to several
 /// downloadable streams: pick a quality/format, the
-/// first (highest) option is preselected.
+/// first (highest) option is preselected. Multi-item
+/// resolves (X post + reply media, albums) show the
+/// checkbox selection page instead.
 struct ResolutionPicker: View {
     @EnvironmentObject private var manager: DownloadManager
     @Environment(\.dismiss) private var dismiss
     let pending: DownloadManager.PendingResolution
 
     var body: some View {
+        if pending.media.multiItem || pending.media.isAlbum {
+            MediaSelectionView(pending: pending)
+        } else {
+            qualityPicker
+        }
+    }
+
+    private var qualityPicker: some View {
         NavigationStack {
             List {
                 Section {
@@ -950,5 +960,164 @@ struct ResolutionPicker: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - Multi-item selection page
+
+/// Shown when a resolve returns several distinct
+/// media items (X post + reply GIFs/videos/photos,
+/// albums): every item is listed with a preview and
+/// a checkbox, and only the checked ones download.
+/// The focal post's media (and album images) start
+/// checked; reply/quoted media start unchecked so
+/// nothing unwanted is fetched by default.
+struct MediaSelectionView: View {
+    @EnvironmentObject private var manager: DownloadManager
+    @Environment(\.dismiss) private var dismiss
+    let pending: DownloadManager.PendingResolution
+    @State private var selected: Set<UUID> = []
+
+    private var chosen: [MediaOption] {
+        pending.media.options.filter { selected.contains($0.id) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(pending.media.title)
+                            .font(.headline)
+                            .lineLimit(2)
+                        Text(pending.media.author.isEmpty
+                             ? pending.media.platform.label
+                             : "\(pending.media.platform.label) · \(pending.media.author)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Section {
+                    ForEach(pending.media.options) { option in
+                        Button {
+                            if selected.contains(option.id) {
+                                selected.remove(option.id)
+                            } else {
+                                selected.insert(option.id)
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                thumbnail(option)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(option.label)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(Color.primary)
+                                    HStack(spacing: 6) {
+                                        Text(kindLabel(option.kind))
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(Color.accentColor)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                        if let size = option.sizeHint, size > 0 {
+                                            Text(Format.bytes(size))
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                                Spacer()
+                                Image(systemName: selected.contains(option.id) ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundStyle(selected.contains(option.id) ? Color.accentColor : Color.secondary.opacity(0.5))
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    HStack {
+                        Text("选择要下载的媒体")
+                        Spacer()
+                        Button(selected.count == pending.media.options.count ? "全不选" : "全选") {
+                            if selected.count == pending.media.options.count {
+                                selected = []
+                            } else {
+                                selected = Set(pending.media.options.map(\.id))
+                            }
+                        }
+                        .font(.caption)
+                        .textCase(nil)
+                    }
+                }
+            }
+            .navigationTitle("解析完成")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        manager.cancelPendingResolution()
+                        dismiss()
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    manager.applySelection(pending.media, chosen: chosen, to: pending.id)
+                    manager.pendingResolution = nil
+                    dismiss()
+                } label: {
+                    Text(chosen.isEmpty ? "下载所选" : "下载所选（\(chosen.count)）")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(chosen.isEmpty)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.bar)
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .onAppear {
+            selected = Set(pending.media.options
+                .filter { $0.source.isEmpty || $0.source == "主帖" }
+                .map(\.id))
+        }
+    }
+
+    private func kindLabel(_ kind: MediaOption.Kind) -> String {
+        switch kind {
+        case .gif: return "动图 GIF"
+        case .video: return "视频"
+        case .image: return "图片"
+        case .audio: return "音频"
+        }
+    }
+
+    @ViewBuilder
+    private func thumbnail(_ option: MediaOption) -> some View {
+        let url = option.previewURL ?? (option.kind == .image ? option.url : nil)
+        ZStack {
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.secondary.opacity(0.12))
+            if let url {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        Image(systemName: option.kind == .gif ? "livephoto" : option.kind == .image ? "photo" : "film")
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+            } else {
+                Image(systemName: option.kind == .gif ? "livephoto" : option.kind == .image ? "photo" : "film")
+                    .foregroundStyle(Color.accentColor)
+            }
+        }
+        .frame(width: 56, height: 56)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }

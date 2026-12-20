@@ -219,7 +219,14 @@ struct DownloadTask: Identifiable, Codable, Equatable {
     /// 浏览器拦截下载时带的请求头（UA/Referer/Cookie），
     /// 续传时一并带上；普通粘贴链接为空。
     var headers: [String: String]?
+    /// X 动图下载落地后需转成真 GIF。持久化保存，
+    /// App 被杀/续传后仍会转换（1.4.13 只存内存，
+    /// 丢标记后下完是视频）。
+    var gifPending: Bool?
+    /// GIF 转换失败（已保留 MP4）：文件菜单可重试转换。
+    var gifFailed: Bool?
 
+    var needsGifConversion: Bool { gifPending == true }
     var url: URL? { URL(string: urlString) }
     var fraction: Double {
         totalBytes > 0 ? min(1, Double(bytesWritten) / Double(totalBytes)) : 0
