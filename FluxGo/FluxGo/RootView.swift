@@ -8,6 +8,9 @@ struct RootView: View {
     @EnvironmentObject private var manager: DownloadManager
     @StateObject private var browser = BrowserModel()
     @State private var selectedTab = 0
+    /// Browser layer revealed (slides out from behind
+    /// the downloads page) vs tucked behind it.
+    @State private var browsing = false
     @AppStorage(AppSettings.accentKey) private var accentRaw = AccentPreset.teal.rawValue
     @Environment(\.scenePhase) private var scenePhase
 
@@ -24,9 +27,8 @@ struct RootView: View {
             // stay in the hierarchy so their state survives
             // switching, exactly like TabView did.
             ZStack {
-                page(0) { NavigationStack { DownloadsView() } }
-                page(1) { NavigationStack { BrowserView(model: browser) } }
-                page(2) { NavigationStack { SettingsView() } }
+                page(0) { homePage }
+                page(1) { NavigationStack { SettingsView() } }
             }
             // Keep list content clear of the floating Dock.
             .safeAreaPadding(.bottom, 84)
@@ -36,30 +38,63 @@ struct RootView: View {
                     StatusPill()
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                FloatingDock(selectedTab: $selectedTab)
+                FloatingDock(selectedTab: $selectedTab) {
+                    withAnimation(.spring(duration: 0.4)) { browsing = false }
+                }
             }
             .padding(.bottom, 6)
             .animation(.spring(duration: 0.35), value: manager.downloadingCount)
         }
         .tint(accent)
         .onAppear {
-            browser.onDownloadStarted = { selectedTab = 0 }
+            browser.onDownloadStarted = {
+                withAnimation(.spring(duration: 0.4)) { browsing = false }
+            }
             manager.onOpenInBrowser = { url in
-                selectedTab = 1
-                browser.load(url)
+                revealBrowser(url)
             }
             if let pending = manager.pendingBrowserURL {
                 manager.pendingBrowserURL = nil
-                selectedTab = 1
-                browser.load(pending)
+                revealBrowser(pending)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .fluxGoBrowseURL)) { note in
             if let url = note.object as? URL {
-                selectedTab = 1
-                browser.load(url)
+                revealBrowser(url)
             }
         }
+    }
+
+    /// Downloads page in front; the browser sits behind
+    /// it and is revealed by sliding the downloads page
+    /// down. Returning tucks the browser back behind.
+    private var homePage: some View {
+        GeometryReader { geo in
+            ZStack {
+                NavigationStack {
+                    BrowserView(model: browser) {
+                        withAnimation(.spring(duration: 0.4)) { browsing = false }
+                    }
+                }
+                .scaleEffect(browsing ? 1 : 0.94)
+                .opacity(browsing ? 1 : 0.6)
+                .allowsHitTesting(browsing)
+                .accessibilityHidden(!browsing)
+
+                NavigationStack { DownloadsView() }
+                    .offset(y: browsing ? geo.size.height + 40 : 0)
+                    .allowsHitTesting(!browsing)
+                    .accessibilityHidden(browsing)
+                    .shadow(color: .black.opacity(browsing ? 0 : 0.18), radius: 18, y: -4)
+            }
+            .animation(.spring(duration: 0.42), value: browsing)
+        }
+    }
+
+    private func revealBrowser(_ url: URL) {
+        selectedTab = 0
+        browser.load(url)
+        withAnimation(.spring(duration: 0.42)) { browsing = true }
     }
 
     /// One tab page: always in the hierarchy (state kept),
@@ -80,6 +115,8 @@ struct RootView: View {
 /// capsule behind icon + label.
 struct FloatingDock: View {
     @Binding var selectedTab: Int
+    /// Tapping 下载 also tucks the browser layer away.
+    var onSelectDownloads: () -> Void = {}
     @EnvironmentObject private var manager: DownloadManager
 
     private struct Item {
@@ -90,8 +127,7 @@ struct FloatingDock: View {
 
     private let items = [
         Item(tag: 0, title: "下载", icon: "arrow.down.circle.fill"),
-        Item(tag: 1, title: "浏览器", icon: "safari.fill"),
-        Item(tag: 2, title: "设置", icon: "gearshape.fill"),
+        Item(tag: 1, title: "设置", icon: "gearshape.fill"),
     ]
 
     var body: some View {
@@ -110,6 +146,7 @@ struct FloatingDock: View {
         let selected = selectedTab == item.tag
         return Button {
             withAnimation(.spring(duration: 0.3)) { selectedTab = item.tag }
+            if item.tag == 0 { onSelectDownloads() }
         } label: {
             VStack(spacing: 3) {
                 ZStack(alignment: .topTrailing) {

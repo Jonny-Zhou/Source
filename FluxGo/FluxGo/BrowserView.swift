@@ -97,6 +97,10 @@ final class BrowserModel: ObservableObject {
     @Published var resolving = false
     @Published var errorText: String?
     @Published var toastText: String?
+    /// Bumped on 清除浏览数据 so SwiftUI builds a fresh
+    /// WKWebView (the only way to drop the back/forward
+    /// list and in-memory page state for real).
+    @Published var webViewGeneration = 0
 
     weak var webView: WKWebView?
     var onDownloadStarted: (() -> Void)?
@@ -382,9 +386,24 @@ final class BrowserModel: ObservableObject {
         sniffed = []
         webView?.stopLoading()
         let store = WKWebsiteDataStore.default()
-        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
-        FluxLog.write("browser data cleared")
-        showToast("已清除浏览数据")
+        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                // Fresh WKWebView: drops back/forward list,
+                // in-memory cache and the current page, so
+                // revisiting a site really starts clean.
+                self.webViewGeneration += 1
+                self.currentURL = nil
+                self.hasPage = false
+                self.addressText = ""
+                self.pageTitle = ""
+                self.canGoBack = false
+                self.canGoForward = false
+                self.isLoading = false
+                FluxLog.write("browser data cleared")
+                self.showToast("已清除浏览数据")
+            }
+        }
     }
 
     private func loadHistory() {
@@ -721,6 +740,8 @@ struct BrowserWebView: UIViewRepresentable {
 struct BrowserView: View {
     @EnvironmentObject private var manager: DownloadManager
     @ObservedObject var model: BrowserModel
+    /// Tuck the browser back behind the downloads page.
+    var onClose: () -> Void = {}
     @FocusState private var addressFocused: Bool
     @State private var showClearConfirm = false
 
@@ -733,6 +754,7 @@ struct BrowserView: View {
             }
             ZStack {
                 BrowserWebView(model: model)
+                    .id(model.webViewGeneration)
                 if !model.hasPage {
                     startPage
                 }
@@ -835,6 +857,17 @@ struct BrowserView: View {
 
     private var addressBar: some View {
         HStack(spacing: 8) {
+            Button { onClose() } label: {
+                HStack(spacing: 2) {
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.bold))
+                    Text("下载")
+                        .font(.footnote.weight(.semibold))
+                }
+                .frame(height: 30)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("返回下载")
             HStack(spacing: 6) {
                 Image(systemName: model.currentURL?.scheme == "https" ? "lock.fill" : "globe")
                     .font(.caption)
@@ -904,9 +937,16 @@ struct BrowserView: View {
             .accessibilityLabel("嗅探链接")
             barButton("clock.arrow.circlepath") { model.showHistory = true }
                 .frame(width: 32)
-            barButton("trash") { showClearConfirm = true }
-                .frame(width: 32)
-                .accessibilityLabel("清除浏览数据")
+            Button(role: .destructive) { showClearConfirm = true } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "trash")
+                    Text("清除")
+                        .font(.footnote.weight(.semibold))
+                }
+                .frame(height: 30)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("清除浏览数据")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -1043,7 +1083,7 @@ struct BrowserView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if !model.history.isEmpty {
-                        Button("清空", role: .destructive) { model.clearHistory() }
+                        Button("清空记录", role: .destructive) { model.clearHistory() }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
