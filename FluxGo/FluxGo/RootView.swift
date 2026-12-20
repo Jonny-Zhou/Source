@@ -137,8 +137,16 @@ struct FloatingDock: View {
             }
         }
         .padding(5)
-        .glassEffect(.regular.interactive(), in: Capsule())
-        .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
+        .background {
+            // Deeper tint under the glass so the Dock
+            // reads clearly in both appearances.
+            Capsule().fill(Color(.systemBackground).opacity(0.55))
+        }
+        .glassEffect(.regular.tint(Color.primary.opacity(0.10)).interactive(), in: Capsule())
+        .overlay {
+            Capsule().stroke(Color.primary.opacity(0.18), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
         .padding(.horizontal, 16)
     }
 
@@ -165,12 +173,12 @@ struct FloatingDock: View {
                 Text(item.title)
                     .font(.caption2.weight(selected ? .semibold : .regular))
             }
-            .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+            .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.72))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             .background {
                 if selected {
-                    Capsule().fill(Color.accentColor.opacity(0.16))
+                    Capsule().fill(Color.accentColor)
                 }
             }
             .contentShape(Capsule())
