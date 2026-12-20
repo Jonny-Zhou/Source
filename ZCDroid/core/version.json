@@ -2,10 +2,10 @@
  "bundleIdentifier": "com.jonny.zcdroid",
  "contractVersion": 1,
  "displayName": "ZC Droid",
- "latest": "1.0.39",
+ "latest": "1.0.36",
  "minHostVersion": "2.0.0.25",
  "name": "ZC Droid",
- "recommendedHostVersion": "2.0.0.57",
+ "recommendedHostVersion": "2.0.0.44",
  "releaseTemplate": {
   "build": "5",
   "date": "YYYY-MM-DDTHH:mm:ss+08:00",
