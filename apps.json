@@ -1415,6 +1415,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.13",
+          "buildVersion": "21",
+          "date": "2026-12-20T10:35:01Z",
+          "localizedDescription": "更新时间：2026-12-20 18:33\n更新：\n- X 解析改为帖子对话抓取：主帖与评论、引用中的媒体一起列出，评论区的 GIF 动图也能单独选存\n- GIF 下载后自动转成真正的 GIF 文件保存，可保存到相册\n- 解析规则更新到 v2（X 对话接口参数）\n修复：\n- 主页「支持解析」平台胶囊横向溢出被切掉，改为换行完整显示",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 918494,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.12",
           "buildVersion": "20",
           "date": "2026-12-20T10:19:00Z",
@@ -1753,11 +1770,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.12",
-      "versionDate": "2026-12-20T10:19:00Z",
-      "versionDescription": "更新时间：2026-12-20 18:17\n更新：\n- 分享接收升级：在其他应用把链接分享到 FluxGo，自动识别处理——直链直接下载、视频链接解析下载、网页打开浏览器诱骗直链、安装链接解析真实下载地址\n- 一次分享多个链接、整段分享文字（含链接的文案）都能识别并逐个处理；分享纯文字会在浏览器打开搜索\n优化：\n- 分享发送更可靠：连续分享不丢链接，FluxGo 已在前台时也能立即处理，分享界面会提示将如何处理该链接",
+      "version": "1.4.13",
+      "versionDate": "2026-12-20T10:35:01Z",
+      "versionDescription": "更新时间：2026-12-20 18:33\n更新：\n- X 解析改为帖子对话抓取：主帖与评论、引用中的媒体一起列出，评论区的 GIF 动图也能单独选存\n- GIF 下载后自动转成真正的 GIF 文件保存，可保存到相册\n- 解析规则更新到 v2（X 对话接口参数）\n修复：\n- 主页「支持解析」平台胶囊横向溢出被切掉，改为换行完整显示",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 880886,
+      "size": 918494,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
