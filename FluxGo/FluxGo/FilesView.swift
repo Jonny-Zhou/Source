@@ -29,6 +29,7 @@ struct CompletedFilesSection: View {
     @State private var installingIDs: Set<UUID> = []
     @State private var openSwipeID: UUID?
     @State private var previewItem: ShareItem?
+    @State private var showClearConfirm = false
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
@@ -82,6 +83,15 @@ struct CompletedFilesSection: View {
                 dismissButton: .default(Text("好"))
             )
         }
+        .alert("清理全部已完成文件？", isPresented: $showClearConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("清理", role: .destructive) {
+                openSwipeID = nil
+                manager.clearCompleted()
+            }
+        } message: {
+            Text("将删除 \(manager.completedTasks.count) 个已完成文件，此操作不可撤销。")
+        }
     }
 
     private var sectionHeader: some View {
@@ -102,12 +112,14 @@ struct CompletedFilesSection: View {
             // bottom bar owns removal then, and the two
             // would fight over the same files.
             if !manager.completedTasks.isEmpty && !isEditing {
-                // One-tap cleanup: clears every completed
-                // file immediately, no confirmation dialog
-                // (same direct-delete rule as swipe delete).
+                // Cleanup asks first (Jonny 2026-12-21):
+                // one tap here wipes every completed
+                // file, so a confirmation stands between
+                // the tap and the wipe. The button sits
+                // at this row's trailing edge, spaced
+                // away from the 编辑 button above.
                 Button {
-                    openSwipeID = nil
-                    manager.clearCompleted()
+                    showClearConfirm = true
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "trash")
@@ -311,11 +323,12 @@ struct CompletedFilesSection: View {
             if isEditing {
                 selectionCircle(selected: selected)
             }
-            FileFormatBadge(fileName: task.fileName)
+            PackageIconView(fileURL: manager.fileURL(for: task), fileName: task.fileName)
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.fileName)
                     .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
                 HStack(spacing: 6) {
                     Text(kind.label)
                         .font(.caption2.weight(.semibold))
@@ -381,11 +394,12 @@ struct CompletedFilesSection: View {
     private func fileTile(_ task: DownloadTask) -> some View {
         let selected = selection.contains(task.id)
         return VStack(spacing: 6) {
-            FileFormatBadge(fileName: task.fileName, size: 52)
+            PackageIconView(fileURL: manager.fileURL(for: task), fileName: task.fileName, size: 52)
             Text(task.fileName)
                 .font(.system(size: 12, weight: .semibold))
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(2, reservesSpace: true)
+                .truncationMode(.tail)
             Text(Format.bytes(task.totalBytes))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -1839,5 +1853,1185 @@ final class InstallFileServer: @unchecked Sendable {
             }
             self?.sendChunks(handle: handle, on: connection)
         })
+    }
+}
+
+
+// MARK: - Package icons
+
+/// Real app icons for installer packages (APK / IPA /
+/// EXE / XAPK), read out of the package itself: APK
+/// icon resources resolved through the binary manifest
+/// and resources.arsc, IPA AppIcon files from the app
+/// bundle, EXE icon resources from the PE resource
+/// tree. Anything unparsable returns nil and the row
+/// keeps the format badge. Results cache in memory and
+/// on disk (keyed by path + size + mtime) so scrolling
+/// never re-parses a package; parsing runs on a
+/// utility queue, bounded at every step (entry counts,
+/// extract sizes) so a malformed package fails closed.
+enum PackageIconLoader {
+    private static let queue = DispatchQueue(label: "fluxgo.packageicon", qos: .utility)
+    private static var memoryCache: [String: UIImage] = [:]
+    private static var missCache: Set<String> = []
+
+    static func supports(fileName: String) -> Bool {
+        switch (fileName as NSString).pathExtension.lowercased() {
+        case "apk", "ipa", "exe", "xapk": return true
+        default: return false
+        }
+    }
+
+    static func icon(for fileURL: URL) async -> UIImage? {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: load(fileURL))
+            }
+        }
+    }
+
+    private static func load(_ fileURL: URL) -> UIImage? {
+        guard let key = cacheKey(for: fileURL) else { return nil }
+        if let hit = memoryCache[key] { return hit }
+        if missCache.contains(key) { return nil }
+        if let disk = diskImage(forKey: key) {
+            memoryCache[key] = disk
+            return disk
+        }
+        if diskMiss(forKey: key) {
+            missCache.insert(key)
+            return nil
+        }
+        let image = extract(fileURL)
+        if let image {
+            memoryCache[key] = image
+            storeDisk(image, forKey: key)
+        } else {
+            missCache.insert(key)
+            storeDiskMiss(forKey: key)
+        }
+        return image
+    }
+
+    private static func extract(_ fileURL: URL) -> UIImage? {
+        switch fileURL.pathExtension.lowercased() {
+        case "apk":
+            return APKIconExtractor.icon(fileURL)
+        case "xapk":
+            return APKIconExtractor.xapkIcon(fileURL)
+        case "ipa":
+            return IPAIconExtractor.icon(fileURL)
+        case "exe":
+            return PEIconExtractor.icon(fileURL)
+        default:
+            return nil
+        }
+    }
+
+    // MARK: Cache
+
+    private static func cacheKey(for fileURL: URL) -> String? {
+        let fm = FileManager.default
+        guard let attrs = try? fm.attributesOfItem(atPath: fileURL.path),
+              let size = attrs[.size] as? NSNumber,
+              let mtime = attrs[.modificationDate] as? Date else {
+            return nil
+        }
+        let raw = "\(fileURL.path)|\(size.int64Value)|\(Int(mtime.timeIntervalSince1970))"
+        let digest = SHA256.hash(data: Data(raw.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static var cacheDirectory: URL? {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let dir = caches.appending(path: "PackageIcons", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func diskImage(forKey key: String) -> UIImage? {
+        guard let dir = cacheDirectory else { return nil }
+        let url = dir.appending(path: key + ".png", directoryHint: .notDirectory)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return UIImage(data: data)
+    }
+
+    private static func diskMiss(forKey key: String) -> Bool {
+        guard let dir = cacheDirectory else { return false }
+        let url = dir.appending(path: key + ".miss", directoryHint: .notDirectory)
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    private static func storeDisk(_ image: UIImage, forKey key: String) {
+        guard let dir = cacheDirectory, let data = image.pngData() else { return }
+        let url = dir.appending(path: key + ".png", directoryHint: .notDirectory)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    private static func storeDiskMiss(forKey key: String) {
+        guard let dir = cacheDirectory else { return }
+        let url = dir.appending(path: key + ".miss", directoryHint: .notDirectory)
+        try? Data().write(to: url, options: .atomic)
+    }
+}
+
+/// Minimal read-only zip access for icon extraction:
+/// central-directory listing plus single-entry inflate,
+/// ZIP64 aware, every size bounded. Fail-closed: any
+/// structural surprise makes the whole reader nil.
+final class PackageZipReader {
+    struct Entry {
+        var method: UInt16
+        var compressedSize: Int64
+        var uncompressedSize: Int64
+        var localHeaderOffset: Int64
+    }
+
+    private let handle: FileHandle
+    private(set) var entries: [String: Entry] = [:]
+    private(set) var orderedNames: [String] = []
+
+    init?(_ fileURL: URL) {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        self.handle = handle
+        guard parseCentralDirectory() else {
+            try? handle.close()
+            return nil
+        }
+    }
+
+    deinit { try? handle.close() }
+
+    func data(for name: String, cap: Int64 = 32 * 1024 * 1024) -> Data? {
+        guard let entry = entries[name] else { return nil }
+        return extract(entry, cap: cap)
+    }
+
+    private func read(at offset: Int64, count: Int) -> Data? {
+        guard offset >= 0, count >= 0 else { return nil }
+        do {
+            try handle.seek(toOffset: UInt64(offset))
+            let data = try handle.read(upToCount: count)
+            return data?.count == count ? data : nil
+        } catch {
+            return nil
+        }
+    }
+
+    private func parseCentralDirectory() -> Bool {
+        guard let rawSize = try? handle.seekToEnd() else { return false }
+        let fileSize = Int64(rawSize)
+        guard fileSize > 22 else { return false }
+        let tailCount = Int(min(fileSize, 65_557))
+        guard let tail = read(at: fileSize - Int64(tailCount), count: tailCount) else { return false }
+        let tailBytes = [UInt8](tail)
+        var eocd: Int?
+        var i = tailBytes.count - 22
+        while i >= 0 {
+            if Self.u32(tailBytes, i) == 0x0605_4b50 {
+                eocd = i
+                break
+            }
+            i -= 1
+        }
+        guard let eocdIndex = eocd,
+              let entryCount16 = Self.u16(tailBytes, eocdIndex + 10),
+              var cdSize = Self.u32(tailBytes, eocdIndex + 12),
+              var cdOffset = Self.u32(tailBytes, eocdIndex + 16) else {
+            return false
+        }
+        var entryCount = Int64(entryCount16)
+        if cdOffset == 0xFFFF_FFFF || cdSize == 0xFFFF_FFFF || entryCount == 0xFFFF {
+            // ZIP64: locator sits 20 bytes before the EOCD.
+            let locatorIndex = eocdIndex - 20
+            guard locatorIndex >= 0,
+                  Self.u32(tailBytes, locatorIndex) == 0x0706_4b50,
+                  let zip64Offset = Self.u64(tailBytes, locatorIndex + 8),
+                  let zip64 = read(at: zip64Offset, count: 56) else {
+                return false
+            }
+            let z = [UInt8](zip64)
+            guard Self.u32(z, 0) == 0x0606_4b50,
+                  let total = Self.u64(z, 32),
+                  let size64 = Self.u64(z, 40),
+                  let offset64 = Self.u64(z, 48) else {
+                return false
+            }
+            entryCount = total
+            cdSize = size64
+            cdOffset = offset64
+        }
+        guard cdSize > 0, cdSize <= 128 * 1024 * 1024, entryCount <= 200_000,
+              let directory = read(at: cdOffset, count: Int(cdSize)) else {
+            return false
+        }
+        let dir = [UInt8](directory)
+        var cursor = 0
+        var scanned: Int64 = 0
+        while cursor + 46 <= dir.count, scanned < entryCount {
+            guard Self.u32(dir, cursor) == 0x0201_4b50,
+                  let method = Self.u16(dir, cursor + 10),
+                  var compressed = Self.u32(dir, cursor + 20),
+                  var uncompressed = Self.u32(dir, cursor + 24),
+                  let nameLen = Self.u16(dir, cursor + 28),
+                  let extraLen = Self.u16(dir, cursor + 30),
+                  let commentLen = Self.u16(dir, cursor + 32),
+                  var localOffset = Self.u32(dir, cursor + 42) else {
+                return false
+            }
+            let nameStart = cursor + 46
+            guard nameStart + nameLen + extraLen + commentLen <= dir.count else { return false }
+            let name = String(decoding: dir[nameStart..<(nameStart + nameLen)], as: UTF8.self)
+            // ZIP64 extra field (0x0001) carries the real
+            // values for any 0xFFFFFFFF placeholder, in
+            // uncompressed / compressed / offset order.
+            if uncompressed == 0xFFFF_FFFF || compressed == 0xFFFF_FFFF || localOffset == 0xFFFF_FFFF {
+                var extra = nameStart + nameLen
+                let extraEnd = extra + extraLen
+                while extra + 4 <= extraEnd {
+                    guard let tag = Self.u16(dir, extra), let len = Self.u16(dir, extra + 2) else { break }
+                    var p = extra + 4
+                    if tag == 0x0001 {
+                        if uncompressed == 0xFFFF_FFFF, let v = Self.u64(dir, p) { uncompressed = v; p += 8 }
+                        if compressed == 0xFFFF_FFFF, let v = Self.u64(dir, p) { compressed = v; p += 8 }
+                        if localOffset == 0xFFFF_FFFF, let v = Self.u64(dir, p) { localOffset = v }
+                    }
+                    extra += 4 + len
+                }
+            }
+            if entries[name] == nil {
+                orderedNames.append(name)
+            }
+            entries[name] = Entry(
+                method: UInt16(method),
+                compressedSize: compressed,
+                uncompressedSize: uncompressed,
+                localHeaderOffset: localOffset
+            )
+            cursor = nameStart + nameLen + extraLen + commentLen
+            scanned += 1
+        }
+        return !entries.isEmpty
+    }
+
+    private func extract(_ entry: Entry, cap: Int64) -> Data? {
+        guard entry.uncompressedSize > 0, entry.uncompressedSize <= cap,
+              entry.compressedSize > 0, entry.compressedSize <= cap,
+              let header = read(at: entry.localHeaderOffset, count: 30) else {
+            return nil
+        }
+        let h = [UInt8](header)
+        guard Self.u32(h, 0) == 0x0403_4b50,
+              let nameLen = Self.u16(h, 26),
+              let extraLen = Self.u16(h, 28) else {
+            return nil
+        }
+        let dataOffset = entry.localHeaderOffset + 30 + Int64(nameLen) + Int64(extraLen)
+        guard let compressed = read(at: dataOffset, count: Int(entry.compressedSize)) else {
+            return nil
+        }
+        switch entry.method {
+        case 0:
+            return compressed
+        case 8:
+            var output = Data(count: Int(entry.uncompressedSize))
+            let written = output.withUnsafeMutableBytes { dst -> Int in
+                compressed.withUnsafeBytes { src -> Int in
+                    compression_decode_buffer(
+                        dst.baseAddress!.assumingMemoryBound(to: UInt8.self),
+                        Int(entry.uncompressedSize),
+                        src.baseAddress!.assumingMemoryBound(to: UInt8.self),
+                        compressed.count,
+                        nil,
+                        COMPRESSION_ZLIB
+                    )
+                }
+            }
+            return written == Int(entry.uncompressedSize) ? output : nil
+        default:
+            return nil
+        }
+    }
+
+    static func u16(_ b: [UInt8], _ o: Int) -> Int? {
+        guard o >= 0, o + 2 <= b.count else { return nil }
+        return Int(b[o]) | (Int(b[o + 1]) << 8)
+    }
+
+    static func u32(_ b: [UInt8], _ o: Int) -> Int64? {
+        guard o >= 0, o + 4 <= b.count else { return nil }
+        return Int64(b[o])
+            | (Int64(b[o + 1]) << 8)
+            | (Int64(b[o + 2]) << 16)
+            | (Int64(b[o + 3]) << 24)
+    }
+
+    static func u64(_ b: [UInt8], _ o: Int) -> Int64? {
+        guard o >= 0, o + 8 <= b.count else { return nil }
+        var value: UInt64 = 0
+        for i in 0..<8 {
+            value |= UInt64(b[o + i]) << (8 * i)
+        }
+        return value <= UInt64(Int64.max) ? Int64(value) : nil
+    }
+}
+
+
+/// Binary Android XML (AXML) reading, just enough to
+/// pull resource references out of AndroidManifest.xml
+/// and adaptive-icon XML: string pool (UTF-8/UTF-16),
+/// resource-ID map, start-element attributes. Every
+/// offset is bounds-checked; malformed input yields
+/// nil, never a crash.
+struct AXMLDocument {
+    private let bytes: [UInt8]
+    private var strings: [String] = []
+    private var resourceIDs: [UInt32] = []
+
+    init?(_ data: Data) {
+        bytes = [UInt8](data)
+        guard bytes.count >= 8,
+              PackageZipReader.u32(bytes, 0) == 0x0008_0003 else {
+            return nil
+        }
+        parseChunks()
+    }
+
+    private mutating func parseChunks() {
+        var offset = 8
+        while offset + 8 <= bytes.count {
+            guard let type = PackageZipReader.u16(bytes, offset),
+                  let size64 = PackageZipReader.u32(bytes, offset + 4),
+                  size64 >= 8 else { break }
+            let size = Int(size64)
+            if type == 0x0001 {
+                strings = Self.parseStringPool(bytes, at: offset)
+            } else if type == 0x0180 {
+                let count = (size - 8) / 4
+                resourceIDs = (0..<count).compactMap { i in
+                    PackageZipReader.u32(bytes, offset + 8 + i * 4).map { UInt32($0) }
+                }
+            }
+            offset += size
+        }
+    }
+
+    static func parseStringPool(_ b: [UInt8], at offset: Int) -> [String] {
+        guard let count64 = PackageZipReader.u32(b, offset + 8),
+              let flags = PackageZipReader.u32(b, offset + 16),
+              let stringsStart = PackageZipReader.u32(b, offset + 20),
+              count64 <= 1_000_000 else {
+            return []
+        }
+        let count = Int(count64)
+        let utf8 = flags & 0x100 != 0
+        var result: [String] = []
+        result.reserveCapacity(count)
+        for i in 0..<count {
+            guard let rel = PackageZipReader.u32(b, offset + 28 + i * 4) else {
+                result.append("")
+                continue
+            }
+            let p = offset + Int(stringsStart) + Int(rel)
+            result.append(utf8 ? decodeUTF8(b, at: p) : decodeUTF16(b, at: p))
+        }
+        return result
+    }
+
+    private static func decodeUTF8(_ b: [UInt8], at start: Int) -> String {
+        var p = start
+        func length() -> Int? {
+            guard p < b.count else { return nil }
+            var value = Int(b[p]); p += 1
+            if value & 0x80 != 0 {
+                guard p < b.count else { return nil }
+                value = ((value & 0x7F) << 8) | Int(b[p]); p += 1
+            }
+            return value
+        }
+        guard length() != nil, let byteCount = length(), byteCount >= 0,
+              p + byteCount <= b.count else {
+            return ""
+        }
+        return String(decoding: b[p..<(p + byteCount)], as: UTF8.self)
+    }
+
+    private static func decodeUTF16(_ b: [UInt8], at start: Int) -> String {
+        var p = start
+        guard let first = PackageZipReader.u16(b, p) else { return "" }
+        p += 2
+        var count = first
+        if first & 0x8000 != 0 {
+            guard let second = PackageZipReader.u16(b, p) else { return "" }
+            p += 2
+            count = ((first & 0x7FFF) << 16) | second
+        }
+        guard count >= 0, p + count * 2 <= b.count else { return "" }
+        var units: [UInt16] = []
+        units.reserveCapacity(count)
+        for i in 0..<count {
+            guard let unit = PackageZipReader.u16(b, p + i * 2) else { return "" }
+            units.append(UInt16(unit))
+        }
+        return String(decoding: units, as: UTF16.self)
+    }
+
+    /// Reference-typed attribute value for `element`
+    /// whose attribute resource ID equals `attrResID`
+    /// (e.g. application android:icon = 0x01010002).
+    func referenceValue(element: String, attrResID: UInt32) -> UInt32? {
+        var offset = 8
+        while offset + 8 <= bytes.count {
+            guard let type = PackageZipReader.u16(bytes, offset),
+                  let size64 = PackageZipReader.u32(bytes, offset + 4),
+                  size64 >= 8 else { break }
+            let size = Int(size64)
+            if type == 0x0102 {
+                if let value = startElementReference(at: offset, element: element, attrResID: attrResID) {
+                    return value
+                }
+            }
+            offset += size
+        }
+        return nil
+    }
+
+    private func startElementReference(at offset: Int, element: String, attrResID: UInt32) -> UInt32? {
+        guard let nameIndex64 = PackageZipReader.u32(bytes, offset + 20),
+              nameIndex64 >= 0, nameIndex64 < Int64(strings.count),
+              strings[Int(nameIndex64)] == element,
+              let attrStart = PackageZipReader.u16(bytes, offset + 24),
+              let attrSize = PackageZipReader.u16(bytes, offset + 26),
+              let attrCount = PackageZipReader.u16(bytes, offset + 28),
+              attrSize >= 20 else {
+            return nil
+        }
+        let base = offset + 16 + attrStart
+        for i in 0..<attrCount {
+            let a = base + i * attrSize
+            guard let attrName = PackageZipReader.u32(bytes, a + 4),
+                  attrName >= 0, attrName < Int64(resourceIDs.count),
+                  resourceIDs[Int(attrName)] == attrResID,
+                  a + 20 <= bytes.count else {
+                continue
+            }
+            // Typed value: dataType at +15, data at +16.
+            // 0x01 = reference to another resource.
+            guard bytes[a + 15] == 0x01,
+                  let value = PackageZipReader.u32(bytes, a + 16) else {
+                continue
+            }
+            return UInt32(value)
+        }
+        return nil
+    }
+}
+
+/// resources.arsc reading: resolves a resource ID to
+/// its string values across configurations (the file
+/// paths an icon ID points at, one per density), with
+/// each configuration's density for ranking. Handles
+/// sparse and 16-bit-offset type chunks.
+struct ARSCDocument {
+    private let bytes: [UInt8]
+    private var globalStrings: [String] = []
+
+    init?(_ data: Data) {
+        bytes = [UInt8](data)
+        guard bytes.count >= 12,
+              PackageZipReader.u16(bytes, 0) == 0x0002 else {
+            return nil
+        }
+        parseGlobalStrings()
+    }
+
+    private mutating func parseGlobalStrings() {
+        guard let headerSize = PackageZipReader.u16(bytes, 2) else { return }
+        var offset = headerSize
+        while offset + 8 <= bytes.count {
+            guard let type = PackageZipReader.u16(bytes, offset),
+                  let size64 = PackageZipReader.u32(bytes, offset + 4),
+                  size64 >= 8 else { break }
+            if type == 0x0001 {
+                globalStrings = AXMLDocument.parseStringPool(bytes, at: offset)
+            }
+            offset += Int(size64)
+        }
+    }
+
+    enum Value {
+        case string(density: Int, value: String)
+        case reference(density: Int, id: UInt32)
+    }
+
+    func values(for resID: UInt32) -> [Value] {
+        let packageID = Int(resID >> 24)
+        let typeID = Int((resID >> 16) & 0xFF)
+        let entryIndex = Int(resID & 0xFFFF)
+        var result: [Value] = []
+        guard let headerSize = PackageZipReader.u16(bytes, 2) else { return result }
+        var offset = headerSize
+        while offset + 8 <= bytes.count {
+            guard let type = PackageZipReader.u16(bytes, offset),
+                  let chunkHeader = PackageZipReader.u16(bytes, offset + 2),
+                  let size64 = PackageZipReader.u32(bytes, offset + 4),
+                  size64 >= 8 else { break }
+            let size = Int(size64)
+            if type == 0x0200,
+               let pid = PackageZipReader.u32(bytes, offset + 8),
+               Int(pid) == packageID {
+                collectPackage(
+                    at: offset, headerSize: chunkHeader, size: size,
+                    typeID: typeID, entryIndex: entryIndex, into: &result
+                )
+            }
+            offset += size
+        }
+        return result
+    }
+
+    private func collectPackage(at start: Int, headerSize: Int, size: Int, typeID: Int, entryIndex: Int, into result: inout [Value]) {
+        var offset = start + headerSize
+        let end = min(bytes.count, start + size)
+        while offset + 8 <= end {
+            guard let type = PackageZipReader.u16(bytes, offset),
+                  let chunkHeader = PackageZipReader.u16(bytes, offset + 2),
+                  let size64 = PackageZipReader.u32(bytes, offset + 4),
+                  size64 >= 8 else { break }
+            if type == 0x0201 {
+                collectType(
+                    at: offset, headerSize: chunkHeader,
+                    typeID: typeID, entryIndex: entryIndex, into: &result
+                )
+            }
+            offset += Int(size64)
+        }
+    }
+
+    private func collectType(at start: Int, headerSize: Int, typeID: Int, entryIndex: Int, into result: inout [Value]) {
+        guard start + 20 <= bytes.count,
+              Int(bytes[start + 8]) == typeID,
+              let entryCount64 = PackageZipReader.u32(bytes, start + 12),
+              let entriesStart = PackageZipReader.u32(bytes, start + 16),
+              entryIndex < Int(entryCount64) else {
+            return
+        }
+        let flags = bytes[start + 9]
+        // ResTable_config density: config begins at
+        // +20; density is the u16 at config+14.
+        let density = PackageZipReader.u16(bytes, start + 34) ?? 0
+        var entryOffset: Int?
+        if flags & 0x01 != 0 {
+            // Sparse: (index u16, offset u16 in 4-byte units).
+            let count = Int(entryCount64)
+            for i in 0..<count {
+                let p = start + headerSize + i * 4
+                guard let idx = PackageZipReader.u16(bytes, p),
+                      let off = PackageZipReader.u16(bytes, p + 2) else { break }
+                if idx == entryIndex {
+                    entryOffset = off * 4
+                    break
+                }
+            }
+        } else if flags & 0x02 != 0 {
+            // 16-bit offsets, 0xFFFF = absent.
+            if let v = PackageZipReader.u16(bytes, start + headerSize + entryIndex * 2), v != 0xFFFF {
+                entryOffset = v * 4
+            }
+        } else {
+            if let v = PackageZipReader.u32(bytes, start + headerSize + entryIndex * 4), v != 0xFFFF_FFFF {
+                entryOffset = Int(v)
+            }
+        }
+        guard let rel = entryOffset else { return }
+        let entry = start + Int(entriesStart) + rel
+        guard let entrySize = PackageZipReader.u16(bytes, entry),
+              let entryFlags = PackageZipReader.u16(bytes, entry + 2),
+              entryFlags & 0x0001 == 0 else {
+            return // complex (map) entries are not icons
+        }
+        let valueAt = entry + entrySize
+        guard valueAt + 8 <= bytes.count else { return }
+        let dataType = bytes[valueAt + 3]
+        guard let data = PackageZipReader.u32(bytes, valueAt + 4) else { return }
+        switch dataType {
+        case 0x03: // string in the global pool
+            if data >= 0, data < Int64(globalStrings.count) {
+                result.append(.string(density: density, value: globalStrings[Int(data)]))
+            }
+        case 0x01: // reference
+            result.append(.reference(density: density, id: UInt32(data)))
+        default:
+            break
+        }
+    }
+}
+
+/// APK icon: manifest android:icon (then roundIcon)
+/// resolved through resources.arsc to the highest
+/// density image; adaptive-icon XML resolves one more
+/// hop to its foreground. When the resource route
+/// fails, a bounded heuristic scan over mipmap/drawable
+/// entries named like launchers takes over.
+enum APKIconExtractor {
+    private static let iconAttr: UInt32 = 0x0101_0002
+    private static let roundIconAttr: UInt32 = 0x0101_052C
+    private static let drawableAttr: UInt32 = 0x0101_019B
+
+    static func icon(_ fileURL: URL) -> UIImage? {
+        guard let zip = PackageZipReader(fileURL) else { return nil }
+        return icon(zip)
+    }
+
+    /// XAPK: a zip of APKs — icon comes from the base
+    /// APK (largest .apk entry), extracted to a temp
+    /// file for the normal route.
+    static func xapkIcon(_ fileURL: URL) -> UIImage? {
+        guard let zip = PackageZipReader(fileURL) else { return nil }
+        let apks = zip.orderedNames.filter { $0.lowercased().hasSuffix(".apk") }
+        guard let base = apks.max(by: {
+            (zip.entries[$0]?.uncompressedSize ?? 0) < (zip.entries[$1]?.uncompressedSize ?? 0)
+        }), let data = zip.data(for: base, cap: 900 * 1024 * 1024) else {
+            return nil
+        }
+        let temp = FileManager.default.temporaryDirectory
+            .appending(path: "fluxgo-xapk-\(UUID().uuidString).apk", directoryHint: .notDirectory)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        guard (try? data.write(to: temp, options: .atomic)) != nil else { return nil }
+        return icon(temp)
+    }
+
+    private static func icon(_ zip: PackageZipReader) -> UIImage? {
+        if let image = resourceIcon(zip) {
+            return image
+        }
+        return heuristicIcon(zip)
+    }
+
+    private static func resourceIcon(_ zip: PackageZipReader) -> UIImage? {
+        guard let manifestData = zip.data(for: "AndroidManifest.xml", cap: 16 * 1024 * 1024),
+              let manifest = AXMLDocument(manifestData),
+              let arscData = zip.data(for: "resources.arsc", cap: 128 * 1024 * 1024),
+              let arsc = ARSCDocument(arscData) else {
+            return nil
+        }
+        let candidates = [
+            manifest.referenceValue(element: "application", attrResID: iconAttr),
+            manifest.referenceValue(element: "application", attrResID: roundIconAttr),
+        ].compactMap { $0 }
+        for resID in candidates {
+            if let image = resolve(resID, zip: zip, arsc: arsc, depth: 0) {
+                return image
+            }
+        }
+        return nil
+    }
+
+    private static func resolve(_ resID: UInt32, zip: PackageZipReader, arsc: ARSCDocument, depth: Int) -> UIImage? {
+        guard depth <= 3 else { return nil }
+        var paths: [(density: Int, path: String)] = []
+        for value in arsc.values(for: resID) {
+            switch value {
+            case .string(let density, let path):
+                paths.append((density, path))
+            case .reference(_, let next):
+                if let image = resolve(next, zip: zip, arsc: arsc, depth: depth + 1) {
+                    return image
+                }
+            }
+        }
+        for candidate in ranked(paths) {
+            let path = candidate.path
+            guard let data = zip.data(for: path, cap: 16 * 1024 * 1024) else { continue }
+            if path.lowercased().hasSuffix(".xml") {
+                // Adaptive icon: foreground drawable is
+                // the visible artwork.
+                if let xml = AXMLDocument(data),
+                   let foreground = xml.referenceValue(element: "foreground", attrResID: drawableAttr),
+                   let image = resolve(foreground, zip: zip, arsc: arsc, depth: depth + 1) {
+                    return image
+                }
+                continue
+            }
+            if let image = UIImage(data: data) {
+                return image
+            }
+        }
+        return nil
+    }
+
+    /// Highest density first; nodpi (0xFFFF) ranks with
+    /// the top densities, default (0) as mdpi, anydpi
+    /// (0xFFFE, adaptive XML) last.
+    private static func ranked(_ paths: [(density: Int, path: String)]) -> [(density: Int, path: String)] {
+        func score(_ entry: (density: Int, path: String)) -> Int {
+            var value: Int
+            switch entry.density {
+            case 0xFFFF: value = 640
+            case 0xFFFE: value = 10
+            case 0: value = 160
+            default: value = entry.density
+            }
+            if entry.path.lowercased().hasSuffix(".xml") { value -= 1000 }
+            return value
+        }
+        return paths.sorted { score($0) > score($1) }
+    }
+
+    private static func heuristicIcon(_ zip: PackageZipReader) -> UIImage? {
+        let densities: [(String, Int)] = [
+            ("xxxhdpi", 640), ("xxhdpi", 480), ("xhdpi", 320),
+            ("hdpi", 240), ("mdpi", 160), ("nodpi", 640),
+        ]
+        var best: (score: Int, name: String)?
+        for name in zip.orderedNames {
+            let lower = name.lowercased()
+            guard lower.hasPrefix("res/"),
+                  lower.hasSuffix(".png") || lower.hasSuffix(".webp") || lower.hasSuffix(".jpg") else {
+                continue
+            }
+            let file = (lower as NSString).lastPathComponent
+            guard file.contains("ic_launcher") || file.contains("app_icon")
+                    || file.contains("launcher_icon") || file == "icon.png" || file == "icon.webp" else {
+                continue
+            }
+            var score = 0
+            for (tag, value) in densities where lower.contains(tag) {
+                score = max(score, value)
+            }
+            if file.contains("foreground") { score += 5 }
+            if file.contains("round") { score += 2 }
+            if best == nil || score > best!.score {
+                best = (score, name)
+            }
+        }
+        guard let best,
+              let data = zip.data(for: best.name, cap: 16 * 1024 * 1024) else {
+            return nil
+        }
+        return UIImage(data: data)
+    }
+}
+
+/// IPA icon: CFBundleIconFiles from the app bundle's
+/// Info.plist, best pixel size wins. Bundles whose
+/// icon lives only in Assets.car fall back to the
+/// format badge (car parsing is out of scope).
+enum IPAIconExtractor {
+    static func icon(_ fileURL: URL) -> UIImage? {
+        guard let zip = PackageZipReader(fileURL) else { return nil }
+        guard let plistName = zip.orderedNames.first(where: { name in
+            let parts = name.split(separator: "/")
+            return parts.count == 3 && parts[0] == "Payload"
+                && parts[1].hasSuffix(".app") && parts[2] == "Info.plist"
+        }), let plistData = zip.data(for: plistName, cap: 16 * 1024 * 1024),
+              let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any] else {
+            return nil
+        }
+        let appDir = (plistName as NSString).deletingLastPathComponent
+        var bases: [String] = []
+        for rootKey in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+            if let icons = plist[rootKey] as? [String: Any],
+               let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
+               let files = primary["CFBundleIconFiles"] as? [String] {
+                bases.append(contentsOf: files)
+            }
+        }
+        if let files = plist["CFBundleIconFiles"] as? [String] {
+            bases.append(contentsOf: files)
+        }
+        if bases.isEmpty { bases = ["AppIcon"] }
+        var candidates: [(score: Int, name: String)] = []
+        for name in zip.orderedNames {
+            guard name.hasPrefix(appDir + "/") else { continue }
+            let file = (name as NSString).lastPathComponent
+            guard file.lowercased().hasSuffix(".png"),
+                  bases.contains(where: { file.hasPrefix($0) }) else {
+                continue
+            }
+            candidates.append((pixelScore(file), name))
+        }
+        for candidate in candidates.sorted(by: { $0.score > $1.score }) {
+            if let data = zip.data(for: candidate.name, cap: 16 * 1024 * 1024),
+               let image = UIImage(data: data) {
+                return image
+            }
+        }
+        return nil
+    }
+
+    /// "AppIcon60x60@3x" -> 180, "AppIcon76x76@2x" -> 152.
+    private static func pixelScore(_ file: String) -> Int {
+        var points = 0
+        var scale = 1
+        let ns = file as NSString
+        let xRange = ns.range(of: "x", options: .backwards)
+        if xRange.location != NSNotFound {
+            let before = ns.substring(to: xRange.location)
+            let digits = before.reversed().prefix { $0.isNumber || $0 == "." }
+            points = Int(Double(String(digits.reversed())) ?? 0)
+        }
+        if file.contains("@3x") { scale = 3 } else if file.contains("@2x") { scale = 2 }
+        return points * scale
+    }
+}
+
+
+/// EXE icon: PE resource tree walk (RT_GROUP_ICON
+/// picks the largest image, RT_ICON carries its data).
+/// PNG-compressed entries decode directly; DIB entries
+/// (32/24/8 bpp) convert through a manual BGRA build
+/// with AND-mask alpha when the XOR mask has none.
+/// Best effort throughout — anything unexpected
+/// returns nil and the format badge stays.
+enum PEIconExtractor {
+    static func icon(_ fileURL: URL) -> UIImage? {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        defer { try? handle.close() }
+        let reader = PEReader(handle: handle)
+        return reader.icon()
+    }
+
+    private final class PEReader {
+        private let handle: FileHandle
+        private var sections: [(virtualSize: Int64, virtualAddress: Int64, rawSize: Int64, rawPointer: Int64)] = []
+        private var resourceBase: Int64 = 0
+
+        init(handle: FileHandle) {
+            self.handle = handle
+        }
+
+        func icon() -> UIImage? {
+            guard let dos = read(at: 0, count: 64), dos.count == 64 else { return nil }
+            let d = [UInt8](dos)
+            guard d[0] == 0x4D, d[1] == 0x5A, // MZ
+                  let peOffset = PackageZipReader.u32(d, 0x3C) else {
+                return nil
+            }
+            guard let peHead = read(at: peOffset, count: 24), peHead.count == 24 else { return nil }
+            let p = [UInt8](peHead)
+            guard p[0] == 0x50, p[1] == 0x45, p[2] == 0, p[3] == 0, // PE\0\0
+                  let sectionCount = PackageZipReader.u16(p, 6),
+                  let optionalSize = PackageZipReader.u16(p, 20),
+                  sectionCount > 0, sectionCount <= 96 else {
+                return nil
+            }
+            let optionalOffset = peOffset + 24
+            guard let optional = read(at: optionalOffset, count: optionalSize),
+                  optional.count == optionalSize else {
+                return nil
+            }
+            let o = [UInt8](optional)
+            guard let magic = PackageZipReader.u16(o, 0) else { return nil }
+            let directoriesAt = magic == 0x20B ? 112 : 96
+            guard let resourceRVA = PackageZipReader.u32(o, directoriesAt + 16),
+                  resourceRVA > 0 else {
+                return nil
+            }
+            let sectionTable = optionalOffset + Int64(optionalSize)
+            for i in 0..<sectionCount {
+                guard let raw = read(at: sectionTable + Int64(i * 40), count: 40), raw.count == 40 else {
+                    return nil
+                }
+                let s = [UInt8](raw)
+                guard let vSize = PackageZipReader.u32(s, 8),
+                      let vAddr = PackageZipReader.u32(s, 12),
+                      let rawSize = PackageZipReader.u32(s, 16),
+                      let rawPtr = PackageZipReader.u32(s, 20) else {
+                    return nil
+                }
+                sections.append((vSize, vAddr, rawSize, rawPtr))
+            }
+            guard let base = offset(forRVA: resourceRVA) else { return nil }
+            resourceBase = base
+            return iconFromResources()
+        }
+
+        private func iconFromResources() -> UIImage? {
+            var iconData: [Int: (rva: Int64, size: Int64)] = [:]
+            var groupData: Data?
+            for (typeID, offset) in entries(at: resourceBase) {
+                guard offset & 0x8000_0000 != 0 else { continue }
+                let typeDir = resourceBase + Int64(offset & 0x7FFF_FFFF)
+                for (id, idOffset) in entries(at: typeDir) {
+                    guard idOffset & 0x8000_0000 != 0 else { continue }
+                    let langDir = resourceBase + Int64(idOffset & 0x7FFF_FFFF)
+                    for (_, langOffset) in entries(at: langDir) {
+                        guard langOffset & 0x8000_0000 == 0,
+                              let entry = dataEntry(at: resourceBase + Int64(langOffset)) else {
+                            continue
+                        }
+                        if typeID == 3 {
+                            iconData[id] = entry
+                        } else if typeID == 14, groupData == nil {
+                            if let off = offset(forRVA: entry.rva) {
+                                groupData = read(at: off, count: Int(min(entry.size, 65_536)))
+                            }
+                        }
+                        break // first language is enough
+                    }
+                }
+            }
+            guard let groupData else {
+                // No group: take the largest icon entry.
+                guard let largest = iconData.values.max(by: { $0.size < $1.size }) else { return nil }
+                return decode(largest)
+            }
+            let g = [UInt8](groupData)
+            guard g.count >= 6, let count = PackageZipReader.u16(g, 4), count > 0, count <= 256 else {
+                return nil
+            }
+            var bestID: Int?
+            var bestScore = -1
+            for i in 0..<count {
+                let e = 6 + i * 14
+                guard e + 14 <= g.count,
+                      let bitCount = PackageZipReader.u16(g, e + 6),
+                      let nid = PackageZipReader.u16(g, e + 12) else {
+                    continue
+                }
+                let width = g[e] == 0 ? 256 : Int(g[e])
+                let height = g[e + 1] == 0 ? 256 : Int(g[e + 1])
+                let score = width * height * 64 + bitCount
+                if score > bestScore, iconData[nid] != nil {
+                    bestScore = score
+                    bestID = nid
+                }
+            }
+            guard let bestID, let entry = iconData[bestID] else { return nil }
+            return decode(entry)
+        }
+
+        private func decode(_ entry: (rva: Int64, size: Int64)) -> UIImage? {
+            guard entry.size > 0, entry.size <= 16 * 1024 * 1024,
+                  let off = offset(forRVA: entry.rva),
+                  let data = read(at: off, count: Int(entry.size)) else {
+                return nil
+            }
+            if data.count >= 4, [UInt8](data.prefix(4)) == [0x89, 0x50, 0x4E, 0x47] {
+                return UIImage(data: data)
+            }
+            return Self.image(fromDIB: data)
+        }
+
+        private func entries(at offset: Int64) -> [(id: Int, offset: Int64)] {
+            guard let head = read(at: offset, count: 16), head.count == 16 else { return [] }
+            let h = [UInt8](head)
+            guard let named = PackageZipReader.u16(h, 12),
+                  let ids = PackageZipReader.u16(h, 14),
+                  named + ids <= 4096,
+                  let raw = read(at: offset + 16, count: (named + ids) * 8) else {
+                return []
+            }
+            let b = [UInt8](raw)
+            var result: [(Int, Int64)] = []
+            for i in 0..<(named + ids) {
+                guard let name = PackageZipReader.u32(b, i * 8),
+                      let off = PackageZipReader.u32(b, i * 8 + 4) else {
+                    continue
+                }
+                // Named entries (high bit set) are not
+                // icon types/ids we look for.
+                if name & 0x8000_0000 == 0 {
+                    result.append((Int(name), off))
+                }
+            }
+            return result
+        }
+
+        private func dataEntry(at offset: Int64) -> (rva: Int64, size: Int64)? {
+            guard let raw = read(at: offset, count: 16), raw.count == 16 else { return nil }
+            let b = [UInt8](raw)
+            guard let rva = PackageZipReader.u32(b, 0),
+                  let size = PackageZipReader.u32(b, 4) else {
+                return nil
+            }
+            return (rva, size)
+        }
+
+        private func offset(forRVA rva: Int64) -> Int64? {
+            for section in sections {
+                let span = max(section.virtualSize, section.rawSize)
+                if rva >= section.virtualAddress, rva < section.virtualAddress + span {
+                    return section.rawPointer + (rva - section.virtualAddress)
+                }
+            }
+            return nil
+        }
+
+        private func read(at offset: Int64, count: Int) -> Data? {
+            guard offset >= 0, count >= 0 else { return nil }
+            do {
+                try handle.seek(toOffset: UInt64(offset))
+                return try handle.read(upToCount: count)
+            } catch {
+                return nil
+            }
+        }
+
+        /// BITMAPINFOHEADER DIB -> UIImage. Height in
+        /// the header counts XOR + AND masks, so the
+        /// image height is half of it; rows are
+        /// bottom-up. 32/24/8 bpp only.
+        static func image(fromDIB data: Data) -> UIImage? {
+            let b = [UInt8](data)
+            guard b.count >= 40,
+                  let headerSize64 = PackageZipReader.u32(b, 0),
+                  headerSize64 >= 40,
+                  let width64 = PackageZipReader.u32(b, 4),
+                  let height64 = PackageZipReader.u32(b, 8),
+                  let bitCount = PackageZipReader.u16(b, 14),
+                  let compression = PackageZipReader.u32(b, 16),
+                  compression == 0 else {
+                return nil
+            }
+            let width = Int(width64)
+            let height = Int(height64) / 2
+            guard width > 0, width <= 1024, height > 0, height <= 1024 else { return nil }
+            let headerSize = Int(headerSize64)
+            var palette: [(UInt8, UInt8, UInt8)] = []
+            if bitCount <= 8 {
+                let used = PackageZipReader.u32(b, 32) ?? 0
+                let count = used > 0 ? Int(used) : (1 << bitCount)
+                guard count <= 256 else { return nil }
+                for i in 0..<count {
+                    let p = headerSize + i * 4
+                    guard p + 4 <= b.count else { return nil }
+                    palette.append((b[p + 2], b[p + 1], b[p])) // R, G, B
+                }
+            }
+            let pixelStart = headerSize + palette.count * 4
+            let rowStride = ((width * bitCount + 31) / 32) * 4
+            guard pixelStart + rowStride * height <= b.count else { return nil }
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            var anyAlpha = false
+            for row in 0..<height {
+                let srcRow = height - 1 - row
+                let rowStart = pixelStart + srcRow * rowStride
+                for col in 0..<width {
+                    let dst = (row * width + col) * 4
+                    switch bitCount {
+                    case 32:
+                        let s = rowStart + col * 4
+                        pixels[dst] = b[s + 2]
+                        pixels[dst + 1] = b[s + 1]
+                        pixels[dst + 2] = b[s]
+                        pixels[dst + 3] = b[s + 3]
+                        if b[s + 3] != 0 { anyAlpha = true }
+                    case 24:
+                        let s = rowStart + col * 3
+                        pixels[dst] = b[s + 2]
+                        pixels[dst + 1] = b[s + 1]
+                        pixels[dst + 2] = b[s]
+                        pixels[dst + 3] = 255
+                    case 8:
+                        let index = Int(b[rowStart + col])
+                        guard index < palette.count else { return nil }
+                        let (r, g, bl) = palette[index]
+                        pixels[dst] = r
+                        pixels[dst + 1] = g
+                        pixels[dst + 2] = bl
+                        pixels[dst + 3] = 255
+                    default:
+                        return nil
+                    }
+                }
+            }
+            if bitCount == 32, !anyAlpha {
+                // No alpha channel: the AND mask after
+                // the XOR mask decides transparency
+                // (bit 1 = transparent).
+                let maskStart = pixelStart + rowStride * height
+                let maskStride = ((width + 31) / 32) * 4
+                if maskStart + maskStride * height <= b.count {
+                    for row in 0..<height {
+                        let srcRow = height - 1 - row
+                        let rowStart = maskStart + srcRow * maskStride
+                        for col in 0..<width {
+                            let byte = b[rowStart + col / 8]
+                            let bit = (byte >> (7 - (col % 8))) & 1
+                            let dst = (row * width + col) * 4
+                            if bit == 1 {
+                                // Premultiplied: transparent
+                                // pixels carry no color.
+                                pixels[dst] = 0
+                                pixels[dst + 1] = 0
+                                pixels[dst + 2] = 0
+                                pixels[dst + 3] = 0
+                            } else {
+                                pixels[dst + 3] = 255
+                            }
+                        }
+                    }
+                } else {
+                    for i in stride(from: 3, to: pixels.count, by: 4) {
+                        pixels[i] = 255
+                    }
+                }
+            }
+            guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+                  let cgImage = CGImage(
+                      width: width, height: height,
+                      bitsPerComponent: 8, bitsPerPixel: 32,
+                      bytesPerRow: width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                      provider: provider, decode: nil,
+                      shouldInterpolate: true, intent: .defaultIntent
+                  ) else {
+                return nil
+            }
+            return UIImage(cgImage: cgImage)
+        }
+    }
+}
+
+/// Completed-file thumbnail: installer packages show
+/// their own icon with a small format capsule on the
+/// corner (icon first, format as the auxiliary mark);
+/// everything else — and packages whose icon cannot
+/// be read — keeps the full format badge.
+struct PackageIconView: View {
+    let fileURL: URL
+    let fileName: String
+    var size: CGFloat = 38
+
+    @State private var icon: UIImage?
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if let icon {
+                Image(uiImage: icon)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.26))
+            } else {
+                FileFormatBadge(fileName: fileName, size: size)
+            }
+            if icon != nil, let text = FileFormatStyle.badgeText(fileName: fileName) {
+                Text(text)
+                    .font(.system(size: max(7, size * 0.20), weight: .heavy))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1.5)
+                    .background(FileFormatStyle.color(fileName: fileName), in: Capsule())
+                    .overlay {
+                        Capsule().strokeBorder(
+                            Color(.systemBackground).opacity(0.85), lineWidth: 1
+                        )
+                    }
+                    .offset(x: 3, y: 3)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+        .task(id: fileURL.path) {
+            guard PackageIconLoader.supports(fileName: fileName) else { return }
+            icon = await PackageIconLoader.icon(for: fileURL)
+        }
     }
 }

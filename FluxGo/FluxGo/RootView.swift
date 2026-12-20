@@ -196,6 +196,11 @@ struct DownloadsView: View {
                         isEditing: fileEditing,
                         selection: $fileSelection
                     )
+                    // Extra air above the section header:
+                    // its 一键清理 capsule must not sit
+                    // within mis-tap range of the 编辑
+                    // button in the filter row above.
+                    .padding(.top, 14)
                     SpeedCard()
                 }
             }
@@ -764,7 +769,8 @@ struct TaskCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(task.fileName)
                     .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
                 HStack(spacing: 6) {
                     Text(formatTag)
                         .font(.system(size: 10, weight: .bold))
