@@ -1465,6 +1465,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.15",
+          "buildVersion": "23",
+          "date": "2026-12-20T10:54:35Z",
+          "localizedDescription": "更新时间：2026-12-20 18:51\n\n更新：\n- 最低系统要求降到 iOS 17.0：iOS 17 设备可直接安装使用，下载、解析、浏览器、分享接收与 GIF 转换保持可用\n- iOS 26 上保持液态玻璃胶囊；iOS 17–25 上设置胶囊、下载状态条与资源浮标改用材质胶囊，形状与点击区不变\n\n优化：\n- 新系统才有的图标在旧系统上自动换成通用图标，嗅探与历史按钮不再空白",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 963863,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.14",
           "buildVersion": "22",
           "date": "2026-12-20T10:49:10Z",
@@ -1837,11 +1854,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.14",
-      "versionDate": "2026-12-20T10:49:10Z",
-      "versionDescription": "更新时间：2026-12-20 18:46\n\n修复\n- X 动图下载后变成视频：转换标记改为持久保存，App 被杀或续传后仍会转成真 GIF；抽帧改容错（单帧失败跳过、两遍抽取、结果校验），不再整盘失败\n- 旧版本已下成视频的动图：更新后启动自动修复转换\n- GIF 转换若仍失败：文件行明确提示「GIF 转换失败，已保留为 MP4 视频」，菜单可重新转换，不再默默留视频\n- 保存到相册：GIF 按动图类型存入，相册里可动\n\n更新\n- X 解析改为选择页：主帖与评论的动图、视频、图片带预览列出，勾选要下载的再下，不再自动全下；主帖媒体默认勾选，评论媒体默认不勾\n- 图集类解析（多图）同样进选择页，可只下其中几张",
+      "version": "1.4.15",
+      "versionDate": "2026-12-20T10:54:35Z",
+      "versionDescription": "更新时间：2026-12-20 18:51\n\n更新：\n- 最低系统要求降到 iOS 17.0：iOS 17 设备可直接安装使用，下载、解析、浏览器、分享接收与 GIF 转换保持可用\n- iOS 26 上保持液态玻璃胶囊；iOS 17–25 上设置胶囊、下载状态条与资源浮标改用材质胶囊，形状与点击区不变\n\n优化：\n- 新系统才有的图标在旧系统上自动换成通用图标，嗅探与历史按钮不再空白",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 948694,
+      "size": 963863,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
