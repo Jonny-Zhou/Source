@@ -2660,7 +2660,7 @@ final class SourceStore: ObservableObject {
                 )
             }
         }
-        return try await withTaskGroup(of: (URL, Result<(Data, HTTPURLResponse), Error>).self) { group in
+        return try await withThrowingTaskGroup(of: (URL, Result<(Data, HTTPURLResponse), Error>).self) { group in
             for candidate in candidates {
                 group.addTask {
                     do {
