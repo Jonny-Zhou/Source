@@ -1253,6 +1253,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.5",
+          "buildVersion": "13",
+          "date": "2026-12-20T00:26:04Z",
+          "localizedDescription": "FluxGo 1.4.5：Dock 中等宽度居中，液态玻璃强化（高光描边+强调色玻璃选中项）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 595015,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.4",
           "buildVersion": "12",
           "date": "2026-12-20T00:24:33Z",
@@ -1455,11 +1472,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.4",
-      "versionDate": "2026-12-20T00:24:33Z",
-      "versionDescription": "FluxGo 1.4.4：Dock 对比度加强（选中项强调色填充+白字，未选可读，深色玻璃描边）",
+      "version": "1.4.5",
+      "versionDate": "2026-12-20T00:26:04Z",
+      "versionDescription": "FluxGo 1.4.5：Dock 中等宽度居中，液态玻璃强化（高光描边+强调色玻璃选中项）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 594487,
+      "size": 595015,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
