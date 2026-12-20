@@ -1,5 +1,5 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 598a577，核心 1.0.34）
-# 共 3794 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 21205f7，核心 1.0.35）
+# 共 3795 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
   .github/ISSUE_TEMPLATE/3-feature.yml
@@ -3565,7 +3565,7 @@
 * src/translation-layer-next/husk-tl-dvm-android.c
   src/translation-layer-next/husk-tl-dvm-annotations.c
   src/translation-layer-next/husk-tl-dvm-audio.c
-  src/translation-layer-next/husk-tl-dvm-binder.c
+* src/translation-layer-next/husk-tl-dvm-binder.c
   src/translation-layer-next/husk-tl-dvm-gl.h
   src/translation-layer-next/husk-tl-dvm-gles10.c
   src/translation-layer-next/husk-tl-dvm-gles10ext.c
@@ -3603,7 +3603,7 @@
 * src/translation-layer-next/husk-tl-gameactivity.h
 * src/translation-layer-next/husk-tl-gamemaker.c
   src/translation-layer-next/husk-tl-gamemaker.h
-  src/translation-layer-next/husk-tl-gamepad.c
+* src/translation-layer-next/husk-tl-gamepad.c
   src/translation-layer-next/husk-tl-gamepad.h
 * src/translation-layer-next/husk-tl-gap.c
 * src/translation-layer-next/husk-tl-gap.h
@@ -3623,12 +3623,12 @@
   src/translation-layer-next/husk-tl-jni-godot-kotlin.c
   src/translation-layer-next/husk-tl-jni-godot.c
 * src/translation-layer-next/husk-tl-jni-hle.c
-  src/translation-layer-next/husk-tl-jni-http.c
+* src/translation-layer-next/husk-tl-jni-http.c
   src/translation-layer-next/husk-tl-jni-input.c
-  src/translation-layer-next/husk-tl-jni-internal.h
+* src/translation-layer-next/husk-tl-jni-internal.h
   src/translation-layer-next/husk-tl-jni-loop.c
-  src/translation-layer-next/husk-tl-jni-minecraft.c
-  src/translation-layer-next/husk-tl-jni-security.c
+* src/translation-layer-next/husk-tl-jni-minecraft.c
+* src/translation-layer-next/husk-tl-jni-security.c
   src/translation-layer-next/husk-tl-jni-tls.c
   src/translation-layer-next/husk-tl-jni-ue4.c
 * src/translation-layer-next/husk-tl-jni.c
@@ -3793,4 +3793,5 @@
 * verify132.py
 * verify133.py
 * verify134.py
+* verify135.py
 * zcdroid-notes.md

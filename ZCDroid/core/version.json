@@ -2,7 +2,7 @@
   "bundleIdentifier": "com.jonny.zcdroid",
   "contractVersion": 1,
   "displayName": "ZC Droid",
-  "latest": "1.0.34",
+  "latest": "1.0.35",
   "minHostVersion": "2.0.0.25",
   "name": "ZC Droid",
   "recommendedHostVersion": "2.0.0.44",
@@ -18,6 +18,20 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "36",
+      "contractVersion": 1,
+      "date": "2026-12-21T05:34:43+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.35/ZCDroid-1.0.35.ipa",
+      "minHostVersion": "2.0.0.25",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "更新版本：1.0.35\n更新时间：2026-12-21 05:30\n文件大小：55.4 MB（较上版 +8.3 KB）\n\nZC Droid 安卓转译核心 1.0.35（ZC 客体包，com.jonny.zcdroid）。\n\n修复：\n- 长时间运行被系统杀进程：核心此前不回收 Java 对象内存，高频分配的应用（如每帧生成大量对象的游戏）运行数分钟后内存耗尽被系统终止、进度丢失。本版加入标记-清除垃圾回收：对象分配登记、按可达性回收，回收的内存与对象壳复用；分配累计 48 MiB 或系统可用内存紧张时自动回收，System.gc() 同步生效。\n- 回收安全：回收时冻结全部线程后从类静态字段、解释器帧、待处理异常与 C 侧持有引用等根集精确标记，并保守扫描线程寄存器、栈与数据段；连续两轮不可达才释放，任一线程状态读不到时本轮不释放。\n- C 侧持有对象的引用计数补齐（输入事件队列、签名密钥、绑定代理、列表与存储回调等），回收不会误放仍被原生代码使用的对象。\n\n说明：本版为 1.0.34 真机反馈的内存修复。注意：本版未经真机测试（CI 构建通过，需 ZC 真机验证）；日志 Documents/Logs/zcdroid.log 出现「gc: collected」行即回收生效。回滚 1.0.34/1.0.33/1.0.32/1.0.31/1.0.30/1.0.28 保留，1.0.29 已知卡启动请勿停留。\n\n构建报告：\n```\nZC Droid core build report\ncommit: 21205f7\ndate: 2026-12-20 21:32 UTC\nhusk_ipa_bytes: 142303569\ncacert_bundle_path: cacert.pem\njava_runtime_before_bytes: 84296402\nandroid_system_before_bytes: 27926836\nangle_bytes: 5302000\nmoltenvk_bytes: 4876535\nofficial_framework_dex_bytes: 7893172\nicu_before_bytes: 29131840\nfonts_before_bytes: 27072436\nfonts_before_count: 204\nrebuilt_framework_dex_bytes: 8126864\nrebuilt_framework_dex_sha256: ecf6fd293287f8635311b3086d22d17444767252c69f9e3383dbae5cbf54514d\nrebuilt_framework_core_dex_bytes: 4446820\nrebuilt_framework_core_dex_sha256: c0599db7bc8097d4fc08ecb33cc84864061cca3d07560ce9211c388de0715a74\nicu_required_items: ok (21 present)\nicu_trim: ok (kept 1188 of 4275 items; verified by icupkg (/opt/homebrew/opt/icu4c@79/sbin/icupkg) + python round-trip)\nicu_after_bytes: 12232320\nicu_saved_bytes: 16899520\nfonts_removed: NotoColorEmoji.ttf (2813064 bytes)\nfonts_after_bytes: 24259372\nfonts_after_count: 203\njava_runtime_after_bytes: 67865250\nandroid_system_after_bytes: 25113772\nstaged_assets_bytes: 103396087\ncore_manifest: {\"version\": \"1.0.35\", \"build\": 36, \"contractVersion\": 1, \"minHostVersion\": \"2.0.0.25\", \"recommendedHostVersion\": \"2.0.0.44\", \"files\": [{\"path\": \"java-runtime/husk-framework.dex\", \"sha256\": \"ecf6fd293287f8635311b3086d22d17444767252c69f9e3383dbae5cbf54514d\", \"size\": 8126864}, {\"path\": \"java-runtime/husk-framework-core.dex\", \"sha256\": \"c0599db7bc8097d4fc08ecb33cc84864061cca3d07560ce9211c388de0715a74\", \"size\": 4446820}, {\"path\": \"java-runtime/com.android.i18n/etc/icu/icudt76l.dat\", \"sha256\": \"11d9c5720f67a3639f5922af9f9511e1f7cb591d4c8ed8e5f8395c1312dee3c5\", \"size\": 12232320}, {\"path\": \"java-runtime/framework-res.apk\", \"sha256\": \"664c7bb3e0369c04966d3eee57f1b5302052cc6dc4108361114d669e18b3d3dc\", \"size\": 19544493}]}\ncore_manifest_note: data files only (dex x2, ICU, framework-res.apk); Mach-O hashes are excluded because ZC re-signing invalidates them.\napp_total_bytes: 107401617\nexecutable_bytes: 3538864\njava_runtime_bytes: 67865250\nandroid_system_bytes: 25113772\nangle_bytes: 5319984\nmoltenvk_bytes: 4894535\nother_bytes: 669212\nipa_bytes: 55423168\nipa_sha256: b7c1f6af9f8f2f63ec4e830029976957e84770ccb38e9f580a04e61f574f6781\nversion_json: {\"latest\": \"1.0.35\", \"build\": 36, \"contractVersion\": 1, \"minHostVersion\": \"2.0.0.25\", \"recommendedHostVersion\": \"2.0.0.44\", \"ipa\": \"ZCDroid-1.0.35.ipa\", \"size\": 55423168, \"sha256\": \"b7c1f6af9f8f2f63ec4e830029976957e84770ccb38e9f580a04e61f574f6781\"}\nipa_path: ZCDroid-1.0.35.ipa\n```\n",
+      "patches": [],
+      "recommendedHostVersion": "2.0.0.44",
+      "sha256": "b7c1f6af9f8f2f63ec4e830029976957e84770ccb38e9f580a04e61f574f6781",
+      "size": 55423168,
+      "version": "1.0.35"
+    },
     {
       "build": "35",
       "contractVersion": 1,
