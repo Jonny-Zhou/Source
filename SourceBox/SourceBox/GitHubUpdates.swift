@@ -641,6 +641,30 @@ extension SourceStore {
         }
     }
 
+    /// Host-triggered check (ZC cold start): runs the GitHub
+    /// round now instead of waiting out the 30-minute auto
+    /// throttle, and awaits it so the caller can publish the
+    /// settled count. Rate-limit respect stays on (force:
+    /// false): the quota-light web phase always runs, the API
+    /// search fallback still honors a rate-limit window. An
+    /// in-flight check is awaited, not restarted.
+    func hostGitHubCheck() async {
+        guard githubUpdatesEnabled else { return }
+        if let existing = githubTask {
+            await existing.value
+            return
+        }
+        githubChecking = true
+        githubStatusText = "正在检查 GitHub…"
+        let task = Task { @MainActor in
+            await performGitHubCheck(force: false)
+            githubChecking = false
+            githubTask = nil
+        }
+        githubTask = task
+        await task.value
+    }
+
     func stopGitHubCheck() {
         githubTask?.cancel()
         githubTask = nil

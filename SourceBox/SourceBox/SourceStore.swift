@@ -1080,6 +1080,12 @@ final class SourceStore: ObservableObject {
         } else {
             ColdStartLog.mark("snapshot paint count=\(loaded.catalog.count) decodeMs=\(decodeMs)")
         }
+        // The snapshot's classified count is the badge truth
+        // until the first rebuild lands; publish it now so a
+        // cold start (or a host wake that only paints the
+        // snapshot) shows the right badge immediately instead
+        // of waiting for the rebuild chain.
+        IconBadgeSync.sync(count: badgeUpdateCount)
         catalogDirty = true
         scheduleRebuildIfNeeded()
     }
@@ -2118,7 +2124,10 @@ final class SourceStore: ObservableObject {
         }
         await refreshTargets(targets, force: force)
         revalidateIcons(afterRefreshing: targets)
-        if force { refreshInstalled(force: true) }
+        if force {
+            refreshInstalled(force: true)
+            lastFullCheckAt = Date()
+        }
     }
 
     /// Refreshes targets with bounded concurrency (3 at a time).
@@ -2180,13 +2189,28 @@ final class SourceStore: ObservableObject {
         }
     }
 
+    /// The first automatic round of a process is the cold-start
+    /// check: every enabled source gets a conditional request
+    /// regardless of the freshness window, so a cold start (the
+    /// box's own, or the host waking it) always revalidates and
+    /// the badge settles promptly (Jonny 21:08 CST). Warm
+    /// foreground returns keep the five-minute throttle.
+    private var didColdStartAutoCheck = false
+    /// When the last full (every-source) check round finished;
+    /// a host-triggered check arriving right after one reuses
+    /// it instead of refetching the same 304s.
+    private var lastFullCheckAt: Date?
+
     private func performAutoRefresh() async {
         // Staleness is judged against loaded payloads; never race
         // the initial cache load into a redundant full refetch.
         await cacheLoadTask?.value
+        let coldStart = !didColdStartAutoCheck
+        didColdStartAutoCheck = true
         let now = Date()
         let stale = records.filter { record in
             guard record.enabled, !record.isLocalFile else { return false }
+            if coldStart { return true }
             if let attempt = lastAutoAttemptAt[record.id],
                now.timeIntervalSince(attempt) < autoRefreshFreshness { return false }
             guard payloads[record.id] != nil, let last = record.lastFetchedAt else { return true }
@@ -2194,7 +2218,7 @@ final class SourceStore: ObservableObject {
         }
         guard !stale.isEmpty else { return }
         for record in stale { lastAutoAttemptAt[record.id] = now }
-        ColdStartLog.mark("auto refresh targets=\(stale.count)")
+        ColdStartLog.mark("auto refresh targets=\(stale.count) coldStart=\(coldStart)")
         // Installed state first, so freshly landed payloads
         // classify against current installs; again at the end
         // for anything installed/uninstalled mid-round.
@@ -2202,6 +2226,68 @@ final class SourceStore: ObservableObject {
         await refreshTargets(stale, force: true)
         revalidateIcons(afterRefreshing: stale)
         refreshInstalled()
+        if coldStart { lastFullCheckAt = Date() }
+    }
+
+    // MARK: Host-triggered update check (ZC cold start)
+
+    private var hostCheckTask: Task<Void, Never>?
+
+    /// Silent update check the host triggers on its cold start
+    /// (`sourcebox://check-updates`, Jonny 21:08 CST): the box
+    /// revalidates every source (conditional requests, so the
+    /// no-change case is cheap 304s), runs the GitHub check,
+    /// then republishes the badge count and the check status
+    /// into the Zeus group for the host's desktop icon. No tab
+    /// switch, no UI: the caller wraps this in a background
+    /// assertion so a background wake can finish the round.
+    /// Overlapping triggers coalesce into the in-flight round.
+    func hostTriggeredUpdateCheck() async {
+        if let existing = hostCheckTask {
+            await existing.value
+            return
+        }
+        let task = Task { @MainActor in
+            await self.performHostTriggeredCheck()
+        }
+        hostCheckTask = task
+        await task.value
+        if hostCheckTask == task { hostCheckTask = nil }
+    }
+
+    private func performHostTriggeredCheck() async {
+        // A proactive round already in flight finishes first;
+        // the cold-start round it may be running is a full
+        // check, and the freshness guard below then reuses it.
+        if let auto = autoRefreshTask { await auto.value }
+        await cacheLoadTask?.value
+        HostUpdateStatusSync.publish(state: "checking", count: badgeUpdateCount)
+        ColdStartLog.mark("host-triggered update check")
+        let recentlyChecked = lastFullCheckAt.map { Date().timeIntervalSince($0) < 120 } ?? false
+        if !recentlyChecked {
+            await refreshAll(force: true)
+        }
+        await hostGitHubCheck()
+        await waitForCatalogSettle()
+        let count = badgeUpdateCount
+        // Force the publish even when the count is unchanged:
+        // the host watches the Badges folder, and a fresh
+        // write is its signal that the check landed.
+        IconBadgeSync.sync(count: count, force: true)
+        HostUpdateStatusSync.publish(state: "done", count: count)
+        ColdStartLog.mark("host-triggered check done count=\(count) reused=\(recentlyChecked)")
+    }
+
+    /// Waits (bounded) for the catalog rebuild chain to settle
+    /// so the published count reflects every payload that just
+    /// landed, not the pre-check cache.
+    private func waitForCatalogSettle() async {
+        for _ in 0..<80 {
+            if !catalogDirty && !rebuildScheduled && rebuildTask == nil && !catalogUpdating {
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     /// After a refresh round lands, ask the icon cache to
@@ -3206,9 +3292,9 @@ enum IconBadgeSync {
     private static let lock = NSLock()
     private static var lastSynced: Int?
 
-    static func sync(count: Int) {
+    static func sync(count: Int, force: Bool = false) {
         lock.lock()
-        let changed = count != lastSynced
+        let changed = force || count != lastSynced
         if changed { lastSynced = count }
         lock.unlock()
         guard changed else { return }
@@ -3256,5 +3342,32 @@ enum IconBadgeSync {
                 break
             }
         }
+    }
+}
+
+/// Publishes the host-triggered check's progress into the Zeus
+/// group (`Zeus/UpdateChecks/com.jonny.sourcebox.json`) so the
+/// host can tell a running check from a finished one and read
+/// the settled count without waiting on the badge file alone.
+/// Standalone (no Zeus group) this is a no-op: the system
+/// badge already carries the count.
+@MainActor
+enum HostUpdateStatusSync {
+    static func publish(state: String, count: Int) {
+        guard let root = ContainerBridge.shared.zeusGroupRoot() else { return }
+        let directory = root
+            .appending(path: "Zeus", directoryHint: .isDirectory)
+            .appending(path: "UpdateChecks", directoryHint: .isDirectory)
+        let file = directory.appending(path: "com.jonny.sourcebox.json", directoryHint: .notDirectory)
+        let payload: [String: Any] = [
+            "format": 1,
+            "bundleIdentifier": "com.jonny.sourcebox",
+            "state": state,
+            "count": count,
+            "updatedAt": ISO8601DateFormatter().string(from: .now),
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]) else { return }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? data.write(to: file, options: [.atomic])
     }
 }

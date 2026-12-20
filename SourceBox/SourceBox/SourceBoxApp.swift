@@ -113,6 +113,31 @@ struct SourceBoxApp: App {
             pendingTab = .downloads
             return
         }
+        // Host-triggered silent update check (zContainer cold
+        // start, Jonny 21:08 CST): run the check and publish
+        // the count for the desktop badge — no tab switch, no
+        // error surface. The background assertion lets a
+        // background wake finish the round before suspension.
+        if url.scheme?.lowercased() == "sourcebox",
+           url.host?.lowercased() == "check-updates" {
+            var backgroundID = UIBackgroundTaskIdentifier.invalid
+            backgroundID = UIApplication.shared.beginBackgroundTask(
+                withName: "sourcebox.host-update-check"
+            ) {
+                if backgroundID != .invalid {
+                    UIApplication.shared.endBackgroundTask(backgroundID)
+                    backgroundID = .invalid
+                }
+            }
+            Task { @MainActor in
+                await store.hostTriggeredUpdateCheck()
+                if backgroundID != .invalid {
+                    UIApplication.shared.endBackgroundTask(backgroundID)
+                    backgroundID = .invalid
+                }
+            }
+            return
+        }
         switch LinkDownloadParser.parse(url.absoluteString) {
         case .success(let link):
             pendingTab = .downloads
