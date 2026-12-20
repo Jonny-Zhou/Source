@@ -2673,7 +2673,7 @@ final class SourceStore: ObservableObject {
             var attempts: [String] = []
             var lastError: Error = StoreError.badResponse
             var hasClientError = false
-            while let (candidate, result) = await group.next() {
+            while let (candidate, result) = try await group.next() {
                 switch result {
                 case .success(let value):
                     group.cancelAll()
