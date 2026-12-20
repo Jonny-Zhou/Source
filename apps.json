@@ -1804,6 +1804,22 @@
       "category": "photo-video",
       "versions": [
         {
+          "version": "1.0.2",
+          "buildVersion": "3",
+          "date": "2026-12-20T10:46:39Z",
+          "localizedDescription": "更新时间：2026-12-20 18:44\n修复：画笔涂抹与选择候选时卡住、手机发烫\n优化：识别与消除全程后台运行，涂抹更跟手\n新增：消除过程中可取消",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
+          "size": 14255690,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
+              "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.0.1",
           "buildVersion": "2",
           "date": "2026-12-20T10:06:11Z",
@@ -1845,11 +1861,11 @@
           "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
         }
       },
-      "version": "1.0.1",
-      "versionDate": "2026-12-20T10:06:11Z",
-      "versionDescription": "更新时间：2026-12-20 18:10\n更新：图标定版，换天空青 3D 照片消除图标。\n功能：画笔、智能点选、套索、线条、印章、橡皮擦、快速修复；自动识别人物、物体与文字候选，点选即除；人物消除连带影子。\n优化：保护主体开关默认开，涂抹自动避开主体；AI 模型内置本机运行，照片零上传；导出保留原图 EXIF。",
+      "version": "1.0.2",
+      "versionDate": "2026-12-20T10:46:39Z",
+      "versionDescription": "更新时间：2026-12-20 18:44\n修复：画笔涂抹与选择候选时卡住、手机发烫\n优化：识别与消除全程后台运行，涂抹更跟手\n新增：消除过程中可取消",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
-      "size": 14238898,
+      "size": 14255690,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png"
     },
     {
