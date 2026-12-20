@@ -69,10 +69,10 @@ struct RootView: View {
             }
                 .id(resumeEpoch)
                 .padding(.horizontal, 16)
-                // 1.0.40: raise the dock 19pt (about 5mm) from
-                // the 1.0.39 position, so it sits 31pt above the
+                // 1.0.42: lower the dock 7pt (about 2mm) from
+                // the 1.0.41 position, so it sits 24pt above the
                 // physical bottom edge.
-                .padding(.bottom, 31)
+                .padding(.bottom, 24)
                 .ignoresSafeArea(.container, edges: .bottom)
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
