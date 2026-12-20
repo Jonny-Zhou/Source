@@ -453,11 +453,12 @@ struct CatalogGridCell: View {
     @State private var pendingUninstall: InstalledApp?
 
     var body: some View {
-        // Compact grid card (Jonny 07:32/07:47): icon left with the
-        // status ring centered under it; right column name →
-        // version·size → button, all on one left edge. Fixed line
-        // heights + a bottom-pinned button keep every card's
-        // button baseline identical; card height 104pt.
+        // Compact grid card (Jonny 07:32/07:47, source label
+        // 08:14): icon left with the status ring centered under
+        // it; right column name → version·size → source → button,
+        // all on one left edge. Fixed line heights + a
+        // bottom-pinned button keep every card's button baseline
+        // identical; card height 104pt.
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 5) {
                 AppIconView(iconURL: entry.app.iconURL, name: entry.app.name, tint: entry.app.tintColor ?? entry.sourceTint, size: 56, cornerRadius: 13)
@@ -474,6 +475,9 @@ struct CatalogGridCell: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
+                    .padding(.top, 2)
+                SourceChip(text: entry.sourceSummary, tint: entry.bestEntry.sourceTint, compact: true)
+                    .frame(maxWidth: .infinity, minHeight: 13, alignment: .leading)
                     .padding(.top, 2)
                 if let message = store.installState(for: entry, downloads: downloads).failureMessage {
                     Text(message)

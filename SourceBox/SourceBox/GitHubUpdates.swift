@@ -1,5 +1,6 @@
 import Compression
 import Foundation
+import Security
 
 // MARK: - GitHub update checking
 //
@@ -15,6 +16,18 @@ import Foundation
 // conditional requests, per-app search throttling, negative-match
 // caching, and a hard stop at the rate-limit reset time. Disabled
 // means zero GitHub traffic.
+//
+// Rate-limit discipline (Jonny 08:15 CST, first scan hit the
+// unauthenticated limits): api.github.com is used ONLY for
+// repository search, and only for apps with no confirmed match and
+// no catalog hint. Confirmed matches (and hint candidates) check
+// releases through github.com web endpoints — releases.atom for
+// tags/dates/notes, releases/expanded_assets for asset lists —
+// which do not consume the API budget. Search runs under a strict
+// per-round budget with multi-second spacing, unmatched apps are
+// spread across launches (a few per round, oldest attempt first),
+// and negative results cache for 14 days. The REST releases
+// endpoint remains as a rare fallback when the web path fails.
 
 struct GitHubRepoRef: Codable, Sendable, Hashable {
     var owner: String
@@ -31,6 +44,10 @@ struct GitHubFoundUpdate: Codable, Sendable {
     var date: String?
     var notes: String?
     var iconURL: String?
+    /// Release tag the confirmed asset came from; lets the web
+    /// check short-circuit when releases.atom still shows the
+    /// same newest tag (no asset fetch, no inspection).
+    var tag: String?
 }
 
 struct GitHubIPAInfo: Codable, Sendable {
@@ -38,6 +55,8 @@ struct GitHubIPAInfo: Codable, Sendable {
     var name: String?
     var version: String?
     var build: String?
+    /// Total IPA bytes from the inspection HEAD request.
+    var size: Int64?
 }
 
 struct GitHubReleaseCache: Codable, Sendable {
@@ -56,13 +75,94 @@ struct GitHubCache: Codable, Sendable {
     var releases: [String: GitHubReleaseCache] = [:]
     var inspections: [String: GitHubIPAInfo] = [:]
     var rateLimitedUntil: Date?
+    /// Last repository-search attempt per bundle ID; spreads
+    /// first-scan matching across launches (oldest attempt first,
+    /// a few apps per round).
+    var searchAttempts: [String: Date] = [:]
+    /// ETag per repo for releases.atom conditional requests.
+    var atomETags: [String: String] = [:]
+}
+
+extension GitHubCache {
+    private enum CodingKeys: String, CodingKey {
+        case matches, negatives, releases, inspections, rateLimitedUntil
+        case searchAttempts, atomETags
+    }
+
+    /// Tolerant decoding: caches written before searchAttempts /
+    /// atomETags existed must still load.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        matches = try c.decodeIfPresent([String: GitHubRepoRef].self, forKey: .matches) ?? [:]
+        negatives = try c.decodeIfPresent([String: Date].self, forKey: .negatives) ?? [:]
+        releases = try c.decodeIfPresent([String: GitHubReleaseCache].self, forKey: .releases) ?? [:]
+        inspections = try c.decodeIfPresent([String: GitHubIPAInfo].self, forKey: .inspections) ?? [:]
+        rateLimitedUntil = try c.decodeIfPresent(Date.self, forKey: .rateLimitedUntil)
+        searchAttempts = try c.decodeIfPresent([String: Date].self, forKey: .searchAttempts) ?? [:]
+        atomETags = try c.decodeIfPresent([String: String].self, forKey: .atomETags) ?? [:]
+    }
 }
 
 enum GitHubAPIError: Error {
     case rateLimited(until: Date?)
+    case unauthorized
     case http(Int)
     case transport
     case cancelled
+}
+
+/// Optional personal access token for api.github.com (Jonny
+/// 08:17 CST). Stored only in this device's Keychain, sent only
+/// as an Authorization header to api.github.com, never logged.
+/// Empty = the token-free throttled path. With a token the API
+/// limits rise to 5000/hr (core) and 30/min (search), so the
+/// search spacing/budgets relax accordingly.
+enum GitHubTokenStore {
+    private static let service = "com.jonny.sourcebox.github-token"
+    private static let account = "github"
+
+    static var hasToken: Bool { load() != nil }
+
+    static func load() -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data,
+              let token = String(data: data, encoding: .utf8),
+              !token.isEmpty else {
+            return nil
+        }
+        return token
+    }
+
+    static func save(_ token: String) {
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        clear()
+        let attributes: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: Data(trimmed.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        SecItemAdd(attributes as CFDictionary, nil)
+    }
+
+    static func clear() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
 }
 
 /// Minimal GitHub REST client: conditional requests, rate-limit
@@ -81,6 +181,9 @@ struct GitHubClient: Sendable {
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         request.setValue("SourceBox", forHTTPHeaderField: "User-Agent")
+        if let token = GitHubTokenStore.load() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
         request.timeoutInterval = 30
         let data: Data
@@ -99,6 +202,9 @@ struct GitHubClient: Sendable {
         let reset = http.value(forHTTPHeaderField: "X-RateLimit-Reset")
             .flatMap(Double.init)
             .map { Date(timeIntervalSince1970: $0) }
+        if http.statusCode == 401 {
+            throw GitHubAPIError.unauthorized
+        }
         if http.statusCode == 403 || http.statusCode == 429 {
             if remaining == 0 || http.value(forHTTPHeaderField: "Retry-After") != nil {
                 throw GitHubAPIError.rateLimited(until: reset)
@@ -111,6 +217,126 @@ struct GitHubClient: Sendable {
             remaining: remaining,
             reset: reset
         )
+    }
+}
+
+// MARK: - GitHub web release checks (no API budget)
+
+/// One releases.atom entry: newest-first release tag + metadata.
+struct GitHubAtomEntry: Sendable {
+    var tag: String
+    var updated: String?
+    var notes: String?
+}
+
+/// github.com web endpoints for release checking. These do not
+/// consume the api.github.com rate budget (60/hr core, 10/min
+/// search unauthenticated), which the first scan exhausted.
+struct GitHubWebClient: Sendable {
+    struct AtomResult: Sendable {
+        var entries: [GitHubAtomEntry]
+        var etag: String?
+        var notModified: Bool
+    }
+
+    /// Fetches releases.atom with an ETag conditional request.
+    /// Returns nil on transport/HTTP failure (caller may fall back
+    /// to the REST endpoint within its fallback budget).
+    func fetchAtom(repo: GitHubRepoRef, etag: String?) async -> AtomResult? {
+        guard let url = URL(string: "https://github.com/\(repo.owner)/\(repo.name)/releases.atom") else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("application/atom+xml", forHTTPHeaderField: "Accept")
+        request.setValue("SourceBox", forHTTPHeaderField: "User-Agent")
+        if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        request.timeoutInterval = 30
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse else {
+            return nil
+        }
+        if http.statusCode == 304 {
+            return AtomResult(entries: [], etag: etag, notModified: true)
+        }
+        guard http.statusCode == 200, let text = String(data: data, encoding: .utf8) else { return nil }
+        return AtomResult(
+            entries: Self.parseAtom(text),
+            etag: http.value(forHTTPHeaderField: "ETag"),
+            notModified: false
+        )
+    }
+
+    /// Parses releases.atom entries (newest first). Tag comes from
+    /// the entry's release link (.../releases/tag/<tag>); notes
+    /// from the HTML content, tags stripped.
+    static func parseAtom(_ text: String) -> [GitHubAtomEntry] {
+        var entries: [GitHubAtomEntry] = []
+        for chunk in text.components(separatedBy: "<entry>") {
+            guard let tagRange = chunk.range(of: "/releases/tag/") else { continue }
+            let after = chunk[tagRange.upperBound...]
+            let tagEnd = after.firstIndex(where: { $0 == "\"" || $0 == "<" || $0 == "?" }) ?? after.endIndex
+            let rawTag = String(after[..<tagEnd])
+            let tag = rawTag.removingPercentEncoding ?? rawTag
+            guard !tag.isEmpty else { continue }
+            var updated: String?
+            if let start = chunk.range(of: "<updated>"), let end = chunk.range(of: "</updated>", range: start.upperBound..<chunk.endIndex) {
+                updated = String(chunk[start.upperBound..<end.lowerBound])
+            }
+            var notes: String?
+            if let start = chunk.range(of: "<content type=\"html\">"),
+               let end = chunk.range(of: "</content>", range: start.upperBound..<chunk.endIndex) {
+                let html = String(chunk[start.upperBound..<end.lowerBound])
+                let plain = stripHTML(html).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !plain.isEmpty { notes = String(plain.prefix(500)) }
+            }
+            entries.append(GitHubAtomEntry(tag: tag, updated: updated, notes: notes))
+        }
+        return entries
+    }
+
+    private static func stripHTML(_ html: String) -> String {
+        var text = html
+        for entity in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&nbsp;", " "), ("&amp;", "&")] {
+            text = text.replacingOccurrences(of: entity.0, with: entity.1)
+        }
+        var out = ""
+        var inTag = false
+        for ch in text {
+            if ch == "<" { inTag = true; continue }
+            if ch == ">" { inTag = false; out.append(" "); continue }
+            if !inTag { out.append(ch) }
+        }
+        return out
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    /// Lists a release's downloadable assets via the web UI's
+    /// expanded_assets fragment. Returns asset download URLs, or
+    /// nil when the fragment cannot be fetched/parsed.
+    func fetchAssetURLs(repo: GitHubRepoRef, tag: String) async -> [URL]? {
+        let encodedTag = tag.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? tag
+        guard let url = URL(string: "https://github.com/\(repo.owner)/\(repo.name)/releases/expanded_assets/\(encodedTag)") else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("text/html", forHTTPHeaderField: "Accept")
+        request.setValue("SourceBox", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 30
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let text = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        var urls: [URL] = []
+        var searchFrom = text.startIndex
+        while let marker = text.range(of: "/releases/download/", range: searchFrom..<text.endIndex) {
+            let after = text[marker.lowerBound...]
+            let end = after.firstIndex(where: { $0 == "\"" || $0 == "'" || $0 == "<" }) ?? after.endIndex
+            let path = String(after[..<end])
+            if let assetURL = URL(string: "https://github.com" + path), !urls.contains(assetURL) {
+                urls.append(assetURL)
+            }
+            searchFrom = marker.upperBound
+        }
+        return urls
     }
 }
 
@@ -288,7 +514,8 @@ enum RemoteIPAInspector {
             bundleIdentifier: plist["CFBundleIdentifier"] as? String,
             name: (plist["CFBundleDisplayName"] as? String) ?? (plist["CFBundleName"] as? String),
             version: plist["CFBundleShortVersionString"] as? String,
-            build: plist["CFBundleVersion"] as? String
+            build: plist["CFBundleVersion"] as? String,
+            size: size
         )
         return info.bundleIdentifier == nil ? nil : info
     }
@@ -438,39 +665,132 @@ extension SourceStore {
             githubLastCheckedAt = Date()
             return
         }
-        if let until = githubCache.rateLimitedUntil, until > Date(), !force {
-            githubStatusText = "GitHub 请求受限，稍后再试"
-            return
-        }
+        let searchBlocked = !force && (githubCache.rateLimitedUntil.map { $0 > Date() } ?? false)
         let hints = catalogGitHubHints()
         var found: [CatalogApp] = []
-        var rateLimited = false
+        var apiFallbacksLeft = 2
+        var tokenInvalid = false
+        var unmatched: [InstalledApp] = []
+
+        // Phase A — no API budget: confirmed matches and catalog
+        // hints check releases through github.com web endpoints.
         for app in apps {
             if Task.isCancelled { return }
             let groupKey = "bid:" + app.bundleIdentifier
             if ignoredAppKeys.contains(groupKey) { continue }
+            let hint = hints[app.bundleIdentifier] ?? hints["name:" + CatalogApp.normalizedName(app.name)]
             do {
-                if let entry = try await githubUpdate(for: app, hints: hints, force: force) {
+                if let entry = try await githubUpdateFromKnownRepos(
+                    for: app, hint: hint, force: force, apiFallbacksLeft: &apiFallbacksLeft
+                ) {
                     if skippedVersions[groupKey] != entry.bestDownloadableVersion?.version {
                         found.append(entry)
                     }
+                    continue
                 }
             } catch GitHubAPIError.rateLimited(let until) {
+                // Only the rare API fallback can raise this in
+                // phase A; stop spending fallbacks, web checks
+                // for later apps still proceed.
                 githubCache.rateLimitedUntil = until ?? Date().addingTimeInterval(3600)
-                rateLimited = true
-                break
+                apiFallbacksLeft = 0
+                continue
+            } catch GitHubAPIError.unauthorized {
+                tokenInvalid = true
+                apiFallbacksLeft = 0
+                continue
             } catch GitHubAPIError.cancelled {
                 return
             } catch {
                 continue
             }
+            if githubCache.matches[app.bundleIdentifier] == nil {
+                unmatched.append(app)
+            }
         }
-        githubCache.rateLimitedUntil = rateLimited ? githubCache.rateLimitedUntil : nil
+
+        // Phase B — repository search, the only API consumer.
+        // Strict budget + spacing; unmatched apps spread across
+        // launches (oldest search attempt first, few per round).
+        var rateLimited = false
+        var deferred = 0
+        if !unmatched.isEmpty {
+            if searchBlocked {
+                deferred = unmatched.count
+            } else {
+                let now = Date()
+                let eligible = unmatched.filter { app in
+                    if !force, let negative = githubCache.negatives[app.bundleIdentifier],
+                       now.timeIntervalSince(negative) < 14 * 24 * 3600 {
+                        return false
+                    }
+                    if let attempt = githubCache.searchAttempts[app.bundleIdentifier] {
+                        let spacing: TimeInterval = force ? 3600 : 6 * 3600
+                        if now.timeIntervalSince(attempt) < spacing { return false }
+                    }
+                    return true
+                }.sorted {
+                    let a = githubCache.searchAttempts[$0.bundleIdentifier] ?? .distantPast
+                    let b = githubCache.searchAttempts[$1.bundleIdentifier] ?? .distantPast
+                    if a != b { return a < b }
+                    return $0.name.localizedCompare($1.name) == .orderedAscending
+                }
+                deferred = unmatched.count - eligible.count
+                let hasToken = GitHubTokenStore.hasToken
+                var searchBudget = hasToken ? (force ? 30 : 20) : (force ? 10 : 6)
+                var appsLeft = hasToken ? 10 : (force ? 5 : 3)
+                var lastSearchAt: Date?
+                for app in eligible {
+                    if Task.isCancelled { return }
+                    if appsLeft <= 0 || searchBudget <= 0 {
+                        deferred += 1
+                        continue
+                    }
+                    appsLeft -= 1
+                    githubCache.searchAttempts[app.bundleIdentifier] = Date()
+                    do {
+                        if let entry = try await githubUpdateFromSearch(
+                            for: app, hints: hints, force: force,
+                            searchBudget: &searchBudget, lastSearchAt: &lastSearchAt,
+                            apiFallbacksLeft: &apiFallbacksLeft
+                        ) {
+                            let groupKey = "bid:" + app.bundleIdentifier
+                            if skippedVersions[groupKey] != entry.bestDownloadableVersion?.version {
+                                found.append(entry)
+                            }
+                        }
+                    } catch GitHubAPIError.rateLimited(let until) {
+                        githubCache.rateLimitedUntil = until ?? Date().addingTimeInterval(3600)
+                        rateLimited = true
+                        deferred += 1
+                        break
+                    } catch GitHubAPIError.unauthorized {
+                        tokenInvalid = true
+                        deferred += 1
+                        break
+                    } catch GitHubAPIError.cancelled {
+                        return
+                    } catch {
+                        continue
+                    }
+                }
+            }
+        }
+
+        if !rateLimited, !searchBlocked {
+            githubCache.rateLimitedUntil = nil
+        }
         saveGitHubCache()
         githubUpdates = found.sorted { $0.app.name.localizedCompare($1.app.name) == .orderedAscending }
         githubLastCheckedAt = Date()
-        if rateLimited {
+        if tokenInvalid {
+            githubStatusText = "GitHub Token 无效，请检查或清除"
+        } else if rateLimited || searchBlocked {
             githubStatusText = "GitHub 请求受限，已检查部分应用"
+        } else if deferred > 0 {
+            githubStatusText = githubUpdates.isEmpty
+                ? "GitHub 已检查部分应用，下次继续"
+                : "发现 \(githubUpdates.count) 个 GitHub 更新，其余下次继续检查"
         } else if githubUpdates.isEmpty {
             githubStatusText = "GitHub 已是最新"
         } else {
@@ -516,43 +836,71 @@ extension SourceStore {
         return nil
     }
 
-    private func githubUpdate(
+    /// Phase A: confirmed match or catalog hint repos, checked
+    /// through web endpoints (no API budget). Returns an update
+    /// entry, or nil when nothing newer is confirmed. A confirmed
+    /// match whose repo no longer yields a matching IPA is
+    /// dropped so phase B can search afresh.
+    private func githubUpdateFromKnownRepos(
         for app: InstalledApp,
-        hints: [String: (repos: [GitHubRepoRef], iconURL: String?)],
-        force: Bool
+        hint: (repos: [GitHubRepoRef], iconURL: String?)?,
+        force: Bool,
+        apiFallbacksLeft: inout Int
     ) async throws -> CatalogApp? {
         let bid = app.bundleIdentifier
-        let hint = hints[bid] ?? hints["name:" + CatalogApp.normalizedName(app.name)]
         let iconURL = hint?.iconURL
 
-        // Confirmed match: straight to releases.
         if let repo = githubCache.matches[bid] {
-            if let found = try await confirmedRelease(repo: repo, app: app, iconURL: iconURL, force: force) {
+            if let found = try await confirmedRelease(
+                repo: repo, app: app, iconURL: iconURL, force: force,
+                apiFallbacksLeft: &apiFallbacksLeft
+            ) {
                 return catalogEntry(from: found, app: app)
             }
             // Match went stale (repo emptied/renamed): drop it and
-            // fall through to a fresh search.
+            // let phase B search afresh.
             githubCache.matches[bid] = nil
-        }
-
-        if !force, let negative = githubCache.negatives[bid],
-           Date().timeIntervalSince(negative) < 3 * 24 * 3600 {
+            saveGitHubCache()
             return nil
         }
 
-        var candidates: [(repo: GitHubRepoRef, score: Int)] = []
-        for repo in hint?.repos ?? [] {
-            candidates.append((repo, 100))
+        for repo in (hint?.repos ?? []).prefix(3) {
+            if Task.isCancelled { throw GitHubAPIError.cancelled }
+            if let found = try await confirmedRelease(
+                repo: repo, app: app, iconURL: iconURL, force: force,
+                apiFallbacksLeft: &apiFallbacksLeft
+            ) {
+                githubCache.matches[bid] = repo
+                githubCache.negatives[bid] = nil
+                saveGitHubCache()
+                return catalogEntry(from: found, app: app)
+            }
         }
-        let searched = try await searchCandidates(for: app)
-        for candidate in searched where !candidates.contains(where: { $0.repo == candidate.repo }) {
-            candidates.append(candidate)
-        }
-        candidates.sort { $0.score > $1.score }
+        return nil
+    }
 
+    /// Phase B: repository search for one unmatched app, under
+    /// the round's search budget and request spacing. Candidate
+    /// confirmation itself uses web endpoints.
+    private func githubUpdateFromSearch(
+        for app: InstalledApp,
+        hints: [String: (repos: [GitHubRepoRef], iconURL: String?)],
+        force: Bool,
+        searchBudget: inout Int,
+        lastSearchAt: inout Date?,
+        apiFallbacksLeft: inout Int
+    ) async throws -> CatalogApp? {
+        let bid = app.bundleIdentifier
+        let hint = hints[bid] ?? hints["name:" + CatalogApp.normalizedName(app.name)]
+        let candidates = try await searchCandidates(
+            for: app, searchBudget: &searchBudget, lastSearchAt: &lastSearchAt
+        )
         for candidate in candidates.prefix(3) {
             if Task.isCancelled { throw GitHubAPIError.cancelled }
-            if let found = try await confirmedRelease(repo: candidate.repo, app: app, iconURL: iconURL, force: force) {
+            if let found = try await confirmedRelease(
+                repo: candidate.repo, app: app, iconURL: hint?.iconURL, force: force,
+                apiFallbacksLeft: &apiFallbacksLeft
+            ) {
                 githubCache.matches[bid] = candidate.repo
                 githubCache.negatives[bid] = nil
                 saveGitHubCache()
@@ -596,20 +944,132 @@ extension SourceStore {
         return entry
     }
 
-    /// Fetches a repo's releases and returns the newest release
-    /// whose IPA's real bundle ID equals the installed app's.
-    /// Returns nil when no inspected asset confirms the match.
+    private enum WebReleaseOutcome {
+        case found(GitHubFoundUpdate)
+        /// Assets were listed and none confirmed the bundle ID.
+        case noMatch
+        /// Web endpoints failed; caller may spend an API fallback.
+        case unavailable
+    }
+
+    /// Returns the newest release whose IPA's real bundle ID
+    /// equals the installed app's. Web endpoints first (atom +
+    /// expanded_assets, no API budget); the REST releases
+    /// endpoint is a rare fallback, capped per round. Returns
+    /// nil when no inspected asset confirms the match.
     private func confirmedRelease(
         repo: GitHubRepoRef,
         app: InstalledApp,
         iconURL: String?,
-        force: Bool
+        force: Bool,
+        apiFallbacksLeft: inout Int
     ) async throws -> GitHubFoundUpdate? {
         let cacheKey = repo.fullName + "|" + app.bundleIdentifier
         if !force, let cached = githubCache.releases[cacheKey],
            Date().timeIntervalSince(cached.checkedAt) < 6 * 3600 {
             return cached.found
         }
+        switch await confirmedReleaseViaWeb(repo: repo, app: app, iconURL: iconURL, cacheKey: cacheKey) {
+        case .found(let found):
+            githubCache.releases[cacheKey] = GitHubReleaseCache(checkedAt: Date(), etag: githubCache.releases[cacheKey]?.etag, found: found)
+            saveGitHubCache()
+            return found
+        case .noMatch:
+            githubCache.releases[cacheKey] = GitHubReleaseCache(checkedAt: Date(), etag: githubCache.releases[cacheKey]?.etag, found: nil)
+            saveGitHubCache()
+            return nil
+        case .unavailable:
+            break
+        }
+        if Task.isCancelled { throw GitHubAPIError.cancelled }
+        guard apiFallbacksLeft > 0 else {
+            // Keep the last confirmed release rather than dropping
+            // a match over a transient web failure.
+            return githubCache.releases[cacheKey]?.found
+        }
+        apiFallbacksLeft -= 1
+        return try await confirmedReleaseViaAPI(repo: repo, app: app, iconURL: iconURL, cacheKey: cacheKey)
+    }
+
+    /// Web path: releases.atom (ETag-conditional) for tags, then
+    /// expanded_assets + remote IPA inspection per new tag. When
+    /// the atom's newest tag equals the cached confirmed tag, the
+    /// cached release stands without any asset fetch.
+    private func confirmedReleaseViaWeb(
+        repo: GitHubRepoRef,
+        app: InstalledApp,
+        iconURL: String?,
+        cacheKey: String
+    ) async -> WebReleaseOutcome {
+        let web = GitHubWebClient()
+        let cachedFound = githubCache.releases[cacheKey]?.found
+        guard let atom = await web.fetchAtom(repo: repo, etag: githubCache.atomETags[repo.fullName]) else {
+            return .unavailable
+        }
+        if let etag = atom.etag { githubCache.atomETags[repo.fullName] = etag }
+        if atom.notModified {
+            return cachedFound.map(WebReleaseOutcome.found) ?? .unavailable
+        }
+        guard !atom.entries.isEmpty else { return .unavailable }
+        var listedAnyAssets = false
+        for entry in atom.entries.prefix(3) {
+            if Task.isCancelled { return .unavailable }
+            if let cachedFound, cachedFound.tag == entry.tag {
+                return .found(cachedFound)
+            }
+            guard let assetURLs = await web.fetchAssetURLs(repo: repo, tag: entry.tag) else {
+                return .unavailable
+            }
+            let ipaURLs = assetURLs
+                .filter { $0.lastPathComponent.lowercased().hasSuffix(".ipa") }
+                .sorted { webAssetScore($0, app: app, repo: repo) > webAssetScore($1, app: app, repo: repo) }
+            if !ipaURLs.isEmpty { listedAnyAssets = true }
+            for assetURL in ipaURLs.prefix(4) {
+                if Task.isCancelled { return .unavailable }
+                let inspectionKey = "web|\(assetURL.absoluteString)"
+                let info: GitHubIPAInfo?
+                if let cached = githubCache.inspections[inspectionKey] {
+                    info = cached
+                } else {
+                    info = await RemoteIPAInspector.inspect(assetURL)
+                    if let info { githubCache.inspections[inspectionKey] = info }
+                }
+                guard let info, info.bundleIdentifier == app.bundleIdentifier else { continue }
+                let version = info.version ?? Self.versionFromTag(entry.tag) ?? entry.tag
+                return .found(GitHubFoundUpdate(
+                    repo: repo,
+                    version: version,
+                    build: info.build,
+                    downloadURL: assetURL.absoluteString,
+                    size: info.size,
+                    date: entry.updated,
+                    notes: entry.notes,
+                    iconURL: iconURL,
+                    tag: entry.tag
+                ))
+            }
+        }
+        return listedAnyAssets ? .noMatch : .unavailable
+    }
+
+    private func webAssetScore(_ url: URL, app: InstalledApp, repo: GitHubRepoRef) -> Int {
+        let name = CatalogApp.normalizedName(url.lastPathComponent)
+        var score = 0
+        if name.contains(CatalogApp.normalizedName(app.name)) { score += 10 }
+        if name.contains(CatalogApp.normalizedName(repo.name)) { score += 5 }
+        if let last = app.bundleIdentifier.split(separator: ".").last,
+           name.contains(CatalogApp.normalizedName(String(last))) { score += 5 }
+        return score
+    }
+
+    /// REST fallback (api.github.com), used only when the web
+    /// path is unavailable and the round's fallback budget lasts.
+    private func confirmedReleaseViaAPI(
+        repo: GitHubRepoRef,
+        app: InstalledApp,
+        iconURL: String?,
+        cacheKey: String
+    ) async throws -> GitHubFoundUpdate? {
         let client = GitHubClient()
         var components = URLComponents()
         components.scheme = "https"
@@ -655,7 +1115,8 @@ extension SourceStore {
                     size: asset.size,
                     date: release.publishedAt,
                     notes: release.body.map { String($0.prefix(500)) },
-                    iconURL: iconURL
+                    iconURL: iconURL,
+                    tag: release.tagName
                 )
                 break outer
             }
@@ -675,7 +1136,16 @@ extension SourceStore {
         return score
     }
 
-    private func searchCandidates(for app: InstalledApp) async throws -> [(repo: GitHubRepoRef, score: Int)] {
+    /// Repository search under the round budget: at most
+    /// `searchBudget` requests total across the round, spaced at
+    /// least 7s apart (unauthenticated search allows 10/min).
+    /// The bundle-ID query runs only when the name query found no
+    /// plausible candidate, halving the common cost.
+    private func searchCandidates(
+        for app: InstalledApp,
+        searchBudget: inout Int,
+        lastSearchAt: inout Date?
+    ) async throws -> [(repo: GitHubRepoRef, score: Int)] {
         let client = GitHubClient()
         var queries: [String] = []
         let name = app.name.trimmingCharacters(in: .whitespaces)
@@ -683,9 +1153,18 @@ extension SourceStore {
         queries.append(app.bundleIdentifier)
         var scored: [String: (repo: GitHubRepoRef, score: Int)] = [:]
         for (index, query) in queries.enumerated() {
-            if index > 0 {
-                try? await Task.sleep(for: .milliseconds(400))
+            if index > 0, !scored.isEmpty { break }
+            guard searchBudget > 0 else { break }
+            if let lastSearchAt {
+                let spacing: TimeInterval = GitHubTokenStore.hasToken ? 2 : 7
+                let wait = spacing - Date().timeIntervalSince(lastSearchAt)
+                if wait > 0 {
+                    try? await Task.sleep(for: .seconds(wait))
+                }
             }
+            if Task.isCancelled { throw GitHubAPIError.cancelled }
+            searchBudget -= 1
+            lastSearchAt = Date()
             var components = URLComponents()
             components.scheme = "https"
             components.host = "api.github.com"

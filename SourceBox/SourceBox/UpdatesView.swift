@@ -3,8 +3,13 @@ import SwiftUI
 /// GitHub update-channel switch on the 更新 page header's left,
 /// aligned with the layout button on the right. Green capsule when
 /// enabled, gray when disabled, with a small annotation under it.
+/// Below the annotation, the optional GitHub Token row: masked
+/// state + clear button when set, tap to edit. The token lives
+/// only in this device's Keychain.
 struct GitHubUpdateToggle: View {
     @EnvironmentObject private var store: SourceStore
+    @State private var tokenPresent = GitHubTokenStore.hasToken
+    @State private var showTokenEditor = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -36,6 +41,94 @@ struct GitHubUpdateToggle: View {
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            tokenRow
+        }
+        .sheet(isPresented: $showTokenEditor, onDismiss: {
+            tokenPresent = GitHubTokenStore.hasToken
+        }) {
+            GitHubTokenEditor()
+        }
+    }
+
+    private var tokenRow: some View {
+        HStack(spacing: 6) {
+            Button {
+                showTokenEditor = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 9, weight: .semibold))
+                    Text(tokenPresent ? "Token 已设置 ••••" : "Token 未设置（可选）")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .foregroundStyle(tokenPresent ? Color.green : Color.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color.primary.opacity(0.06), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            if tokenPresent {
+                Button("清除") {
+                    GitHubTokenStore.clear()
+                    tokenPresent = false
+                }
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.red)
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// Token editor sheet. The token is written straight to the
+/// Keychain and never displayed back (masked state only).
+struct GitHubTokenEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+    @State private var tokenPresent = GitHubTokenStore.hasToken
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("GitHub Token") {
+                    if tokenPresent {
+                        HStack {
+                            Text("当前状态")
+                            Spacer()
+                            Text("已设置 ••••")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    SecureField(tokenPresent ? "粘贴新 Token 替换" : "粘贴 Token", text: $draft)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Button("保存") {
+                        GitHubTokenStore.save(draft)
+                        tokenPresent = GitHubTokenStore.hasToken
+                        dismiss()
+                    }
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if tokenPresent {
+                        Button("清除 Token", role: .destructive) {
+                            GitHubTokenStore.clear()
+                            tokenPresent = false
+                            dismiss()
+                        }
+                    }
+                }
+                Section {
+                    Text("Token 只保存在本机钥匙串，用于提高 GitHub 请求额度（5000 次/小时）。不填也能用，只是检查速度受限。\n\n获取方式：GitHub 网页 → Settings → Developer settings → Personal access tokens，生成一个只读公开仓库的 Token 即可。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("GitHub Token")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
         }
     }
 }
@@ -240,14 +333,18 @@ struct UpdatesView: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
                     .padding(.top, 2)
+                SourceChip(text: best.sourceName, tint: best.sourceTint, compact: true)
+                    .frame(maxWidth: .infinity, minHeight: 13, alignment: .leading)
+                    .padding(.top, 2)
                 Spacer(minLength: 6)
                 Button("恢复") {
                     store.unignoreApp(entry)
                 }
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 17)
                 .padding(.vertical, 5)
+                .frame(minWidth: 80)
                 .background(Color(red: 0.88, green: 0.93, blue: 1.0), in: Capsule())
                 .buttonStyle(.plain)
                 .frame(height: 30, alignment: .leading)
@@ -354,12 +451,25 @@ struct UpdatesView: View {
                     ignoreMenu(entry)
                 }
                 .frame(maxWidth: .infinity, minHeight: 19, alignment: .leading)
-                Text("\(installed?.version ?? "?") → \(best.latest?.version ?? "?") · \(Format.bytes(best.latest?.size))\(store.isGitHubEntry(entry) ? " · GitHub" : "")")
+                Text("\(installed?.version ?? "?") → \(best.latest?.version ?? "?") · \(Format.bytes(best.latest?.size))")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
                     .padding(.top, 2)
+                HStack(spacing: 5) {
+                    SourceChip(text: best.sourceName, tint: best.sourceTint, compact: true)
+                    if store.isGitHubEntry(entry) {
+                        Text("GitHub")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color(red: 0.14, green: 0.16, blue: 0.18), in: Capsule())
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 13, alignment: .leading)
+                .padding(.top, 2)
                 if let message = store.installState(for: entry, downloads: downloads).failureMessage {
                     Text(message)
                         .font(.system(size: 10))

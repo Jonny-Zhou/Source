@@ -609,7 +609,7 @@ struct StatePillButton: View {
                 if case .preparing(let progress) = state {
                     preparingCapsule(progress: progress)
                 } else if case .queued = state {
-                    ProgressCapsuleView(progress: 0, text: "等待中", width: compact ? 64 : 76, height: capsuleHeight)
+                    ProgressCapsuleView(progress: 0, text: "等待中", width: compact ? 76 : 76, height: capsuleHeight)
                 } else if case .downloading(let progress) = state {
                     fillCapsule(progress: progress)
                 } else if case .paused(let progress) = state {
@@ -628,15 +628,17 @@ struct StatePillButton: View {
                     }
                     .font(.system(size: compact ? 13 : 15, weight: .semibold))
                     .foregroundStyle(Color.orange)
-                    .padding(.horizontal, compact ? 11 : 14)
+                    .padding(.horizontal, compact ? 15 : 14)
                     .padding(.vertical, compact ? 5 : 7)
+                    .frame(minWidth: compact ? 80 : 0)
                     .background(Color.orange.opacity(0.14), in: Capsule())
                 } else {
                     Text(state.buttonTitle)
                         .font(.system(size: compact ? 13 : 15, weight: .semibold))
                         .foregroundStyle(foreground)
-                        .padding(.horizontal, compact ? 12 : 16)
+                        .padding(.horizontal, compact ? 17 : 16)
                         .padding(.vertical, compact ? 5 : 7)
+                        .frame(minWidth: compact ? 80 : 0)
                         .background(background, in: Capsule())
                 }
             }
@@ -664,8 +666,9 @@ struct StatePillButton: View {
         }
         .font(.system(size: compact ? 13 : 15, weight: .semibold))
         .foregroundStyle(Color.red)
-        .padding(.horizontal, compact ? 11 : 14)
+        .padding(.horizontal, compact ? 15 : 14)
         .padding(.vertical, compact ? 5 : 7)
+        .frame(minWidth: compact ? 80 : 0)
         .background(Color.red.opacity(0.14), in: Capsule())
     }
 
@@ -674,7 +677,7 @@ struct StatePillButton: View {
     private func preparingCapsule(progress: Double) -> some View {
         let clamped = min(max(progress, 0), 1)
         let text = clamped > 0 ? "\(Int(clamped * 100))% · 连接中" : "连接中…"
-        return ProgressCapsuleView(progress: clamped, text: text, width: clamped > 0 ? (compact ? 100 : 122) : (compact ? 70 : 84), height: capsuleHeight)
+        return ProgressCapsuleView(progress: clamped, text: text, width: clamped > 0 ? (compact ? 104 : 122) : (compact ? 80 : 84), height: capsuleHeight)
     }
 
     /// Paused capsule: same fill, frozen, with a resume affordance.
@@ -686,7 +689,7 @@ struct StatePillButton: View {
             symbol: "play.fill",
             fillColor: Color.primary.opacity(0.62),
             filledTextColor: Color(uiColor: .systemBackground),
-            width: compact ? 64 : 76,
+            width: compact ? 76 : 76,
             height: capsuleHeight
         )
     }
@@ -704,7 +707,7 @@ struct StatePillButton: View {
             ProgressCapsuleView(
                 progress: Self.installFill(elapsed: elapsed),
                 text: "安装中… \(Format.elapsed(elapsed))",
-                width: compact ? 100 : 118,
+                width: compact ? 104 : 118,
                 height: capsuleHeight,
                 fillAnimation: .linear(duration: 1.0)
             )
@@ -724,7 +727,7 @@ struct StatePillButton: View {
         return ProgressCapsuleView(
             progress: clamped,
             text: capsuleText(clamped),
-            width: speed > 0 ? (compact ? 100 : 122) : (compact ? 64 : 76),
+            width: speed > 0 ? (compact ? 104 : 122) : (compact ? 76 : 76),
             height: capsuleHeight
         )
     }
@@ -929,24 +932,41 @@ extension View {
 
 /// Small source label on app cards: tint dot + source name in a
 /// quiet capsule, so the serving source reads at a glance without
-/// competing with the app name.
+/// competing with the app name. The compact form drops the
+/// capsule fill for the two-column grid cards, whose right
+/// column stacks name → version·size → source → button inside a
+/// fixed 104pt card: a bare 13pt label row keeps every card's
+/// button baseline identical.
 struct SourceChip: View {
     var text: String
     var tint: String?
+    var compact: Bool = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(Color(hex: tint))
-                .frame(width: 6, height: 6)
-            Text(text)
-                .font(.system(size: 11, weight: .medium))
-                .lineLimit(1)
+        if compact {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(Color(hex: tint))
+                    .frame(width: 5, height: 5)
+                Text(text)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(Color(hex: tint))
+                    .frame(width: 6, height: 6)
+                Text(text)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.primary.opacity(0.06), in: Capsule())
         }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Color.primary.opacity(0.06), in: Capsule())
     }
 }
 
