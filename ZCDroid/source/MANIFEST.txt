@@ -1,5 +1,5 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ ea91261，核心 1.0.28）
-# 共 3786 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ a7d230d，核心 1.0.29）
+# 共 3788 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
   .github/ISSUE_TEMPLATE/3-feature.yml
@@ -3786,3 +3786,5 @@
 * src/java-framework/src/husk/ArchiveResources.java
 * src/java-framework/src/husk/ExternalDocs.java
 * verify128.py
+* src/app/ZCDroid/ZCDroidSettingsView.swift
+* verify129.py

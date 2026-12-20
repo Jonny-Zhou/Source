@@ -1,8 +1,11 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
+  "contractVersion": 1,
   "displayName": "ZC Droid",
-  "latest": "1.0.28",
+  "latest": "1.0.29",
+  "minHostVersion": "2.0.0.25",
   "name": "ZC Droid",
+  "recommendedHostVersion": "2.0.0.44",
   "releaseTemplate": {
     "build": "5",
     "date": "YYYY-MM-DDTHH:mm:ss+08:00",
@@ -15,6 +18,20 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "30",
+      "contractVersion": 1,
+      "date": "2026-12-20T21:02:09+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.29/ZCDroid-1.0.29.ipa",
+      "minHostVersion": "2.0.0.25",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "更新时间：2026-12-20 20:50\n文件大小：55.3 MB（较上版 +0.1 MB）\n\n优化：\n- 启动速度：JIT 认领改为后台进行，不再挡住启动界面；识别结果缓存，同一应用重开免重复扫描；安卓运行时在等待 JIT 的同时并行预备（框架类索引/链接/原生库加载），认领一到即可直接启动应用。\n- 首帧呈现：应用首帧到达前窗口显示应用图标与名称的启动界面，不再黑屏等待；首帧一到立即淡出。\n- 类链接热路径：方法签名按原型缓存复用，大虚表覆盖查找改哈希索引，框架常用类多线程并行预热，启动期链接开销下降。\n- 启动分段计时：日志新增 boot: 分段耗时（JIT 认领/扫描/运行时就绪/首帧），黑屏时间可直接定位到段。\n- 中文字体：中文改走 iOS 系统苹方 SC（标准字重，粗体对应 Semibold），核心不打包字体文件、零体积增长；拉丁字体字重显式锁定 400。\n- 字体大小：读取宿主配置的 fontScale 并应用到 Configuration，应用文字大小随设置变化。\n- 内建设置页：核心自带安卓设置（应用管理：列表/清除数据/卸载；显示：字体大小；关于：核心版本），宿主从 ZCDroid 设置以 mode=settings 打开。\n\n修复：\n- 横屏方向反转：横屏旋转填充方向与安卓一致（ROTATION_90 为默认横屏，reverseLandscape 走 ROTATION_270，sensorLandscape 跟随设备转向），应用听到的 Display rotation 同步正确。\n- 应用互读：包管理可见性补全——已装应用列表、隐式意图查询、电视启动意图均返回全部已装安卓应用（仍不暴露 iOS 应用），应用间可互相发现并拉起（拉起走宿主切换）。\n- 旋转闪退：活动重建后新 GL 视图接管渲染（旧渲染器不再被调用），EGL 表面在帧边界按新尺寸受控重建，来回旋转不再闪退。\n- 保留 1.0.28 全部修复：微信 hook 备份头调用、文件管理框架面、视频解码与格式、ES 密度判定、画面卡住看门狗与恢复、版本兼容门，本版不改动已修复的回归点。\n\n注意：本版未经真机测试（CI 构建通过，需 ZC 真机验证）；1.0.28/1.0.27/1.0.22 回滚包保留。\n",
+      "patches": [],
+      "recommendedHostVersion": "2.0.0.44",
+      "sha256": "5f7e794ea75856b5c35a6075fa61e8a5bcb47a4b33f818ab45370fca4b3cceea",
+      "size": 55317493,
+      "version": "1.0.29"
+    },
     {
       "build": "29",
       "contractVersion": 1,
@@ -374,8 +391,5 @@
     "assetNameTemplate": "ZCDroid-{version}.ipa",
     "manifestURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/ZCDroid/core/version.json",
     "releaseTagPrefix": "zcdroid-"
-  },
-  "contractVersion": 1,
-  "minHostVersion": "2.0.0.25",
-  "recommendedHostVersion": "2.0.0.44"
+  }
 }
