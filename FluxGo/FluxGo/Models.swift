@@ -523,6 +523,7 @@ extension View {
     /// fill, no drawn ring — the material alone
     /// (Jonny 2026-12-21, settings button). Systems
     /// before liquid glass get the plain material.
+    @ViewBuilder
     func fluxPlainGlassCapsule() -> some View {
         if #available(iOS 26, *) {
             glassEffect(.regular.interactive(), in: Capsule())
