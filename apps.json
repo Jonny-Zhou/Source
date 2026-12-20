@@ -112,6 +112,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.43",
+          "buildVersion": "47",
+          "date": "2026-12-20T07:45:05Z",
+          "localizedDescription": "更新时间：2026-12-20 15:42\n\n修复：\n- 应用更新完成后立即按已安装版本重新判定更新列表，更新角标即时清零，不再需要手动刷新\n- GitHub 更新列表随已安装状态同步清理，已更新的应用不再残留\n- 安装完成后的已安装状态复扫不再被在途扫描吞掉，宿主清单滞后时也不再把已更新的应用顶回待更新",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1812509,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.42",
           "buildVersion": "46",
           "date": "2026-12-20T00:43:32Z",
@@ -852,11 +870,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.42",
-      "versionDate": "2026-12-20T00:43:32Z",
-      "versionDescription": "更新时间：2026-12-20 08:41\n\n优化：\n- Dock 位置在 1.0.41 基础上往下调约 2mm",
+      "version": "1.0.43",
+      "versionDate": "2026-12-20T07:45:05Z",
+      "versionDescription": "更新时间：2026-12-20 15:42\n\n修复：\n- 应用更新完成后立即按已安装版本重新判定更新列表，更新角标即时清零，不再需要手动刷新\n- GitHub 更新列表随已安装状态同步清理，已更新的应用不再残留\n- 安装完成后的已安装状态复扫不再被在途扫描吞掉，宿主清单滞后时也不再把已更新的应用顶回待更新",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1807187,
+      "size": 1812509,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
