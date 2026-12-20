@@ -1,5 +1,5 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 18338e8，核心 1.0.27）
-# 共 3781 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ ea91261，核心 1.0.28）
+# 共 3786 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
   .github/ISSUE_TEMPLATE/3-feature.yml
@@ -280,7 +280,7 @@
 * src/app/ZCDroid/TLUnityView.swift
   src/app/ZCDroid/TranslationLayer.swift
 * src/app/ZCDroid/ZCDroidApp.swift
-  src/app/ZCDroid/ZCDroidBridge.h
+* src/app/ZCDroid/ZCDroidBridge.h
   src/app/ZCDroid/shim/tcg/tcg-apple-jit.h
 * src/app/project.yml
   src/art-support/libartpalette-system.c
@@ -293,7 +293,7 @@
   src/ios-jit/husk-display-gl.h
   src/ios-jit/husk-display.c
   src/ios-jit/husk-display.h
-  src/ios-jit/husk-ios-jit.c
+* src/ios-jit/husk-ios-jit.c
   src/ios-jit/husk-ios-jit.h
   src/ios-jit/husk-snapshot.c
   src/ios-jit/husk-snapshot.h
@@ -774,7 +774,6 @@
   src/java-framework/gen-src/android/content/SyncResult.java
   src/java-framework/gen-src/android/content/SyncStats.java
   src/java-framework/gen-src/android/content/SyncStatusObserver.java
-  src/java-framework/gen-src/android/content/UriPermission.java
   src/java-framework/gen-src/android/content/UriRelativeFilter.java
   src/java-framework/gen-src/android/content/UriRelativeFilterGroup.java
   src/java-framework/gen-src/android/content/UriRelativeFilterGroupParcel.java
@@ -1766,7 +1765,6 @@
   src/java-framework/gen-src/android/os/PowerMonitorReadings.java
   src/java-framework/gen-src/android/os/ProfilingManager.java
   src/java-framework/gen-src/android/os/ProfilingResult.java
-  src/java-framework/gen-src/android/os/ProxyFileDescriptorCallback.java
   src/java-framework/gen-src/android/os/RecoverySystem.java
   src/java-framework/gen-src/android/os/RemoteCallback.java
   src/java-framework/gen-src/android/os/RemoteCallbackList.java
@@ -1852,7 +1850,6 @@
   src/java-framework/gen-src/android/provider/CloudMediaProviderContract.java
   src/java-framework/gen-src/android/provider/Contacts.java
   src/java-framework/gen-src/android/provider/ContactsContract.java
-  src/java-framework/gen-src/android/provider/DocumentsProvider.java
   src/java-framework/gen-src/android/provider/E2eeContactKeysManager.java
   src/java-framework/gen-src/android/provider/FontRequest.java
   src/java-framework/gen-src/android/provider/FontsContract.java
@@ -2637,7 +2634,7 @@
   src/java-framework/src/android/app/NotificationChannel.java
   src/java-framework/src/android/app/NotificationChannelGroup.java
   src/java-framework/src/android/app/NotificationManager.java
-  src/java-framework/src/android/app/PendingIntent.java
+* src/java-framework/src/android/app/PendingIntent.java
   src/java-framework/src/android/app/Person.java
   src/java-framework/src/android/app/PictureInPictureParams.java
   src/java-framework/src/android/app/ProgressDialog.java
@@ -2685,7 +2682,7 @@
 * src/java-framework/src/android/content/IIntentSender.java
   src/java-framework/src/android/content/Intent.java
   src/java-framework/src/android/content/IntentFilter.java
-  src/java-framework/src/android/content/IntentSender.java
+* src/java-framework/src/android/content/IntentSender.java
   src/java-framework/src/android/content/Loader.java
   src/java-framework/src/android/content/LocusId.java
   src/java-framework/src/android/content/OperationApplicationException.java
@@ -2693,8 +2690,8 @@
   src/java-framework/src/android/content/SharedPreferences.java
   src/java-framework/src/android/content/UriMatcher.java
   src/java-framework/src/android/content/pm/ActivityInfo.java
-  src/java-framework/src/android/content/pm/ApplicationInfo.java
-  src/java-framework/src/android/content/pm/ComponentInfo.java
+* src/java-framework/src/android/content/pm/ApplicationInfo.java
+* src/java-framework/src/android/content/pm/ComponentInfo.java
   src/java-framework/src/android/content/pm/ConfigurationInfo.java
   src/java-framework/src/android/content/pm/FeatureInfo.java
 * src/java-framework/src/android/content/pm/IPackageInstaller.java
@@ -2703,8 +2700,8 @@
   src/java-framework/src/android/content/pm/InstallSourceInfo.java
   src/java-framework/src/android/content/pm/ModuleInfo.java
   src/java-framework/src/android/content/pm/PackageInfo.java
-  src/java-framework/src/android/content/pm/PackageInstaller.java
-  src/java-framework/src/android/content/pm/PackageItemInfo.java
+* src/java-framework/src/android/content/pm/PackageInstaller.java
+* src/java-framework/src/android/content/pm/PackageItemInfo.java
 * src/java-framework/src/android/content/pm/PackageManager.java
 * src/java-framework/src/android/content/pm/PackageParser.java
   src/java-framework/src/android/content/pm/PermissionInfo.java
@@ -2713,14 +2710,14 @@
   src/java-framework/src/android/content/pm/ServiceInfo.java
   src/java-framework/src/android/content/pm/SharedLibraryInfo.java
   src/java-framework/src/android/content/pm/Signature.java
-  src/java-framework/src/android/content/pm/SigningInfo.java
+* src/java-framework/src/android/content/pm/SigningInfo.java
   src/java-framework/src/android/content/pm/VersionedPackage.java
   src/java-framework/src/android/content/res/AssetFileDescriptor.java
   src/java-framework/src/android/content/res/AssetManager.java
   src/java-framework/src/android/content/res/ColorStateList.java
 * src/java-framework/src/android/content/res/CompatibilityInfo.java
-  src/java-framework/src/android/content/res/Configuration.java
-  src/java-framework/src/android/content/res/ResTable.java
+* src/java-framework/src/android/content/res/Configuration.java
+* src/java-framework/src/android/content/res/ResTable.java
 * src/java-framework/src/android/content/res/Resources.java
 * src/java-framework/src/android/content/res/ResourcesImpl.java
 * src/java-framework/src/android/content/res/ResourcesKey.java
@@ -2908,7 +2905,7 @@
 * src/java-framework/src/android/media/AudioTrack.java
 * src/java-framework/src/android/media/MediaCodec.java
 * src/java-framework/src/android/media/MediaCodecInfo.java
-  src/java-framework/src/android/media/MediaCodecList.java
+* src/java-framework/src/android/media/MediaCodecList.java
 * src/java-framework/src/android/media/MediaDataSource.java
   src/java-framework/src/android/media/MediaFormat.java
 * src/java-framework/src/android/media/MediaPlayer.java
@@ -2990,14 +2987,14 @@
   src/java-framework/src/android/os/Parcelable.java
   src/java-framework/src/android/os/PersistableBundle.java
 * src/java-framework/src/android/os/PowerManager.java
-  src/java-framework/src/android/os/Process.java
+* src/java-framework/src/android/os/Process.java
 * src/java-framework/src/android/os/ProfilingTrigger.java
   src/java-framework/src/android/os/RemoteException.java
   src/java-framework/src/android/os/ResultReceiver.java
 * src/java-framework/src/android/os/ServiceManager.java
 * src/java-framework/src/android/os/ServiceNotFoundException.java
   src/java-framework/src/android/os/ServiceSpecificException.java
-  src/java-framework/src/android/os/StatFs.java
+* src/java-framework/src/android/os/StatFs.java
   src/java-framework/src/android/os/StrictMode.java
   src/java-framework/src/android/os/SystemClock.java
   src/java-framework/src/android/os/SystemProperties.java
@@ -3012,7 +3009,7 @@
 * src/java-framework/src/android/os/flagging/AconfigPackage.java
 * src/java-framework/src/android/os/flagging/AconfigStorageReadException.java
 * src/java-framework/src/android/os/storage/StorageManager.java
-  src/java-framework/src/android/os/storage/StorageVolume.java
+* src/java-framework/src/android/os/storage/StorageVolume.java
   src/java-framework/src/android/preference/CheckBoxPreference.java
   src/java-framework/src/android/preference/DialogPreference.java
   src/java-framework/src/android/preference/EditTextPreference.java
@@ -3027,7 +3024,7 @@
   src/java-framework/src/android/preference/PreferenceScreen.java
   src/java-framework/src/android/preference/SwitchPreference.java
   src/java-framework/src/android/preference/TwoStatePreference.java
-  src/java-framework/src/android/provider/DocumentsContract.java
+* src/java-framework/src/android/provider/DocumentsContract.java
   src/java-framework/src/android/provider/MediaStore.java
 * src/java-framework/src/android/provider/Settings.java
   src/java-framework/src/android/security/NetworkSecurityPolicy.java
@@ -3175,7 +3172,7 @@
   src/java-framework/src/android/util/AtomicFile.java
   src/java-framework/src/android/util/AttributeSet.java
   src/java-framework/src/android/util/Base64.java
-  src/java-framework/src/android/util/DisplayMetrics.java
+* src/java-framework/src/android/util/DisplayMetrics.java
   src/java-framework/src/android/util/FloatProperty.java
   src/java-framework/src/android/util/IntProperty.java
   src/java-framework/src/android/util/JsonReader.java
@@ -3384,7 +3381,7 @@
   src/java-framework/src/android/widget/NumberPicker.java
   src/java-framework/src/android/widget/OverScroller.java
   src/java-framework/src/android/widget/PopupMenu.java
-  src/java-framework/src/android/widget/PopupWindow.java
+* src/java-framework/src/android/widget/PopupWindow.java
   src/java-framework/src/android/widget/ProgressBar.java
   src/java-framework/src/android/widget/RadioButton.java
 * src/java-framework/src/android/widget/RadioGroup.java
@@ -3428,7 +3425,7 @@
   src/java-framework/src/android/window/OnBackInvokedDispatcher.java
   src/java-framework/src/android/window/SplashScreen.java
   src/java-framework/src/android/window/SplashScreenView.java
-  src/java-framework/src/husk/ApkSigner.java
+* src/java-framework/src/husk/ApkSigner.java
 * src/java-framework/src/husk/AppRunner.java
   src/java-framework/src/husk/Audio.java
   src/java-framework/src/husk/BackDispatcher.java
@@ -3443,10 +3440,10 @@
   src/java-framework/src/husk/IR.java
   src/java-framework/src/husk/InputMethods.java
   src/java-framework/src/husk/KeyStoreProvider.java
-  src/java-framework/src/husk/Manifest.java
+* src/java-framework/src/husk/Manifest.java
 * src/java-framework/src/husk/MediaCodecNative.java
 * src/java-framework/src/husk/MediaPlayerNative.java
-  src/java-framework/src/husk/MenuImpl.java
+* src/java-framework/src/husk/MenuImpl.java
 * src/java-framework/src/husk/Native.java
   src/java-framework/src/husk/PathData.java
   src/java-framework/src/husk/PhoneLayoutInflater.java
@@ -3461,7 +3458,7 @@
   src/java-framework/src/husk/StubCreator.java
   src/java-framework/src/husk/TextRuns.java
   src/java-framework/src/husk/ToolbarActionBar.java
-  src/java-framework/src/husk/ViewRoot.java
+* src/java-framework/src/husk/ViewRoot.java
   src/java-framework/src/husk/Web.java
   src/java-framework/src/javax/microedition/khronos/egl/EGL.java
   src/java-framework/src/javax/microedition/khronos/egl/EGL10.java
@@ -3539,21 +3536,21 @@
   src/translation-layer-next/husk-tl-binder.h
   src/translation-layer-next/husk-tl-bionic-cxx.c
 * src/translation-layer-next/husk-tl-bionic-io.c
-  src/translation-layer-next/husk-tl-bionic-ldbl.c
+* src/translation-layer-next/husk-tl-bionic-ldbl.c
 * src/translation-layer-next/husk-tl-bionic-ndk.c
-  src/translation-layer-next/husk-tl-bionic-net.c
+* src/translation-layer-next/husk-tl-bionic-net.c
 * src/translation-layer-next/husk-tl-bionic-pthread.c
 * src/translation-layer-next/husk-tl-bionic-str.c
 * src/translation-layer-next/husk-tl-bionic-sys.c
 * src/translation-layer-next/husk-tl-bionic.c
 * src/translation-layer-next/husk-tl-bionic.h
   src/translation-layer-next/husk-tl-cocos-text.c
-  src/translation-layer-next/husk-tl-cocos.c
-  src/translation-layer-next/husk-tl-cocos.h
+* src/translation-layer-next/husk-tl-cocos.c
+* src/translation-layer-next/husk-tl-cocos.h
   src/translation-layer-next/husk-tl-codesign-wwdr.inc
   src/translation-layer-next/husk-tl-codesign.c
   src/translation-layer-next/husk-tl-codesign.h
-  src/translation-layer-next/husk-tl-codewrite.c
+* src/translation-layer-next/husk-tl-codewrite.c
   src/translation-layer-next/husk-tl-codewrite.h
   src/translation-layer-next/husk-tl-dexindex.c
   src/translation-layer-next/husk-tl-dexindex.h
@@ -3596,7 +3593,7 @@
   src/translation-layer-next/husk-tl-flutter.h
   src/translation-layer-next/husk-tl-gameactivity.c
   src/translation-layer-next/husk-tl-gameactivity.h
-  src/translation-layer-next/husk-tl-gamemaker.c
+* src/translation-layer-next/husk-tl-gamemaker.c
   src/translation-layer-next/husk-tl-gamemaker.h
   src/translation-layer-next/husk-tl-gamepad.c
   src/translation-layer-next/husk-tl-gamepad.h
@@ -3604,8 +3601,8 @@
 * src/translation-layer-next/husk-tl-gap.h
   src/translation-layer-next/husk-tl-geode.c
   src/translation-layer-next/husk-tl-geode.h
-  src/translation-layer-next/husk-tl-godot.c
-  src/translation-layer-next/husk-tl-godot.h
+* src/translation-layer-next/husk-tl-godot.c
+* src/translation-layer-next/husk-tl-godot.h
   src/translation-layer-next/husk-tl-gtasa.c
   src/translation-layer-next/husk-tl-gtasa.h
   src/translation-layer-next/husk-tl-http.h
@@ -3641,14 +3638,14 @@
   src/translation-layer-next/husk-tl-servicemanager.h
 * src/translation-layer-next/husk-tl-unity-app.c
 * src/translation-layer-next/husk-tl-unity-app.h
-  src/translation-layer-next/husk-tl-unity.c
-  src/translation-layer-next/husk-tl-unity.h
+* src/translation-layer-next/husk-tl-unity.c
+* src/translation-layer-next/husk-tl-unity.h
   src/translation-layer-next/husk-tl-va.c
   src/translation-layer-next/husk-tl-va.h
   src/translation-layer-next/husk-tl-vulkan.h
   src/translation-layer-next/husk-tl-vulkan.m
-  src/translation-layer-next/husk-tl-xmem.c
-  src/translation-layer-next/husk-tl-xmem.h
+* src/translation-layer-next/husk-tl-xmem.c
+* src/translation-layer-next/husk-tl-xmem.h
   src/translation-layer/husk-tl-blit.c
   src/translation-layer/husk-tl-blit.h
   src/translation-layer/husk-tl-dex.c
@@ -3781,3 +3778,11 @@
 * verify125.py
 * verify126.py
 * verify127.py
+* scripts/zcdroid_version_template.json
+* src/java-framework/src/android/content/UriPermission.java
+* src/java-framework/src/android/content/pm/IPackageInstallerCallback.java
+* src/java-framework/src/android/os/ProxyFileDescriptorCallback.java
+* src/java-framework/src/android/provider/DocumentsProvider.java
+* src/java-framework/src/husk/ArchiveResources.java
+* src/java-framework/src/husk/ExternalDocs.java
+* verify128.py

@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.27",
+  "latest": "1.0.28",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,20 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "29",
+      "contractVersion": 1,
+      "date": "2026-12-20T19:43:00+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.28/ZCDroid-1.0.28.ipa",
+      "minHostVersion": "2.0.0.25",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "更新时间：2026-12-20 19:24\n\n更新：\n- 视频解码扩展：新增 AV1 硬件解码（支持的机型）、MPEG-4、Opus、FLAC、AC-3/E-AC-3 音频解码，均为硬件探针确认后才启用，不支持的机型可信报错不假装成功。\n- 文件管理类应用的框架面补齐：真实文件状态/链接/权限位、存储卷与文档提供者、包管理与安装会话、上下文菜单与弹窗行为。\n\n修复：\n- 微信启动停滞：原生方法被应用内 hook 框架接管后，备份头调用此前被静默归零导致启动期原生不干活、主线程永久等待；现备份头经交叉校验后正确跑原实现，并加环路守卫。\n- 画面卡住黑屏：呈现 drawable 池耗尽时 swap 永久阻塞；现 swap 有界等待+恢复阶梯（池重置）、帧停滞看门狗提示并可退出、关闭与切换不再被卡住的客体堵住。\n- ES 文件浏览器密度误判平板：密度守卫覆盖小窗/分屏形状，资源选桶与配置同源刷新，手机形态判定正确；电视应用不受影响。\n- 视频：seek 后花屏（参考帧未清）、预滚帧误渲染、帧提前呈现节奏抖动、音画漂移、竖拍视频旋转、倍速无效、不可解源黑屏假成功，均已修复。\n- 停滞诊断：卡死时输出全部线程状态（等待对象/所在库/帧位置），日志可直接定位。\n\n优化：\n- 核心与 ZC 版本兼容：启动配置逐字段容错解析，契约/最低版本不满足时明确提示不崩溃；更新判定数值比较，降级不误报。\n- 保留 1.0.27 加载提速与此前回归修复，本版不改动已修复的回归点。\n\n注意：本版未经真机测试（CI 构建通过，需 ZC 真机验证）；1.0.27/1.0.22 回滚包保留。",
+      "patches": [],
+      "recommendedHostVersion": "2.0.0.44",
+      "sha256": "0d559e35a4965148d6cfd3c67391b6bfc061fef2f0505939761196cf9424a971",
+      "size": 55242915,
+      "version": "1.0.28"
+    },
     {
       "build": "28",
       "date": "2026-12-20T17:20:00+08:00",
@@ -360,5 +374,8 @@
     "assetNameTemplate": "ZCDroid-{version}.ipa",
     "manifestURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/ZCDroid/core/version.json",
     "releaseTagPrefix": "zcdroid-"
-  }
+  },
+  "contractVersion": 1,
+  "minHostVersion": "2.0.0.25",
+  "recommendedHostVersion": "2.0.0.44"
 }
