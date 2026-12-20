@@ -340,20 +340,23 @@ struct SourceCard: View {
     /// Second line of the card: refresh state first, then the transient
     /// 已更新 confirmation, then failure / lock / freshness.
     private var statusLine: (text: String, color: Color) {
+        // Wallpaper opacities stepped up in 1.0.52: the
+        // 更新于 line at 0.65 washed out over photos
+        // (Jonny 20:56 CST). No-wallpaper values unchanged.
         let hasData = store.payloads[record.id] != nil || store.metadata[record.id] != nil
         if store.refreshing.contains(record.id) {
-            return (hasData ? refreshStatusText : "刷新中…", wallpaperActive ? Color.primary.opacity(0.75) : .white.opacity(0.85))
+            return (hasData ? refreshStatusText : "刷新中…", wallpaperActive ? Color.primary.opacity(0.88) : .white.opacity(0.85))
         }
         if showUpdated, let finished = store.refreshFinishedAt[record.id] {
-            return ("已更新 \(Self.timeText(finished))\(filteredSuffix)", wallpaperActive ? Color.primary.opacity(0.85) : .white.opacity(0.9))
+            return ("已更新 \(Self.timeText(finished))\(filteredSuffix)", wallpaperActive ? Color.primary.opacity(0.92) : .white.opacity(0.9))
         }
         if let error = record.lastError {
             return (hasData ? "缓存数据 · 刷新失败（\(error)）" : error, wallpaperActive ? .orange : .yellow)
         }
         if store.isStoreSource(record), store.lockedCount(for: record) > 0 {
-            return ("\(store.lockedCount(for: record)) 个软件需解锁 · \(SourceBoxDate.relative(record.lastFetchedAt))\(filteredSuffix)", wallpaperActive ? Color.primary.opacity(0.75) : .white.opacity(0.85))
+            return ("\(store.lockedCount(for: record)) 个软件需解锁 · \(SourceBoxDate.relative(record.lastFetchedAt))\(filteredSuffix)", wallpaperActive ? Color.primary.opacity(0.88) : .white.opacity(0.85))
         }
-        return ("\(SourceBoxDate.relative(record.lastFetchedAt))\(filteredSuffix)", wallpaperActive ? Color.primary.opacity(0.65) : .white.opacity(0.75))
+        return ("\(SourceBoxDate.relative(record.lastFetchedAt))\(filteredSuffix)", wallpaperActive ? Color.primary.opacity(0.85) : .white.opacity(0.75))
     }
 
     private static func timeText(_ date: Date) -> String {
@@ -401,15 +404,17 @@ struct SourceCard: View {
                             .foregroundStyle(wallpaperActive ? Color.primary : .white)
                             .lineLimit(1)
                         Text(statusLine.text)
-                            .font(.system(size: 13))
+                            .font(.system(size: 13, weight: wallpaperActive ? .semibold : .regular))
                             .foregroundStyle(statusLine.color)
+                            .wallpaperReadableText()
                             .lineLimit(1)
                         // Address line: fixed width (the full text column,
                         // capped at 340pt) so it doesn't stretch/shrink
                         // with the status line above it.
                         Text(urlLineText)
-                            .font(.system(size: 11))
-                            .foregroundStyle(wallpaperActive ? Color.primary.opacity(0.55) : .white.opacity(0.5))
+                            .font(.system(size: 11, weight: wallpaperActive ? .semibold : .regular))
+                            .foregroundStyle(wallpaperActive ? Color.primary.opacity(0.82) : .white.opacity(0.5))
+                            .wallpaperReadableText()
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .frame(maxWidth: 340, alignment: .leading)
@@ -465,7 +470,7 @@ struct SourceCard: View {
                 // never forces a scheme).
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .fill(.ultraThinMaterial)
-                    .opacity(0.30)
+                    .opacity(0.42)
                     .overlay {
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
                             .fill(tint.opacity(record.enabled ? 0.30 : 0.14))

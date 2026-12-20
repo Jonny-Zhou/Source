@@ -157,15 +157,20 @@ struct WallpaperSurfaceModifier<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             if wallpaperActive {
+                // 1.0.52: material stepped up a notch
+                // (0.30→0.42 blur, 0.26→0.33 polarity
+                // fill) so card text holds over busy
+                // photos; the wallpaper still shows
+                // clearly through.
                 shape.fill(.ultraThinMaterial)
-                    .opacity(0.30)
+                    .opacity(0.42)
                     .overlay {
                         shape.fill(colorScheme == .dark
-                                   ? Color.black.opacity(0.26)
-                                   : Color.white.opacity(0.26))
+                                   ? Color.black.opacity(0.33)
+                                   : Color.white.opacity(0.33))
                     }
                     .overlay {
-                        shape.stroke(Color.primary.opacity(0.18), lineWidth: 1)
+                        shape.stroke(Color.primary.opacity(0.22), lineWidth: 1)
                     }
             } else {
                 shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
@@ -175,23 +180,49 @@ struct WallpaperSurfaceModifier<S: Shape>: ViewModifier {
 }
 
 /// Contrast aid for bare text sitting directly on the
-/// wallpaper (page titles, empty states, hints): a soft
-/// halo in the opposite polarity of the text (system dark
+/// wallpaper (page titles, empty states, hints): a halo
+/// in the opposite polarity of the text (system dark
 /// scheme → light text with a dark halo, and the reverse
 /// in light scheme), keeping glyphs readable over busy
-/// areas of the photo. Inert with no wallpaper.
+/// areas of the photo. Two layers (1.0.52, Jonny 20:56
+/// CST: secondary text washed out over the photo): a
+/// tight strong edge plus a soft spread — the text
+/// itself is strengthened, the wallpaper is never
+/// darkened or covered. Inert with no wallpaper.
 struct WallpaperReadableTextModifier: ViewModifier {
     @Environment(\.wallpaperActive) private var wallpaperActive
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         if wallpaperActive {
-            content.shadow(color: colorScheme == .dark
-                           ? Color.black.opacity(0.55)
-                           : Color.white.opacity(0.55),
-                           radius: 3, x: 0, y: 1)
+            let halo = colorScheme == .dark ? Color.black : Color.white
+            content
+                .shadow(color: halo.opacity(0.85), radius: 1.5, x: 0, y: 0.5)
+                .shadow(color: halo.opacity(0.5), radius: 5, x: 0, y: 1)
         } else {
             content
+        }
+    }
+}
+
+/// Secondary text on cards over a wallpaper (version
+/// lines, source chips, meta rows): system secondary
+/// (~60% label) washes out over a photo (Jonny 20:56
+/// CST). With a wallpaper the text steps up to near-
+/// primary at semibold with the readable halo; with no
+/// wallpaper it is exactly `.secondary`, so the default
+/// interface Jonny confirmed stays byte-identical.
+struct WallpaperSecondaryTextModifier: ViewModifier {
+    @Environment(\.wallpaperActive) private var wallpaperActive
+
+    func body(content: Content) -> some View {
+        if wallpaperActive {
+            content
+                .foregroundStyle(Color.primary.opacity(0.85))
+                .fontWeight(.semibold)
+                .wallpaperReadableText()
+        } else {
+            content.foregroundStyle(.secondary)
         }
     }
 }
@@ -281,6 +312,14 @@ extension View {
     /// Contrast halo for bare text over the wallpaper.
     func wallpaperReadableText() -> some View {
         modifier(WallpaperReadableTextModifier())
+    }
+
+    /// Secondary text strengthened over a wallpaper;
+    /// exactly `.secondary` without one. Replaces a
+    /// plain `.foregroundStyle(.secondary)` on card
+    /// meta lines.
+    func wallpaperSecondaryText() -> some View {
+        modifier(WallpaperSecondaryTextModifier())
     }
 
     /// Hides the system scroll edge fade while a wallpaper is

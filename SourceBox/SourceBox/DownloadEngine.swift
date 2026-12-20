@@ -13,6 +13,10 @@ enum DispatchState: String, Codable, Sendable {
     case notDispatched
     case dispatching
     case waitingResult
+    /// Download kept; the host hand-off could not open
+    /// from the background and retries automatically
+    /// when the box returns to the foreground (1.0.52).
+    case deferred
     case succeeded
     case failed
 }
@@ -34,6 +38,11 @@ struct DownloadJob: Codable, Identifiable, Sendable {
     /// builds still decode.
     var dispatchStartedAt: Date?
     var zeusRequestID: UUID?
+    /// Foreground hand-off attempts that failed to open
+    /// the host link. Background deferrals don't count;
+    /// after the coordinator's cap the job fails for
+    /// real. Optional so older jobs still decode.
+    var handoffAttempts: Int?
     var createdAt: Date
     var finishedAt: Date?
     /// Index into the mirror candidate list chosen by the speed probe.
@@ -771,16 +780,37 @@ final class DownloadEngine: NSObject, ObservableObject {
 
     func updateDispatch(_ jobID: UUID, state: DispatchState, message: String?, zeusRequestID: UUID? = nil) {
         update(jobID) {
-            if state == .dispatching, $0.dispatchState != .dispatching, $0.dispatchState != .waitingResult {
+            if state == .dispatching || state == .deferred,
+               $0.dispatchState != .dispatching, $0.dispatchState != .waitingResult, $0.dispatchState != .deferred {
                 $0.dispatchStartedAt = Date()
             }
             $0.dispatchState = state
             $0.dispatchMessage = message
             if let zeusRequestID { $0.zeusRequestID = zeusRequestID }
+            if state == .waitingResult || state == .succeeded {
+                $0.handoffAttempts = nil
+            }
         }
         if state == .succeeded, let job = jobs.first(where: { $0.id == jobID }) {
             removeSiblings(of: job)
         }
+        saveJobs()
+    }
+
+    /// Counts one foreground hand-off attempt that failed
+    /// to open the host; returns the running total.
+    func noteHandoffAttempt(_ jobID: UUID) -> Int {
+        var total = 0
+        update(jobID) {
+            total = ($0.handoffAttempts ?? 0) + 1
+            $0.handoffAttempts = total
+        }
+        saveJobs()
+        return total
+    }
+
+    func resetHandoffAttempts(_ jobID: UUID) {
+        update(jobID) { $0.handoffAttempts = nil }
         saveJobs()
     }
 
@@ -839,14 +869,14 @@ final class DownloadEngine: NSObject, ObservableObject {
         if let version, let exact = jobs.first(where: {
             $0.bundleIdentifier == bundleID && $0.version == version
                 && $0.state == .completed
-                && ($0.dispatchState == .dispatching || $0.dispatchState == .waitingResult)
+                && ($0.dispatchState == .dispatching || $0.dispatchState == .waitingResult || $0.dispatchState == .deferred)
         }) {
             return exact
         }
         return jobs.first(where: {
             $0.bundleIdentifier == bundleID
                 && $0.state == .completed
-                && ($0.dispatchState == .dispatching || $0.dispatchState == .waitingResult)
+                && ($0.dispatchState == .dispatching || $0.dispatchState == .waitingResult || $0.dispatchState == .deferred)
         })
     }
 

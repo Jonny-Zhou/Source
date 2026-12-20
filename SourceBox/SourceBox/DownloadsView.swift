@@ -460,6 +460,7 @@ struct DownloadsView: View {
             case .succeeded: return ("已安装", .green)
             case .waitingResult: return (job.selfUpdate ? "等待宿主更新" : "等待确认", .orange)
             case .dispatching: return ("发送中", .orange)
+            case .deferred: return ("等待安装", .orange)
             case .failed: return ("安装失败", .red)
             case .notDispatched: return ("待发送", .secondary)
             }
@@ -509,13 +510,24 @@ final class DispatchCoordinator {
     /// quits the guest.
     private var runningRetries: [UUID: Int] = [:]
     private let maxRunningRetries = 3
+    /// Jobs with a hand-off currently running; foreground
+    /// retries and completion callbacks must not overlap.
+    private var inFlight: Set<UUID> = []
+    /// Foreground opens that may fail before the hand-off
+    /// is declared a real failure. Background deferrals
+    /// never count against this.
+    private let maxHandoffAttempts = 3
 
     func dispatch(job: DownloadJob, store: SourceStore, downloads: DownloadEngine) async {
         runningRetries[job.id] = 0
+        downloads.resetHandoffAttempts(job.id)
         await dispatchOnce(job: job, store: store, downloads: downloads)
     }
 
     private func dispatchOnce(job: DownloadJob, store: SourceStore, downloads: DownloadEngine) async {
+        guard !inFlight.contains(job.id) else { return }
+        inFlight.insert(job.id)
+        defer { inFlight.remove(job.id) }
         if job.selfUpdate {
             await dispatchSelfOnce(job: job, store: store, downloads: downloads)
             return
@@ -556,9 +568,89 @@ final class DispatchCoordinator {
             store.recordDispatch(bundleID: store.realBID(forSourceBID: job.bundleIdentifier), version: job.version, build: job.build, container: container.displayName, succeeded: true)
         case .shared:
             downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
+        case .deferred(let message, let zeusRequestID, _):
+            handleDeferred(job: job, message: message, zeusRequestID: zeusRequestID, downloads: downloads)
         case .failed(let message):
             downloads.updateDispatch(job.id, state: .failed, message: message)
         }
+    }
+
+    /// A hand-off that could not open the host: keep the
+    /// download and retry on the next foreground. Only
+    /// repeated foreground failures become a real error.
+    private func handleDeferred(job: DownloadJob, message: String, zeusRequestID: UUID?, downloads: DownloadEngine) {
+        if ContainerBridge.shared.appIsActive {
+            let attempts = downloads.noteHandoffAttempt(job.id)
+            if attempts >= maxHandoffAttempts {
+                let hostName = ContainerBridge.shared.hostDisplayName
+                downloads.updateDispatch(job.id, state: .failed, message: "无法打开 \(hostName)，请确认容器可打开后点发送安装重试")
+                return
+            }
+        }
+        downloads.updateDispatch(job.id, state: .deferred, message: message, zeusRequestID: zeusRequestID)
+    }
+
+    /// Foreground retry for deferred hand-offs (and jobs
+    /// older builds failed with a background open). Runs
+    /// from checkPendingResults, which fires on every
+    /// return to the foreground and at launch.
+    func retryDeferred(store: SourceStore, downloads: DownloadEngine) {
+        guard ContainerBridge.shared.appIsActive else { return }
+        let candidates = downloads.jobs.filter { job in
+            guard job.state == .completed, !inFlight.contains(job.id) else { return false }
+            if job.dispatchState == .deferred { return true }
+            // Heal jobs failed by ≤1.0.51 background opens.
+            // The attempt-cap failure (…点发送安装重试） is
+            // excluded: it already exhausted foreground
+            // retries and waits for a manual tap.
+            if job.dispatchState == .failed, let message = job.dispatchMessage,
+               message.hasPrefix("无法打开") || message.hasPrefix("未能把更新交给"),
+               !message.contains("点发送安装重试"),
+               FileManager.default.fileExists(atPath: downloads.finalFileURL(job).path) {
+                return true
+            }
+            return false
+        }
+        guard !candidates.isEmpty else { return }
+        Task { @MainActor in
+            // Let the first frame land before a hand-off
+            // switches away to the host.
+            try? await Task.sleep(for: .seconds(1))
+            guard ContainerBridge.shared.appIsActive else { return }
+            for job in candidates {
+                guard let current = downloads.jobs.first(where: { $0.id == job.id }),
+                      current.state == .completed,
+                      current.dispatchState == .deferred || current.dispatchState == .failed else { continue }
+                await retryOne(job: current, store: store, downloads: downloads)
+            }
+        }
+    }
+
+    private func retryOne(job: DownloadJob, store: SourceStore, downloads: DownloadEngine) async {
+        if job.dispatchState == .failed {
+            downloads.resetHandoffAttempts(job.id)
+        }
+        // A deferred Zeus hand-off already wrote its
+        // request: re-open that same request instead of
+        // writing a duplicate.
+        if let requestID = job.zeusRequestID {
+            if ContainerBridge.shared.zeusResult(requestID: requestID) != nil {
+                downloads.updateDispatch(job.id, state: .waitingResult, message: "已发送到 zContainer，等待安装确认", zeusRequestID: requestID)
+                checkPendingResults(store: store, downloads: downloads)
+                return
+            }
+            if ContainerBridge.shared.zeusRequestPending(requestID: requestID) {
+                downloads.updateDispatch(job.id, state: .dispatching, message: "正在发送到容器…")
+                if await ContainerBridge.shared.reopenZeusRequest(requestID: requestID) {
+                    downloads.updateDispatch(job.id, state: .waitingResult, message: "已发送到 zContainer，等待安装确认", zeusRequestID: requestID)
+                    startPolling(store: store, downloads: downloads)
+                } else {
+                    handleDeferred(job: job, message: ContainerBridge.deferredMessage, zeusRequestID: requestID, downloads: downloads)
+                }
+                return
+            }
+        }
+        await dispatchOnce(job: job, store: store, downloads: downloads)
     }
 
     /// Self-update: hand the downloaded IPA to the host. zContainer
@@ -594,6 +686,8 @@ final class DispatchCoordinator {
                 : "已交给 LiveContainer 更新盒子：更新完成后从 LiveContainer 重新打开盒子"
             downloads.updateDispatch(job.id, state: .waitingResult, message: message)
             startPolling(store: store, downloads: downloads)
+        case .deferred(let message, let zeusRequestID, _):
+            handleDeferred(job: job, message: message, zeusRequestID: zeusRequestID, downloads: downloads)
         case .failed(let message):
             downloads.updateDispatch(job.id, state: .failed, message: message)
         default:
@@ -637,6 +731,8 @@ final class DispatchCoordinator {
             }
         case .shared:
             downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
+        case .deferred(let message, let zeusRequestID, _):
+            handleDeferred(job: job, message: message, zeusRequestID: zeusRequestID, downloads: downloads)
         case .failed(let message):
             downloads.updateDispatch(job.id, state: .failed, message: message)
         }
@@ -665,6 +761,9 @@ final class DispatchCoordinator {
     }
 
     func checkPendingResults(store: SourceStore, downloads: DownloadEngine) {
+        // Every foreground return (and launch) also
+        // retries hand-offs deferred in the background.
+        retryDeferred(store: store, downloads: downloads)
         var anyPending = false
         for job in downloads.jobs where job.dispatchState == .waitingResult {
             // Self-update reconciliation: after the host swaps the bundle

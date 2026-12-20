@@ -39,6 +39,17 @@ enum DispatchOutcome: Sendable {
     /// alert), so the message names the picker step.
     case handedToHost(container: ContainerKind, classicHostUI: Bool, stagedFileName: String?, realBundleID: String?)
     case shared
+    /// The hand-off could not reach the host right now —
+    /// opening the host link failed, which is guaranteed
+    /// when a background download completes while the box
+    /// is not in the foreground (Jonny 20:54 CST: update
+    /// in background → 「无法打开 zContainer」安装失败）.
+    /// Not a failure: the download is kept and the
+    /// coordinator retries the hand-off when the box
+    /// returns to the foreground. A Zeus request already
+    /// written carries its ID so the retry re-opens the
+    /// same request instead of duplicating it.
+    case deferred(message: String, zeusRequestID: UUID?, realBundleID: String?)
     case failed(String)
 
     var realBundleID: String? {
@@ -46,6 +57,7 @@ enum DispatchOutcome: Sendable {
         case .sentToZeus(_, let real): return real
         case .openedDeepLink(_, let real): return real
         case .handedToHost(_, _, _, let real): return real
+        case .deferred(_, _, let real): return real
         case .shared, .failed: return nil
         }
     }
@@ -60,6 +72,7 @@ enum DispatchOutcome: Sendable {
             }
             return "已发送到 \(c.displayName) 安装，等待确认"
         case .shared: return "已通过分享发送"
+        case .deferred(let m, _, _): return m
         case .failed(let m): return m
         }
     }
@@ -794,7 +807,11 @@ final class ContainerBridge {
                 log.add("channel C staging failed (sandbox?)")
             }
             log.write()
-            return .failed("未能把安装包交给 LiveContainer，请重试")
+            // Every channel ends at a host-link open; when
+            // none landed the hand-off defers to the next
+            // foreground instead of failing outright (the
+            // coordinator caps active-state retries).
+            return .deferred(message: Self.deferredMessage, zeusRequestID: nil, realBundleID: realBundleID)
         }
 
         // Classic: stage, persist the waiting state, then
@@ -819,9 +836,12 @@ final class ContainerBridge {
         let opened = await UIApplication.shared.open(url)
         log.add("classic switch open=\(opened)")
         log.write()
+        // The staged IPA persists (24h sweep), so a failed
+        // switch defers: the foreground retry re-opens the
+        // switch link against the same staged file.
         return opened
             ? .handedToHost(container: .liveContainer, classicHostUI: true, stagedFileName: staged.fileName, realBundleID: realBundleID)
-            : .failed("无法打开 LiveContainer，请确认 LiveContainer 可打开后重试")
+            : .deferred(message: Self.deferredMessage, zeusRequestID: nil, realBundleID: realBundleID)
     }
 
     /// Opens `<scheme>://install?url=<urlString>` on the host.
@@ -832,6 +852,10 @@ final class ContainerBridge {
     /// Returns nil when the link could not be built or opened,
     /// so the caller can fall to the next channel.
     private func openInstallLink(urlString: String, host: HostInfo, log: InstallLog, realBundleID: String?) async -> DispatchOutcome? {
+        guard appIsActive else {
+            log.add("install link skipped: app not active")
+            return nil
+        }
         var components = URLComponents()
         components.scheme = host.scheme
         components.host = "install"
@@ -1013,9 +1037,17 @@ final class ContainerBridge {
             try? fm.removeItem(at: staging)
             return nil
         }
-        guard let url = URL(string: "zcontainer://zeus-request?id=\(requestID.uuidString)") else { return nil }
+        // The request is durably written. Opening the host
+        // link from the background cannot succeed, so a
+        // background completion defers: the coordinator
+        // re-opens this same request on foreground.
+        guard appIsActive, let url = URL(string: "zcontainer://zeus-request?id=\(requestID.uuidString)") else {
+            return .deferred(message: Self.deferredMessage, zeusRequestID: requestID, realBundleID: realBundleID ?? bundleID)
+        }
         let opened = await UIApplication.shared.open(url)
-        return opened ? .sentToZeus(requestID: requestID, realBundleID: realBundleID ?? bundleID) : nil
+        return opened
+            ? .sentToZeus(requestID: requestID, realBundleID: realBundleID ?? bundleID)
+            : .deferred(message: Self.deferredMessage, zeusRequestID: requestID, realBundleID: realBundleID ?? bundleID)
     }
 
     // MARK: Host device info (UDID auto-fetch)
@@ -1143,6 +1175,38 @@ final class ContainerBridge {
             }
         }
         return hostPredatesDeviceInfo() ? .hostTooOld(hostVersion: hostVersion()) : .unavailable
+    }
+
+    /// Whether this process may open host links right now.
+    /// `UIApplication.open` from the background always
+    /// fails, so hand-offs attempted there defer instead
+    /// of failing (background downloads complete while
+    /// the box is minimized inside the container).
+    var appIsActive: Bool {
+        UIApplication.shared.applicationState == .active
+    }
+
+    /// Message shown while a hand-off waits for the box to
+    /// return to the foreground.
+    static let deferredMessage = "已下载，回到盒子后继续安装"
+
+    /// Whether a Zeus request directory is still waiting
+    /// for the host (written but the open never landed).
+    func zeusRequestPending(requestID: UUID) -> Bool {
+        guard let root = zeusGroupRoot() else { return false }
+        let dir = root
+            .appending(path: "Zeus", directoryHint: .isDirectory)
+            .appending(path: "Requests", directoryHint: .isDirectory)
+            .appending(path: requestID.uuidString, directoryHint: .isDirectory)
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    /// Re-opens the host link for an already-written Zeus
+    /// request (foreground retry of a deferred hand-off).
+    func reopenZeusRequest(requestID: UUID) async -> Bool {
+        guard appIsActive, let url = URL(string: "zcontainer://zeus-request?id=\(requestID.uuidString)") else { return false }
+        return await UIApplication.shared.open(url)
     }
 
     func zeusResult(requestID: UUID) -> ZeusResultPayload? {
@@ -1332,6 +1396,12 @@ final class ContainerBridge {
     }
 
     private func dispatchViaLocalServer(fileURL: URL, container: ContainerKind, realBundleID: String?) async -> DispatchOutcome {
+        // The deep link cannot open from the background;
+        // defer without starting the server (the foreground
+        // retry starts it then).
+        guard appIsActive else {
+            return .deferred(message: Self.deferredMessage, zeusRequestID: nil, realBundleID: realBundleID)
+        }
         let server = LocalFileServer(fileURL: fileURL)
         localServer = server
         do {
@@ -1345,7 +1415,7 @@ final class ContainerBridge {
             let opened = await UIApplication.shared.open(url)
             if !opened {
                 server.stop()
-                return .failed("无法打开 \(container.displayName)")
+                return .deferred(message: Self.deferredMessage, zeusRequestID: nil, realBundleID: realBundleID)
             }
             // Keep serving until the container fetched the file or timeout.
             Task { @MainActor in

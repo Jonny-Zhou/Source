@@ -394,7 +394,7 @@ struct UpdatesView: View {
                         .lineLimit(1)
                     Text("\(installed?.version ?? "?") → \(best.latest?.version ?? "?") · \(Format.bytes(best.latest?.size))")
                         .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
+                        .wallpaperSecondaryText()
                         .lineLimit(1)
                     HStack(spacing: 6) {
                         SourceChip(text: best.sourceName, tint: best.sourceTint)
@@ -426,7 +426,7 @@ struct UpdatesView: View {
             if let notes = best.latest?.localizedDescription, !notes.isEmpty {
                 Text(notes)
                     .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                    .wallpaperSecondaryText()
                     .lineLimit(2)
             }
         }
@@ -458,7 +458,7 @@ struct UpdatesView: View {
                 .frame(maxWidth: .infinity, minHeight: 19, alignment: .leading)
                 Text("\(installed?.version ?? "?") → \(best.latest?.version ?? "?") · \(Format.bytes(best.latest?.size))")
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .wallpaperSecondaryText()
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
                     .padding(.top, 2)

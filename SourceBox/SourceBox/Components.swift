@@ -583,6 +583,7 @@ struct SourceIconView: View {
 // MARK: - Buttons
 
 struct StatePillButton: View {
+    @Environment(\.wallpaperActive) private var wallpaperActive
     var state: AppInstallState
     var speed: Double = 0
     /// Compact sizing for the two-column grid cards, whose right
@@ -747,13 +748,17 @@ struct StatePillButton: View {
     }
 
     private var foreground: Color {
-        state.isActionable ? Color(red: 0.0, green: 0.45, blue: 0.95) : Color.secondary
+        // The resting 已安装 capsule: secondary gray on a
+        // 0.14 fill vanished over wallpaper photos
+        // (1.0.52) — near-primary text on a stronger
+        // fill there; identical without a wallpaper.
+        if state.isActionable { return Color(red: 0.0, green: 0.45, blue: 0.95) }
+        return wallpaperActive ? Color.primary.opacity(0.85) : Color.secondary
     }
 
     private var background: Color {
-        state.isActionable
-            ? Color(red: 0.88, green: 0.93, blue: 1.0)
-            : Color.gray.opacity(0.14)
+        if state.isActionable { return Color(red: 0.88, green: 0.93, blue: 1.0) }
+        return wallpaperActive ? Color.primary.opacity(0.20) : Color.gray.opacity(0.14)
     }
 }
 
@@ -990,18 +995,22 @@ struct AppCardStyle: ViewModifier {
         content
             .background {
                 if wallpaperActive {
+                    // 1.0.52: same material step-up as
+                    // WallpaperSurfaceModifier — card text
+                    // holds over busy photos, wallpaper
+                    // still shows through.
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(.ultraThinMaterial)
-                        .opacity(0.30)
+                        .opacity(0.42)
                         .overlay {
                             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                                 .fill(colorScheme == .dark
-                                      ? Color.black.opacity(0.26)
-                                      : Color.white.opacity(0.26))
+                                      ? Color.black.opacity(0.33)
+                                      : Color.white.opacity(0.33))
                         }
                         .overlay {
                             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
+                                .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
                         }
                         .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
                 } else {
@@ -1045,7 +1054,7 @@ struct SourceChip: View {
                     .font(.system(size: 10.5, weight: .medium))
                     .lineLimit(1)
             }
-            .foregroundStyle(.secondary)
+            .wallpaperSecondaryText()
         } else {
             HStack(spacing: 4) {
                 Circle()
@@ -1055,7 +1064,7 @@ struct SourceChip: View {
                     .font(.system(size: 11, weight: .medium))
                     .lineLimit(1)
             }
-            .foregroundStyle(.secondary)
+            .wallpaperSecondaryText()
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(Color.primary.opacity(0.06), in: Capsule())

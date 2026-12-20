@@ -354,7 +354,7 @@ struct CatalogRow: View {
                     .lineLimit(1)
                 Text(versionLine)
                     .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .wallpaperSecondaryText()
                     .lineLimit(1)
                 SourceChip(text: entry.sourceSummary, tint: entry.bestEntry.sourceTint)
                 if let message = store.installState(for: entry, downloads: downloads).failureMessage {
@@ -475,7 +475,7 @@ struct CatalogGridCell: View {
                     .frame(maxWidth: .infinity, minHeight: 19, alignment: .leading)
                 Text(versionLine)
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .wallpaperSecondaryText()
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
                     .padding(.top, 2)
@@ -691,7 +691,7 @@ struct AppDetailView: View {
                 if let latest = selected.latest {
                     Text("\(latest.version) · \(Format.bytes(latest.size))")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .wallpaperSecondaryText()
                 }
             }
             Spacer()
@@ -773,7 +773,7 @@ struct AppDetailView: View {
                 Text([version.parsedDate.map { SourceBoxDate.relative($0).replacingOccurrences(of: "更新于 ", with: "") },
                       Format.bytes(version.size)].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .wallpaperSecondaryText()
             }
             Spacer()
             if version.isDownloadable {
