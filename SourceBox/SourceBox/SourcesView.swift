@@ -124,7 +124,7 @@ struct SourcesView: View {
                 AddSourceSheet()
             }
             .photosPicker(isPresented: $showWallpaperPicker, selection: $wallpaperItem, matching: .images)
-            .onChange(of: wallpaperItem) { _, item in
+            .onChange(of: wallpaperItem) { item in
                 guard let item else { return }
                 Task { @MainActor in
                     if let data = try? await item.loadTransferable(type: Data.self) {
@@ -255,7 +255,7 @@ struct SourcesView: View {
     // MARK: Edit mode (native List reorder)
 
     private func toggleEditMode() {
-        withAnimation(.snappy(duration: 0.25)) {
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
             if editMode == .active {
                 // Exit saves the order.
                 store.applySourceOrder(draftOrder)
@@ -929,7 +929,7 @@ struct SourceAppsView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 97)
         }
-        .onChange(of: sortRaw) { _, _ in revealLimit = 240 }
+        .onChange(of: sortRaw) { _ in revealLimit = 240 }
         .task(id: store.catalogGeneration) {
             IconCache.shared.prefetch(store.sourceEntriesOrFallback(sourceID, sort: sort).prefix(240).compactMap { $0.app.iconURL })
         }

@@ -165,9 +165,9 @@ struct AppsView: View {
             }
             .animation(.easeInOut(duration: 0.2), value: selecting)
             .animation(.easeInOut(duration: 0.2), value: batchToast)
-            .onChange(of: searchText) { _, _ in revealLimit = 240 }
-            .onChange(of: selectedSourceID) { _, _ in revealLimit = 240 }
-            .onChange(of: sortRaw) { _, _ in revealLimit = 240 }
+            .onChange(of: searchText) { _ in revealLimit = 240 }
+            .onChange(of: selectedSourceID) { _ in revealLimit = 240 }
+            .onChange(of: sortRaw) { _ in revealLimit = 240 }
             .task(id: filterKey) {
                 await recomputeFiltered()
             }

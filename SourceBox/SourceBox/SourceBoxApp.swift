@@ -61,7 +61,7 @@ struct SourceBoxApp: App {
                     }
                     DispatchCoordinator.shared.checkPendingResults(store: store, downloads: downloads)
                 }
-                .onChange(of: scenePhase) { _, phase in
+                .onChange(of: scenePhase) { phase in
                     phaseMirror = phase
                     if phase == .background {
                         // Scene-level backgrounding is the signal

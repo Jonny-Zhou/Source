@@ -87,7 +87,7 @@ struct RootView: View {
             // throttle inside).
             store.autoRefreshIfNeeded()
         }
-        .onChange(of: tab) { _, newTab in
+        .onChange(of: tab) { newTab in
             // Page-switch bookkeeping runs after the 0.25s
             // crossfade so the fade itself never contends with
             // scan/refresh work on the main thread (60fps feel).
@@ -105,13 +105,13 @@ struct RootView: View {
                 }
             }
         }
-        .onChange(of: pendingTab) { _, pending in
+        .onChange(of: pendingTab) { pending in
             if let pending {
                 tab = pending
                 pendingTab = nil
             }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase) { phase in
             guard phase == .active else { return }
             // Force the active page visible again on the next runloop and
             // rebuild the glass dock: covers a crossfade left at opacity 0
@@ -336,7 +336,7 @@ struct TabRetapScrollModifier: ViewModifier {
                         }
                 }
             }
-            .onChange(of: retapCount) { _, _ in
+            .onChange(of: retapCount) { _ in
                 guard enabled else { return }
                 if isAtTop {
                     onPopToRoot()

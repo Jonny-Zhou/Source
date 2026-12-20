@@ -44,7 +44,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee xcodebuild.log | tail -n 60
 
@@ -112,7 +112,7 @@ jobs:
           [ "$BID" = "com.jonny.sourcebox" ] || { echo "::error::Unexpected bundle ID $BID"; exit 1; }
           MINOS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
           echo "MinimumOSVersion=$MINOS"
-          [ "$MINOS" = "17.0" ] || { echo "::error::MinimumOSVersion is $MINOS, expected 17.0 (iOS 17 floor, Jonny 2026-12-20)"; exit 1; }
+          [ "$MINOS" = "16.0" ] || { echo "::error::MinimumOSVersion is $MINOS, expected 16.0 (iOS 17 floor, Jonny 2026-12-20)"; exit 1; }
           EXT=$(find "$APP/PlugIns" -maxdepth 1 -name "*.appex" | head -1)
           [ -n "$EXT" ] || { echo "::error::Share extension missing from bundle"; exit 1; }
           EXT_BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$EXT/Info.plist")
@@ -123,7 +123,7 @@ jobs:
           [ "$EXT_BID" = "com.jonny.sourcebox.ShareExtension" ] || { echo "::error::Unexpected extension bundle ID $EXT_BID"; exit 1; }
           [ "$EXT_VER" = "$VERSION" ] || { echo "::error::Extension version $EXT_VER != app $VERSION"; exit 1; }
           [ "$EXT_BUILD" = "$BUILD" ] || { echo "::error::Extension build $EXT_BUILD != app $BUILD"; exit 1; }
-          [ "$EXT_MINOS" = "17.0" ] || { echo "::error::Extension MinimumOSVersion is $EXT_MINOS, expected 17.0"; exit 1; }
+          [ "$EXT_MINOS" = "16.0" ] || { echo "::error::Extension MinimumOSVersion is $EXT_MINOS, expected 16.0"; exit 1; }
           DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
           [ "$DISPLAY_NAME" = "SourceBox" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }
@@ -256,7 +256,7 @@ jobs:
               "localizedDescription": desc,
               "downloadURL": url,
               "size": size,
-              "minOSVersion": "17.0",
+              "minOSVersion": "16.0",
               "appPermissions": permissions,
           }
 

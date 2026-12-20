@@ -174,7 +174,7 @@ struct DownloadsView: View {
                 }
             }
             .onAppear { checkClipboard() }
-            .onChange(of: scenePhase) { _, phase in
+            .onChange(of: scenePhase) { phase in
                 if phase == .active { checkClipboard() }
             }
         }

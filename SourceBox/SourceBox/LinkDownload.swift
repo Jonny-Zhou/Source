@@ -534,7 +534,7 @@ struct LinkDownloadSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .font(.system(.body, design: .monospaced))
-                        .onChange(of: text) { _, _ in errorText = nil }
+                        .onChange(of: text) { _ in errorText = nil }
                     Button {
                         if let pasted = UIPasteboard.general.string {
                             text = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
