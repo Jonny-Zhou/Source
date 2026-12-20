@@ -77,12 +77,15 @@ struct AppsView: View {
                         // 1.0.66: multi-select is a plain circle
                         // symbol on the title line's far right —
                         // regular stroke, no glass/border backing
-                        // (Jonny 07:44 CST, preview v2 A). Filled
-                        // check while selecting. The 42pt frame is
-                        // the tap target; the 20pt glyph sits 2pt
-                        // low so its bottom edge aligns with the
-                        // title glyphs' bottom (38pt text descender
-                        // space ≈ 9pt below the baseline).
+                        // (Jonny 07:44–07:46 CST, preview v3).
+                        // Hollow circle unselected; selecting turns
+                        // it into a solid circle with a check
+                        // (checkmark.circle.fill in primary: white
+                        // disc, dark check in dark mode). The 42pt
+                        // frame is the tap target; the 19pt glyph
+                        // sits 2.5pt low so its bottom edge aligns
+                        // with the title glyphs' bottom (38pt text
+                        // descender space ≈ 9pt below baseline).
                         Button {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 selecting.toggle()
@@ -90,11 +93,11 @@ struct AppsView: View {
                             }
                         } label: {
                             Image(systemName: selecting ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 20, weight: .regular))
+                                .font(.system(size: 19, weight: .regular))
                                 .foregroundStyle(.primary)
                                 .wallpaperReadableText()
                                 .frame(width: 42, height: 42)
-                                .offset(y: 2)
+                                .offset(y: 2.5)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
