@@ -1,0 +1,294 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		000000000000000000000101 /* EraseGoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000001 /* EraseGoApp.swift */; };
+		000000000000000000000102 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000002 /* Models.swift */; };
+		000000000000000000000103 /* PixelImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000003 /* PixelImage.swift */; };
+		000000000000000000000104 /* Inpaint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000004 /* Inpaint.swift */; };
+		000000000000000000000105 /* Segmentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000005 /* Segmentation.swift */; };
+		000000000000000000000106 /* PhotoIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000006 /* PhotoIO.swift */; };
+		000000000000000000000107 /* EditorModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000007 /* EditorModel.swift */; };
+		000000000000000000000108 /* CanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000008 /* CanvasView.swift */; };
+		000000000000000000000109 /* EditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000009 /* EditorView.swift */; };
+		00000000000000000000010A /* ExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000A /* ExportView.swift */; };
+		00000000000000000000010B /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000B /* HomeView.swift */; };
+		000000000000000000000150 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000050 /* Assets.xcassets */; };
+		000000000000000000000151 /* MIGAN512.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000054 /* MIGAN512.mlpackage */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000001 /* EraseGoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EraseGoApp.swift; sourceTree = "<group>"; };
+		000000000000000000000002 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		000000000000000000000003 /* PixelImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelImage.swift; sourceTree = "<group>"; };
+		000000000000000000000004 /* Inpaint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inpaint.swift; sourceTree = "<group>"; };
+		000000000000000000000005 /* Segmentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Segmentation.swift; sourceTree = "<group>"; };
+		000000000000000000000006 /* PhotoIO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoIO.swift; sourceTree = "<group>"; };
+		000000000000000000000007 /* EditorModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorModel.swift; sourceTree = "<group>"; };
+		000000000000000000000008 /* CanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasView.swift; sourceTree = "<group>"; };
+		000000000000000000000009 /* EditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorView.swift; sourceTree = "<group>"; };
+		00000000000000000000000A /* ExportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportView.swift; sourceTree = "<group>"; };
+		00000000000000000000000B /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		000000000000000000000050 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		000000000000000000000051 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		000000000000000000000054 /* MIGAN512.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder; path = MIGAN512.mlpackage; sourceTree = "<group>"; };
+		000000000000000000000053 /* EraseGo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EraseGo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		000000000000000000000060 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000000000061 = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000062 /* EraseGo */,
+				000000000000000000000063 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000000000062 /* EraseGo */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000001 /* EraseGoApp.swift */,
+				000000000000000000000002 /* Models.swift */,
+				000000000000000000000003 /* PixelImage.swift */,
+				000000000000000000000004 /* Inpaint.swift */,
+				000000000000000000000005 /* Segmentation.swift */,
+				000000000000000000000006 /* PhotoIO.swift */,
+				000000000000000000000007 /* EditorModel.swift */,
+				000000000000000000000008 /* CanvasView.swift */,
+				000000000000000000000009 /* EditorView.swift */,
+				00000000000000000000000A /* ExportView.swift */,
+				00000000000000000000000B /* HomeView.swift */,
+				000000000000000000000050 /* Assets.xcassets */,
+				000000000000000000000054 /* MIGAN512.mlpackage */,
+				000000000000000000000051 /* Info.plist */,
+			);
+			path = EraseGo;
+			sourceTree = "<group>";
+		};
+		000000000000000000000063 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000053 /* EraseGo.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000000000064 /* EraseGo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000067 /* Build configuration list for PBXNativeTarget "EraseGo" */;
+			buildPhases = (
+				000000000000000000000065 /* Sources */,
+				000000000000000000000060 /* Frameworks */,
+				000000000000000000000066 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = EraseGo;
+			productName = EraseGo;
+			productReference = 000000000000000000000053 /* EraseGo.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000068 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					000000000000000000000064 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 000000000000000000000069 /* Build configuration list for PBXProject "EraseGo" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 000000000000000000000061;
+			productRefGroup = 000000000000000000000063 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000000000064 /* EraseGo */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000000000066 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000150 /* Assets.xcassets in Resources */,
+				000000000000000000000151 /* MIGAN512.mlpackage in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		000000000000000000000065 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000101 /* EraseGoApp.swift in Sources */,
+				000000000000000000000102 /* Models.swift in Sources */,
+				000000000000000000000103 /* PixelImage.swift in Sources */,
+				000000000000000000000104 /* Inpaint.swift in Sources */,
+				000000000000000000000105 /* Segmentation.swift in Sources */,
+				000000000000000000000106 /* PhotoIO.swift in Sources */,
+				000000000000000000000107 /* EditorModel.swift in Sources */,
+				000000000000000000000108 /* CanvasView.swift in Sources */,
+				000000000000000000000109 /* EditorView.swift in Sources */,
+				00000000000000000000010A /* ExportView.swift in Sources */,
+				00000000000000000000010B /* HomeView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		000000000000000000000070 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				ONLY_ACTIVE_ARCH = YES;
+			};
+			name = Debug;
+		};
+		000000000000000000000071 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		000000000000000000000072 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "";
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = EraseGo/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.erasego;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		000000000000000000000073 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "";
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = EraseGo/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.erasego;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		000000000000000000000069 /* Build configuration list for PBXProject "EraseGo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000070 /* Debug */,
+				000000000000000000000071 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000067 /* Build configuration list for PBXNativeTarget "EraseGo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000072 /* Debug */,
+				000000000000000000000073 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000068 /* Project object */;
+}
