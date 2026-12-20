@@ -112,6 +112,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.42",
+          "buildVersion": "46",
+          "date": "2026-12-20T00:43:32Z",
+          "localizedDescription": "更新时间：2026-12-20 08:41\n\n优化：\n- Dock 位置在 1.0.41 基础上往下调约 2mm",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1807187,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.41",
           "buildVersion": "45",
           "date": "2026-12-20T00:32:55Z",
@@ -834,11 +852,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.41",
-      "versionDate": "2026-12-20T00:32:55Z",
-      "versionDescription": "更新时间：2026-12-20 08:31\n\n更新：\n- Token 页面加「创建 GitHub Token」链接，点开直达 GitHub 生成页\n- 说明注明：检查公开仓库只需只读访问，不用勾选任何权限\n\n优化：\n- 去掉 GitHub 更新胶囊下方的小字注释，更新页更干净",
+      "version": "1.0.42",
+      "versionDate": "2026-12-20T00:43:32Z",
+      "versionDescription": "更新时间：2026-12-20 08:41\n\n优化：\n- Dock 位置在 1.0.41 基础上往下调约 2mm",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1807188,
+      "size": 1807187,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
