@@ -266,6 +266,7 @@ struct DownloadsView: View {
                 }
                 Spacer()
             }
+            platformSupport
             HStack(spacing: 6) {
                 Image(systemName: "link")
                     .foregroundStyle(.secondary)
@@ -309,6 +310,56 @@ struct DownloadsView: View {
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
     }
+
+    /// Platforms with local link parsing, shown on the
+    /// home card so users know what can be pasted.
+    /// Real store artwork, small. Keep in sync with
+    /// MediaResolver / DouyinResolver.
+    private var platformSupport: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("支持解析")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Self.supportedPlatforms, id: \.name) { platform in
+                        HStack(spacing: 5) {
+                            Image(platform.asset)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 16, height: 16)
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                            Text(platform.name)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
+                    }
+                }
+            }
+            .scrollClipDisabled()
+        }
+    }
+
+    private struct SupportedPlatform {
+        let name: String
+        let asset: String
+    }
+
+    private static let supportedPlatforms: [SupportedPlatform] = [
+        .init(name: "抖音", asset: "PlatformDouyin"),
+        .init(name: "快手", asset: "PlatformKuaishou"),
+        .init(name: "小红书", asset: "PlatformXiaohongshu"),
+        .init(name: "B站", asset: "PlatformBilibili"),
+        .init(name: "微博", asset: "PlatformWeibo"),
+        .init(name: "X", asset: "PlatformX"),
+        .init(name: "Instagram", asset: "PlatformInstagram"),
+        .init(name: "西瓜", asset: "PlatformXigua"),
+        .init(name: "微视", asset: "PlatformWeishi"),
+        .init(name: "YouTube（实验性）", asset: "PlatformYouTube"),
+    ]
 
     private func pasteAndGo() {
         if linkText.trimmingCharacters(in: .whitespaces).isEmpty,
