@@ -3,7 +3,7 @@ import CryptoKit
 import WebKit
 import AVFoundation
 
-// MARK: - Multi-platform media resolver
+// MARK: - Multi-platform media resolver (1.4.7)
 //
 // Local parsing only — no third-party parse services.
 // Each platform follows the route its own web client
