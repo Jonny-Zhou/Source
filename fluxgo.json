@@ -16,6 +16,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.17",
+          "buildVersion": "25",
+          "date": "2026-12-20T13:03:56Z",
+          "localizedDescription": "更新时间：2026-12-20 21:05\n文件大小：1.0 MB（较上版 +0.0 MB）\n\n修复\n- 同一链接重复下载不再报分片不存在：分片丢失自动重新下载，删除文件或清缓存后重下恢复正常\n- 失败任务增加明确的「重试」按钮，点击后重新下载\n\n优化\n- 左滑删除块改为与卡片一致的圆角",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 979332,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.16",
           "buildVersion": "24",
           "date": "2026-12-20T11:38:20Z",
@@ -422,11 +439,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.16",
-      "versionDate": "2026-12-20T11:38:20Z",
-      "versionDescription": "更新时间：2026-12-20 19:39\n文件大小：0.9 MB（较上版 +5.7 KB）\n修复：X 动图下载后转 GIF 失败、只能保留为视频的问题，动图现在能正常转成 GIF 保存",
+      "version": "1.4.17",
+      "versionDate": "2026-12-20T13:03:56Z",
+      "versionDescription": "更新时间：2026-12-20 21:05\n文件大小：1.0 MB（较上版 +0.0 MB）\n\n修复\n- 同一链接重复下载不再报分片不存在：分片丢失自动重新下载，删除文件或清缓存后重下恢复正常\n- 失败任务增加明确的「重试」按钮，点击后重新下载\n\n优化\n- 左滑删除块改为与卡片一致的圆角",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 969654,
+      "size": 979332,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     }
   ],
