@@ -3890,16 +3890,46 @@ struct EditCapsuleGlass: ViewModifier {
     }
 }
 
-// MARK: - 状态栏样式（桌面上浅色文字；.statusBar placement 仅 iOS 27+）
+// MARK: - 状态栏样式（桌面上按壁纸明暗定文字颜色）
+//
+// 0.3.35：原实现用 iOS 27 的 toolbarColorScheme(.statusBar)，
+// iOS 17–26 上是空分支（状态栏不跟壁纸明暗，深壁纸浅色模式下
+// 文字对比度不足），且 .statusBar placement 不在 iOS 26 SDK 里，
+// 云端构建直接编译失败。改走 UIKit preferredStatusBarStyle：
+// iOS 17 起全版本同一实现，行为与原 iOS 27 分支一致
+// （dark=true → 浅色文字，否则跟随系统）。
 
 struct StatusBarSchemeModifier: ViewModifier {
     let dark: Bool
     func body(content: Content) -> some View {
-        if #available(iOS 27.0, *) {
-            content.toolbarColorScheme(dark ? .dark : nil, for: .statusBar)
-        } else {
-            content
-        }
+        content.background(StatusBarStyleHost(dark: dark))
+    }
+}
+
+private struct StatusBarStyleHost: UIViewControllerRepresentable {
+    let dark: Bool
+
+    func makeUIViewController(context: Context) -> StatusBarStyleViewController {
+        let controller = StatusBarStyleViewController()
+        controller.dark = dark
+        return controller
+    }
+
+    func updateUIViewController(_ controller: StatusBarStyleViewController, context: Context) {
+        guard controller.dark != dark else { return }
+        controller.dark = dark
+        controller.setNeedsStatusBarAppearanceUpdate()
+        // 根控制器一并重查，保证宿主转发链立即刷新。
+        controller.view.window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
+        MimicDragLog.write("statusbar dark=\(dark)")
+    }
+}
+
+private final class StatusBarStyleViewController: UIViewController {
+    var dark = false
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        dark ? .lightContent : .default
     }
 }
 

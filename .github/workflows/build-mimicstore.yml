@@ -144,12 +144,26 @@ jobs:
           [ "$VERSION" = "$BUILD" ] || { echo "::error::CFBundleVersion $BUILD != version $VERSION"; exit 1; }
           DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
           [ "$DISPLAY_NAME" = "MimicStore" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
+          # iOS 17 下兼容门（0.3.35 起）：最低系统版本必须是 17.0，
+          # 部署目标被改高时构建直接失败，不许悄悄抬高门槛。
+          MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
+          [ "$MIN_OS" = "17.0" ] || { echo "::error::MinimumOSVersion is $MIN_OS, expected 17.0"; exit 1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }
           strings "$APP/Assets.car" | grep -q "DefaultWallpaper" || { echo "::error::DefaultWallpaper missing from Assets.car"; exit 1; }
           [ -f "$APP/AppIcon60x60@3x.png" ] || { echo "::error::Missing loose AppIcon60x60@3x.png"; exit 1; }
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
           file "$APP/$EXEC"
           DESC=$(git log -1 --format=%B | sed -e 's/[[:space:]]*$//')
+          # 更新说明门（与 ZC/Husk/Source 发布流程一致）：首行必须是
+          # 「更新时间：YYYY-MM-DD HH:mm」，且不得出现禁用应用名。
+          FIRST_LINE=$(printf '%s' "$DESC" | head -n 1)
+          case "$FIRST_LINE" in
+            "更新时间："*) ;;
+            *) echo "::error::update notes must start with 更新时间：YYYY-MM-DD HH:mm"; exit 1 ;;
+          esac
+          case "$DESC" in
+            *"一个"*|*"ONE"*|*"欲火"*) echo "::error::banned app name in update notes"; exit 1 ;;
+          esac
           {
             echo "version=$VERSION"
             echo "build=$BUILD"
@@ -263,6 +277,16 @@ jobs:
           # （SideStore 只要 buildVersion 非空就显示括号构建号）；旧条目的 buildVersion 一并剥掉。
           versions = [{k: v for k, v in ver.items() if k != "buildVersion"}
                       for ver in entry.get("versions", []) if ver.get("version") != version]
+          # appPermissions 双层声明（AltStore 缺声明拒绝安装）：
+          # 与 entitlements 文件一致（application-groups +
+          # keychain-access-groups），privacy 为空。
+          permissions = {
+              "entitlements": [
+                  "com.apple.security.application-groups",
+                  "keychain-access-groups",
+              ],
+              "privacy": {},
+          }
           versions.insert(0, {
               "version": version,
               "date": now,
@@ -270,10 +294,14 @@ jobs:
               "downloadURL": url,
               "size": size,
               "minOSVersion": "17.0",
+              "appPermissions": permissions,
           })
           entry["versions"] = versions
           entry["name"] = "MimicStore"
-          entry["localizedDescription"] = "拟态商店（桌面骨架）：仅保留桌面、Dock 与壁纸，横向分页加页点。暂时搁置，后续有灵感再继续。"
+          # 三处描述同一字符串（条目描述 / versions[0] / versionDescription），
+          # 与合并源既有条目一致，不再写占位文案。
+          entry["localizedDescription"] = desc
+          entry["appPermissions"] = permissions
           entry["subtitle"] = "拟态商店 · 桌面骨架"
           entry["version"] = version
           entry["versionDate"] = now
