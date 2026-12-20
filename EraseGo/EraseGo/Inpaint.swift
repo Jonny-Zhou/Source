@@ -5,8 +5,12 @@ import CoreML
 /// Local inpainting engines. Everything runs on-device:
 /// - MI-GAN 512 (CoreML, MIT) is the main fill for objects/people/text.
 /// - Telea fast-marching handles small/thin masks instantly.
-/// The engines only ever rewrite masked pixels; compositing is feathered
-/// and protected-subject pixels are pasted back verbatim.
+/// The engines only ever rewrite masked pixels; compositing is feathered.
+/// Protected-subject pixels the user did not paint over are pasted
+/// back verbatim; explicitly painted pixels always erase. Flat or
+/// smoothly graded backgrounds fill from a fitted colour plane, and
+/// every fill must pass a change check (painted content actually
+/// removed) or the next engine in the chain retries.
 /// Thread-safe cancellation flag for a running erase.
 final class EraseCancellation {
     private let lock = NSLock()
@@ -33,45 +37,72 @@ enum InpaintEngine {
         guard mask.count == w * h, MaskOps.boundingBox(of: mask, width: w, height: h) != nil else {
             return image
         }
-        // Effective mask: never touch protected pixels; grow a few pixels
-        // so object fringes/shadows are covered (TouchRetouch practice).
-        var effective = mask
-        if protectMask.count == w * h {
-            effective = MaskOps.subtract(effective, protectMask)
-        }
+        // Effective mask: grow a few pixels so object fringes/shadows
+        // are covered (TouchRetouch practice). Pixels the user
+        // explicitly painted always erase — explicit paint is
+        // deliberate. Protection only guards the dilation fringe so
+        // a fill cannot creep into unpainted subject pixels.
+        // (Subtracting protection from the painted core made
+        // brush-erasing text on a segmented card a silent no-op:
+        // the fill only repainted the background between glyphs.)
         let grow = max(2, min(6, w / 600))
-        effective = MaskOps.dilated(effective, width: w, height: h, radius: grow)
+        var effective = MaskOps.dilated(mask, width: w, height: h, radius: grow)
         if protectMask.count == w * h {
-            effective = MaskOps.subtract(effective, MaskOps.eroded(protectMask, width: w, height: h, radius: 1))
+            let fringe = MaskOps.subtract(effective, mask)
+            let guardedFringe = MaskOps.subtract(fringe, MaskOps.eroded(protectMask, width: w, height: h, radius: 1))
+            effective = MaskOps.union(mask, guardedFringe)
         }
         guard MaskOps.boundingBox(of: effective, width: w, height: h) != nil else { return image }
 
-        let fraction = MaskOps.areaFraction(of: effective)
-        let useTelea: Bool
-        switch tier {
-        case .auto: useTelea = fraction < 0.015
-        case .fast: useTelea = fraction < 0.03
-        case .high: useTelea = false
-        }
-
         if cancellation?.isCancelled == true { return image }
+
+        // Background model from the ring around the hole. On flat or
+        // smoothly graded backgrounds (cards, screenshots, skies)
+        // the fitted plane IS the background: filling with it makes
+        // text/rings disappear exactly, where a generative model
+        // can regenerate similar content and Telea can smear.
+        let plane = BackgroundPlane.fit(image: image, mask: effective)
         var result: PixelImage
-        if useTelea {
-            result = teleaFill(image: image, mask: effective)
-        } else if let ai = MIGAN.shared.fill(image: image, mask: effective,
-                                             highQuality: tier == .high,
-                                             cancellation: cancellation),
-                  fillLooksPlausible(original: image, filled: ai, mask: effective) {
-            result = ai
+        if let plane, plane.rms <= 6.0 {
+            result = planeFill(image: image, mask: effective, plane: plane)
         } else {
-            // Model unavailable (should not happen): fall back so the
-            // feature still works instead of failing closed.
-            result = teleaFill(image: image, mask: effective)
+            let fraction = MaskOps.areaFraction(of: effective)
+            let useTelea: Bool
+            switch tier {
+            case .auto: useTelea = fraction < 0.015
+            case .fast: useTelea = fraction < 0.03
+            case .high: useTelea = false
+            }
+            if useTelea {
+                result = teleaFill(image: image, mask: effective)
+            } else if let ai = MIGAN.shared.fill(image: image, mask: effective,
+                                                 highQuality: tier == .high,
+                                                 cancellation: cancellation),
+                      fillLooksPlausible(original: image, filled: ai, mask: effective) {
+                result = ai
+            } else {
+                // Model unavailable or implausible: fall back so the
+                // feature still works instead of failing closed.
+                result = teleaFill(image: image, mask: effective)
+            }
+            // A fill that leaves the painted content in place is a
+            // failed erase, never a success: retry down the chain
+            // (generative → Telea → background plane).
+            if !fillRemovedContent(original: image, filled: result, mask: effective, plane: plane) {
+                result = teleaFill(image: image, mask: effective)
+                if !fillRemovedContent(original: image, filled: result, mask: effective, plane: plane),
+                   let plane {
+                    result = planeFill(image: image, mask: effective, plane: plane)
+                }
+            }
         }
 
-        // Paste protected pixels back verbatim — protection is absolute.
+        // Paste protected pixels back verbatim — except where the
+        // user deliberately painted (plus a small guard band so
+        // feathering cannot bleed into unpainted subject pixels).
         if protectMask.count == w * h {
-            for i in 0..<(w * h) where protectMask[i] > 0 {
+            let paintedGuard = MaskOps.dilated(mask, width: w, height: h, radius: grow + 2)
+            for i in 0..<(w * h) where protectMask[i] > 0 && paintedGuard[i] == 0 {
                 let p = i * 4
                 result.pixels[p] = image.pixels[p]
                 result.pixels[p + 1] = image.pixels[p + 1]
@@ -79,6 +110,83 @@ enum InpaintEngine {
                 result.pixels[p + 3] = image.pixels[p + 3]
             }
         }
+        return result
+    }
+
+    /// True when the fill actually removed what was painted over:
+    /// either the painted interior held nothing distinguishable
+    /// from the background, or the fill changed it materially.
+    /// Used by the UI so a no-op erase is never reported as done.
+    static func contentChanged(original: PixelImage, filled: PixelImage, mask: [UInt8]) -> Bool {
+        fillRemovedContent(original: original, filled: filled, mask: mask,
+                           plane: BackgroundPlane.fit(image: original, mask: mask))
+    }
+
+    /// Change gate: compares the painted interior against the
+    /// fitted background. If the interior originally stood out
+    /// from the background (text, rings, objects) but the fill
+    /// barely changed it, the fill failed — whatever the engine.
+    static func fillRemovedContent(original: PixelImage, filled: PixelImage,
+                                   mask: [UInt8], plane: BackgroundPlane?) -> Bool {
+        let w = original.width, h = original.height
+        guard filled.width == w, filled.height == h, mask.count == w * h,
+              let bbox = MaskOps.boundingBox(of: mask, width: w, height: h) else {
+            return true
+        }
+        // Interior only: feathered edges legitimately stay close
+        // to the original.
+        let interior = MaskOps.eroded(mask, width: w, height: h, radius: max(3, w / 400))
+        var contentSum = 0.0, changeSum = 0.0, count = 0
+        let step = max(1, Int(bbox.width) / 160)
+        for y in stride(from: Int(bbox.minY), through: Int(bbox.maxY), by: step) {
+            for x in stride(from: Int(bbox.minX), through: Int(bbox.maxX), by: step) {
+                let i = y * w + x
+                guard interior[i] > 0 else { continue }
+                let p = i * 4
+                let bg = plane?.color(x: x, y: y, width: w, height: h)
+                    ?? (Double(original.pixels[p]), Double(original.pixels[p + 1]), Double(original.pixels[p + 2]))
+                contentSum += (abs(Double(original.pixels[p]) - bg.0)
+                    + abs(Double(original.pixels[p + 1]) - bg.1)
+                    + abs(Double(original.pixels[p + 2]) - bg.2)) / 3
+                changeSum += (abs(Double(filled.pixels[p]) - Double(original.pixels[p]))
+                    + abs(Double(filled.pixels[p + 1]) - Double(original.pixels[p + 1]))
+                    + abs(Double(filled.pixels[p + 2]) - Double(original.pixels[p + 2]))) / 3
+                count += 1
+            }
+        }
+        guard count > 0 else { return true }
+        let content = contentSum / Double(count)
+        let change = changeSum / Double(count)
+        if content < 8 { return true } // nothing visible to remove
+        return change >= max(4.0, content * 0.35)
+    }
+
+    /// Fill the mask with the fitted background plane, feathered
+    /// at the edge like every other engine.
+    static func planeFill(image: PixelImage, mask: [UInt8], plane: BackgroundPlane) -> PixelImage {
+        let w = image.width, h = image.height
+        guard let bbox = MaskOps.boundingBox(of: mask, width: w, height: h) else { return image }
+        let feather = max(2, w / 512)
+        var rect = bbox.insetBy(dx: -CGFloat(feather + 2), dy: -CGFloat(feather + 2))
+        rect.origin.x = max(0, rect.origin.x.rounded(.down))
+        rect.origin.y = max(0, rect.origin.y.rounded(.down))
+        rect.size.width = min(CGFloat(w) - rect.origin.x, rect.width.rounded())
+        rect.size.height = min(CGFloat(h) - rect.origin.y, rect.height.rounded())
+        var patch = image.cropped(to: rect)
+        let cropMask = MaskOps.cropped(mask, width: w, rect: rect)
+        let ox = Int(rect.origin.x), oy = Int(rect.origin.y)
+        for y in 0..<patch.height {
+            for x in 0..<patch.width where cropMask[y * patch.width + x] > 0 {
+                let c = plane.color(x: ox + x, y: oy + y, width: w, height: h)
+                let p = (y * patch.width + x) * 4
+                patch.pixels[p] = UInt8(min(255, max(0, c.0.rounded())))
+                patch.pixels[p + 1] = UInt8(min(255, max(0, c.1.rounded())))
+                patch.pixels[p + 2] = UInt8(min(255, max(0, c.2.rounded())))
+            }
+        }
+        var result = image
+        let alpha = MaskOps.featheredAlpha(cropMask, width: patch.width, height: patch.height, radius: feather)
+        blend(into: &result, patch: patch, atX: ox, atY: oy, alpha: alpha)
         return result
     }
 
@@ -325,6 +433,108 @@ enum InpaintEngine {
             }
         }
         return out
+    }
+}
+
+// MARK: - Background plane model
+
+/// Per-channel linear colour plane fitted to the ring of known
+/// pixels around a mask: v = a·x + b·y + c (x/y normalized).
+/// Flat backgrounds fit with a≈b≈0; smooth gradients fit exactly.
+/// `rms` is the ring residual: small means the background really
+/// is flat/graded and the plane can fill the hole verbatim.
+struct BackgroundPlane {
+    var coef: [(a: Double, b: Double, c: Double)] // R, G, B
+    var rms: Double
+
+    func color(x: Int, y: Int, width: Int, height: Int) -> (Double, Double, Double) {
+        let nx = width > 1 ? Double(x) / Double(width - 1) : 0
+        let ny = height > 1 ? Double(y) / Double(height - 1) : 0
+        return (coef[0].a * nx + coef[0].b * ny + coef[0].c,
+                coef[1].a * nx + coef[1].b * ny + coef[1].c,
+                coef[2].a * nx + coef[2].b * ny + coef[2].c)
+    }
+
+    /// Fit to the ring around `mask`. Returns nil only when the
+    /// ring has too few known pixels (mask covers ~everything).
+    static func fit(image: PixelImage, mask: [UInt8]) -> BackgroundPlane? {
+        let w = image.width, h = image.height
+        guard mask.count == w * h,
+              let bbox = MaskOps.boundingBox(of: mask, width: w, height: h) else { return nil }
+        let ringOuter = MaskOps.dilated(mask, width: w, height: h,
+                                        radius: max(8, min(48, max(w, h) / 60)))
+        let ringInner = MaskOps.dilated(mask, width: w, height: h, radius: 2)
+        // Sample ring pixels (cap ~6000) inside the ring's bbox.
+        let rx0 = max(0, Int(bbox.minX) - max(w, h) / 60 - 8), rx1 = min(w - 1, Int(bbox.maxX) + max(w, h) / 60 + 8)
+        let ry0 = max(0, Int(bbox.minY) - max(w, h) / 60 - 8), ry1 = min(h - 1, Int(bbox.maxY) + max(w, h) / 60 + 8)
+        let approx = max(1, (rx1 - rx0) * (ry1 - ry0))
+        let step = max(1, Int((Double(approx) / 6000).squareRoot()))
+        var samples: [(x: Double, y: Double, r: Double, g: Double, b: Double)] = []
+        for y in stride(from: ry0, through: ry1, by: step) {
+            for x in stride(from: rx0, through: rx1, by: step) {
+                let i = y * w + x
+                guard ringOuter[i] > 0, ringInner[i] == 0 else { continue }
+                let p = i * 4
+                samples.append((Double(x) / Double(max(1, w - 1)), Double(y) / Double(max(1, h - 1)),
+                                Double(image.pixels[p]), Double(image.pixels[p + 1]), Double(image.pixels[p + 2])))
+            }
+        }
+        guard samples.count >= 30 else { return nil }
+
+        // Least squares per channel over shared normal equations,
+        // with one outlier-rejection pass (ring may cross other
+        // objects/edges; those samples must not bend the plane).
+        func solve(_ pts: [(x: Double, y: Double, r: Double, g: Double, b: Double)])
+            -> [(a: Double, b: Double, c: Double)]? {
+            var sxx = 0.0, sxy = 0.0, sx = 0.0, syy = 0.0, sy = 0.0
+            var rhs = [(Double, Double, Double)](repeating: (0, 0, 0), count: 3)
+            for s in pts {
+                sxx += s.x * s.x; sxy += s.x * s.y; sx += s.x
+                syy += s.y * s.y; sy += s.y
+                let v = [s.r, s.g, s.b]
+                for c in 0..<3 {
+                    rhs[c].0 += s.x * v[c]; rhs[c].1 += s.y * v[c]; rhs[c].2 += v[c]
+                }
+            }
+            let n = Double(pts.count)
+            // Solve the 3×3 system by Cramer's rule.
+            let det = sxx * (syy * n - sy * sy) - sxy * (sxy * n - sy * sx) + sx * (sxy * sy - syy * sx)
+            guard abs(det) > 1e-9 else { return nil }
+            var out: [(a: Double, b: Double, c: Double)] = []
+            for c in 0..<3 {
+                let (r0, r1, r2) = rhs[c]
+                let a = (r0 * (syy * n - sy * sy) - sxy * (r1 * n - sy * r2) + sx * (r1 * sy - syy * r2)) / det
+                let b = (sxx * (r1 * n - sy * r2) - r0 * (sxy * n - sy * sx) + sx * (sxy * r2 - r1 * sx)) / det
+                let cc = (sxx * (syy * r2 - r1 * sy) - sxy * (sxy * r2 - r1 * sx) + r0 * (sxy * sy - syy * sx)) / det
+                out.append((a, b, cc))
+            }
+            return out
+        }
+
+        guard var coef = solve(samples) else { return nil }
+        func residual(_ s: (x: Double, y: Double, r: Double, g: Double, b: Double),
+                      _ coef: [(a: Double, b: Double, c: Double)]) -> Double {
+            let v = [s.r, s.g, s.b]
+            var sum = 0.0
+            for c in 0..<3 {
+                let d = v[c] - (coef[c].a * s.x + coef[c].b * s.y + coef[c].c)
+                sum += d * d
+            }
+            return (sum / 3).squareRoot()
+        }
+        let residuals = samples.map { residual($0, coef) }
+        let meanRes = residuals.reduce(0, +) / Double(residuals.count)
+        let kept = zip(samples, residuals).filter { $0.1 <= max(12.0, meanRes * 3) }.map { $0.0 }
+        if kept.count >= 30, let refit = solve(kept) {
+            coef = refit
+            samples = kept
+        }
+        var sq = 0.0
+        for s in samples {
+            let r = residual(s, coef)
+            sq += r * r
+        }
+        return BackgroundPlane(coef: coef, rms: (sq / Double(samples.count)).squareRoot())
     }
 }
 

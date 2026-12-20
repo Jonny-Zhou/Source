@@ -450,15 +450,20 @@ final class EditorModel: ObservableObject {
         let r = max(1, Int(radius))
         let cx = Int(center.x), cy = Int(center.y)
         let protect = protectSubject ? effectiveProtectMask : nil
-        var blocked = false
+        var overSubject = false
         for y in max(0, cy - r)...min(height - 1, cy + r) {
             for x in max(0, cx - r)...min(width - 1, cx + r) {
                 let dx = x - cx, dy = y - cy
                 guard dx * dx + dy * dy <= r * r else { continue }
                 let i = y * width + x
+                // Explicit paint is deliberate: protection warns
+                // (haptic) but never blocks the brush. Blocking
+                // made brush-erasing text on a segmented card a
+                // silent no-op. Protection still guards smart
+                // selection, mask fringe growth and unpainted
+                // subject pixels in the engine.
                 if value == 255, let protect, protect[i] > 0 {
-                    blocked = true
-                    continue
+                    overSubject = true
                 }
                 if mask[i] != value {
                     mask[i] = value
@@ -466,7 +471,7 @@ final class EditorModel: ObservableObject {
                 }
             }
         }
-        if blocked {
+        if overSubject {
             // One throttled haptic (a fresh generator per stamp was
             // firing dozens of times per stroke segment).
             let now = Date()
@@ -483,7 +488,9 @@ final class EditorModel: ObservableObject {
 
     private func fillLasso(points: [CGPoint]) {
         guard let bbox = pointsBBox(points) else { return }
-        let protect = protectSubject ? effectiveProtectMask : nil
+        // Explicit lasso selection is deliberate, like brush paint:
+        // protection does not carve holes in it (the engine still
+        // guards fringe growth into unpainted subject pixels).
         let y0 = max(0, Int(bbox.minY)), y1 = min(height - 1, Int(bbox.maxY))
         for y in y0...y1 {
             // Scanline even-odd fill.
@@ -505,7 +512,6 @@ final class EditorModel: ObservableObject {
                 if x1 >= x0 {
                     for x in x0...x1 {
                         let i = y * width + x
-                        if let protect, protect[i] > 0 { continue }
                         if mask[i] == 0 {
                             mask[i] = 255
                             maskCount += 1
@@ -655,11 +661,10 @@ final class EditorModel: ObservableObject {
         // Invalidate pending async selection work (shadow/region-grow)
         // so it cannot resurrect a selection after the erase.
         selectionToken += 1
-        pushUndo()
-        runErase(mask: mask, tier: tier)
+        runErase(mask: mask, tier: tier, recordUndo: true)
     }
 
-    private func runErase(mask eraseMask: [UInt8], tier: QualityTier) {
+    private func runErase(mask eraseMask: [UInt8], tier: QualityTier, recordUndo: Bool = false) {
         selectionToken += 1
         processing = true
         statusMessage = "正在消除…"
@@ -681,6 +686,15 @@ final class EditorModel: ObservableObject {
                     self.statusMessage = "已取消消除"
                     return
                 }
+                // Never report success on a no-op erase: if the
+                // painted content survived, keep the selection so
+                // the user can retry instead of being told it worked.
+                guard InpaintEngine.contentChanged(original: image, filled: result, mask: eraseMask) else {
+                    self.statusMessage = "消除未生效，选区已保留"
+                    self.refreshSelectionState(force: true)
+                    return
+                }
+                if recordUndo { self.pushUndo() }
                 self.working = result
                 self.displayImage = result.makeUIImage()
                 self.mask = [UInt8](repeating: 0, count: self.width * self.height)
