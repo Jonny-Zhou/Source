@@ -131,10 +131,10 @@
         {
           "version": "1.0.57",
           "buildVersion": "61",
-          "date": "2026-12-20T17:16:52Z",
-          "localizedDescription": "更新时间：2026-12-21 01:15\n\n更新\n- 新增分享入口：在其他应用里分享 IPA/APK 文件或链接时可选择 SourceBox，文件自动进入下载页导入安装队列，链接自动进入链接下载\n- 分享的软件源链接会自动添加为软件源\n- 文件应用里对 APK 长按「打开方式」也可选择 SourceBox 安装\n\n修复\n- 构建流程去掉写死的系统版本覆盖，应用与分享扩展统一按 iOS 17 构建",
+          "date": "2026-12-20T17:22:22Z",
+          "localizedDescription": "更新时间：2026-12-21 01:15\n文件大小：2.0 MB（较上版 +29.1 KB）\n\n更新\n- 新增分享入口：在其他应用里分享 IPA/APK 文件或链接时可选择 SourceBox，文件自动进入下载页导入安装队列，链接自动进入链接下载\n- 分享的软件源链接会自动添加为软件源\n- 文件应用里对 APK 长按「打开方式」也可选择 SourceBox 安装\n\n修复\n- 构建流程去掉写死的系统版本覆盖，应用与分享扩展统一按 iOS 17 构建",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-          "size": 1950619,
+          "size": 1950621,
           "minOSVersion": "17.0",
           "appPermissions": {
             "entitlements": [
@@ -1140,10 +1140,10 @@
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
       "version": "1.0.57",
-      "versionDate": "2026-12-20T17:16:52Z",
-      "versionDescription": "更新时间：2026-12-21 01:15\n\n更新\n- 新增分享入口：在其他应用里分享 IPA/APK 文件或链接时可选择 SourceBox，文件自动进入下载页导入安装队列，链接自动进入链接下载\n- 分享的软件源链接会自动添加为软件源\n- 文件应用里对 APK 长按「打开方式」也可选择 SourceBox 安装\n\n修复\n- 构建流程去掉写死的系统版本覆盖，应用与分享扩展统一按 iOS 17 构建",
+      "versionDate": "2026-12-20T17:22:22Z",
+      "versionDescription": "更新时间：2026-12-21 01:15\n文件大小：2.0 MB（较上版 +29.1 KB）\n\n更新\n- 新增分享入口：在其他应用里分享 IPA/APK 文件或链接时可选择 SourceBox，文件自动进入下载页导入安装队列，链接自动进入链接下载\n- 分享的软件源链接会自动添加为软件源\n- 文件应用里对 APK 长按「打开方式」也可选择 SourceBox 安装\n\n修复\n- 构建流程去掉写死的系统版本覆盖，应用与分享扩展统一按 iOS 17 构建",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1950619,
+      "size": 1950621,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
