@@ -124,8 +124,8 @@ jobs:
           DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
           [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
           case "$DESC" in
-            更新时间：*) ;;
-            *) echo "::error::release notes must start with 更新时间 (write them in the commit body)"; exit 1 ;;
+            更新版本：*|更新时间：*) ;;
+            *) echo "::error::release notes must start with 更新版本 or 更新时间 (write them in the commit body)"; exit 1 ;;
           esac
           if printf '%s' "$DESC" | grep -qE "欲火|一个木函"; then echo "::error::banned app name in release notes"; exit 1; fi
           {
@@ -243,7 +243,15 @@ jobs:
               sizeline = f"文件大小：{size/1048576:.1f} MB（较上版 {dtext}）"
           else:
               sizeline = f"文件大小：{size/1048576:.1f} MB"
-          lines.insert(1, sizeline)
+          # 更新版本行（Jonny 2026-12-21）：首行 更新版本：X.Y.Z，次行更新时间，第三行文件大小
+          if lines and lines[0].startswith("更新版本："):
+              lines[0] = f"更新版本：{version}"
+          else:
+              lines.insert(0, f"更新版本：{version}")
+          if len(lines) > 2 and lines[2].startswith("文件大小："):
+              lines[2] = sizeline
+          else:
+              lines.insert(2, sizeline)
           desc = "\n".join(lines)
 
           entry = {

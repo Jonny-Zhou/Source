@@ -145,8 +145,8 @@ jobs:
           DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
           [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
           case "$DESC" in
-            更新时间：*) ;;
-            *) echo "::error::release notes must start with 更新时间 (write them in the commit body)"; exit 1 ;;
+            更新版本：*|更新时间：*) ;;
+            *) echo "::error::release notes must start with 更新版本 or 更新时间 (write them in the commit body)"; exit 1 ;;
           esac
           if printf '%s' "$DESC" | grep -qE "欲火|一个木函"; then echo "::error::banned app name in release notes"; exit 1; fi
           {
@@ -305,10 +305,15 @@ jobs:
           else:
               _size_line = f"文件大小：{size/1000000:.1f} MB"
           _lines = desc.split("\n")
-          if len(_lines) > 1 and _lines[1].startswith("文件大小："):
-              _lines[1] = _size_line
+          # 更新版本行（Jonny 2026-12-21）：首行 更新版本：X.Y.Z，次行更新时间，第三行文件大小
+          if _lines and _lines[0].startswith("更新版本："):
+              _lines[0] = f"更新版本：{version}"
           else:
-              _lines.insert(1, _size_line)
+              _lines.insert(0, f"更新版本：{version}")
+          if len(_lines) > 2 and _lines[2].startswith("文件大小："):
+              _lines[2] = _size_line
+          else:
+              _lines.insert(2, _size_line)
           desc = "\n".join(_lines)
           entry["localizedDescription"] = desc
           if versions and versions[0].get("version") == version and versions[0].get("buildVersion") == build:
