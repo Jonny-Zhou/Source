@@ -142,6 +142,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.66",
+          "buildVersion": "70",
+          "date": "2026-12-20T23:44:06Z",
+          "localizedDescription": "更新版本：1.0.66\n更新时间：2026-12-21 07:47\n文件大小：2.0 MB（较上版 +653 B）\n\n更新\n- 软件页「多选」文字按钮改为选择符号图标（checkmark.circle），移到「软件」标题同一行最右边\n- 多选进行中图标变实心，再点退出多选\n- 排序与列表按钮位置不变",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1971193,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.65",
           "buildVersion": "69",
           "date": "2026-12-20T23:39:11Z",
@@ -1278,11 +1296,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.65",
-      "versionDate": "2026-12-20T23:39:11Z",
-      "versionDescription": "更新版本：1.0.65\n更新时间：2026-12-21 07:40\n文件大小：2.0 MB（较上版 +2.3 KB）\n\n更新\n- 已安装应用的按钮改为「打开」，点按直接打开该应用（绿色，与蓝色的安装区分）\n- 打开失败时给出提示\n- 未安装仍显示「安装」，有更新仍显示「更新」",
+      "version": "1.0.66",
+      "versionDate": "2026-12-20T23:44:06Z",
+      "versionDescription": "更新版本：1.0.66\n更新时间：2026-12-21 07:47\n文件大小：2.0 MB（较上版 +653 B）\n\n更新\n- 软件页「多选」文字按钮改为选择符号图标（checkmark.circle），移到「软件」标题同一行最右边\n- 多选进行中图标变实心，再点退出多选\n- 排序与列表按钮位置不变",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1970540,
+      "size": 1971193,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
