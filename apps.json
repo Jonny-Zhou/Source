@@ -10,11 +10,24 @@
     {
       "bundleIdentifier": "com.jonny.appidmanager",
       "developerName": "Jonny",
-      "localizedDescription": "装应用前先算 App ID 消耗，注册后盯着释放时间。IPA 体检可解析扩展、架构与签名信息，App ID 管家记录注册并模拟何时能装新应用。",
+      "localizedDescription": "装应用前先算 App ID 消耗，注册后盯着释放时间。IPA 体检可解析扩展、架构与签名信息，APK 体检可查看权限与签名方案，证书页可查 P12 过期时间。App ID 管家记录注册并模拟何时能装新应用。",
       "tintColor": "#7A5CFF",
       "screenshotURLs": [],
       "category": "utilities",
       "versions": [
+        {
+          "version": "0.1.9",
+          "buildVersion": "10",
+          "date": "2026-12-20T10:51:58Z",
+          "localizedDescription": "更新时间：2026-12-20 18:50\n\n更新：\n- 最低系统要求为 iOS 17.0，iOS 17 设备可直接安装使用\n- App ID 额度追踪、IPA 体检、APK 体检、证书过期检查在 iOS 17 保持可用，P12 密码仍只在内存中使用、不保存\n\n优化：\n- 工程与构建统一锁定 iOS 17.0 部署目标，构建时校验最低系统要求，不一致直接报错\n- 修正源中版本说明串入其他应用文案的问题，说明恢复为管家自身内容，并补齐版本层权限声明",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/AppIDManager.ipa",
+          "size": 1700864,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        },
         {
           "version": "0.1.8",
           "buildVersion": "9",
@@ -92,11 +105,11 @@
       ],
       "name": "App ID 管家",
       "subtitle": "App ID 额度管理 + IPA 体检",
-      "version": "0.1.8",
-      "versionDate": "2026-12-19T08:38:47Z",
-      "versionDescription": "MimicStore 0.3.34：滑动误入编辑重做仲裁、玻璃回滚磨砂去描边环、图标瘦身去 iPad 尺寸",
+      "version": "0.1.9",
+      "versionDate": "2026-12-20T10:51:58Z",
+      "versionDescription": "更新时间：2026-12-20 18:50\n\n更新：\n- 最低系统要求为 iOS 17.0，iOS 17 设备可直接安装使用\n- App ID 额度追踪、IPA 体检、APK 体检、证书过期检查在 iOS 17 保持可用，P12 密码仍只在内存中使用、不保存\n\n优化：\n- 工程与构建统一锁定 iOS 17.0 部署目标，构建时校验最低系统要求，不一致直接报错\n- 修正源中版本说明串入其他应用文案的问题，说明恢复为管家自身内容，并补齐版本层权限声明",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/AppIDManager.ipa",
-      "size": 1700861,
+      "size": 1700864,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/appid-icon.png",
       "appPermissions": {
         "entitlements": [],
