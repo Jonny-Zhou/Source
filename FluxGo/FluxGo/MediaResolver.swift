@@ -2,6 +2,8 @@ import Foundation
 import CryptoKit
 import WebKit
 import AVFoundation
+import VideoToolbox
+import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -1196,61 +1198,62 @@ enum GifConverter {
     /// 15 fps, width capped at 480, frame count capped
     /// so a long clip cannot balloon the file.
     ///
-    /// Frame extraction is tolerant: a failed frame is
-    /// skipped instead of failing the whole conversion
-    /// (1.4.13 used zero time tolerance and `try` per
-    /// frame, so one out-of-range timestamp silently
-    /// left the download as MP4 video). A loose second
-    /// pass runs when the first yields too few frames,
-    /// and the output is verified as a real GIF.
+    /// Root cause of the on-device failures through
+    /// 1.4.15: GIF downloads land as MP4 bytes in a
+    /// .gif-named file, and AVFoundation picks the
+    /// asset parser from the URL extension — a .gif
+    /// file is never opened as video, so duration,
+    /// tracks and every frame request fail before the
+    /// tolerant extraction added in 1.4.14 can help.
+    /// The input is therefore handed over under a
+    /// .mp4 name (with an out-of-band MIME hint), and
+    /// frames are pulled sequentially with
+    /// AVAssetReader — no seeking, per-frame delays
+    /// from real presentation timestamps. The image
+    /// generator stays as a fallback, and the output
+    /// is verified as a multi-frame GIF.
     static func convert(video: URL, to gif: URL) async throws {
-        let asset = AVURLAsset(url: video)
-        let duration = try await asset.load(.duration)
-        let seconds = CMTimeGetSeconds(duration)
+        let work = try normalizedVideoURL(for: video)
+        defer {
+            if work != video { try? FileManager.default.removeItem(at: work) }
+        }
+        let asset = AVURLAsset(url: work, options: [AVURLAssetOutOfBandMIMETypeKey: "video/mp4"])
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            FluxLog.write("gif convert failed stage=track file=\(video.lastPathComponent)")
+            throw MediaResolveError.network("GIF 转换失败：无法读取视频轨道")
+        }
+        var seconds = CMTimeGetSeconds(try await asset.load(.duration))
+        if !seconds.isFinite || seconds <= 0 {
+            seconds = CMTimeGetSeconds(try await track.load(.timeRange).duration)
+        }
         guard seconds.isFinite, seconds > 0 else {
+            FluxLog.write("gif convert failed stage=duration file=\(video.lastPathComponent)")
             throw MediaResolveError.network("GIF 转换失败：无法读取视频时长")
         }
-        let track = try await asset.loadTracks(withMediaType: .video).first
         var fps = 12.0
-        if let track {
-            let rate = try await track.load(.nominalFrameRate)
-            if rate > 0 { fps = min(max(Double(rate), 5), 15) }
+        let rate = try await track.load(.nominalFrameRate)
+        if rate > 0 { fps = min(max(Double(rate), 5), 15) }
+        // Sampling interval keeps the frame count at
+        // or under the cap even for longer clips.
+        let interval = max(1.0 / fps, seconds / 240.0)
+        let transform = try await track.load(.preferredTransform)
+        FluxLog.write("gif convert start: file=\(video.lastPathComponent) duration=\(String(format: "%.2f", seconds)) fps=\(String(format: "%.1f", fps))")
+
+        var frames: [TimedFrame] = []
+        do {
+            frames = try readFrames(asset: asset, track: track, interval: interval, transform: transform)
+        } catch {
+            FluxLog.write("gif reader error: \(error.localizedDescription), generator fallback")
         }
-        let frameCount = max(2, min(Int(seconds * fps), 240))
-        let effectiveFPS = Double(frameCount) / seconds
-        let interval = 1.0 / effectiveFPS
-
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 480, height: 480)
-
-        // Pass 1: half-interval tolerance. Pass 2 (only
-        // if pass 1 produced < 2 frames): unlimited
-        // tolerance, which AVFoundation satisfies with
-        // the nearest decodable frame.
-        var frames: [CGImage] = []
-        for pass in 0..<2 {
-            let tolerance = pass == 0
-                ? CMTime(seconds: interval / 2, preferredTimescale: 600)
-                : CMTime.positiveInfinity
-            generator.requestedTimeToleranceBefore = tolerance
-            generator.requestedTimeToleranceAfter = tolerance
-            frames = []
-            for i in 0..<frameCount {
-                // Stay strictly inside the timeline: the
-                // final timestamp sits half an interval
-                // before the end so it always decodes.
-                let t = min(Double(i) * interval, max(0, seconds - interval / 2))
-                let time = CMTime(seconds: t, preferredTimescale: 600)
-                if let image = try? await generator.image(at: time).image {
-                    frames.append(image)
-                }
-            }
-            if frames.count >= 2 { break }
+        if frames.count < 2 {
+            FluxLog.write("gif reader frames=\(frames.count), generator fallback")
+            frames = await generatedFrames(asset: asset, seconds: seconds, interval: interval)
         }
         guard frames.count >= 2 else {
+            FluxLog.write("gif convert failed stage=frames file=\(video.lastPathComponent)")
             throw MediaResolveError.network("GIF 转换失败：无法抽取画面帧")
         }
+        FluxLog.write("gif frames ready: \(frames.count)")
 
         try? FileManager.default.removeItem(at: gif)
         guard let destination = CGImageDestinationCreateWithURL(gif as CFURL, UTType.gif.identifier as CFString, frames.count, nil) else {
@@ -1260,22 +1263,146 @@ enum GifConverter {
             kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFLoopCount as String: 0],
         ]
         CGImageDestinationSetProperties(destination, gifProperties as CFDictionary)
-        // Frame delay follows the frames actually
-        // written, so skipped frames do not stretch
-        // the animation's duration.
-        let delay = seconds / Double(frames.count)
-        let frameProperties: [String: Any] = [
-            kCGImagePropertyGIFDictionary as String: [
-                kCGImagePropertyGIFDelayTime as String: delay,
-                kCGImagePropertyGIFUnclampedDelayTime as String: delay,
-            ],
-        ]
-        for image in frames {
-            CGImageDestinationAddImage(destination, image, frameProperties as CFDictionary)
+        for (index, frame) in frames.enumerated() {
+            // Delay until the next frame's timestamp;
+            // the last frame holds for one interval.
+            let next = index + 1 < frames.count ? frames[index + 1].time : frame.time + interval
+            let delay = min(max(next - frame.time, 0.02), 1.0)
+            let frameProperties: [String: Any] = [
+                kCGImagePropertyGIFDictionary as String: [
+                    kCGImagePropertyGIFDelayTime as String: delay,
+                    kCGImagePropertyGIFUnclampedDelayTime as String: delay,
+                ],
+            ]
+            CGImageDestinationAddImage(destination, frame.image, frameProperties as CFDictionary)
         }
-        guard CGImageDestinationFinalize(destination), isGIFFile(gif) else {
+        guard CGImageDestinationFinalize(destination), isGIFFile(gif), gifFrameCount(gif) >= 2 else {
+            FluxLog.write("gif convert failed stage=write file=\(video.lastPathComponent)")
             throw MediaResolveError.network("GIF 转换失败：写出失败")
         }
+    }
+
+    /// AVFoundation decides how to parse an asset from
+    /// the URL extension, so MP4 bytes under a .gif
+    /// name cannot be opened as video. Returns the
+    /// file itself when it already carries a video
+    /// extension, otherwise a temporary .mp4 copy
+    /// (hard link when possible — GIF clips are
+    /// small, a copy is cheap either way).
+    private static func normalizedVideoURL(for video: URL) throws -> URL {
+        let ext = video.pathExtension.lowercased()
+        if ["mp4", "mov", "m4v"].contains(ext) { return video }
+        let copy = FileManager.default.temporaryDirectory
+            .appending(path: "fluxgo-gif-src-\(UUID().uuidString).mp4")
+        do {
+            try FileManager.default.linkItem(at: video, to: copy)
+        } catch {
+            try FileManager.default.copyItem(at: video, to: copy)
+        }
+        return copy
+    }
+
+    private struct TimedFrame {
+        var image: CGImage
+        var time: Double
+    }
+
+    /// Sequential decode with AVAssetReader: every
+    /// sample buffer is visited in presentation order
+    /// and kept when its timestamp reaches the next
+    /// sampling point. No seeking, so short clips
+    /// with sparse keyframes cannot miss frames.
+    private static func readFrames(asset: AVAsset, track: AVAssetTrack, interval: Double, transform: CGAffineTransform) throws -> [TimedFrame] {
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        ])
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else {
+            throw MediaResolveError.network("GIF 转换失败：无法读取视频帧")
+        }
+        reader.add(output)
+        guard reader.startReading() else {
+            throw MediaResolveError.network("GIF 转换失败：\(reader.error?.localizedDescription ?? "读取失败")")
+        }
+        var frames: [TimedFrame] = []
+        // Nearest-slot sampling: each frame maps to
+        // the sampling slot nearest its timestamp and
+        // the first frame per slot is kept. Comparing
+        // accumulated Double timestamps instead would
+        // drift (0.2 + 0.1 > 0.3 in binary floating
+        // point) and silently drop frames; slot
+        // rounding is immune, and jittered source
+        // timestamps (X GIFs alternate 60/70 ms) still
+        // land one frame per slot.
+        var origin: Double?
+        var lastSlot = -1
+        while let buffer = output.copyNextSampleBuffer() {
+            let pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(buffer))
+            guard pts.isFinite, frames.count < 240 else { continue }
+            let t0 = origin ?? pts
+            origin = t0
+            let slot = Int(((pts - t0) / interval).rounded())
+            guard slot > lastSlot,
+                  let pixelBuffer = CMSampleBufferGetImageBuffer(buffer),
+                  let image = orientedImage(from: pixelBuffer, transform: transform) else { continue }
+            frames.append(TimedFrame(image: downscaled(image, maxWidth: 480), time: pts))
+            lastSlot = slot
+        }
+        if reader.status == .failed {
+            FluxLog.write("gif reader failed: \(reader.error?.localizedDescription ?? "unknown") frames=\(frames.count)")
+        }
+        return frames
+    }
+
+    /// Fallback extraction via AVAssetImageGenerator
+    /// with tolerant timestamps, used only when the
+    /// sequential reader yields too few frames.
+    private static func generatedFrames(asset: AVAsset, seconds: Double, interval: Double) async -> [TimedFrame] {
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 480, height: 480)
+        let tolerance = CMTime(seconds: interval / 2, preferredTimescale: 600)
+        generator.requestedTimeToleranceBefore = tolerance
+        generator.requestedTimeToleranceAfter = tolerance
+        var frames: [TimedFrame] = []
+        var t = 0.0
+        while t < seconds, frames.count < 240 {
+            let time = CMTime(seconds: min(t, max(0, seconds - interval / 2)), preferredTimescale: 600)
+            if let image = try? await generator.image(at: time).image {
+                frames.append(TimedFrame(image: image, time: t))
+            }
+            t += interval
+        }
+        return frames
+    }
+
+    private static func orientedImage(from pixelBuffer: CVPixelBuffer, transform: CGAffineTransform) -> CGImage? {
+        var out: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(pixelBuffer, options: nil, imageOut: &out)
+        guard let image = out else { return nil }
+        guard transform != .identity else { return image }
+        let ci = CIImage(cgImage: image).transformed(by: transform)
+        return CIContext().createCGImage(ci, from: ci.extent) ?? image
+    }
+
+    private static func downscaled(_ image: CGImage, maxWidth: Int) -> CGImage {
+        guard image.width > maxWidth else { return image }
+        let scale = Double(maxWidth) / Double(image.width)
+        let height = max(1, Int(Double(image.height) * scale))
+        guard let context = CGContext(
+            data: nil, width: maxWidth, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return image }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: maxWidth, height: height))
+        return context.makeImage() ?? image
+    }
+
+    private static func gifFrameCount(_ url: URL) -> Int {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return 0 }
+        return CGImageSourceGetCount(source)
     }
 }
 
