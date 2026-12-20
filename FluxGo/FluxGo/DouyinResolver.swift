@@ -904,18 +904,24 @@ enum DouyinResolver {
 
         // Highest-bitrate clean stream from bit_rate[].play_addr;
         // download_addr carries the watermark and is never used.
+        // The default-quality cap (1080P/720P) prefers
+        // the best gear at or under the cap; portrait
+        // videos cap on the short side.
         var best: (url: URL, bitrate: Int, width: Int, height: Int)?
         if let gears = video["bit_rate"] as? [[String: Any]] {
+            var candidates: [(url: URL, bitrate: Int, width: Int, height: Int)] = []
             for gear in gears {
                 guard let addr = gear["play_addr"] as? [String: Any],
                       let list = addr["url_list"] as? [String],
                       let url = list.compactMap(URL.init(string:)).first else { continue }
-                let bitrate = gear["bit_rate"] as? Int ?? 0
-                let width = addr["width"] as? Int ?? 0
-                let height = addr["height"] as? Int ?? 0
-                if best == nil || bitrate > best!.bitrate {
-                    best = (url, bitrate, width, height)
-                }
+                candidates.append((url, gear["bit_rate"] as? Int ?? 0,
+                                   addr["width"] as? Int ?? 0, addr["height"] as? Int ?? 0))
+            }
+            if let cap = AppSettings.defaultQuality.heightCap {
+                let under = candidates.filter { min($0.width, $0.height) <= cap }
+                best = (under.isEmpty ? candidates : under).max(by: { $0.bitrate < $1.bitrate })
+            } else {
+                best = candidates.max(by: { $0.bitrate < $1.bitrate })
             }
         }
         if best == nil, let addr = video["play_addr"] as? [String: Any],

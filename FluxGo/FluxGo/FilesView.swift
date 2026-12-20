@@ -20,14 +20,14 @@ struct CompletedFilesSection: View {
     @State private var previewItem: ShareItem?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        LazyVStack(alignment: .leading, spacing: 12) {
             sectionHeader
             storageCard
             if filtered.isEmpty {
                 completedEmpty
             } else {
                 ForEach(dateGroups, id: \.title) { group in
-                    VStack(alignment: .leading, spacing: 8) {
+                    LazyVStack(alignment: .leading, spacing: 8) {
                         Text(group.title)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary)

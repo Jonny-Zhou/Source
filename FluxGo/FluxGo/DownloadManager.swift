@@ -139,8 +139,12 @@ final class DownloadManager: ObservableObject {
     func routeURLs(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         FluxLog.write("batch route: \(urls.count) link(s)")
+        // Several links at once = batch import: each
+        // resolves at the default quality without a
+        // per-link quality picker.
+        let batch = urls.count > 1
         for url in urls {
-            routeSmart(url: url)
+            routeSmart(url: url, batch: batch)
         }
     }
 
@@ -155,10 +159,10 @@ final class DownloadManager: ObservableObject {
         return true
     }
 
-    func routeSmart(url: URL) {
+    func routeSmart(url: URL, batch: Bool = false) {
         switch SmartRouter.classify(url) {
         case .douyin, .media, .download:
-            addSmart(url: url)
+            addSmart(url: url, batch: batch)
         case .browse:
             openInBrowser(url)
         case .probe:
@@ -166,7 +170,7 @@ final class DownloadManager: ObservableObject {
                 let route = await SmartRouter.probe(url)
                 guard let self else { return }
                 if route == .download {
-                    self.addSmart(url: url)
+                    self.addSmart(url: url, batch: batch)
                 } else {
                     self.openInBrowser(url)
                 }
@@ -188,26 +192,28 @@ final class DownloadManager: ObservableObject {
     /// through the no-watermark resolver first (placeholder
     /// task in .resolving), everything else downloads direct.
     @discardableResult
-    func addSmart(url: URL) -> DownloadTask {
+    func addSmart(url: URL, batch: Bool = false) -> DownloadTask {
         if DouyinLink.isDouyin(url) {
-            let task = DownloadTask(
+            var task = DownloadTask(
                 id: UUID(), urlString: url.absoluteString, fileName: "抖音作品",
                 state: .resolving, bytesWritten: 0, totalBytes: -1,
                 createdAt: Date(), finishedAt: nil, errorMessage: nil,
                 headers: nil
             )
+            task.batchResolve = batch ? true : nil
             tasks.insert(task, at: 0)
             persist()
             resolveDouyin(task.id)
             return task
         }
         if let platform = MediaPlatform.detect(url) {
-            let task = DownloadTask(
+            var task = DownloadTask(
                 id: UUID(), urlString: url.absoluteString, fileName: "\(platform.label)作品",
                 state: .resolving, bytesWritten: 0, totalBytes: -1,
                 createdAt: Date(), finishedAt: nil, errorMessage: nil,
                 headers: nil
             )
+            task.batchResolve = batch ? true : nil
             tasks.insert(task, at: 0)
             persist()
             resolveMedia(task.id)
@@ -224,27 +230,51 @@ final class DownloadManager: ObservableObject {
     @Published var pendingResolution: PendingResolution?
     private var dashAudio: [UUID: URL] = [:]
 
+    /// Overall resolve watchdog: a stuck platform
+    /// request fails the task (retryable) instead
+    /// of spinning 解析中 forever.
+    private func withResolveTimeout<T>(_ work: @escaping () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await work() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: 45_000_000_000)
+                throw MediaResolveError.network("解析超时，请点重试")
+            }
+            guard let first = try await group.next() else {
+                throw MediaResolveError.network("解析超时，请点重试")
+            }
+            group.cancelAll()
+            return first
+        }
+    }
+
     private func resolveMedia(_ id: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == id }),
               let url = tasks[index].url else { return }
+        let batch = tasks[index].batchResolve == true
         tasks[index].state = .resolving
         tasks[index].errorMessage = nil
         persist()
         Task { [weak self] in
             do {
+                guard let self else { return }
                 // Author homepage: list every work for
                 // batch selection instead of resolving
                 // the page as a single post.
-                if let author = try await MediaResolver.authorMedia(url) {
-                    guard let self else { return }
+                if let author = try await self.withResolveTimeout({ try await MediaResolver.authorMedia(url) }) {
                     FluxLog.write("author listing: \(author.platform.rawValue) \(author.author) items=\(author.options.count)")
                     self.pendingResolution = PendingResolution(id: id, media: author)
                     return
                 }
-                let media = try await MediaResolver.resolve(url)
-                guard let self else { return }
+                let media = try await self.withResolveTimeout { try await MediaResolver.resolve(url) }
                 if media.options.count == 1 {
                     self.applyMedia(media, option: media.options[0], to: id)
+                } else if batch {
+                    // Batch import: no per-link picker.
+                    // Quality tiers take the default
+                    // quality; albums/multi-media works
+                    // download every item.
+                    self.applyResolvedSilently(media, to: id)
                 } else {
                     // Several streams or several media
                     // items: the user picks (quality for
@@ -381,21 +411,21 @@ final class DownloadManager: ObservableObject {
         persist()
         Task { [weak self] in
             do {
-                let media: ResolvedMedia
-                if DouyinLink.isDouyin(url) {
-                    let dy = try await DouyinResolver.resolve(url)
-                    media = ResolvedMedia(
-                        platform: .douyin, title: dy.title, author: dy.author,
-                        options: dy.urls.enumerated().map { i, u in
-                            MediaOption(label: dy.isAlbum ? "图片 \(i + 1)" : dy.qualityLabel,
-                                        kind: dy.isAlbum ? .image : .video, url: u,
-                                        fileExtension: dy.isAlbum ? "jpg" : "mp4")
-                        },
-                        headers: dy.headers, multiItem: dy.isAlbum)
-                } else {
-                    media = try await MediaResolver.resolve(url)
-                }
                 guard let self else { return }
+                let media: ResolvedMedia = try await self.withResolveTimeout {
+                    if DouyinLink.isDouyin(url) {
+                        let dy = try await DouyinResolver.resolve(url)
+                        return ResolvedMedia(
+                            platform: .douyin, title: dy.title, author: dy.author,
+                            options: dy.urls.enumerated().map { i, u in
+                                MediaOption(label: dy.isAlbum ? "图片 \(i + 1)" : dy.qualityLabel,
+                                            kind: dy.isAlbum ? .image : .video, url: u,
+                                            fileExtension: dy.isAlbum ? "jpg" : "mp4")
+                            },
+                            headers: dy.headers, multiItem: dy.isAlbum)
+                    }
+                    return try await MediaResolver.resolve(url)
+                }
                 self.applyResolvedSilently(media, to: id)
             } catch {
                 guard let self, let i = self.tasks.firstIndex(where: { $0.id == id }) else { return }
@@ -410,16 +440,22 @@ final class DownloadManager: ObservableObject {
     private func applyResolvedSilently(_ media: ResolvedMedia, to id: UUID) {
         guard let first = media.options.first else { return }
         let stem = mediaStem(media)
-        if media.multiItem {
+        if media.multiItem || media.isAlbum {
             applyOption(first, media: media, fileName: "\(stem)-1.\(first.fileExtension)", to: id)
             for (offset, opt) in media.options.dropFirst().enumerated() {
                 add(url: opt.url, fileName: "\(stem)-\(offset + 2).\(opt.fileExtension)", headers: media.headers, gifPending: opt.kind == .gif, audioURL: opt.audioURL)
             }
+        } else if let picked = DefaultQuality.pick(from: media.options, quality: AppSettings.defaultQuality) {
+            // Quality tiers: the default quality
+            // decides (每次询问 falls back to highest
+            // for silent/batch downloads).
+            applyMedia(media, option: picked, to: id)
         } else {
             applyMedia(media, option: first, to: id)
         }
         if let i = tasks.firstIndex(where: { $0.id == id }) {
             tasks[i].silentResolve = nil
+            tasks[i].batchResolve = nil
         }
     }
 
@@ -701,14 +737,30 @@ final class DownloadManager: ObservableObject {
 
     // MARK: Engine callbacks
 
+    private var lastApply: [UUID: Date] = [:]
+
     private func apply(_ progress: DownloadProgress, to id: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
-        tasks[index].bytesWritten = progress.bytesWritten
-        if progress.totalBytes > 0 { tasks[index].totalBytes = progress.totalBytes }
-        speeds[id] = progress.speed
-        segments[id] = progress.segments
-        totalSpeed = speeds.values.reduce(0, +)
-        peakSpeed = max(peakSpeed, totalSpeed)
+        // Coalesce UI updates to ~4Hz per task and
+        // skip no-op writes: every @Published mutation
+        // re-renders the whole home list, which made
+        // scrolling stutter while downloads ran.
+        let now = Date()
+        let bytesChanged = abs(progress.bytesWritten - tasks[index].bytesWritten) >= 65_536
+        let due = now.timeIntervalSince(lastApply[id] ?? .distantPast) >= 0.25
+        guard bytesChanged || due else { return }
+        lastApply[id] = now
+        if tasks[index].bytesWritten != progress.bytesWritten {
+            tasks[index].bytesWritten = progress.bytesWritten
+        }
+        if progress.totalBytes > 0, tasks[index].totalBytes != progress.totalBytes {
+            tasks[index].totalBytes = progress.totalBytes
+        }
+        if speeds[id] != progress.speed { speeds[id] = progress.speed }
+        if segments[id] != progress.segments { segments[id] = progress.segments }
+        let total = speeds.values.reduce(0, +)
+        if abs(total - totalSpeed) > 1024 { totalSpeed = total }
+        if total > peakSpeed { peakSpeed = total }
         if Date().timeIntervalSince(lastPersist) > 2 {
             lastPersist = Date()
             persist()

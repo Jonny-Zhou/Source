@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Charts
+import ImageIO
 
 // MARK: - Root: single page, no Dock
 
@@ -158,7 +159,10 @@ struct DownloadsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            // Lazy: rows build as they scroll into
+            // view instead of all upfront (long
+            // completed lists hitched the scroll).
+            LazyVStack(spacing: 12) {
                 heroCard
                 if !clipboardCandidates.isEmpty {
                     clipboardBanner(clipboardCandidates)
@@ -479,7 +483,7 @@ struct DownloadsView: View {
     }
 
     private func groupSection(_ group: TaskGroup) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        LazyVStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Circle().fill(group.dotColor).frame(width: 7, height: 7)
                 Text(group.title)
@@ -1143,15 +1147,7 @@ struct MediaSelectionView: View {
             RoundedRectangle(cornerRadius: 10)
                 .fill(Color.secondary.opacity(0.12))
             if let url {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        Image(systemName: option.kind == .gif ? "livephoto" : option.kind == .image ? "photo" : "film")
-                            .foregroundStyle(Color.accentColor)
-                    }
-                }
+                CachedThumbnail(url: url, placeholderSymbol: option.kind == .gif ? "livephoto" : option.kind == .image ? "photo" : "film")
             } else {
                 Image(systemName: option.kind == .gif ? "livephoto" : option.kind == .image ? "photo" : "film")
                     .foregroundStyle(Color.accentColor)
@@ -1159,5 +1155,49 @@ struct MediaSelectionView: View {
         }
         .frame(width: 56, height: 56)
         .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// Picker thumbnails: downsampled off the main
+/// thread and cached, instead of AsyncImage
+/// decoding full-size originals during scroll.
+struct CachedThumbnail: View {
+    let url: URL
+    let placeholderSymbol: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: placeholderSymbol)
+                    .foregroundStyle(Color.accentColor)
+            }
+        }
+        .task(id: url) {
+            image = await ThumbnailStore.shared.thumbnail(for: url, maxPixel: 168)
+        }
+    }
+}
+
+actor ThumbnailStore {
+    static let shared = ThumbnailStore()
+    private let cache = NSCache<NSString, UIImage>()
+
+    func thumbnail(for url: URL, maxPixel: Int) async -> UIImage? {
+        let key = url.absoluteString as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard let (data, _) = try? await MediaHTTP.session.data(from: url),
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: cg)
+        cache.setObject(image, forKey: key)
+        return image
     }
 }

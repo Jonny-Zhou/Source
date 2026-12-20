@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.appearanceKey) private var appearance = "system"
     @AppStorage(AppSettings.browserUAKey) private var browserUA = "iphone"
     @AppStorage(AppSettings.accentKey) private var accentRaw = AccentPreset.teal.rawValue
+    @AppStorage(AppSettings.defaultQualityKey) private var defaultQualityRaw = DefaultQuality.ask.rawValue
     @State private var showClearWebData = false
     @State private var webDataCleared = false
     @State private var rulesVersion = ParserRulesStore.shared.version
@@ -35,6 +36,17 @@ struct SettingsView: View {
                         DownloadEngine.maxConnections = value
                     }
                 }
+                settingRow(icon: "rectangle.stack.fill", color: .orange, title: "默认画质") {
+                    Picker("", selection: $defaultQualityRaw) {
+                        ForEach(DefaultQuality.allCases, id: \.rawValue) { quality in
+                            Text(quality.label).tag(quality.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                }
+                Text("批量导入与作者批量下载按默认画质直接下载，不逐个弹选择页；单条链接保留选择页。「每次询问」时批量按最高画质。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 settingRow(icon: "wifi", color: .green, title: "仅 Wi-Fi 下载") {
                     Toggle("", isOn: $wifiOnly).labelsHidden()
                 }

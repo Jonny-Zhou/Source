@@ -75,7 +75,7 @@ enum MediaPlatform: String, CaseIterable {
     }
 }
 
-struct MediaOption: Identifiable {
+struct MediaOption: Identifiable, Sendable {
     let id = UUID()
     var label: String          // e.g. "1080P · MP4", "原图 1"
     var kind: Kind
@@ -105,7 +105,7 @@ struct MediaOption: Identifiable {
     var fileStem: String? = nil
 }
 
-struct ResolvedMedia {
+struct ResolvedMedia: Sendable {
     var platform: MediaPlatform
     var title: String
     var author: String
@@ -138,6 +138,56 @@ enum MediaResolveError: LocalizedError {
 // MARK: - HTTP helpers
 
 enum MediaHTTP {
+    /// Parse requests run on a short-fuse session:
+    /// a platform page that stalls must fail in
+    /// seconds (with retry), not spin 解析中 for
+    /// the 60s URLSession default. Downloads keep
+    /// their own long-lived engine session.
+    static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config)
+    }()
+
+    /// Retries transient failures (timeout, dropped
+    /// connection, 5xx/412 risk pages) with backoff.
+    /// Deterministic errors (4xx other than 412/429)
+    /// surface immediately.
+    static func withRetry<T>(attempts: Int = 3, _ work: () async throws -> T) async throws -> T {
+        var lastError: Error?
+        for attempt in 0..<attempts {
+            do {
+                return try await work()
+            } catch {
+                lastError = error
+                guard attempt + 1 < attempts, isTransient(error) else { throw error }
+                try? await Task.sleep(nanoseconds: UInt64(600_000_000 * (attempt + 1)))
+            }
+        }
+        throw lastError ?? MediaResolveError.network("请求失败")
+    }
+
+    static func isTransient(_ error: Error) -> Bool {
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .timedOut, .networkConnectionLost, .cannotConnectToHost,
+                 .dnsLookupFailed, .notConnectedToInternet, .secureConnectionFailed:
+                return true
+            default:
+                return false
+            }
+        }
+        if let resolveError = error as? MediaResolveError,
+           case .network(let message) = resolveError {
+            return message.contains("412") || message.contains("429")
+                || message.contains("500") || message.contains("502")
+                || message.contains("503") || message.contains("504")
+        }
+        return false
+    }
+
     static var desktopUA: String {
         ParserRulesStore.shared.userAgent("desktop", fallback: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
     }
@@ -153,7 +203,10 @@ enum MediaHTTP {
             var req = URLRequest(url: current)
             req.httpMethod = "HEAD"
             req.setValue(ua, forHTTPHeaderField: "User-Agent")
-            let session = URLSession(configuration: .ephemeral, delegate: RedirectBlocker(), delegateQueue: nil)
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForRequest = 10
+            config.timeoutIntervalForResource = 15
+            let session = URLSession(configuration: config, delegate: RedirectBlocker(), delegateQueue: nil)
             let (_, response) = try await session.data(for: req)
             guard let http = response as? HTTPURLResponse else { return current }
             if (300..<400).contains(http.statusCode),
@@ -168,47 +221,64 @@ enum MediaHTTP {
     }
 
     static func get(_ url: URL, ua: String = desktopUA, headers: [String: String] = [:]) async throws -> Data {
-        var req = URLRequest(url: url)
-        req.setValue(ua, forHTTPHeaderField: "User-Agent")
-        req.setValue("zh-CN,zh;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
-        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-        let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
-            throw MediaResolveError.network("请求失败（\((response as? HTTPURLResponse)?.statusCode ?? -1)）")
+        try await withRetry {
+            var req = URLRequest(url: url)
+            req.setValue(ua, forHTTPHeaderField: "User-Agent")
+            req.setValue("zh-CN,zh;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+            for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+            let (data, response) = try await session.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
+                throw MediaResolveError.network("请求失败（\((response as? HTTPURLResponse)?.statusCode ?? -1)）")
+            }
+            return data
         }
-        return data
     }
 
     static func getJSON(_ url: URL, ua: String = desktopUA, headers: [String: String] = [:]) async throws -> Any {
         let data = try await get(url, ua: ua, headers: headers)
-        return try JSONSerialization.jsonObject(with: data)
+        do {
+            return try JSONSerialization.jsonObject(with: data)
+        } catch {
+            // Platforms answer risk/login HTML pages
+            // with 200: surface that, not a raw
+            // "格式不正确" Cocoa error.
+            throw MediaResolveError.network("平台返回异常（可能被风控或需登录），请稍后重试")
+        }
     }
 
     static func postJSON(_ url: URL, body: [String: Any], ua: String = desktopUA, headers: [String: String] = [:]) async throws -> Any {
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(ua, forHTTPHeaderField: "User-Agent")
-        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-        let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
-            throw MediaResolveError.network("请求失败（\((response as? HTTPURLResponse)?.statusCode ?? -1)）")
+        try await withRetry {
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue(ua, forHTTPHeaderField: "User-Agent")
+            for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+            let (data, response) = try await session.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
+                throw MediaResolveError.network("请求失败（\((response as? HTTPURLResponse)?.statusCode ?? -1)）")
+            }
+            do {
+                return try JSONSerialization.jsonObject(with: data)
+            } catch {
+                throw MediaResolveError.network("平台返回异常（可能被风控或需登录），请稍后重试")
+            }
         }
-        return try JSONSerialization.jsonObject(with: data)
     }
 
     /// Bare POST (X guest activation sends no body).
     static func post(_ url: URL, ua: String = desktopUA, headers: [String: String] = [:]) async throws -> Data {
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue(ua, forHTTPHeaderField: "User-Agent")
-        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-        let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
-            throw MediaResolveError.network("请求失败（\((response as? HTTPURLResponse)?.statusCode ?? -1)）")
+        try await withRetry {
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue(ua, forHTTPHeaderField: "User-Agent")
+            for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+            let (data, response) = try await session.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
+                throw MediaResolveError.network("请求失败（\((response as? HTTPURLResponse)?.statusCode ?? -1)）")
+            }
+            return data
         }
-        return data
     }
 
     /// Cookies the in-app browser holds for a domain
@@ -279,6 +349,39 @@ enum JSONWalk {
         }
         walk(root)
         return out
+    }
+
+    /// Balanced `[...]` array following a `"key":`
+    /// marker inside a larger JSON blob (Instagram's
+    /// Relay payloads embed video_versions etc.).
+    static func extractArray(from html: String, marker: String) -> [Any]? {
+        guard let range = html.range(of: marker) else { return nil }
+        let rest = html[range.upperBound...]
+        guard let start = rest.firstIndex(of: "[") else { return nil }
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var idx = start
+        while idx < rest.endIndex {
+            let ch = rest[idx]
+            if inString {
+                if escaped { escaped = false }
+                else if ch == "\\" { escaped = true }
+                else if ch == "\"" { inString = false }
+            } else {
+                if ch == "\"" { inString = true }
+                else if ch == "[" { depth += 1 }
+                else if ch == "]" {
+                    depth -= 1
+                    if depth == 0 {
+                        let slice = String(rest[start...idx])
+                        return try? JSONSerialization.jsonObject(with: Data(slice.utf8)) as? [Any]
+                    }
+                }
+            }
+            idx = rest.index(after: idx)
+        }
+        return nil
     }
 
     /// Extracts the balanced `{...}` object following a
@@ -461,7 +564,15 @@ enum MediaResolver {
 
     private static func resolveKuaishou(_ url: URL) async throws -> ResolvedMedia {
         let landing = try await MediaHTTP.expand(url)
-        let html = String(decoding: try await MediaHTTP.get(landing), as: UTF8.self)
+        // The detail page shell carries no photo data
+        // for cookieless requests; browser cookies
+        // (when the user logged in there) unlock the
+        // server-rendered state and the GraphQL route.
+        var pageHeaders: [String: String] = [:]
+        var ksCookies = await MediaHTTP.browserCookies(for: "kuaishou.com")
+        for (k, v) in await MediaHTTP.browserCookies(for: "gifshow.com") { ksCookies[k] = v }
+        if !ksCookies.isEmpty { pageHeaders["Cookie"] = MediaHTTP.cookieHeader(ksCookies) }
+        let html = String(decoding: try await MediaHTTP.get(landing, headers: pageHeaders), as: UTF8.self)
         var options: [MediaOption] = []
         var title = "快手作品"
         var author = ""
@@ -478,6 +589,29 @@ enum MediaResolver {
             if !options.isEmpty { break }
         }
         if options.isEmpty {
+            // Fallback: any .mp4 URL anywhere in the
+            // state blob (key names drift between
+            // Kuaishou page versions).
+            for marker in markers {
+                guard let state = JSONWalk.extractObject(from: html, marker: marker) else { continue }
+                var mp4s: [String] = []
+                func walk(_ v: Any) {
+                    if let s = v as? String {
+                        if s.hasPrefix("http"), s.contains(".mp4") { mp4s.append(s) }
+                    } else if let d = v as? [String: Any] {
+                        for x in d.values { walk(x) }
+                    } else if let a = v as? [Any] {
+                        for x in a { walk(x) }
+                    }
+                }
+                walk(state)
+                if let first = Array(Set(mp4s)).sorted().first, let u = URL(string: first) {
+                    options.append(MediaOption(label: "MP4 · 原画", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                    break
+                }
+            }
+        }
+        if options.isEmpty {
             // Album: collect image URLs from the state blob.
             if let state = JSONWalk.extractObject(from: html, marker: markers.first ?? "window.__APOLLO_STATE__=") {
                 let imgs = JSONWalk.deepCollect(state, key: "url").compactMap { JSONWalk.str($0["url"]) }
@@ -489,7 +623,44 @@ enum MediaResolver {
                 }
             }
         }
-        guard !options.isEmpty else { throw MediaResolveError.notFound("快手解析失败：页面未返回作品数据") }
+        if options.isEmpty {
+            // GraphQL detail route (same session the
+            // web player uses). 400002 = captcha wall:
+            // guide the user to the browser instead of
+            // a bare failure.
+            let photoID = landing.pathComponents.last(where: { !$0.isEmpty && $0 != "/" }) ?? ""
+            if !photoID.isEmpty {
+                let query = """
+                query visionVideoDetail($photoId: String, $page: String) {
+                  visionVideoDetail(photoId: $photoId, page: $page) {
+                    status type
+                    author { id name }
+                    photo { id duration caption coverUrl photoUrl mainUrl width height photoType }
+                  } }
+                """
+                var gqlHeaders = pageHeaders
+                gqlHeaders["Referer"] = landing.absoluteString
+                if let json = try? await MediaHTTP.postJSON(
+                    ParserRulesStore.shared.endpointURL("kuaishou", "graphql", fallback: "https://www.kuaishou.com/graphql"),
+                    body: ["operationName": "visionVideoDetail",
+                           "variables": ["photoId": photoID, "page": "detail"],
+                           "query": query],
+                    headers: gqlHeaders) {
+                    let detail = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(json)["data"])["visionVideoDetail"])
+                    if JSONWalk.int(detail["status"]) == 400002 {
+                        throw MediaResolveError.needsLogin("快手触发验证：先在浏览器打开该作品完成验证（或登录快手）后重试")
+                    }
+                    let photo = JSONWalk.dict(detail["photo"])
+                    if let s = JSONWalk.str(photo["photoUrl"]) ?? JSONWalk.str(photo["mainUrl"]),
+                       let u = URL(string: s) {
+                        options.append(MediaOption(label: "MP4 · 原画", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                        title = JSONWalk.str(photo["caption"]) ?? title
+                        author = JSONWalk.str(JSONWalk.dict(detail["author"])["name"]) ?? author
+                    }
+                }
+            }
+        }
+        guard !options.isEmpty else { throw MediaResolveError.notFound("快手解析失败：页面未返回作品数据（可在浏览器打开作品后重试）") }
         return ResolvedMedia(platform: .kuaishou, title: title, author: author, options: options,
                              headers: ParserRulesStore.shared.headers("kuaishou", fallback: ["Referer": "https://www.kuaishou.com/"]))
     }
@@ -743,11 +914,52 @@ enum MediaResolver {
         let part = URLComponents(url: landing, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "p" })?.value.flatMap(Int.init) ?? 1
         var headers = ParserRulesStore.shared.headers("bilibili", fallback: ["Referer": "https://www.bilibili.com/"])
-        let cookies = await MediaHTTP.browserCookies(for: ParserRulesStore.shared.cookieDomain("bilibili", fallback: "bilibili.com"))
+        var cookies = await MediaHTTP.browserCookies(for: ParserRulesStore.shared.cookieDomain("bilibili", fallback: "bilibili.com"))
+        // Without buvid cookies the API answers a 412
+        // risk page (HTML), which used to hang or fail
+        // the parse. finger/spi mints them cookieless.
+        func refreshBuvid() async {
+            if let spi = try? await MediaHTTP.getJSON(
+                ParserRulesStore.shared.endpointURL("bilibili", "spi", fallback: "https://api.bilibili.com/x/frontend/finger/spi"),
+                headers: headers) {
+                let data = JSONWalk.dict(JSONWalk.dict(spi)["data"])
+                if let b3 = JSONWalk.str(data["b_3"]) { cookies["buvid3"] = b3 }
+                if let b4 = JSONWalk.str(data["b_4"]) { cookies["buvid4"] = b4 }
+                cookies["b_nut"] = "100"
+                headers["Cookie"] = MediaHTTP.cookieHeader(cookies)
+            }
+        }
+        if cookies["buvid3"] == nil { await refreshBuvid() }
         if !cookies.isEmpty { headers["Cookie"] = MediaHTTP.cookieHeader(cookies) }
 
+        // One risk-control retry: refresh buvid and
+        // re-sign (playurl needs a fresh wts anyway).
+        func biliJSON(_ makeURL: () -> URL) async throws -> Any {
+            for attempt in 0..<2 {
+                do {
+                    let json = try await MediaHTTP.getJSON(makeURL(), headers: headers)
+                    let code = JSONWalk.int(JSONWalk.dict(json)["code"]) ?? 0
+                    if code == 0 { return json }
+                    if [-352, -412, -799].contains(code), attempt == 0 {
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        await refreshBuvid()
+                        continue
+                    }
+                    throw MediaResolveError.network("B站接口返回错误（\(code)）：\(JSONWalk.str(JSONWalk.dict(json)["message"]) ?? "请稍后重试")")
+                } catch let e as MediaResolveError {
+                    if attempt == 0, e.errorDescription?.contains("412") == true {
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        await refreshBuvid()
+                        continue
+                    }
+                    throw e
+                }
+            }
+            throw MediaResolveError.network("B站风控拦截：可先在浏览器打开B站（或登录）后再重试")
+        }
+
         let viewBase = ParserRulesStore.shared.endpoint("bilibili", "view", fallback: "https://api.bilibili.com/x/web-interface/view")
-        let view = try await MediaHTTP.getJSON(URL(string: "\(viewBase)?bvid=\(bvid)")!, headers: headers)
+        let view = try await biliJSON { URL(string: "\(viewBase)?bvid=\(bvid)")! }
         let vdata = JSONWalk.dict(JSONWalk.dict(view)["data"])
         let pages = JSONWalk.arr(vdata["pages"]).map { JSONWalk.dict($0) }
         guard let page = pages.first(where: { JSONWalk.int($0["page"]) == Int64(part) }) ?? pages.first,
@@ -757,22 +969,27 @@ enum MediaResolver {
         let title = JSONWalk.str(vdata["title"]) ?? "哔哩哔哩视频"
         let author = JSONWalk.str(JSONWalk.dict(vdata["owner"])["name"]) ?? ""
 
-        let nav = try await MediaHTTP.getJSON(ParserRulesStore.shared.endpointURL("bilibili", "nav", fallback: "https://api.bilibili.com/x/web-interface/nav"), headers: headers)
+        let nav = try await biliJSON { ParserRulesStore.shared.endpointURL("bilibili", "nav", fallback: "https://api.bilibili.com/x/web-interface/nav") }
         let wbi = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(nav)["data"])["wbi_img"])
         func keyOf(_ u: String?) -> String {
             guard let u, let name = u.split(separator: "/").last else { return "" }
             return String(name.split(separator: ".").first ?? "")
         }
         let mixin = wbiMixinKey(imgKey: keyOf(JSONWalk.str(wbi["img_url"])), subKey: keyOf(JSONWalk.str(wbi["sub_url"])))
+        guard !mixin.isEmpty else {
+            throw MediaResolveError.network("B站签名密钥获取失败，请稍后重试")
+        }
         let store = ParserRulesStore.shared
-        let signed = wbiSign(["bvid": bvid, "cid": String(cid),
-                              "qn": store.param("bilibili", "qn", fallback: "127"),
-                              "fnval": store.param("bilibili", "fnval", fallback: "4048"),
-                              "fnver": store.param("bilibili", "fnver", fallback: "0"),
-                              "fourk": store.param("bilibili", "fourk", fallback: "1")], mixin: mixin)
-        var comps = URLComponents(string: store.endpoint("bilibili", "playurl", fallback: "https://api.bilibili.com/x/player/wbi/playurl"))!
-        comps.queryItems = signed.map { URLQueryItem(name: $0.key, value: $0.value) }
-        let play = try await MediaHTTP.getJSON(comps.url!, headers: headers)
+        let play = try await biliJSON {
+            let signed = wbiSign(["bvid": bvid, "cid": String(cid),
+                                  "qn": store.param("bilibili", "qn", fallback: "127"),
+                                  "fnval": store.param("bilibili", "fnval", fallback: "4048"),
+                                  "fnver": store.param("bilibili", "fnver", fallback: "0"),
+                                  "fourk": store.param("bilibili", "fourk", fallback: "1")], mixin: mixin)
+            var comps = URLComponents(string: store.endpoint("bilibili", "playurl", fallback: "https://api.bilibili.com/x/player/wbi/playurl"))!
+            comps.queryItems = signed.map { URLQueryItem(name: $0.key, value: $0.value) }
+            return comps.url!
+        }
         let pdata = JSONWalk.dict(JSONWalk.dict(play)["data"])
         var options: [MediaOption] = []
         let qnLabelBuiltin: [Int64: String] = [16: "360P", 32: "480P", 64: "720P", 80: "1080P", 112: "1080P+", 116: "1080P60", 120: "4K", 125: "HDR", 126: "杜比视界", 127: "8K"]
@@ -1000,10 +1217,42 @@ enum MediaResolver {
 
         let id = landing.pathComponents.last ?? ""
         guard !id.isEmpty else { throw MediaResolveError.unsupported("无法识别的微博链接") }
+        // Cookieless requests bounce to the visitor
+        // passport (HTML), which used to surface as
+        // "格式不正确". Mint visitor SUB/SUBP when
+        // the browser holds no login, and fall back
+        // to the m.weibo.cn API (same mblog shape).
+        var showHeaders = headers
+        if cookies["SUB"] == nil {
+            let visitor = await weiboVisitorCookies()
+            if !visitor.isEmpty { showHeaders["Cookie"] = MediaHTTP.cookieHeader(visitor) }
+        }
         let showBase = ParserRulesStore.shared.endpoint("weibo", "show", fallback: "https://weibo.com/ajax/statuses/show")
-        let json = try await MediaHTTP.getJSON(URL(string: "\(showBase)?id=\(id)&isGetLongText=true")!, headers: headers)
-        let status = JSONWalk.dict(json)
-        let title = JSONWalk.str(status["text_raw"]) ?? "微博作品"
+        var status: [String: Any] = [:]
+        if let json = try? await MediaHTTP.getJSON(URL(string: "\(showBase)?id=\(id)&isGetLongText=true")!, headers: showHeaders),
+           JSONWalk.str(JSONWalk.dict(json)["idstr"]) != nil || JSONWalk.dict(json)["page_info"] != nil || JSONWalk.dict(json)["pic_infos"] != nil {
+            status = JSONWalk.dict(json)
+        } else {
+            let mBase = ParserRulesStore.shared.endpoint("weibo", "mshow", fallback: "https://m.weibo.cn/api/statuses/show")
+            var mHeaders = showHeaders
+            mHeaders["Referer"] = "https://m.weibo.cn/"
+            mHeaders["X-Requested-With"] = "XMLHttpRequest"
+            let mjson = try await MediaHTTP.getJSON(URL(string: "\(mBase)?id=\(id)")!, ua: MediaHTTP.mobileUA, headers: mHeaders)
+            status = JSONWalk.dict(mjson)
+            if status["page_info"] == nil, status["pics"] == nil {
+                // m.weibo.cn nests the mblog under data
+                // on some routes.
+                let nested = JSONWalk.dict(status["data"])
+                if nested["page_info"] != nil || nested["pics"] != nil { status = nested }
+            }
+        }
+        guard status["page_info"] != nil || status["pic_infos"] != nil || status["pics"] != nil
+                || JSONWalk.deepFind(status, keys: ["stream_url_hd", "stream_url", "mp4_hd_url", "mp4_sd_url"]) != nil else {
+            throw MediaResolveError.notFound("微博解析失败：未找到媒体（微博可能已删除或需登录）")
+        }
+        let rawTitle = JSONWalk.str(status["text_raw"])
+            ?? JSONWalk.str(status["text"])?.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        let title = (rawTitle?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : String($0.prefix(60)) } ?? "微博作品"
         let author = JSONWalk.str(JSONWalk.dict(status["user"])["screen_name"]) ?? ""
         var options: [MediaOption] = []
         let pageInfo = JSONWalk.dict(status["page_info"])
@@ -1022,6 +1271,15 @@ enum MediaResolver {
                     break
                 }
             }
+        }
+        if options.isEmpty,
+           let s = JSONWalk.deepFind(status, keys: ["stream_url_hd", "stream_url", "mp4_hd_url", "mp4_sd_url"]),
+           let u = URL(string: s) {
+            options.append(MediaOption(label: "MP4", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+        }
+        if options.isEmpty {
+            // m.weibo.cn shape: pics[] with large.url.
+            options = weiboMediaOptions(status).filter { $0.kind == .image }
         }
         if options.isEmpty {
             let pics = JSONWalk.dict(status["pic_infos"])
@@ -1806,11 +2064,56 @@ enum MediaResolver {
             author = JSONWalk.str(JSONWalk.dict(media["owner"])["username"]) ?? ""
         }
 
+        // Channel A2: post page with a crawler UA.
+        // The embed page no longer embeds media data;
+        // the crawler-rendered page still carries
+        // video_versions / carousel_media / image
+        // candidates in its Relay payload.
+        if options.isEmpty {
+            let postURL = ParserRulesStore.shared.endpointURL("instagram", "post", fallback: "https://www.instagram.com/p/{code}/", replacing: ["code": code])
+            let crawlerUA = ParserRulesStore.shared.param("instagram", "crawlerUA", fallback: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
+            if let data = try? await MediaHTTP.get(postURL, ua: crawlerUA),
+               let html = String(data: data, encoding: .utf8) {
+                func videoOption(from versions: [Any]) -> MediaOption? {
+                    let sorted = versions.map { JSONWalk.dict($0) }
+                        .sorted { (JSONWalk.int($0["width"]) ?? 0) > (JSONWalk.int($1["width"]) ?? 0) }
+                    guard let v = sorted.first, let s = JSONWalk.str(v["url"]),
+                          let u = URL(string: s.replacingOccurrences(of: "\\/", with: "/")) else { return nil }
+                    let w = JSONWalk.int(v["width"]) ?? 0, h = JSONWalk.int(v["height"]) ?? 0
+                    return MediaOption(label: w > 0 ? "MP4 · \(w)×\(h)" : "MP4 · 原画", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil)
+                }
+                func imageOption(from candidates: [Any]) -> MediaOption? {
+                    let sorted = candidates.map { JSONWalk.dict($0) }
+                        .sorted { (JSONWalk.int($0["width"]) ?? 0) > (JSONWalk.int($1["width"]) ?? 0) }
+                    guard let c = sorted.first, let s = JSONWalk.str(c["url"]),
+                          let u = URL(string: s.replacingOccurrences(of: "\\/", with: "/")) else { return nil }
+                    return MediaOption(label: "原图", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil)
+                }
+                if let carousel = JSONWalk.extractArray(from: html, marker: "\"carousel_media\":") {
+                    for item in carousel.map({ JSONWalk.dict($0) }) {
+                        if let v = videoOption(from: JSONWalk.arr(item["video_versions"])) { options.append(v) }
+                        else if let img = imageOption(from: JSONWalk.arr(JSONWalk.dict(item["image_versions2"])["candidates"])) { options.append(img) }
+                    }
+                }
+                if options.isEmpty, let versions = JSONWalk.extractArray(from: html, marker: "\"video_versions\":") {
+                    if let v = videoOption(from: versions) { options.append(v) }
+                }
+                if options.isEmpty, let candidates = JSONWalk.extractArray(from: html, marker: "\"candidates\":") {
+                    if let img = imageOption(from: candidates) { options.append(img) }
+                }
+                if author.isEmpty,
+                   let r = html.range(of: "\"owner\":{"),
+                   let u = html[r.upperBound...].range(of: "\"username\":\"") {
+                    author = String(html[u.upperBound...].prefix(while: { $0 != "\"" }))
+                }
+            }
+        }
+
         // Channel B: private media API with browser login.
         if options.isEmpty {
             let cookies = await MediaHTTP.browserCookies(for: ParserRulesStore.shared.cookieDomain("instagram", fallback: "instagram.com"))
             guard cookies["sessionid"] != nil else {
-                throw MediaResolveError.needsLogin("Instagram 需登录：在浏览器页登录 Instagram 后再解析")
+                throw MediaResolveError.needsLogin("Instagram 需登录：点下方浏览器，登录 Instagram 后回来点重试")
             }
             let pk = shortcodeToPK(code)
             let api = ParserRulesStore.shared.endpointURL("instagram", "api", fallback: "https://i.instagram.com/api/v1/media/{pk}/info/", replacing: ["pk": pk])
@@ -1957,10 +2260,12 @@ enum MediaResolver {
             visitorData = String(html[r.upperBound...].prefix(while: { $0 != "\"" }))
         }
         let clientsBuiltin: [YTClient] = [
-            YTClient(name: "VISIONOS", version: "1.02", ua: "com.google.VisionPro/1.02 (Vision Pro; U; CPU OS 1_0 like Mac OS X)",
-                     extra: ["deviceMake": "Apple", "deviceModel": "RealityDevice17,1", "osName": "visionOS", "osVersion": "1.0.0.22N301"]),
             YTClient(name: "IOS", version: "20.10.4", ua: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 17_5 like Mac OS X)",
                      extra: ["deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iOS", "osVersion": "17.5.1.21F90"]),
+            YTClient(name: "ANDROID_VR", version: "1.65.10", ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                     extra: ["deviceMake": "Oculus", "deviceModel": "Quest 3", "osName": "Android", "osVersion": "12L"]),
+            YTClient(name: "VISIONOS", version: "1.02", ua: "com.google.VisionPro/1.02 (Vision Pro; U; CPU OS 1_0 like Mac OS X)",
+                     extra: ["deviceMake": "Apple", "deviceModel": "RealityDevice17,1", "osName": "visionOS", "osVersion": "1.0.0.22N301"]),
             YTClient(name: "TVHTML5_SIMPLY_EMBEDDED_PLAYER", version: "2.0", ua: MediaHTTP.desktopUA, extra: [:]),
         ]
         var clients = clientsBuiltin
@@ -1972,6 +2277,7 @@ enum MediaResolver {
             }
         }
         var lastError = "YouTube 解析失败"
+        var botBlocked = false
         for client in clients {
             var clientDict: [String: Any] = ["clientName": client.name, "clientVersion": client.version,
                                              "hl": "zh-CN", "gl": "CN"]
@@ -1989,7 +2295,11 @@ enum MediaResolver {
             let root = JSONWalk.dict(json)
             let status = JSONWalk.str(JSONWalk.dict(root["playabilityStatus"])["status"]) ?? ""
             guard status == "OK", let streaming = root["streamingData"] as? [String: Any] else {
-                lastError = "YouTube 解析失败：\(JSONWalk.str(JSONWalk.dict(root["playabilityStatus"])["reason"]) ?? status)"
+                let reason = JSONWalk.str(JSONWalk.dict(root["playabilityStatus"])["reason"]) ?? status
+                if status == "LOGIN_REQUIRED" || reason.contains("机器人") || reason.lowercased().contains("bot") || reason.contains("登录") {
+                    botBlocked = true
+                }
+                lastError = "YouTube 解析失败：\(reason)"
                 continue
             }
             let details = JSONWalk.dict(root["videoDetails"])
@@ -2022,7 +2332,75 @@ enum MediaResolver {
             }
             lastError = "YouTube 解析失败：该客户端未返回直链"
         }
+        // Bot wall: a logged-in WEB request (browser
+        // cookies + SAPISIDHASH) usually passes where
+        // anonymous clients are rejected.
+        if botBlocked {
+            if let authed = try? await youtubeAuthedResolve(videoID: videoID, visitorData: visitorData) {
+                return authed
+            }
+            throw MediaResolveError.needsLogin("YouTube 判定为机器人：请在浏览器页打开 YouTube 登录后，回来重试")
+        }
         throw MediaResolveError.notFound("\(lastError)（YouTube 解析为实验性，可换网络或登录后重试）")
+    }
+
+    /// WEB player request carrying the in-app
+    /// browser's YouTube login (SAPISIDHASH auth).
+    private static func youtubeAuthedResolve(videoID: String, visitorData: String?) async throws -> ResolvedMedia {
+        let cookies = await MediaHTTP.browserCookies(for: "youtube.com")
+        guard let sapisid = cookies["SAPISID"] ?? cookies["__Secure-3PAPISID"] else {
+            throw MediaResolveError.needsLogin("YouTube 需登录")
+        }
+        let ts = Int(Date().timeIntervalSince1970)
+        let hashInput = "\(ts) \(sapisid) https://www.youtube.com"
+        let digest = Insecure.SHA1.hash(data: Data(hashInput.utf8))
+        let hash = digest.map { String(format: "%02x", $0) }.joined()
+        var clientDict: [String: Any] = ["clientName": "WEB", "clientVersion": "2.20241201.00.00", "hl": "zh-CN", "gl": "CN"]
+        if let visitorData { clientDict["visitorData"] = visitorData }
+        let body: [String: Any] = [
+            "context": ["client": clientDict],
+            "videoId": videoID,
+            "playbackContext": ["contentPlaybackContext": ["html5Preference": "HTML5_PREF_WANTS"]],
+            "contentCheckOk": true, "racyCheckOk": true,
+        ]
+        let headers = [
+            "Cookie": MediaHTTP.cookieHeader(cookies),
+            "Authorization": "SAPISIDHASH \(ts)_\(hash)",
+            "X-Origin": "https://www.youtube.com",
+            "Origin": "https://www.youtube.com",
+        ]
+        let json = try await MediaHTTP.postJSON(
+            ParserRulesStore.shared.endpointURL("youtube", "player", fallback: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"),
+            body: body, headers: headers)
+        let root = JSONWalk.dict(json)
+        let status = JSONWalk.str(JSONWalk.dict(root["playabilityStatus"])["status"]) ?? ""
+        guard status == "OK", let streaming = root["streamingData"] as? [String: Any] else {
+            throw MediaResolveError.needsLogin("YouTube 登录态未通过：请在浏览器重新登录 YouTube 后重试")
+        }
+        let details = JSONWalk.dict(root["videoDetails"])
+        var options: [MediaOption] = []
+        for f in JSONWalk.arr(streaming["formats"]).map({ JSONWalk.dict($0) }) {
+            guard let s = JSONWalk.str(f["url"]), let u = URL(string: s) else { continue }
+            options.append(MediaOption(label: "\(JSONWalk.str(f["qualityLabel"]) ?? "MP4") · MP4", kind: .video, url: u, audioURL: nil,
+                                       fileExtension: "mp4", sizeHint: JSONWalk.int(f["contentLength"])))
+        }
+        let adaptive = JSONWalk.arr(streaming["adaptiveFormats"]).map { JSONWalk.dict($0) }
+        let bestAudio = adaptive.filter { (JSONWalk.str($0["mimeType"]) ?? "").contains("audio/mp4") }
+            .sorted { (JSONWalk.int($0["bitrate"]) ?? 0) > (JSONWalk.int($1["bitrate"]) ?? 0) }
+            .first.flatMap { JSONWalk.str($0["url"]) }.flatMap(URL.init(string:))
+        for v in adaptive.filter({ (JSONWalk.str($0["mimeType"]) ?? "").contains("video/mp4") && JSONWalk.str($0["url"]) != nil })
+            .sorted(by: { (JSONWalk.int($0["height"]) ?? 0) > (JSONWalk.int($1["height"]) ?? 0) }) {
+            guard let s = JSONWalk.str(v["url"]), let u = URL(string: s) else { continue }
+            options.append(MediaOption(label: "\(JSONWalk.str(v["qualityLabel"]) ?? "\(JSONWalk.int(v["height"]) ?? 0)P") · MP4 高清", kind: .video, url: u, audioURL: bestAudio,
+                                       fileExtension: "mp4", sizeHint: JSONWalk.int(v["contentLength"])))
+        }
+        guard !options.isEmpty else {
+            throw MediaResolveError.notFound("YouTube 解析失败：登录态未返回直链")
+        }
+        return ResolvedMedia(platform: .youtube,
+                             title: JSONWalk.str(details["title"]) ?? "YouTube 视频",
+                             author: JSONWalk.str(details["author"]) ?? "",
+                             options: options, headers: headers)
     }
 
     /// YouTube 频道批量：ytInitialData 首屏 +
@@ -2189,19 +2567,34 @@ enum MediaResolver {
         }
         let feeds = JSONWalk.deepCollect(state, key: "videoSpecUrls")
         guard let feed = feeds.first else { throw MediaResolveError.notFound("微视解析失败：未找到作品") }
+        // videoSpecUrls is a dict keyed by spec index
+        // ({"0": {...}, "1": {...}}), not an array —
+        // reading it as an array yielded zero specs
+        // and a bogus "无无水印档".
+        var specs = JSONWalk.arr(feed["videoSpecUrls"]).map { JSONWalk.dict($0) }
+        if specs.isEmpty {
+            specs = JSONWalk.dict(feed["videoSpecUrls"]).values.map { JSONWalk.dict($0) }
+        }
         var options: [MediaOption] = []
+        var watermarked: [MediaOption] = []
         var seen = Set<String>()
-        for spec in JSONWalk.arr(feed["videoSpecUrls"]).map({ JSONWalk.dict($0) }) {
-            guard JSONWalk.int(spec["haveWatermark"]) == 0,
-                  let s = JSONWalk.str(spec["url"]) ?? JSONWalk.str(spec["videoUrl"]),
-                  let u = URL(string: s) else { continue }
+        for spec in specs.sorted(by: { (JSONWalk.int($0["height"]) ?? 0) > (JSONWalk.int($1["height"]) ?? 0) }) {
+            guard let s = JSONWalk.str(spec["url"]) ?? JSONWalk.str(spec["videoUrl"]),
+                  let u = URL(string: s.hasPrefix("http://") ? "https://" + s.dropFirst(7) : s) else { continue }
             let key = u.path
             guard !seen.contains(key) else { continue }
             seen.insert(key)
             let h = JSONWalk.int(spec["height"]) ?? 0
-            options.append(MediaOption(label: h > 0 ? "\(h)P · MP4 无水印" : "MP4 无水印", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+            let clean = JSONWalk.int(spec["haveWatermark"]) == 0
+            let option = MediaOption(label: h > 0 ? "\(h)P · MP4\(clean ? " 无水印" : " 带水印")" : "MP4\(clean ? " 无水印" : " 带水印")",
+                                     kind: .video, url: u, audioURL: nil, fileExtension: "mp4",
+                                     sizeHint: JSONWalk.int(spec["size"]))
+            if clean { options.append(option) } else { watermarked.append(option) }
         }
-        guard !options.isEmpty else { throw MediaResolveError.notFound("微视解析失败：无无水印档") }
+        // No clean tier: fall back to the watermarked
+        // stream (labeled) instead of failing.
+        if options.isEmpty { options = watermarked }
+        guard !options.isEmpty else { throw MediaResolveError.notFound("微视解析失败：未找到可下载的视频档") }
         let title = JSONWalk.str(feed["feedDesc"]) ?? "微视作品"
         let author = JSONWalk.str(JSONWalk.dict(feed["poster"])["nick"]) ?? ""
         return ResolvedMedia(platform: .weishi, title: title, author: author, options: options,

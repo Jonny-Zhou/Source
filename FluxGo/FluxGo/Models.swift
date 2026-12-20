@@ -229,6 +229,9 @@ struct DownloadTask: Identifiable, Codable, Equatable {
     /// 作者批量下载的作品任务：重试时静默重新解析
     /// 作品页（最高画质/全部媒体），不弹选择页。
     var silentResolve: Bool?
+    /// 批量导入的任务：按默认画质直接下载，
+    /// 不逐个弹画质选择页。
+    var batchResolve: Bool?
 
     var needsGifConversion: Bool { gifPending == true }
     var url: URL? { URL(string: urlString) }
@@ -238,9 +241,18 @@ struct DownloadTask: Identifiable, Codable, Equatable {
 }
 
 enum Format {
+    // Shared formatters: allocating a
+    // ByteCountFormatter/DateFormatter per row per
+    // render pass was a measurable scroll hitch.
+    private static let byteFormatter: ByteCountFormatter = {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        return formatter
+    }()
+
     static func bytes(_ value: Int64) -> String {
         guard value >= 0 else { return "未知大小" }
-        return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
+        return byteFormatter.string(fromByteCount: value)
     }
 
     static func speed(_ bytesPerSecond: Double) -> String {
@@ -256,11 +268,15 @@ enum Format {
         return "约 \(seconds / 3600) 小时 \((seconds % 3600) / 60) 分"
     }
 
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_Hans_CN")
+        formatter.dateFormat = "M月d日 HH:mm"
+        return formatter
+    }()
+
     static func date(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_Hans_CN")
-        f.dateFormat = "M月d日 HH:mm"
-        return f.string(from: date)
+        dateFormatter.string(from: date)
     }
 }
 
@@ -283,6 +299,62 @@ enum AppSettings {
     static var wifiOnly: Bool { UserDefaults.standard.bool(forKey: wifiOnlyKey) }
     static var notifications: Bool {
         UserDefaults.standard.object(forKey: notificationsKey) as? Bool ?? true
+    }
+
+    static let defaultQualityKey = "fluxgo.defaultQuality"
+    static var defaultQuality: DefaultQuality {
+        DefaultQuality(rawValue: UserDefaults.standard.string(forKey: defaultQualityKey) ?? "") ?? .ask
+    }
+}
+
+/// 默认画质：批量导入按此直接下载，不逐个弹
+/// 选择页；单条链接保留选择页（「每次询问」
+/// 时批量按最高画质）。
+enum DefaultQuality: String, CaseIterable {
+    case ask, highest, p1080, p720
+
+    var label: String {
+        switch self {
+        case .ask: return "每次询问"
+        case .highest: return "最高画质"
+        case .p1080: return "1080P"
+        case .p720: return "720P"
+        }
+    }
+
+    /// Height cap for tier picking; nil = highest.
+    var heightCap: Int? {
+        switch self {
+        case .ask, .highest: return nil
+        case .p1080: return 1080
+        case .p720: return 720
+        }
+    }
+
+    /// Picks the tier for a batch/silent download:
+    /// highest at or under the cap, else the lowest
+    /// available. Non-tier option sets (albums,
+    /// mixed media) return nil — caller downloads
+    /// all items instead.
+    static func pick(from options: [MediaOption], quality: DefaultQuality) -> MediaOption? {
+        let videos = options.filter { $0.kind == .video }
+        guard !videos.isEmpty, videos.count == options.count else { return nil }
+        func height(of option: MediaOption) -> Int {
+            let label = option.label
+            if label.contains("8K") { return 4320 }
+            if label.contains("4K") { return 2160 }
+            if let range = label.range(of: #"(\d{3,4})[Pp]"#, options: .regularExpression) {
+                return Int(label[range].dropLast()) ?? 0
+            }
+            if let range = label.range(of: #"(\d{3,4})×(\d{3,4})"#, options: .regularExpression) {
+                let parts = label[range].split(separator: "×")
+                return min(Int(parts.first ?? "0") ?? 0, Int(parts.last ?? "0") ?? 0)
+            }
+            return 0
+        }
+        let sorted = videos.sorted { height(of: $0) > height(of: $1) }
+        guard let cap = quality.heightCap else { return sorted.first }
+        return sorted.first(where: { height(of: $0) <= cap }) ?? sorted.last
     }
 }
 

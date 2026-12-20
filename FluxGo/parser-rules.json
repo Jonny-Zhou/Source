@@ -176,7 +176,8 @@
       "enabled": true,
       "endpoints": {
         "api": "https://i.instagram.com/api/v1/media/{pk}/info/",
-        "embed": "https://www.instagram.com/p/{code}/embed/captioned/"
+        "embed": "https://www.instagram.com/p/{code}/embed/captioned/",
+        "post": "https://www.instagram.com/p/{code}/"
       },
       "headers": {
         "Origin": "https://www.instagram.com",
@@ -193,6 +194,9 @@
         "\"contextJSON\":",
         "contextJSON"
       ],
+      "params": {
+        "crawlerUA": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+      },
       "pathMarkers": [
         "p",
         "reel",
@@ -261,6 +265,7 @@
       "cookieDomain": "weibo.com",
       "enabled": true,
       "endpoints": {
+        "mshow": "https://m.weibo.cn/api/statuses/show",
         "show": "https://weibo.com/ajax/statuses/show",
         "tv": "https://weibo.com/tv/api/component"
       },
@@ -343,17 +348,6 @@
         {
           "extra": {
             "deviceMake": "Apple",
-            "deviceModel": "RealityDevice17,1",
-            "osName": "visionOS",
-            "osVersion": "1.0.0.22N301"
-          },
-          "name": "VISIONOS",
-          "ua": "com.google.VisionPro/1.02 (Vision Pro; U; CPU OS 1_0 like Mac OS X)",
-          "version": "1.02"
-        },
-        {
-          "extra": {
-            "deviceMake": "Apple",
             "deviceModel": "iPhone16,2",
             "osName": "iOS",
             "osVersion": "17.5.1.21F90"
@@ -361,6 +355,28 @@
           "name": "IOS",
           "ua": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 17_5 like Mac OS X)",
           "version": "20.10.4"
+        },
+        {
+          "extra": {
+            "deviceMake": "Oculus",
+            "deviceModel": "Quest 3",
+            "osName": "Android",
+            "osVersion": "12L"
+          },
+          "name": "ANDROID_VR",
+          "ua": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+          "version": "1.65.10"
+        },
+        {
+          "extra": {
+            "deviceMake": "Apple",
+            "deviceModel": "RealityDevice17,1",
+            "osName": "visionOS",
+            "osVersion": "1.0.0.22N301"
+          },
+          "name": "VISIONOS",
+          "ua": "com.google.VisionPro/1.02 (Vision Pro; U; CPU OS 1_0 like Mac OS X)",
+          "version": "1.02"
         },
         {
           "extra": {},
@@ -383,11 +399,11 @@
       ]
     }
   },
-  "updatedAt": "2026-12-20 13:13",
+  "updatedAt": "2026-12-20T22:05:00+08:00",
   "userAgents": {
     "desktop": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "douyin": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
     "mobile": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
   },
-  "version": 4
+  "version": 5
 }
