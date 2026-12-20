@@ -137,6 +137,15 @@ struct SniffedLink: Identifiable {
     var kind: String
 }
 
+/// Edge-style tab. One WKWebView serves all tabs;
+/// switching a tab loads its URL (page state beyond
+/// the URL is not kept per tab).
+struct BrowserTab: Identifiable {
+    var id = UUID()
+    var urlString: String?
+    var title: String = "新标签页"
+}
+
 struct PendingDownload: Identifiable {
     var id: String { url.absoluteString }
     var url: URL
@@ -172,6 +181,9 @@ final class BrowserModel: ObservableObject {
     /// WKWebView (the only way to drop the back/forward
     /// list and in-memory page state for real).
     @Published var webViewGeneration = 0
+    @Published var tabs: [BrowserTab] = [BrowserTab()]
+    @Published var selectedTab = 0
+    @Published var showTabs = false
 
     weak var webView: WKWebView?
     var onDownloadStarted: (() -> Void)?
@@ -237,11 +249,62 @@ final class BrowserModel: ObservableObject {
     func load(_ url: URL) {
         hasPage = true
         addressText = url.absoluteString
+        if tabs.indices.contains(selectedTab) {
+            tabs[selectedTab].urlString = url.absoluteString
+        }
         if let webView {
             webView.load(URLRequest(url: url))
         } else {
             pendingURL = url
         }
+    }
+
+    // MARK: 标签页
+
+    func syncTab(url: URL, title: String) {
+        guard tabs.indices.contains(selectedTab) else { return }
+        tabs[selectedTab].urlString = url.absoluteString
+        if !title.isEmpty { tabs[selectedTab].title = title }
+    }
+
+    func newTab() {
+        tabs.append(BrowserTab())
+        selectedTab = tabs.count - 1
+        showStartPage()
+    }
+
+    func selectTab(_ index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        selectedTab = index
+        if let urlString = tabs[index].urlString, let url = URL(string: urlString) {
+            load(url)
+        } else {
+            showStartPage()
+        }
+    }
+
+    func closeTab(_ index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        let wasSelected = index == selectedTab
+        tabs.remove(at: index)
+        if tabs.isEmpty { tabs = [BrowserTab()] }
+        if wasSelected {
+            selectTab(min(index, tabs.count - 1))
+        } else if index < selectedTab {
+            selectedTab -= 1
+        }
+    }
+
+    private func showStartPage() {
+        hasPage = false
+        currentURL = nil
+        addressText = ""
+        pageTitle = ""
+        canGoBack = false
+        canGoForward = false
+        isLoading = false
+        sniffed = []
+        webView?.stopLoading()
     }
 
     func goBack() { webView?.goBack() }
@@ -478,6 +541,8 @@ final class BrowserModel: ObservableObject {
                 // in-memory cache and the current page, so
                 // revisiting a site really starts clean.
                 self.webViewGeneration += 1
+                self.tabs = [BrowserTab()]
+                self.selectedTab = 0
                 self.currentURL = nil
                 self.hasPage = false
                 self.addressText = ""
@@ -671,6 +736,7 @@ struct BrowserWebView: UIViewRepresentable {
                 model.hasPage = true
                 if let url = webView.url, url.scheme == "http" || url.scheme == "https" {
                     model.recordHistory(url: url, title: webView.title ?? "")
+                    model.syncTab(url: url, title: webView.title ?? "")
                 }
                 model.sniffSoon()
             }
@@ -832,11 +898,7 @@ struct BrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            addressBar
-            if model.isLoading {
-                ProgressView(value: model.progress)
-                    .progressViewStyle(.linear)
-            }
+            topBar
             ZStack {
                 BrowserWebView(model: model)
                     .id(model.webViewGeneration)
@@ -852,17 +914,29 @@ struct BrowserView: View {
                     Button {
                         model.sniff(openSheet: true)
                     } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: FluxSymbol.name("waveform.path.ecg.magnifyingglass", fallback: "magnifyingglass"))
-                                .font(.footnote.weight(.semibold))
-                            Text("发现的资源 \(model.sniffed.count)")
-                                .font(.footnote.weight(.bold))
-                                .monospacedDigit()
+                        VStack(spacing: 3) {
+                            ZStack(alignment: .topTrailing) {
+                                Circle()
+                                    .fill(Color.accentColor)
+                                    .frame(width: 56, height: 56)
+                                    .overlay {
+                                        Image(systemName: FluxSymbol.name("waveform.path.ecg.magnifyingglass", fallback: "magnifyingglass"))
+                                            .font(.system(size: 24, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                    }
+                                    .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+                                Text("\(model.sniffed.count)")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5)
+                                    .frame(minWidth: 18, minHeight: 18)
+                                    .background(Color.red, in: Capsule())
+                                    .offset(x: 4, y: -4)
+                            }
+                            Text("资源")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
                         }
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .fluxGlassCapsule(interactive: true)
                     }
                     .buttonStyle(.plain)
                     .padding(.trailing, 14)
@@ -896,6 +970,9 @@ struct BrowserView: View {
         }
         .sheet(isPresented: $model.showHistory) {
             historySheet
+        }
+        .sheet(isPresented: $model.showTabs) {
+            tabSheet
         }
         .confirmationDialog("下载此文件？",
                             isPresented: Binding(get: { model.pendingDownload != nil },
@@ -940,105 +1017,323 @@ struct BrowserView: View {
         }
     }
 
-    private var addressBar: some View {
-        HStack(spacing: 8) {
-            Button { onClose() } label: {
-                HStack(spacing: 2) {
-                    Image(systemName: "chevron.down")
-                        .font(.footnote.weight(.bold))
-                    Text("下载")
-                        .font(.footnote.weight(.semibold))
-                }
-                .frame(height: 30)
-                .contentShape(Rectangle())
-            }
-            .accessibilityLabel("返回下载")
+    /// Edge-style top: square-rounded address bar with
+    /// refresh inside, teal progress line under it, then
+    /// an action row — prominent 回到下载页面 on the
+    /// left, history / clear / device-mode menu right.
+    private var topBar: some View {
+        VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: model.currentURL?.scheme == "https" ? "lock.fill" : "globe")
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
-                TextField("输入网址或搜索", text: $model.addressText)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .submitLabel(.go)
-                    .focused($addressFocused)
-                    .onSubmit {
-                        model.loadAddress()
-                        addressFocused = false
+                if addressFocused {
+                    TextField("输入网址或搜索", text: $model.addressText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .submitLabel(.go)
+                        .focused($addressFocused)
+                        .onSubmit {
+                            model.loadAddress()
+                            addressFocused = false
+                        }
+                    if !model.addressText.isEmpty {
+                        Button {
+                            model.addressText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("清除输入")
                     }
-                if !model.addressText.isEmpty {
-                    Button {
-                        model.addressText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
+                } else {
+                    Button { addressFocused = true } label: {
+                        Text(model.currentURL?.host ?? "输入网址或搜索")
+                            .lineLimit(1)
+                            .foregroundStyle(model.currentURL == nil ? Color.secondary : Color.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("清除输入")
+                    .accessibilityLabel("地址栏")
+                }
+                Button { model.reload() } label: {
+                    Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
+                        .font(.footnote.weight(.semibold))
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(model.isLoading ? "停止加载" : "刷新")
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Color.clear
+                    if model.isLoading {
+                        Capsule()
+                            .fill(Color.accentColor)
+                            .frame(width: max(24, geo.size.width * model.progress), height: 2.5)
+                    }
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(Color(.secondarySystemBackground), in: Capsule())
-            Button("前往") {
-                model.loadAddress()
-                addressFocused = false
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
+            .frame(height: 2.5)
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+            .animation(.easeOut(duration: 0.2), value: model.progress)
+
+            actionRow
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
     }
 
-    private var bottomBar: some View {
+    private var actionRow: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 2) {
-                barButton("chevron.left", enabled: model.canGoBack) { model.goBack() }
-                barButton("chevron.right", enabled: model.canGoForward) { model.goForward() }
-                barButton(model.isLoading ? "xmark" : "arrow.clockwise") { model.reload() }
-            }
-            UAModeSegmentedControl(selection: Binding(
-                get: { model.uaMode },
-                set: { model.setUAMode($0) }
-            ))
-            Button {
-                model.sniff(openSheet: true)
-            } label: {
-                Image(systemName: FluxSymbol.name("waveform.path.ecg.magnifyingglass", fallback: "magnifyingglass"))
-                    .frame(width: 32, height: 30)
-            }
-            .disabled(!model.hasPage)
-            .accessibilityLabel("嗅探链接")
-            barButton(FluxSymbol.name("clock.arrow.circlepath", fallback: "clock")) { model.showHistory = true }
-                .frame(width: 32)
-            Button(role: .destructive) { showClearConfirm = true } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "trash")
-                    Text("清除")
+            Button { onClose() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.footnote.weight(.bold))
+                    Text("回到下载页面")
                         .font(.footnote.weight(.semibold))
                 }
-                .frame(height: 30)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(Color.accentColor, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("回到下载页面")
+            Spacer()
+            Button { model.showHistory = true } label: {
+                Image(systemName: FluxSymbol.name("clock.arrow.circlepath", fallback: "clock"))
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("历史记录")
+            Button(role: .destructive) { showClearConfirm = true } label: {
+                Image(systemName: "trash")
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("清除浏览数据")
+            modeMenu
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    /// Single current-mode button; tapping opens a menu
+    /// to pick 苹果 / 桌面 / 安卓 (Jonny 2026-12-21).
+    private var modeMenu: some View {
+        Menu {
+            ForEach(BrowserUAMode.allCases) { mode in
+                Button {
+                    model.setUAMode(mode)
+                } label: {
+                    if model.uaMode == mode {
+                        Label(mode.shortTitle, systemImage: "checkmark")
+                    } else {
+                        Text(mode.shortTitle)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                model.uaMode.icon
+                    .frame(width: 18, height: 18)
+                Text(model.uaMode.shortTitle)
+                    .font(.footnote.weight(.semibold))
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.bold))
+            }
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .fluxGlassCapsule(tint: Color.accentColor.opacity(0.15), interactive: true)
+        }
+        .accessibilityLabel("设备模式：\(model.uaMode.title)")
+    }
+
+    /// Edge-style bottom toolbar: five labeled items,
+    /// the center 下载 button is a teal filled circle
+    /// back to the downloads page.
+    private var bottomBar: some View {
+        HStack(spacing: 0) {
+            toolbarItem(icon: "chevron.left", label: "后退", enabled: model.canGoBack) { model.goBack() }
+            toolbarItem(icon: "chevron.right", label: "前进", enabled: model.canGoForward) { model.goForward() }
+            Button { onClose() } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "arrow.down.to.line")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Color.accentColor, in: Circle())
+                    Text("下载")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel("清除浏览数据")
+            .buttonStyle(.plain)
+            .accessibilityLabel("回到下载页面")
+            Button { model.showTabs = true } label: {
+                VStack(spacing: 3) {
+                    Text("\(model.tabs.count)")
+                        .font(.footnote.weight(.semibold))
+                        .frame(width: 22, height: 22)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 5)
+                                .stroke(Color.primary.opacity(0.7), lineWidth: 1.5)
+                        }
+                        .frame(height: 44)
+                    Text("标签")
+                        .font(.caption2)
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("标签页，共 \(model.tabs.count) 个")
+            Menu {
+                Button { model.showHistory = true } label: {
+                    Label("历史记录", systemImage: "clock")
+                }
+                Button { model.sniff(openSheet: true) } label: {
+                    Label("发现的资源", systemImage: "magnifyingglass")
+                }
+                .disabled(!model.hasPage)
+                if let url = model.currentURL {
+                    Button {
+                        UIPasteboard.general.string = url.absoluteString
+                        model.showToast("已复制链接")
+                    } label: {
+                        Label("复制当前链接", systemImage: "doc.on.doc")
+                    }
+                }
+                Button(role: .destructive) { showClearConfirm = true } label: {
+                    Label("清除浏览数据", systemImage: "trash")
+                }
+            } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 20))
+                        .frame(height: 44)
+                    Text("菜单")
+                        .font(.caption2)
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("菜单")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
         .background(.bar)
     }
 
-    private func barButton(_ icon: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+    private func toolbarItem(icon: String, label: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .frame(maxWidth: .infinity, minHeight: 30)
-                .contentShape(Rectangle())
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 20, weight: .medium))
+                    .frame(height: 44)
+                Text(label)
+                    .font(.caption2)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .accessibilityLabel(label)
+    }
+
+    private var tabSheet: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
+                        tabCard(index: index, tab: tab)
+                    }
+                    Button {
+                        model.newTab()
+                        model.showTabs = false
+                    } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: "plus")
+                                .font(.title3.weight(.semibold))
+                            Text("新标签页")
+                                .font(.footnote.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 110)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(16)
+            }
+            .navigationTitle("标签页")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { model.showTabs = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func tabCard(index: Int, tab: BrowserTab) -> some View {
+        let selected = index == model.selectedTab
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: "globe")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    model.closeTab(index)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("关闭标签页")
+            }
+            Text(tab.title)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(2)
+            Text(tab.urlString.flatMap { URL(string: $0)?.host } ?? "空白页")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(selected ? Color.accentColor : Color.clear, lineWidth: 2)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            model.selectTab(index)
+            model.showTabs = false
+        }
     }
 
     private var startPage: some View {
@@ -1047,7 +1342,7 @@ struct BrowserView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("浏览器")
                         .font(.title2.weight(.bold))
-                    Text("打开 IPA 分发站，点「安装」会被拦截并解析出真实下载链接。站点按设备给不同页面时，用底部按钮切换 iPhone / 桌面 / Android 模式。")
+                    Text("打开 IPA 分发站，点「安装」会被拦截并解析出真实下载链接。站点按设备给不同页面时，用顶部模式按钮切换苹果 / 桌面 / 安卓模式。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
