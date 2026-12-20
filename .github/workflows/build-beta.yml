@@ -104,6 +104,9 @@ jobs:
           BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
           echo "version=$VERSION build=$BUILD bundle=$BID"
           [ "$BID" = "com.jonny.appidmanager" ] || { echo "::error::Unexpected bundle ID $BID"; exit 1; }
+          MINOS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
+          echo "MinimumOSVersion=$MINOS"
+          [ "$MINOS" = "17.0" ] || { echo "::error::MinimumOSVersion is $MINOS, expected 17.0 (iOS 17 deployment target)"; exit 1; }
           DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
           [ "$DISPLAY_NAME" = "App ID 管家" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }
@@ -116,7 +119,12 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles' "$PLIST" >/dev/null || { echo "::error::Missing CFBundleIconFiles"; exit 1; }
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
           file "$APP/$EXEC"
-          DESC=$(git log -1 --format=%B | sed -e 's/[[:space:]]*$//')
+          DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
+          [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
+          FIRST_LINE=$(printf '%s' "$DESC" | head -n 1)
+          if ! printf '%s' "$FIRST_LINE" | grep -qE '^更新时间：[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$'; then echo "::error::release notes first line must be 更新时间：YYYY-MM-DD HH:mm (write them in the commit body)"; exit 1; fi
+          if printf '%s' "$DESC" | grep -qE "欲火|一个木函"; then echo "::error::banned app name in release notes"; exit 1; fi
+          if printf '%s' "$DESC" | grep -qE "(^|[^A-Za-z])ONE([^A-Za-z]|$)"; then echo "::error::banned app name in release notes"; exit 1; fi
           {
             echo "version=$VERSION"
             echo "build=$BUILD"
@@ -211,6 +219,23 @@ jobs:
           src["name"] = "Jonny's Apps"
           src["identifier"] = "com.jonny.appidmanager.source"
 
+          # AltStore refuses installs whose source omits the
+          # permissions declaration; declare it at app and version
+          # level on every publish. App ID 管家 declares no
+          # entitlements and no privacy usage keys (measured from
+          # the IPA in the 2026-12-19 all-apps fix), so both stay
+          # empty. minOSVersion mirrors the iOS 17.0 deployment
+          # target verified against the built bundle above.
+          permissions = {
+              "entitlements": [],
+              "privacy": {},
+          }
+
+          # The app's own description, rewritten on every publish
+          # so the source entry can never drift into another app's
+          # copy again (the 0.1.8 entry carried MimicStore text).
+          app_description = "装应用前先算 App ID 消耗，注册后盯着释放时间。IPA 体检可解析扩展、架构与签名信息，APK 体检可查看权限与签名方案，证书页可查 P12 过期时间。App ID 管家记录注册并模拟何时能装新应用。"
+
           entry = {
               "version": version,
               "buildVersion": build,
@@ -219,6 +244,7 @@ jobs:
               "downloadURL": url,
               "size": size,
               "minOSVersion": "17.0",
+              "appPermissions": permissions,
           }
 
           apps = [a for a in src.get("apps", []) if a.get("bundleIdentifier") != "com.jonny.jonnysbeta"]
@@ -231,7 +257,7 @@ jobs:
               app = {
                   "bundleIdentifier": "com.jonny.appidmanager",
                   "developerName": "Jonny",
-                  "localizedDescription": "装应用前先算 App ID 消耗，注册后盯着释放时间。IPA 体检可解析扩展、架构与签名信息，App ID 管家记录注册并模拟何时能装新应用。",
+                  "localizedDescription": app_description,
                   "tintColor": "#7A5CFF",
                   "screenshotURLs": [],
                   "category": "utilities",
@@ -243,6 +269,8 @@ jobs:
           src["apps"] = apps
           app["name"] = "App ID 管家"
           app["subtitle"] = "App ID 额度管理 + IPA 体检"
+          app["localizedDescription"] = app_description
+          app["appPermissions"] = permissions
 
           versions = app.get("versions", [])
           if versions and versions[0].get("version") == version and versions[0].get("buildVersion") == build:
@@ -256,7 +284,6 @@ jobs:
           app["downloadURL"] = url
           app["size"] = size
           app["iconURL"] = icon
-          src["iconURL"] = icon
 
           with open("apps.json", "w", encoding="utf-8") as f:
               json.dump(src, f, ensure_ascii=False, indent=2)
