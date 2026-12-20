@@ -1,0 +1,68 @@
+name: DownCore 发布
+
+# 把 Husk 构建发布的核心 IPA 发布到本仓 downcore-<version>。
+# 触发方式：把版本写入 DownCore/core/publish-request.json 并推送（或手动 dispatch 指定版本）。
+# 发布说明取 DownCore/core/releases/<version>.md 的「本版内容」段。
+
+on:
+  push:
+    paths:
+      - "DownCore/core/publish-request.json"
+      - ".github/workflows/downcore-publish.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "要发布的版本，如 1.0.32（留空则按 publish-request.json）"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: 发布 DownCore
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_VERSION:-}" ]; then
+            VERSIONS="$INPUT_VERSION"
+          else
+            VERSIONS=$(python3 -c "import json; print(' '.join(json.load(open('DownCore/core/publish-request.json'))['versions']))")
+          fi
+          echo "待发布: $VERSIONS"
+          for V in $VERSIONS; do
+            echo "===== DownCore $V ====="
+            IPA="DownCore-$V.ipa"
+            curl -fL --retry 3 -o "$IPA" "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-$V/ZCDroid-$V.ipa"
+            curl -fsL --retry 3 -o downcore-report.txt "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-$V/zcdroid-report.txt" || rm -f downcore-report.txt
+            ls -l "$IPA"
+            sha256sum "$IPA"
+            NOTES="DownCore/core/releases/$V.md"
+            if [ -f "$NOTES" ] && grep -q '^## 本版内容' "$NOTES"; then
+              awk '/^## 本版内容/{f=1;next} f' "$NOTES" | sed '1{/^$/d}' > /tmp/body.md
+            elif [ -f "$NOTES" ]; then
+              cp "$NOTES" /tmp/body.md
+            else
+              printf 'DownCore %s\n' "$V" > /tmp/body.md
+            fi
+            if gh release view "downcore-$V" >/dev/null 2>&1; then
+              gh release edit "downcore-$V" --title "DownCore $V" --notes-file /tmp/body.md
+            else
+              gh release create "downcore-$V" --title "DownCore $V" --notes-file /tmp/body.md
+            fi
+            gh release upload "downcore-$V" "$IPA" --clobber
+            if [ -f downcore-report.txt ]; then
+              gh release upload "downcore-$V" downcore-report.txt --clobber
+            fi
+            rm -f "$IPA" downcore-report.txt
+          done
+          echo "全部发布完成"
