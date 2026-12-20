@@ -1,5 +1,5 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 4ccb04c，核心 1.0.19）
-# 共 3757 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ 076ffe6，核心 1.0.20）
+# 共 3768 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
   .github/ISSUE_TEMPLATE/3-feature.yml
@@ -16,6 +16,7 @@
   Screenshots/library.png
   Screenshots/minecraft-dungeons.jpeg
   Screenshots/settings.png
+  __pycache__/dex_types.cpython-312.pyc
   altsource.json
   catalog/source.json
 * dex_methods.py
@@ -800,7 +801,6 @@
   src/java-framework/gen-src/android/content/pm/ICrossProfileApps.java
   src/java-framework/gen-src/android/content/pm/ILauncherApps.java
   src/java-framework/gen-src/android/content/pm/IPackageDeleteObserver.java
-  src/java-framework/gen-src/android/content/pm/IPackageInstallerSession.java
   src/java-framework/gen-src/android/content/pm/IPinItemRequest.java
   src/java-framework/gen-src/android/content/pm/IShortcutService.java
   src/java-framework/gen-src/android/content/pm/InstrumentationInfo.java
@@ -2624,6 +2624,7 @@
   src/java-framework/src/android/app/FragmentManager.java
   src/java-framework/src/android/app/FragmentTransaction.java
 * src/java-framework/src/android/app/IActivityManager.java
+* src/java-framework/src/android/app/IIntentReceiver.java
 * src/java-framework/src/android/app/Instrumentation.java
   src/java-framework/src/android/app/IntentService.java
 * src/java-framework/src/android/app/KeyguardManager.java
@@ -2646,7 +2647,7 @@
   src/java-framework/src/android/app/Service.java
   src/java-framework/src/android/app/SharedElementCallback.java
   src/java-framework/src/android/app/TimePickerDialog.java
-  src/java-framework/src/android/app/UiModeManager.java
+* src/java-framework/src/android/app/UiModeManager.java
   src/java-framework/src/android/app/job/JobInfo.java
   src/java-framework/src/android/app/job/JobParameters.java
   src/java-framework/src/android/app/job/JobScheduler.java
@@ -2667,7 +2668,7 @@
   src/java-framework/src/android/content/ComponentCallbacks.java
   src/java-framework/src/android/content/ComponentCallbacks2.java
   src/java-framework/src/android/content/ComponentName.java
-  src/java-framework/src/android/content/ContentProvider.java
+* src/java-framework/src/android/content/ContentProvider.java
   src/java-framework/src/android/content/ContentProviderClient.java
   src/java-framework/src/android/content/ContentProviderOperation.java
   src/java-framework/src/android/content/ContentProviderResult.java
@@ -2681,6 +2682,7 @@
   src/java-framework/src/android/content/HuskSharedPreferences.java
 * src/java-framework/src/android/content/IContentProvider.java
 * src/java-framework/src/android/content/IIntentReceiver.java
+* src/java-framework/src/android/content/IIntentSender.java
   src/java-framework/src/android/content/Intent.java
   src/java-framework/src/android/content/IntentFilter.java
   src/java-framework/src/android/content/IntentSender.java
@@ -2695,6 +2697,9 @@
   src/java-framework/src/android/content/pm/ComponentInfo.java
   src/java-framework/src/android/content/pm/ConfigurationInfo.java
   src/java-framework/src/android/content/pm/FeatureInfo.java
+* src/java-framework/src/android/content/pm/IPackageInstaller.java
+* src/java-framework/src/android/content/pm/IPackageInstallerSession.java
+* src/java-framework/src/android/content/pm/IPackageManager.java
   src/java-framework/src/android/content/pm/InstallSourceInfo.java
   src/java-framework/src/android/content/pm/ModuleInfo.java
   src/java-framework/src/android/content/pm/PackageInfo.java
@@ -3047,6 +3052,11 @@
 * src/java-framework/src/android/system/StructStatVfs.java
 * src/java-framework/src/android/system/StructTimespec.java
 * src/java-framework/src/android/system/StructUtsname.java
+* src/java-framework/src/android/taobao/mulitenv/EnvironmentSwitcher.java
+* src/java-framework/src/android/taobao/safemode/SafeModeManager.java
+* src/java-framework/src/android/taobao/safemode/StartupContext.java
+* src/java-framework/src/android/taobao/util/TaoLog.java
+* src/java-framework/src/android/taobao/windvane/extra/uc/IOnSgHttpRequestCallback.java
 * src/java-framework/src/android/telephony/HwTelephonyManager.java
 * src/java-framework/src/android/telephony/TelephonyManager.java
 * src/java-framework/src/android/text/BoringLayout.java
@@ -3525,12 +3535,12 @@
   src/translation-layer-next/husk-tl-binder.c
   src/translation-layer-next/husk-tl-binder.h
   src/translation-layer-next/husk-tl-bionic-cxx.c
-  src/translation-layer-next/husk-tl-bionic-io.c
+* src/translation-layer-next/husk-tl-bionic-io.c
   src/translation-layer-next/husk-tl-bionic-ldbl.c
-  src/translation-layer-next/husk-tl-bionic-ndk.c
+* src/translation-layer-next/husk-tl-bionic-ndk.c
   src/translation-layer-next/husk-tl-bionic-net.c
   src/translation-layer-next/husk-tl-bionic-pthread.c
-  src/translation-layer-next/husk-tl-bionic-str.c
+* src/translation-layer-next/husk-tl-bionic-str.c
   src/translation-layer-next/husk-tl-bionic-sys.c
 * src/translation-layer-next/husk-tl-bionic.c
 * src/translation-layer-next/husk-tl-bionic.h
@@ -3562,7 +3572,7 @@
 * src/translation-layer-next/husk-tl-dvm-javaapp.h
   src/translation-layer-next/husk-tl-dvm-jvm.c
   src/translation-layer-next/husk-tl-dvm-media.c
-  src/translation-layer-next/husk-tl-dvm-natives.c
+* src/translation-layer-next/husk-tl-dvm-natives.c
   src/translation-layer-next/husk-tl-dvm-proxy.c
   src/translation-layer-next/husk-tl-dvm-sensors.m
   src/translation-layer-next/husk-tl-dvm-sqlite.c
@@ -3613,7 +3623,7 @@
   src/translation-layer-next/husk-tl-jni.c
   src/translation-layer-next/husk-tl-jni.h
 * src/translation-layer-next/husk-tl-ld.c
-  src/translation-layer-next/husk-tl-ld.h
+* src/translation-layer-next/husk-tl-ld.h
 * src/translation-layer-next/husk-tl-nativeactivity.c
 * src/translation-layer-next/husk-tl-nativeactivity.h
   src/translation-layer-next/husk-tl-opensles.c
@@ -3757,3 +3767,4 @@
 * verify117_geom.py
 * verify118.py
 * verify119.py
+* verify120.py
