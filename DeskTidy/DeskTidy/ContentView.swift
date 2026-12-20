@@ -1,9 +1,10 @@
 import SwiftUI
 
 struct ContentView: View {
-    @AppStorage("grouping") private var groupingRaw = GroupingMode.classic.rawValue
-    @AppStorage("sort") private var sortRaw = SortMode.name.rawValue
-    @AppStorage("androidOnly") private var androidOnly = false
+    // 默认组合：经典（iOS 靠前、安卓靠后）+ 按名称排序。每次打开都是默认组合，点整理直接可用。
+    @State private var groupingRaw = GroupingMode.classic.rawValue
+    @State private var sortRaw = SortMode.name.rawValue
+    @State private var androidOnly = false
 
     @State private var snapshot: HostSnapshot?
     @State private var loading = true
