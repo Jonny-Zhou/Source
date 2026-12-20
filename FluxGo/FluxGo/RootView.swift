@@ -271,9 +271,9 @@ struct DownloadsView: View {
                             .foregroundStyle(.white)
                     }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("保存文件")
+                    Text("下载·解析")
                         .font(.title3.weight(.bold))
-                    Text("粘贴直链、网页或平台链接，自动识别")
+                    Text("粘贴直链、网页或平台链接可自动识别并下载。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
