@@ -1206,7 +1206,7 @@ enum GifConverter {
     /// tracks and every frame request fail before the
     /// tolerant extraction added in 1.4.14 can help.
     /// The input is therefore handed over under a
-    /// .mp4 name (with an out-of-band MIME hint), and
+    /// .mp4 name, and
     /// frames are pulled sequentially with
     /// AVAssetReader — no seeking, per-frame delays
     /// from real presentation timestamps. The image
@@ -1217,7 +1217,7 @@ enum GifConverter {
         defer {
             if work != video { try? FileManager.default.removeItem(at: work) }
         }
-        let asset = AVURLAsset(url: work, options: [AVURLAssetOutOfBandMIMETypeKey: "video/mp4"])
+        let asset = AVURLAsset(url: work)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             FluxLog.write("gif convert failed stage=track file=\(video.lastPathComponent)")
             throw MediaResolveError.network("GIF 转换失败：无法读取视频轨道")
