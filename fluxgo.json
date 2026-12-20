@@ -16,6 +16,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.20",
+          "buildVersion": "28",
+          "date": "2026-12-20T15:29:56Z",
+          "localizedDescription": "更新时间：2026-12-20 23:30\n文件大小：1.1 MB（较上版 +0.0 MB）\n更新：\n- 已完成文件标题行最右侧新增「一键清理」：点击直接清空全部已完成文件，文件与记录一起删除\n- 清理同步丢弃引擎任务状态，同链接重新下载不受影响",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 1148329,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.19",
           "buildVersion": "27",
           "date": "2026-12-20T14:09:16Z",
@@ -473,11 +490,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.19",
-      "versionDate": "2026-12-20T14:09:16Z",
-      "versionDescription": "更新时间：2026-12-20 22:10\n文件大小：1.1 MB（较上版 +0.1 MB）\n修复：\n- 西瓜、B站解析不再长时间卡在解析中（请求超时重试、解析总超时可重试）\n- B站防风控：自动补 buvid 并在风控时重试\n- 微博解析失败报格式不正确（改访客会话与备用接口）\n- 微视误报无无水印档（数据结构修正，无无水印时回退带水印档并标注）\n- 快手页面无数据时走详情接口，触发验证时给出引导\n- Instagram 嵌入页失效后新增公开页解析通道\n- YouTube 被判机器人时优先登录态解析，并给出登录引导\n更新：\n- 设置新增默认画质（最高画质/1080P/720P/每次询问）：批量导入与作者批量按默认直接下载，不逐个弹选择页；单条保留选择页\n优化：\n- 首页滑动跟手：进度刷新合并节流、列表懒加载、缩略图降采样缓存\n- 解析规则远程更新至 v5",
+      "version": "1.4.20",
+      "versionDate": "2026-12-20T15:29:56Z",
+      "versionDescription": "更新时间：2026-12-20 23:30\n文件大小：1.1 MB（较上版 +0.0 MB）\n更新：\n- 已完成文件标题行最右侧新增「一键清理」：点击直接清空全部已完成文件，文件与记录一起删除\n- 清理同步丢弃引擎任务状态，同链接重新下载不受影响",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 1143430,
+      "size": 1148329,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     }
   ],
