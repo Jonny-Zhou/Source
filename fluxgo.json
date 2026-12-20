@@ -16,6 +16,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.16",
+          "buildVersion": "24",
+          "date": "2026-12-20T11:38:20Z",
+          "localizedDescription": "更新时间：2026-12-20 19:39\n修复：X 动图下载后转 GIF 失败、只能保留为视频的问题，动图现在能正常转成 GIF 保存",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 969654,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.15",
           "buildVersion": "23",
           "date": "2026-12-20T10:54:35Z",
@@ -405,11 +422,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.15",
-      "versionDate": "2026-12-20T10:54:35Z",
-      "versionDescription": "更新时间：2026-12-20 18:51\n\n更新：\n- 最低系统要求降到 iOS 17.0：iOS 17 设备可直接安装使用，下载、解析、浏览器、分享接收与 GIF 转换保持可用\n- iOS 26 上保持液态玻璃胶囊；iOS 17–25 上设置胶囊、下载状态条与资源浮标改用材质胶囊，形状与点击区不变\n\n优化：\n- 新系统才有的图标在旧系统上自动换成通用图标，嗅探与历史按钮不再空白",
+      "version": "1.4.16",
+      "versionDate": "2026-12-20T11:38:20Z",
+      "versionDescription": "更新时间：2026-12-20 19:39\n修复：X 动图下载后转 GIF 失败、只能保留为视频的问题，动图现在能正常转成 GIF 保存",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 963863,
+      "size": 969654,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     }
   ],
