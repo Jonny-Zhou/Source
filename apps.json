@@ -129,6 +129,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.58",
+          "buildVersion": "62",
+          "date": "2026-12-20T18:34:26Z",
+          "localizedDescription": "更新版本：1.0.58\n更新时间：2026-12-21 02:32\n文件大小：2.0 MB（较上版 +1.1 KB）\n修复：\n- 分享/导入 APK 到 zContainer 安装时报「错误 HTTP 404」：盒子本地派发服务只认 IPA 文件名，把 APK 的安装请求挡了回去；现按实际文件名放行，APK 正常派发到安卓核心安装\n- 分享链接的分类更准：网页链接不再被误当文件吞掉，以文件形式分享的安装包也会正确落到下载页导入队列",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1951754,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.57",
           "buildVersion": "61",
           "date": "2026-12-20T17:22:22Z",
@@ -1139,11 +1157,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.57",
-      "versionDate": "2026-12-20T17:22:22Z",
-      "versionDescription": "更新版本：1.0.57\n更新时间：2026-12-21 01:15\n文件大小：2.0 MB（较上版 +29.1 KB）\n\n更新\n- 新增分享入口：在其他应用里分享 IPA/APK 文件或链接时可选择 SourceBox，文件自动进入下载页导入安装队列，链接自动进入链接下载\n- 分享的软件源链接会自动添加为软件源\n- 文件应用里对 APK 长按「打开方式」也可选择 SourceBox 安装\n\n修复\n- 构建流程去掉写死的系统版本覆盖，应用与分享扩展统一按 iOS 17 构建",
+      "version": "1.0.58",
+      "versionDate": "2026-12-20T18:34:26Z",
+      "versionDescription": "更新版本：1.0.58\n更新时间：2026-12-21 02:32\n文件大小：2.0 MB（较上版 +1.1 KB）\n修复：\n- 分享/导入 APK 到 zContainer 安装时报「错误 HTTP 404」：盒子本地派发服务只认 IPA 文件名，把 APK 的安装请求挡了回去；现按实际文件名放行，APK 正常派发到安卓核心安装\n- 分享链接的分类更准：网页链接不再被误当文件吞掉，以文件形式分享的安装包也会正确落到下载页导入队列",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1950621,
+      "size": 1951754,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
