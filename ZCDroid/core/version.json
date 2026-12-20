@@ -1,7 +1,7 @@
 {
   "bundleIdentifier": "com.jonny.zcdroid",
   "displayName": "ZC Droid",
-  "latest": "1.0.26",
+  "latest": "1.0.27",
   "name": "ZC Droid",
   "releaseTemplate": {
     "build": "5",
@@ -15,6 +15,17 @@
     "version": "1.0.3"
   },
   "releases": [
+    {
+      "build": "28",
+      "date": "2026-12-20T17:20:00+08:00",
+      "downloadURL": "https://github.com/Jonny-Zhou/Husk/releases/download/zcdroid-1.0.27/ZCDroid-1.0.27.ipa",
+      "minimumZCVersion": "2.0.0.25",
+      "notes": "更新时间：2026-12-20 17:20\n\n优化：\n- 安卓应用加载提速：方法分发走快路径（表头在位且归属未变时直达实现，客体改写表头仍按原规则重新解析）；结构头解析改为按类表位置直接定位，不再逐个扫描类内方法。\n- 类加载提速：结构头范围改为二分查找；对象竞技场去掉冗余清零（新提交页面本身为零）；类表头填充减少重复计算。\n- 反射与虚调用提速：反射对象槽位按类缓存；虚调用加单条内联缓存，接口调用不再每次遍历类层次。\n- 未实现汇总账本改为哈希索引，启动期异常探测不再逐条扫描；进程映射文本按库集合缓存。\n\n修复：\n- 保留 1.0.26 的字段结构头对齐修复与 1.0.24 的注册语义修复，本版不改动已修复的回归点。\n\n含 1.0.26 全部修复：字段结构头按 ART 4 字节对齐解析、VarHandle 回退校验与备份方法交叉校验。\n含 1.0.23 全部更新：ART 结构头与 libart 符号面、单表同源设备画像、MediaPlayer 硬解与 MediaCodec 补强、ES 文件浏览器密度与白条修复、微信与 MT管理器的兼容补强、未实现聚合日志。\n含 1.0.22 全部内容：微信 Matrix 初始化停滞修复与定位、虚拟文件 dup 共享、native 停滞看门狗。",
+      "patches": [],
+      "sha256": "aac78f85951e2420d19fc9fd75ecfb7931b274105fc1518a8da4efa234011f0f",
+      "size": 55119834,
+      "version": "1.0.27"
+    },
     {
       "build": "27",
       "date": "2026-12-20T17:03:00+08:00",
