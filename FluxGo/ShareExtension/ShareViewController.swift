@@ -86,33 +86,21 @@ final class ShareViewController: UIViewController {
         let lock = NSLock()
 
         for (index, provider) in providers.enumerated() {
-            if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-                group.enter()
-                provider.loadItem(forTypeIdentifier: UTType.url.identifier) { item, _ in
-                    var urls: [URL] = []
-                    if let url = item as? URL {
-                        urls = [url]
-                    } else if let text = item as? String {
-                        urls = Self.extractURLs(from: text)
-                    } else if let data = item as? Data,
-                              let text = String(data: data, encoding: .utf8) {
-                        urls = Self.extractURLs(from: text)
-                    }
-                    lock.lock(); urlResults[index] = urls; lock.unlock()
-                    group.leave()
-                }
-            } else if provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
-                group.enter()
-                provider.loadItem(forTypeIdentifier: UTType.text.identifier) { item, _ in
-                    var text: String?
-                    if let string = item as? String {
-                        text = string
-                    } else if let data = item as? Data {
-                        text = String(data: data, encoding: .utf8)
-                    }
-                    lock.lock(); textResults[index] = text; lock.unlock()
-                    group.leave()
-                }
+            // Image-only providers (cover thumbnails riding
+            // along with a text share) carry no link: skip
+            // them instead of letting them hide the extension.
+            if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier),
+               !provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
+               !provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
+                continue
+            }
+            group.enter()
+            Self.loadPayload(from: provider) { urls, text in
+                lock.lock()
+                urlResults[index] = urls
+                textResults[index] = text
+                lock.unlock()
+                group.leave()
             }
         }
 
@@ -142,14 +130,77 @@ final class ShareViewController: UIViewController {
                 queue = [SharedItem(type: "text", value: String(plainText.prefix(200)))]
             }
             guard !queue.isEmpty else {
-                self.finish()
+                self.detailLabel.text = "未识别到链接"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.finish() }
                 return
             }
 
-            self.enqueue(queue)
+            // Primary channel: the payload rides the open
+            // URL itself. The app-group queue alone is not
+            // reliable under sideload re-signing (the group
+            // ID gets remapped per team, so the extension's
+            // suite and the app's suite diverge and the
+            // queue reads empty). The queue is written only
+            // if the open fails, so a successful open never
+            // routes the same share twice.
             self.detailLabel.text = self.summaryText(links: links, text: queue.first?.type == "text" ? queue.first?.value : nil)
-            self.openMainApp()
+            self.openMainApp(queue: queue)
         }
+    }
+
+    /// Loads one provider's payload, trying URL, then
+    /// text flavours, then every registered type, so
+    /// rich-text / data / attributed-string shares are
+    /// not dropped silently.
+    private static func loadPayload(from provider: NSItemProvider,
+                                    completion: @escaping ([URL], String?) -> Void) {
+        func coerce(_ item: NSSecureCoding?) -> ([URL], String?) {
+            if let url = item as? URL {
+                return ([url], nil)
+            }
+            if let attributed = item as? NSAttributedString {
+                let text = attributed.string
+                return (extractURLs(from: text), text)
+            }
+            if let text = item as? String {
+                return (extractURLs(from: text), text)
+            }
+            if let data = item as? Data, let text = String(data: data, encoding: .utf8) {
+                return (extractURLs(from: text), text)
+            }
+            return ([], nil)
+        }
+
+        var candidates: [String] = []
+        for type in [UTType.url, UTType.text, UTType.plainText] {
+            if provider.hasItemConformingToTypeIdentifier(type.identifier) {
+                candidates.append(type.identifier)
+            }
+        }
+        for identifier in provider.registeredTypeIdentifiers
+        where !candidates.contains(identifier) && identifier != UTType.image.identifier {
+            candidates.append(identifier)
+        }
+        guard !candidates.isEmpty else {
+            completion([], nil)
+            return
+        }
+
+        func attempt(_ index: Int) {
+            guard index < candidates.count else {
+                completion([], nil)
+                return
+            }
+            provider.loadItem(forTypeIdentifier: candidates[index]) { item, _ in
+                let (urls, text) = coerce(item)
+                if !urls.isEmpty || (text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) {
+                    completion(urls, text)
+                } else {
+                    attempt(index + 1)
+                }
+            }
+        }
+        attempt(0)
     }
 
     /// Appends to the app-group queue (never overwrites:
@@ -168,21 +219,58 @@ final class ShareViewController: UIViewController {
         defaults.synchronize()
     }
 
-    private func openMainApp() {
-        guard let url = URL(string: "fluxgo://add") else {
-            finish()
+    private func openMainApp(queue: [SharedItem]) {
+        var components = URLComponents()
+        components.scheme = "fluxgo"
+        components.host = "add"
+        components.queryItems = queue.map { item in
+            URLQueryItem(name: item.type == "text" ? "text" : "url", value: item.value)
+        }
+        // Overlong payloads fall back to the parked queue.
+        guard let url = components.url, url.absoluteString.count <= 8000 else {
+            enqueue(queue)
+            open(url: URL(string: "fluxgo://add")!, queue: queue, parked: true)
             return
         }
-        // Complete only after the open resolves: finishing
-        // first can dismiss the extension before the app
-        // actually comes forward. The queue is already
-        // parked, so even a failed open loses nothing —
-        // FluxGo drains it on next foreground.
+        open(url: url, queue: queue, parked: false)
+    }
+
+    /// Opens the host app. `extensionContext.open` does
+    /// not reliably bring the containing app forward from
+    /// a share extension, so walk the responder chain to
+    /// the UIApplication and open through it (the proven
+    /// share-extension route), with extensionContext as
+    /// the fallback. Complete only after the open
+    /// resolves: finishing first can dismiss the
+    /// extension before the app actually comes forward.
+    private func open(url: URL, queue: [SharedItem], parked: Bool) {
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let application = current as? UIApplication {
+                application.open(url, options: [:]) { [weak self] success in
+                    guard let self else { return }
+                    if success {
+                        self.finish()
+                    } else {
+                        self.openViaExtensionContext(url, queue: queue, parked: parked)
+                    }
+                }
+                return
+            }
+            responder = current.next
+        }
+        openViaExtensionContext(url, queue: queue, parked: parked)
+    }
+
+    private func openViaExtensionContext(_ url: URL, queue: [SharedItem], parked: Bool) {
         extensionContext?.open(url) { [weak self] success in
             guard let self else { return }
             if success {
                 self.finish()
             } else {
+                // Last resort: park the payload so the
+                // next manual open still processes it.
+                if !parked { self.enqueue(queue) }
                 self.detailLabel.text = "已保存，打开 FluxGo 即可处理"
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.finish() }
             }

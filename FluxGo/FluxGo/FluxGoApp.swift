@@ -38,20 +38,38 @@ struct FluxGoApp: App {
     private func handleOpenURL(_ url: URL) {
         if url.scheme == "fluxgo" {
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            if let value = components?.queryItems?.first(where: { $0.name == "url" })?.value,
-               let target = LinkParser.extractURL(from: value) {
-                if url.host == "browse" {
-                    NotificationCenter.default.post(name: .fluxGoBrowseURL, object: target)
+            let queryItems = components?.queryItems ?? []
+            // The share extension sends the payload in the
+            // URL itself (repeated `url` items, or one
+            // `text` item): the app-group queue alone is
+            // unreliable under sideload re-signing.
+            let sharedURLs = queryItems
+                .filter { $0.name == "url" }
+                .compactMap(\.value)
+                .flatMap { LinkParser.extractURLs(from: $0) }
+            if !sharedURLs.isEmpty {
+                if url.host == "browse", let first = sharedURLs.first {
+                    NotificationCenter.default.post(name: .fluxGoBrowseURL, object: first)
                 } else {
-                    manager.routeSmart(url: target)
+                    FluxLog.write("share-in url payload: \(sharedURLs.count)")
+                    manager.routeURLs(sharedURLs)
                 }
-            } else {
-                // fluxgo://add from the share extension:
-                // the payload sits in the app-group queue.
-                // Drain it now — when the app was already
-                // active, no scene-phase change follows.
-                manager.checkPendingSharedItems()
+                return
             }
+            if let text = queryItems.first(where: { $0.name == "text" })?.value,
+               !text.isEmpty {
+                FluxLog.write("share-in text payload -> search: \(text)")
+                let query = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
+                if let search = URL(string: "https://www.baidu.com/s?wd=" + query) {
+                    manager.openInBrowser(search)
+                }
+                return
+            }
+            // Bare fluxgo://add: payload sits in the
+            // app-group queue. Drain it now — when the
+            // app was already active, no scene-phase
+            // change follows.
+            manager.checkPendingSharedItems()
             return
         }
         if let target = LinkParser.extractURL(from: url.absoluteString) {
