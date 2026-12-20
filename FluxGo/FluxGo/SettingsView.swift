@@ -51,12 +51,10 @@ struct SettingsView: View {
 
             Section("浏览器") {
                 settingRow(icon: "iphone.gen3", color: .purple, title: "默认设备模式") {
-                    Picker("", selection: $browserUA) {
-                        Text("iPhone").tag("iphone")
-                        Text("桌面").tag("desktop")
-                        Text("Android").tag("android")
-                    }
-                    .labelsHidden()
+                    UAModeSegmentedControl(selection: Binding(
+                        get: { BrowserUAMode(rawValue: browserUA) ?? .iphone },
+                        set: { browserUA = $0.rawValue }
+                    ))
                 }
                 Button(role: .destructive) {
                     showClearWebData = true

@@ -22,6 +22,36 @@ enum BrowserUAMode: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 分段控件里的小字（方案 B：图标 + 小字）。
+    var shortTitle: String {
+        switch self {
+        case .iphone: return "苹果"
+        case .desktop: return "桌面"
+        case .android: return "安卓"
+        }
+    }
+
+    /// 模式图标：苹果用 SF Symbol，微软四方格与安卓机器人
+    /// 用内置模板图（跟随前景色与深浅色）。
+    @ViewBuilder
+    var icon: some View {
+        switch self {
+        case .iphone:
+            Image(systemName: "apple.logo")
+                .font(.system(size: 20))
+        case .desktop:
+            Image("UAMicrosoft")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+        case .android:
+            Image("UAAndroid")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+        }
+    }
+
     var userAgent: String {
         switch self {
         case .iphone:
@@ -47,6 +77,47 @@ enum BrowserUAMode: String, CaseIterable, Identifiable {
         case .iphone, .android: return 5
         case .desktop: return 0
         }
+    }
+}
+
+/// 设备模式分段控件（方案 B：图标 + 9pt 小字）。
+/// 系统 segmented 放不下图标且点击区太矮，改为自定义：
+/// 每段 56×50pt，选中 = 强调色胶囊 + 白色图标小字，
+/// 未选灰色；浏览器底栏与设置页共用。
+struct UAModeSegmentedControl: View {
+    @Binding var selection: BrowserUAMode
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(BrowserUAMode.allCases) { mode in
+                let selected = selection == mode
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        selection = mode
+                    }
+                } label: {
+                    VStack(spacing: 2) {
+                        mode.icon
+                            .frame(width: 20, height: 20)
+                        Text(mode.shortTitle)
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .foregroundStyle(selected ? Color.white : Color.secondary)
+                    .frame(width: 56, height: 50)
+                    .background {
+                        if selected {
+                            Capsule().fill(Color.accentColor)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(mode.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Color(.secondarySystemBackground), in: Capsule())
     }
 }
 
@@ -931,16 +1002,10 @@ struct BrowserView: View {
                 barButton("chevron.right", enabled: model.canGoForward) { model.goForward() }
                 barButton(model.isLoading ? "xmark" : "arrow.clockwise") { model.reload() }
             }
-            Picker("设备模式", selection: Binding(
+            UAModeSegmentedControl(selection: Binding(
                 get: { model.uaMode },
                 set: { model.setUAMode($0) }
-            )) {
-                ForEach(BrowserUAMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 168)
+            ))
             Button {
                 model.sniff(openSheet: true)
             } label: {
@@ -963,7 +1028,7 @@ struct BrowserView: View {
             .accessibilityLabel("清除浏览数据")
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
         .background(.bar)
     }
 
