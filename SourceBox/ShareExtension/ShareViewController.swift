@@ -87,8 +87,16 @@ final class ShareViewController: UIViewController {
         let lock = NSLock()
 
         for (index, provider) in providers.enumerated() {
-            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
-                || provider.hasItemConformingToTypeIdentifier(UTType.data.identifier) {
+            // Classification order matters (1.0.58): a real
+            // file (fileURL) is a file; a web URL is a link
+            // even when its provider also conforms to the
+            // generic public.data — the old fileURL||data
+            // first branch swallowed such links (parkFile
+            // rejected them as non-IPA/APK and the link was
+            // never queued). Generic data (in-memory files
+            // without a file URL) still goes through the
+            // file path, after URLs.
+            func loadFile() {
                 group.enter()
                 provider.loadFileRepresentation(forTypeIdentifier: UTType.data.identifier) { [weak self] url, _ in
                     var parked: String?
@@ -98,21 +106,44 @@ final class ShareViewController: UIViewController {
                     lock.lock(); fileResults[index] = parked; lock.unlock()
                     group.leave()
                 }
+            }
+            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                loadFile()
             } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                 group.enter()
-                provider.loadItem(forTypeIdentifier: UTType.url.identifier) { item, _ in
+                provider.loadItem(forTypeIdentifier: UTType.url.identifier) { [weak self] item, _ in
                     var urls: [URL] = []
+                    var parked: String?
                     if let url = item as? URL {
-                        urls = [url]
+                        if url.isFileURL {
+                            // A file shared as a URL item is
+                            // still a file: park it locally
+                            // instead of queueing a file://
+                            // "link" the main app would reject.
+                            // Direct copy can be sandbox-blocked
+                            // for another app's container; fall
+                            // back to loadFileRepresentation.
+                            parked = self?.parkFile(at: url, suggestedName: provider.suggestedName)
+                            if parked == nil {
+                                loadFile()
+                            }
+                        } else {
+                            urls = [url]
+                        }
                     } else if let text = item as? String {
                         urls = Self.extractURLs(from: text)
                     } else if let data = item as? Data,
                               let text = String(data: data, encoding: .utf8) {
                         urls = Self.extractURLs(from: text)
                     }
-                    lock.lock(); urlResults[index] = urls; lock.unlock()
+                    lock.lock()
+                    urlResults[index] = urls
+                    if let parked { fileResults[index] = parked }
+                    lock.unlock()
                     group.leave()
                 }
+            } else if provider.hasItemConformingToTypeIdentifier(UTType.data.identifier) {
+                loadFile()
             } else if provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
                 group.enter()
                 provider.loadItem(forTypeIdentifier: UTType.text.identifier) { item, _ in

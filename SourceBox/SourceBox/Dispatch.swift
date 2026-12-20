@@ -1598,6 +1598,22 @@ final class LocalFileServer: @unchecked Sendable {
         }
     }
 
+    /// True when the request line's path names the served
+    /// file (query stripped, percent-decoded). The legacy
+    /// "/app.ipa" spelling stays accepted for the LC
+    /// channel-A caller, which hardcodes it.
+    nonisolated static func requestTargets(_ request: String, fileName: String) -> Bool {
+        guard let line = request.split(separator: "\r\n", maxSplits: 1).first
+                ?? request.split(separator: "\n", maxSplits: 1).first else { return false }
+        let fields = line.split(separator: " ")
+        guard fields.count >= 2 else { return false }
+        let rawPath = String(fields[1])
+        let path = rawPath.split(separator: "?", maxSplits: 1).first.map(String.init) ?? rawPath
+        let decoded = path.removingPercentEncoding ?? path
+        let last = decoded.split(separator: "/").last.map(String.init) ?? ""
+        return last == fileName || last == "app.ipa"
+    }
+
     private func handle(_ connection: NWConnection) {
         connection.start(queue: queue)
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, _, _ in
@@ -1606,7 +1622,15 @@ final class LocalFileServer: @unchecked Sendable {
                 return
             }
             let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            guard request.contains("/app.ipa") else {
+            // Serve the one file this server was started for,
+            // matched by its real file name (app.ipa / app.apk).
+            // The old "/app.ipa"-only guard 404'd every APK
+            // dispatch: dispatchViaLocalServer preserves the
+            // .apk extension in the URL so the host can route
+            // it to the Android core, and the host surfaced
+            // this server's 404 as 「错误 HTTP 404」 (Jonny
+            // 2026-12-21, share-in APK install).
+            guard Self.requestTargets(request, fileName: self.fileURL.lastPathComponent) else {
                 let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
                 return
