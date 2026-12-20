@@ -56,7 +56,7 @@ final class ParserRulesStore: @unchecked Sendable {
     static let shared = ParserRulesStore()
 
     static let remoteURL = URL(string: "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/FluxGo/parser-rules.json")!
-    static let builtinVersion = 1
+    static let builtinVersion = 2
 
     private let lock = NSLock()
     private var rules: ParserRules
@@ -413,6 +413,8 @@ final class ParserRulesStore: @unchecked Sendable {
     "twitter": {
       "enabled": true,
       "endpoints": {
+        "guestActivate": "https://api.twitter.com/1.1/guest/activate.json",
+        "graphqlBase": "https://x.com/i/api/graphql",
         "syndication": "https://cdn.syndication.twimg.com/tweet-result"
       },
       "hosts": [
@@ -424,7 +426,9 @@ final class ParserRulesStore: @unchecked Sendable {
         "t.co"
       ],
       "params": {
-        "lang": "en"
+        "bearer": "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+        "lang": "en",
+        "tweetDetailQueryId": "dQDdKtt882nl-Km98FJGSQ"
       }
     },
     "weibo": {
@@ -559,7 +563,7 @@ final class ParserRulesStore: @unchecked Sendable {
     "douyin": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
     "mobile": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
   },
-  "version": 1
+  "version": 2
 }
 """#
 }

@@ -320,26 +320,26 @@ struct DownloadsView: View {
             Text("支持解析")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Self.supportedPlatforms, id: \.name) { platform in
-                        HStack(spacing: 5) {
-                            Image(platform.asset)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 16, height: 16)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                            Text(platform.name)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
+            // Wrapping flow layout: every platform stays
+            // fully visible instead of scrolling off the
+            // card edge (1.4.13).
+            FlowLayout(spacing: 6) {
+                ForEach(Self.supportedPlatforms, id: \.name) { platform in
+                    HStack(spacing: 5) {
+                        Image(platform.asset)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 16, height: 16)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                        Text(platform.name)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
                 }
             }
-            .scrollClipDisabled()
         }
     }
 
@@ -912,7 +912,7 @@ struct ResolutionPicker: View {
                             dismiss()
                         } label: {
                             HStack(spacing: 10) {
-                                Image(systemName: option.kind == .image ? "photo" : "film")
+                                Image(systemName: option.kind == .image ? "photo" : option.kind == .gif ? "livephoto" : "film")
                                     .foregroundStyle(Color.accentColor)
                                     .frame(width: 24)
                                 Text(option.label)

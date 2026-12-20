@@ -192,6 +192,9 @@ final class DownloadManager: ObservableObject {
     }
     @Published var pendingResolution: PendingResolution?
     private var dashAudio: [UUID: URL] = [:]
+    /// Tasks whose download is an X GIF served as MP4:
+    /// converted to a real .gif file on completion.
+    private var gifTasks: Set<UUID> = []
 
     private func resolveMedia(_ id: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == id }),
@@ -242,6 +245,7 @@ final class DownloadManager: ObservableObject {
             tasks[index].headers = media.headers.isEmpty ? nil : media.headers
             tasks[index].state = .waiting
             if let audio = option.audioURL { dashAudio[id] = audio }
+            if option.kind == .gif { gifTasks.insert(id) }
             persist()
             start(id)
         }
@@ -514,6 +518,11 @@ final class DownloadManager: ObservableObject {
             mergeDash(id, audioURL: audioURL)
             persist()
             return
+        } else if gifTasks.contains(id) {
+            gifTasks.remove(id)
+            convertGif(id)
+            persist()
+            return
         } else {
             tasks[index].state = .completed
             tasks[index].finishedAt = Date()
@@ -554,6 +563,44 @@ final class DownloadManager: ObservableObject {
             } catch {
                 try? FileManager.default.removeItem(at: audioFile)
                 self?.finish(id, error: error)
+            }
+        }
+    }
+
+    /// X GIF second stage: the download landed as MP4
+    /// content in a .gif-named file; convert it into a
+    /// real animated GIF in place. On failure the MP4
+    /// is kept (renamed .mp4) so the download is never
+    /// lost.
+    private func convertGif(_ id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let task = tasks[index]
+        let file = fileURL(for: task)
+        let converted = FileManager.default.temporaryDirectory.appending(path: "fluxgo-gif-\(id.uuidString).gif")
+        tasks[index].errorMessage = "正在转换 GIF…"
+        persist()
+        running[id] = Task { [weak self] in
+            do {
+                try await GifConverter.convert(video: file, to: converted)
+                try FileManager.default.removeItem(at: file)
+                try FileManager.default.moveItem(at: converted, to: file)
+                FluxLog.write("gif converted: \(task.fileName)")
+                if let i = self?.tasks.firstIndex(where: { $0.id == id }) {
+                    self?.tasks[i].errorMessage = nil
+                }
+                self?.finish(id, error: nil)
+            } catch {
+                FluxLog.write("gif convert failed, keep mp4: \(task.fileName) \(error.localizedDescription)")
+                try? FileManager.default.removeItem(at: converted)
+                if let self, let i = self.tasks.firstIndex(where: { $0.id == id }) {
+                    let stem = (task.fileName as NSString).deletingPathExtension
+                    let mp4Name = self.uniqueFileName("\(stem).mp4")
+                    let mp4File = self.filesDirectory.appending(path: mp4Name, directoryHint: .notDirectory)
+                    try? FileManager.default.moveItem(at: file, to: mp4File)
+                    self.tasks[i].fileName = mp4Name
+                    self.tasks[i].errorMessage = "GIF 转换失败，已保留 MP4"
+                }
+                self?.finish(id, error: nil)
             }
         }
     }

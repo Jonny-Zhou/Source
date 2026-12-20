@@ -2,6 +2,8 @@ import Foundation
 import CryptoKit
 import WebKit
 import AVFoundation
+import ImageIO
+import UniformTypeIdentifiers
 
 // MARK: - Multi-platform media resolver (1.4.7)
 //
@@ -76,7 +78,10 @@ struct MediaOption: Identifiable {
     var audioURL: URL?         // DASH audio track, merged after download
     var fileExtension: String
     var sizeHint: Int64?       // bytes when known
-    enum Kind { case video, image, audio }
+    /// .gif: the URL serves an MP4 (X animated_gif);
+    /// the download is converted to a real .gif file
+    /// after it lands.
+    enum Kind { case video, image, audio, gif }
 }
 
 struct ResolvedMedia {
@@ -161,6 +166,19 @@ enum MediaHTTP {
             throw MediaResolveError.network("请求失败（\((response as? HTTPURLResponse)?.statusCode ?? -1)）")
         }
         return try JSONSerialization.jsonObject(with: data)
+    }
+
+    /// Bare POST (X guest activation sends no body).
+    static func post(_ url: URL, ua: String = desktopUA, headers: [String: String] = [:]) async throws -> Data {
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
+            throw MediaResolveError.network("请求失败（\((response as? HTTPURLResponse)?.statusCode ?? -1)）")
+        }
+        return data
     }
 
     /// Cookies the in-app browser holds for a domain
@@ -582,13 +600,265 @@ enum MediaResolver {
         return full.filter { $0 != "0" && $0 != "." }
     }
 
+    /// X resolution (1.4.13): the web client's
+    /// TweetDetail conversation (guest token, no login)
+    /// returns the focal tweet plus its replies, so
+    /// GIFs posted in the comments are collectable too.
+    /// X serves GIFs as MP4 (animated_gif); those become
+    /// .gif options and are converted to real GIF files
+    /// after download. The syndication endpoint stays
+    /// as a main-tweet-only fallback.
     private static func resolveTwitter(_ url: URL) async throws -> ResolvedMedia {
         let landing = try await MediaHTTP.expand(url)
         let comps = landing.pathComponents
         guard let idx = comps.firstIndex(of: "status"), idx + 1 < comps.count else {
             throw MediaResolveError.unsupported("无法识别的 X 链接")
         }
-        let id = comps[idx + 1]
+        let id = comps[idx + 1].filter { $0.isNumber }
+        guard !id.isEmpty else { throw MediaResolveError.unsupported("无法识别的 X 链接") }
+        do {
+            return try await resolveTwitterConversation(id: id)
+        } catch {
+            FluxLog.write("x conversation failed, syndication fallback: \(error.localizedDescription)")
+            return try await resolveTwitterSyndication(id: id)
+        }
+    }
+
+    private struct XTweet {
+        var id: String
+        var conversationID: String
+        var replyToID: String?
+        var authorName: String
+        var screenName: String
+        var text: String
+        var quoted: Bool
+        var media: [[String: Any]]
+    }
+
+    private static func xCollectTweets(_ node: Any, quoted: Bool, into tweets: inout [XTweet], seen: inout Set<String>) {
+        if let dict = node as? [String: Any] {
+            let typename = JSONWalk.str(dict["__typename"]) ?? ""
+            if typename == "Tweet" || typename == "TweetWithVisibilityResults" {
+                let tweetDict = typename == "TweetWithVisibilityResults" ? JSONWalk.dict(dict["tweet"]) : dict
+                if let tweet = xParseTweet(tweetDict, quoted: quoted), seen.insert(tweet.id).inserted {
+                    tweets.append(tweet)
+                }
+            }
+            for (key, value) in dict {
+                xCollectTweets(value, quoted: quoted || key == "quoted_status_result", into: &tweets, seen: &seen)
+            }
+        } else if let arr = node as? [Any] {
+            for value in arr { xCollectTweets(value, quoted: quoted, into: &tweets, seen: &seen) }
+        }
+    }
+
+    private static func xParseTweet(_ dict: [String: Any], quoted: Bool) -> XTweet? {
+        let legacy = JSONWalk.dict(dict["legacy"])
+        guard let id = JSONWalk.str(legacy["id_str"]) ?? JSONWalk.str(dict["rest_id"]) else { return nil }
+        let user = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(dict["core"])["user_results"])["result"])
+        let userCore = JSONWalk.dict(user["core"])
+        let userLegacy = JSONWalk.dict(user["legacy"])
+        let authorName = JSONWalk.str(userCore["name"]) ?? JSONWalk.str(userLegacy["name"]) ?? ""
+        let screenName = JSONWalk.str(userCore["screen_name"]) ?? JSONWalk.str(userLegacy["screen_name"]) ?? ""
+        var media = JSONWalk.arr(JSONWalk.dict(legacy["extended_entities"])["media"]).map { JSONWalk.dict($0) }
+        if media.isEmpty {
+            media = JSONWalk.arr(JSONWalk.dict(legacy["entities"])["media"]).map { JSONWalk.dict($0) }
+        }
+        return XTweet(
+            id: id,
+            conversationID: JSONWalk.str(legacy["conversation_id_str"]) ?? id,
+            replyToID: JSONWalk.str(legacy["in_reply_to_status_id_str"]),
+            authorName: authorName,
+            screenName: screenName,
+            text: JSONWalk.str(legacy["full_text"]) ?? "",
+            quoted: quoted,
+            media: media
+        )
+    }
+
+    private static func xBottomCursor(_ node: Any) -> String? {
+        if let dict = node as? [String: Any] {
+            if JSONWalk.str(dict["entryType"]) == "TimelineTimelineCursor",
+               JSONWalk.str(dict["cursorType"]) == "Bottom",
+               let value = JSONWalk.str(dict["value"]) {
+                return value
+            }
+            for value in dict.values {
+                if let hit = xBottomCursor(value) { return hit }
+            }
+        } else if let arr = node as? [Any] {
+            for value in arr {
+                if let hit = xBottomCursor(value) { return hit }
+            }
+        }
+        return nil
+    }
+
+    private static func xBestVariant(_ media: [String: Any]) -> (url: URL, resolution: String)? {
+        let variants = JSONWalk.arr(JSONWalk.dict(media["video_info"])["variants"]).map { JSONWalk.dict($0) }
+            .filter { JSONWalk.str($0["content_type"]) == "video/mp4" }
+            .sorted { (JSONWalk.int($0["bitrate"]) ?? 0) > (JSONWalk.int($1["bitrate"]) ?? 0) }
+        guard let first = variants.first, let s = JSONWalk.str(first["url"]), let u = URL(string: s) else { return nil }
+        let res = s.range(of: #"\d+x\d+"#, options: .regularExpression).map { String(s[$0]) } ?? ""
+        return (u, res)
+    }
+
+    private static func resolveTwitterConversation(id: String) async throws -> ResolvedMedia {
+        let store = ParserRulesStore.shared
+        let bearer = store.param("twitter", "bearer", fallback: "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA")
+        let activateURL = store.endpointURL("twitter", "guestActivate", fallback: "https://api.twitter.com/1.1/guest/activate.json")
+        let activateData = try await MediaHTTP.post(activateURL, headers: ["Authorization": "Bearer \(bearer)"])
+        let activateJSON = try JSONSerialization.jsonObject(with: activateData)
+        guard let guestToken = JSONWalk.str(JSONWalk.dict(activateJSON)["guest_token"]) else {
+            throw MediaResolveError.network("X 访客令牌获取失败")
+        }
+        let headers = [
+            "Authorization": "Bearer \(bearer)",
+            "x-guest-token": guestToken,
+            "x-twitter-active-user": "yes",
+            "x-twitter-client-language": store.param("twitter", "lang", fallback: "en"),
+            "Referer": "https://x.com/",
+        ]
+        let graphqlBase = store.endpoint("twitter", "graphqlBase", fallback: "https://x.com/i/api/graphql")
+        let queryIDs = [store.param("twitter", "tweetDetailQueryId", fallback: "dQDdKtt882nl-Km98FJGSQ"), "meGUdoK_ryVZ0daBK-HJ2g"]
+
+        var tweets: [XTweet] = []
+        var seen = Set<String>()
+        var cursor: String?
+        var pages = 0
+        var lastError: Error?
+        pageLoop: while pages < 4 {
+            pages += 1
+            var variables: [String: Any] = [
+                "focalTweetId": id,
+                "referrer": "tweet",
+                "with_rux_injections": false,
+                "includePromotedContent": true,
+                "withCommunity": true,
+                "withQuickPromoteEligibilityTweetFields": true,
+                "withBirdwatchNotes": true,
+                "withVoice": true,
+            ]
+            if let cursor { variables["cursor"] = cursor }
+            let features: [String: Any] = [
+                "rweb_tipjar_consumption_enabled": true,
+                "responsive_web_graphql_exclude_directive_enabled": true,
+                "verified_phone_label_enabled": false,
+                "creator_subscriptions_tweet_preview_api_enabled": true,
+                "responsive_web_graphql_timeline_navigation_enabled": true,
+                "responsive_web_graphql_skip_user_profile_image_extensions_enabled": false,
+                "communities_web_enable_tweet_community_results_fetch": true,
+                "c9s_tweet_anatomy_moderator_badge_enabled": true,
+                "articles_preview_enabled": true,
+                "responsive_web_edit_tweet_api_enabled": true,
+                "graphql_is_translatable_rweb_tweet_is_translatable_enabled": true,
+                "view_counts_everywhere_api_enabled": true,
+                "longform_notetweets_consumption_enabled": true,
+                "responsive_web_twitter_article_tweet_consumption_enabled": true,
+                "tweet_awards_web_tipping_enabled": false,
+                "creator_subscriptions_quote_tweet_preview_enabled": false,
+                "freedom_of_speech_not_reach_fetch_enabled": true,
+                "standardized_nudges_misinfo": true,
+                "tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled": true,
+                "rweb_video_timestamps_enabled": true,
+                "longform_notetweets_rich_text_read_enabled": true,
+                "longform_notetweets_inline_media_enabled": true,
+                "responsive_web_enhance_cards_enabled": false,
+            ]
+            let fieldToggles: [String: Any] = [
+                "withArticleRichContentState": true,
+                "withArticlePlainText": false,
+                "withGrokAnalyze": false,
+                "withDisallowedReplyControls": false,
+            ]
+            func encoded(_ object: [String: Any]) -> String {
+                let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+                let json = String(decoding: data, as: UTF8.self)
+                // Full percent-encoding: URLComponents
+                // leaves JSON punctuation raw, which some
+                // GraphQL frontends reject.
+                var allowed = CharacterSet.alphanumerics
+                allowed.insert(charactersIn: "-._~")
+                return json.addingPercentEncoding(withAllowedCharacters: allowed) ?? json
+            }
+            var pageJSON: Any?
+            for queryID in queryIDs {
+                let query = "variables=\(encoded(variables))&features=\(encoded(features))&fieldToggles=\(encoded(fieldToggles))"
+                guard let api = URL(string: "\(graphqlBase)/\(queryID)/TweetDetail?\(query)") else { continue }
+                do {
+                    pageJSON = try await MediaHTTP.getJSON(api, headers: headers)
+                    break
+                } catch {
+                    lastError = error
+                }
+            }
+            guard let pageJSON else { break pageLoop }
+            let before = tweets.count
+            xCollectTweets(pageJSON, quoted: false, into: &tweets, seen: &seen)
+            let nextCursor = xBottomCursor(pageJSON)
+            if tweets.count == before || nextCursor == nil || nextCursor == cursor { break }
+            cursor = nextCursor
+        }
+        if tweets.isEmpty {
+            throw lastError ?? MediaResolveError.notFound("X 解析失败：未取到帖子内容")
+        }
+
+        let focal = tweets.first { $0.id == id }
+        let title = focal.map { $0.text.replacingOccurrences(of: #"https://t\.co/\S+"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines) } ?? "X 帖子"
+        let author = focal?.authorName ?? ""
+
+        func sourceLabel(_ tweet: XTweet) -> String {
+            if tweet.id == id { return "主帖" }
+            let who = tweet.screenName.isEmpty ? tweet.authorName : "@\(tweet.screenName)"
+            if tweet.quoted { return who.isEmpty ? "引用" : "引用 \(who)" }
+            return who.isEmpty ? "评论" : "评论 \(who)"
+        }
+        // Focal media first, then replies, then quoted.
+        let ordered = tweets.sorted { a, b in
+            func rank(_ t: XTweet) -> Int { t.id == id ? 0 : (t.quoted ? 2 : 1) }
+            return rank(a) < rank(b)
+        }
+        var options: [MediaOption] = []
+        var gifCount = 0
+        var replyMediaCount = 0
+        for tweet in ordered {
+            let isFocal = tweet.id == id
+            for media in tweet.media {
+                let type = JSONWalk.str(media["type"]) ?? ""
+                if type == "animated_gif" {
+                    guard let best = xBestVariant(media) else { continue }
+                    gifCount += 1
+                    if !isFocal { replyMediaCount += 1 }
+                    options.append(MediaOption(label: "GIF · \(sourceLabel(tweet))", kind: .gif, url: best.url, audioURL: nil, fileExtension: "gif", sizeHint: nil))
+                } else if type == "video" {
+                    if isFocal {
+                        let variants = JSONWalk.arr(JSONWalk.dict(media["video_info"])["variants"]).map { JSONWalk.dict($0) }
+                            .filter { JSONWalk.str($0["content_type"]) == "video/mp4" }
+                            .sorted { (JSONWalk.int($0["bitrate"]) ?? 0) > (JSONWalk.int($1["bitrate"]) ?? 0) }
+                        for v in variants.prefix(3) {
+                            guard let s = JSONWalk.str(v["url"]), let u = URL(string: s) else { continue }
+                            let res = s.range(of: #"\d+x\d+"#, options: .regularExpression).map { String(s[$0]) } ?? ""
+                            options.append(MediaOption(label: res.isEmpty ? "MP4 · 主帖" : "MP4 · \(res)", kind: .video, url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                        }
+                    } else if let best = xBestVariant(media) {
+                        replyMediaCount += 1
+                        options.append(MediaOption(label: "视频 · \(sourceLabel(tweet))", kind: .video, url: best.url, audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+                    }
+                } else if type == "photo" {
+                    guard let s = JSONWalk.str(media["media_url_https"]), let u = URL(string: "\(s)?format=jpg&name=orig") else { continue }
+                    if !isFocal { replyMediaCount += 1 }
+                    options.append(MediaOption(label: isFocal ? "原图" : "图片 · \(sourceLabel(tweet))", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+                }
+            }
+        }
+        guard !options.isEmpty else {
+            throw MediaResolveError.notFound("X 解析失败：帖子与评论均无可下载媒体")
+        }
+        FluxLog.write("x resolved: tweets=\(tweets.count) options=\(options.count) gifs=\(gifCount) replyMedia=\(replyMediaCount)")
+        return ResolvedMedia(platform: .twitter, title: title.isEmpty ? "X 帖子" : title, author: author, options: options, headers: [:])
+    }
+
+    private static func resolveTwitterSyndication(id: String) async throws -> ResolvedMedia {
         let synBase = ParserRulesStore.shared.endpoint("twitter", "syndication", fallback: "https://cdn.syndication.twimg.com/tweet-result")
         let lang = ParserRulesStore.shared.param("twitter", "lang", fallback: "en")
         let api = URL(string: "\(synBase)?id=\(id)&lang=\(lang)&token=\(xToken(for: id))")!
@@ -601,6 +871,10 @@ enum MediaResolver {
             if JSONWalk.str(media["type"]) == "photo" {
                 if let s = JSONWalk.str(media["media_url_https"]), let u = URL(string: "\(s)?format=jpg&name=orig") {
                     options.append(MediaOption(label: "原图", kind: .image, url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil))
+                }
+            } else if JSONWalk.str(media["type"]) == "animated_gif" {
+                if let best = xBestVariant(media) {
+                    options.append(MediaOption(label: "GIF · 主帖", kind: .gif, url: best.url, audioURL: nil, fileExtension: "gif", sizeHint: nil))
                 }
             } else if let info = media["video_info"] as? [String: Any] {
                 let variants = JSONWalk.arr(info["variants"]).map { JSONWalk.dict($0) }
@@ -870,6 +1144,63 @@ enum MediaResolver {
         let author = JSONWalk.str(JSONWalk.dict(feed["poster"])["nick"]) ?? ""
         return ResolvedMedia(platform: .weishi, title: title, author: author, options: options,
                              headers: ParserRulesStore.shared.headers("weishi", fallback: ["Referer": "https://h5.weishi.qq.com/"]))
+    }
+}
+
+// MARK: - MP4 → GIF conversion (X animated_gif, 1.4.13)
+
+enum GifConverter {
+    /// Converts a downloaded X GIF (served as MP4) into
+    /// a real animated GIF: frames sampled at up to
+    /// 15 fps, width capped at 480, frame count capped
+    /// so a long clip cannot balloon the file.
+    static func convert(video: URL, to gif: URL) async throws {
+        let asset = AVURLAsset(url: video)
+        let duration = try await asset.load(.duration)
+        let seconds = CMTimeGetSeconds(duration)
+        guard seconds.isFinite, seconds > 0 else {
+            throw MediaResolveError.network("GIF 转换失败：无法读取视频时长")
+        }
+        let track = try await asset.loadTracks(withMediaType: .video).first
+        var fps = 12.0
+        if let track {
+            let rate = try await track.load(.nominalFrameRate)
+            if rate > 0 { fps = min(max(Double(rate), 5), 15) }
+        }
+        let frameCount = max(1, min(Int(seconds * fps), 240))
+        let effectiveFPS = Double(frameCount) / seconds
+
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 480, height: 480)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+
+        try? FileManager.default.removeItem(at: gif)
+        guard let destination = CGImageDestinationCreateWithURL(gif as CFURL, UTType.gif.identifier as CFString, frameCount, nil) else {
+            throw MediaResolveError.network("GIF 转换失败：无法创建文件")
+        }
+        let gifProperties: [String: Any] = [
+            kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFLoopCount as String: 0],
+        ]
+        CGImageDestinationSetProperties(destination, gifProperties as CFDictionary)
+        let delay = 1.0 / effectiveFPS
+        let frameProperties: [String: Any] = [
+            kCGImagePropertyGIFDictionary as String: [
+                kCGImagePropertyGIFDelayTime as String: delay,
+                kCGImagePropertyGIFUnclampedDelayTime as String: delay,
+            ],
+        ]
+        var added = 0
+        for i in 0..<frameCount {
+            let time = CMTime(seconds: Double(i) / effectiveFPS, preferredTimescale: 600)
+            let image = try await generator.image(at: time).image
+            CGImageDestinationAddImage(destination, image, frameProperties as CFDictionary)
+            added += 1
+        }
+        guard added > 0, CGImageDestinationFinalize(destination) else {
+            throw MediaResolveError.network("GIF 转换失败：写出失败")
+        }
     }
 }
 

@@ -233,7 +233,9 @@
     "twitter": {
       "enabled": true,
       "endpoints": {
-        "syndication": "https://cdn.syndication.twimg.com/tweet-result"
+        "syndication": "https://cdn.syndication.twimg.com/tweet-result",
+        "guestActivate": "https://api.twitter.com/1.1/guest/activate.json",
+        "graphqlBase": "https://x.com/i/api/graphql"
       },
       "hosts": [
         "x.com",
@@ -244,7 +246,9 @@
         "t.co"
       ],
       "params": {
-        "lang": "en"
+        "lang": "en",
+        "bearer": "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+        "tweetDetailQueryId": "dQDdKtt882nl-Km98FJGSQ"
       }
     },
     "weibo": {
@@ -373,11 +377,11 @@
       ]
     }
   },
-  "updatedAt": "2026-12-20T15:47:00+08:00",
+  "updatedAt": "2026-12-20T18:40:00+08:00",
   "userAgents": {
     "desktop": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "douyin": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
     "mobile": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
   },
-  "version": 1
+  "version": 2
 }
