@@ -2575,6 +2575,38 @@
       },
       "version": "1.3",
       "size": 188691149
+    },
+    {
+      "name": "DeskTidy",
+      "bundleIdentifier": "com.jonny.desktidy",
+      "developerName": "Jonny",
+      "subtitle": "桌面整理",
+      "localizedDescription": "更新版本：1.1.0\n更新时间：2026-12-21 01:41\n文件大小：0.1 MB（较上版 +0.1 MB）\n更新：\n- 桌面整理四项：按类型自动建文件夹、排序组合（默认 iOS 靠前安卓靠后）、只排安卓、安卓打包进「Android」文件夹\n- 整理规则全在 DeskTidy 侧，后续玩法更新不用等 ZC 发版；需 ZC 2.0.0.51 的桌面接口\n",
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/desktidy-icon-v2.png",
+      "tintColor": "#2f7bff",
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {}
+      },
+      "versions": [
+        {
+          "version": "1.1.0",
+          "buildVersion": "2",
+          "date": "2026-12-21T01:41:00+08:00",
+          "localizedDescription": "更新版本：1.1.0\n更新时间：2026-12-21 01:41\n文件大小：0.1 MB（较上版 +0.1 MB）\n更新：\n- 桌面整理四项：按类型自动建文件夹、排序组合（默认 iOS 靠前安卓靠后）、只排安卓、安卓打包进「Android」文件夹\n- 整理规则全在 DeskTidy 侧，后续玩法更新不用等 ZC 发版；需 ZC 2.0.0.51 的桌面接口\n",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/DeskTidy.ipa",
+          "size": 134268,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        }
+      ]
     }
   ],
   "news": []
