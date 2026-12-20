@@ -37,5 +37,5 @@
 GitHub Actions（`.github/workflows/build-fluxgo.yml`）：未签名归档 → ad-hoc 签名（应用与分享扩展均带 App Group 权限）→ 校验 → IPA 发布到 release 分支，源条目写入 `apps.json`。
 
 - Bundle ID：`com.jonny.fluxgo`（分享扩展 `com.jonny.fluxgo.ShareExtension`，共 2 个 App ID）
-- 最低系统：iOS 26.0
+- 最低系统：iOS 17.0（iOS 26 上液态玻璃胶囊，iOS 17–25 用材质胶囊兜底）
 - 日志：应用内 `Documents/Logs/FluxGo.log`（设置页可分享）

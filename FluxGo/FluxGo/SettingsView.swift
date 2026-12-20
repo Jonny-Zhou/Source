@@ -50,7 +50,7 @@ struct SettingsView: View {
             }
 
             Section("浏览器") {
-                settingRow(icon: "iphone.gen3", color: .purple, title: "默认设备模式") {
+                settingRow(icon: FluxSymbol.name("iphone.gen3", fallback: "iphone"), color: .purple, title: "默认设备模式") {
                     UAModeSegmentedControl(selection: Binding(
                         get: { BrowserUAMode(rawValue: browserUA) ?? .iphone },
                         set: { browserUA = $0.rawValue }
@@ -110,7 +110,7 @@ struct SettingsView: View {
                 settingRow(icon: "folder.fill", color: .orange, title: "已完成文件") {
                     Text(Format.bytes(completedBytes)).foregroundStyle(.secondary)
                 }
-                settingRow(icon: "clock.arrow.circlepath", color: .gray, title: "未完成缓存") {
+                settingRow(icon: FluxSymbol.name("clock.arrow.circlepath", fallback: "clock"), color: .gray, title: "未完成缓存") {
                     Text(Format.bytes(partialBytes)).foregroundStyle(.secondary)
                 }
                 Button(role: .destructive) {
@@ -125,7 +125,7 @@ struct SettingsView: View {
                         shareLog = ShareItem(url: log)
                     }
                 } label: {
-                    settingLabel(icon: "doc.text.magnifyingglass", color: .teal, title: "分享日志")
+                    settingLabel(icon: FluxSymbol.name("doc.text.magnifyingglass", fallback: "doc.text"), color: .teal, title: "分享日志")
                 }
                 settingRow(icon: "info.circle.fill", color: .blue, title: "版本") {
                     Text(versionText).foregroundStyle(.secondary)

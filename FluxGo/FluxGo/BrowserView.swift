@@ -853,7 +853,7 @@ struct BrowserView: View {
                         model.sniff(openSheet: true)
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: "waveform.path.ecg.magnifyingglass")
+                            Image(systemName: FluxSymbol.name("waveform.path.ecg.magnifyingglass", fallback: "magnifyingglass"))
                                 .font(.footnote.weight(.semibold))
                             Text("发现的资源 \(model.sniffed.count)")
                                 .font(.footnote.weight(.bold))
@@ -862,7 +862,7 @@ struct BrowserView: View {
                         .foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .glassEffect(.regular.interactive(), in: Capsule())
+                        .fluxGlassCapsule(interactive: true)
                     }
                     .buttonStyle(.plain)
                     .padding(.trailing, 14)
@@ -1009,12 +1009,12 @@ struct BrowserView: View {
             Button {
                 model.sniff(openSheet: true)
             } label: {
-                Image(systemName: "waveform.path.ecg.magnifyingglass")
+                Image(systemName: FluxSymbol.name("waveform.path.ecg.magnifyingglass", fallback: "magnifyingglass"))
                     .frame(width: 32, height: 30)
             }
             .disabled(!model.hasPage)
             .accessibilityLabel("嗅探链接")
-            barButton("clock.arrow.circlepath") { model.showHistory = true }
+            barButton(FluxSymbol.name("clock.arrow.circlepath", fallback: "clock")) { model.showHistory = true }
                 .frame(width: 32)
             Button(role: .destructive) { showClearConfirm = true } label: {
                 HStack(spacing: 3) {

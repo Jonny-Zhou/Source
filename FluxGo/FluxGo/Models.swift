@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 /// File category for icons / filters / storage stats.
 /// Colors follow the FluxDown kind palette; IPA uses
@@ -344,5 +345,46 @@ enum LinkParser {
         let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|")
         name = name.components(separatedBy: illegal).joined(separator: "_")
         return name
+    }
+}
+
+// MARK: - iOS 17 compatibility (1.4.15)
+
+/// SF Symbol with a runtime fallback: symbols added
+/// after iOS 17 render blank on iOS 17, so icon-only
+/// buttons resolve to a long-standing symbol there
+/// instead of an empty tap target.
+enum FluxSymbol {
+    static func name(_ preferred: String, fallback: String) -> String {
+        UIImage(systemName: preferred) != nil ? preferred : fallback
+    }
+}
+
+@available(iOS 26, *)
+private func fluxGlass(tint: Color?, interactive: Bool) -> Glass {
+    var glass = Glass.regular
+    if let tint { glass = glass.tint(tint) }
+    if interactive { glass = glass.interactive() }
+    return glass
+}
+
+extension View {
+    /// Liquid-glass capsule on iOS 26; material capsule
+    /// on iOS 17-25 (`glassEffect` is iOS 26-only). The
+    /// fallback keeps the same capsule shape, tint and
+    /// tap target, so layout and hit area do not move.
+    @ViewBuilder
+    func fluxGlassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(fluxGlass(tint: tint, interactive: interactive), in: Capsule())
+        } else {
+            background {
+                Capsule().fill(.ultraThinMaterial)
+                if let tint { Capsule().fill(tint) }
+            }
+            .overlay {
+                Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            }
+        }
     }
 }

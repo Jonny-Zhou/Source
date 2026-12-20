@@ -136,7 +136,7 @@ struct StatusPill: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .glassEffect(.regular, in: Capsule())
+        .fluxGlassCapsule()
     }
 }
 
@@ -214,7 +214,7 @@ struct DownloadsView: View {
             .foregroundStyle(Color.primary)
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
-            .glassEffect(.regular.tint(Color.accentColor.opacity(0.12)).interactive(), in: Capsule())
+            .fluxGlassCapsule(tint: Color.accentColor.opacity(0.12), interactive: true)
             .overlay {
                 Capsule().stroke(
                     LinearGradient(
@@ -371,7 +371,7 @@ struct DownloadsView: View {
 
     private func clipboardBanner(_ candidate: URL) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "doc.on.clipboard.fill")
+            Image(systemName: FluxSymbol.name("doc.on.clipboard.fill", fallback: "doc.on.doc"))
                 .foregroundStyle(Color.accentColor)
             Text("剪贴板有链接：\(candidate.host ?? candidate.absoluteString)")
                 .font(.footnote)
