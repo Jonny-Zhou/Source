@@ -1625,25 +1625,25 @@
       "bundleIdentifier": "app.reiko.zcontainer",
       "developerName": "Jonny",
       "subtitle": "桌面式容器应用",
-      "version": "2.0.0.40",
-      "versionDate": "2026-12-20T07:44:20Z",
+      "version": "2.0.0.41",
+      "versionDate": "2026-12-20T08:10:35Z",
       "versionDescription": "更新时间：2026-12-20 09:20\n优化：\n- 安卓三大金刚再小一点：导航栏 60 改 52，三个键图标等比缩小\n- 状态栏背衬略收，顶部安全区不变，标题仍避开灵动岛\n- 修复部分应用图标上下翻转，已装图标自动重新统一\n",
       "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-      "localizedDescription": "更新时间：2026-12-20 15:44\n更新：\n- 更新弹窗可选商店：主按钮显示默认商店，下方可在 Classic、SideStore、BariStore 间切换，选过的商店记为默认，下次弹窗直接用它打开；「复制更新源地址」保留\n修复：\n- 设置→通用「软件更新」整行可点：点图标、文字或右侧角标都会检查更新，不再只有点文字才有效\n",
+      "localizedDescription": "更新时间：2026-12-20 16:10\n优化：\n- 发烫优化：安卓导航栏的沉浸色与位置跟踪改为按需工作，画面静止时自动降频，不再全程满帧刷新；颜色文件读取限频，颜色不变时不重复上色\n- 桌面静置与安卓应用运行时的持续占用大幅降低，长时间使用温度更稳\n",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
       "category": "utilities",
-      "size": 13921737,
+      "size": 13922739,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/main/screenshots/1.png"
       ],
       "versions": [
         {
-          "version": "2.0.0.40",
-          "date": "2026-12-20T07:44:20Z",
-          "localizedDescription": "更新时间：2026-12-20 15:44\n更新：\n- 更新弹窗可选商店：主按钮显示默认商店，下方可在 Classic、SideStore、BariStore 间切换，选过的商店记为默认，下次弹窗直接用它打开；「复制更新源地址」保留\n修复：\n- 设置→通用「软件更新」整行可点：点图标、文字或右侧角标都会检查更新，不再只有点文字才有效\n",
+          "version": "2.0.0.41",
+          "date": "2026-12-20T08:10:35Z",
+          "localizedDescription": "更新时间：2026-12-20 16:10\n优化：\n- 发烫优化：安卓导航栏的沉浸色与位置跟踪改为按需工作，画面静止时自动降频，不再全程满帧刷新；颜色文件读取限频，颜色不变时不重复上色\n- 桌面静置与安卓应用运行时的持续占用大幅降低，长时间使用温度更稳\n",
           "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-          "size": 13921737,
+          "size": 13922739,
           "minOSVersion": "17.0",
           "appPermissions": {
             "entitlements": [
@@ -1698,11 +1698,11 @@
           "track": "stable",
           "releases": [
             {
-              "version": "2.0.0.40",
-              "date": "2026-12-20T07:44:20Z",
-              "localizedDescription": "更新时间：2026-12-20 15:44\n更新：\n- 更新弹窗可选商店：主按钮显示默认商店，下方可在 Classic、SideStore、BariStore 间切换，选过的商店记为默认，下次弹窗直接用它打开；「复制更新源地址」保留\n修复：\n- 设置→通用「软件更新」整行可点：点图标、文字或右侧角标都会检查更新，不再只有点文字才有效\n",
+              "version": "2.0.0.41",
+              "date": "2026-12-20T08:10:35Z",
+              "localizedDescription": "更新时间：2026-12-20 16:10\n优化：\n- 发烫优化：安卓导航栏的沉浸色与位置跟踪改为按需工作，画面静止时自动降频，不再全程满帧刷新；颜色文件读取限频，颜色不变时不重复上色\n- 桌面静置与安卓应用运行时的持续占用大幅降低，长时间使用温度更稳\n",
               "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-              "size": 13921737,
+              "size": 13922739,
               "minOSVersion": "17.0"
             }
           ]
