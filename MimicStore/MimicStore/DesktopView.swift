@@ -335,15 +335,15 @@ enum EditDesign {
     /// 拾起图标的放大倍数。
     static let liftedScale = 1.12
     /// 图标让位动画与延迟。
-    static let reflow = Animation.spring(duration: 0.35, bounce: 0.12)
+    static let reflow = Animation.spring(response: 0.35, dampingFraction: 0.82)
     static let reflowDelay: TimeInterval = 0.11
     /// 落点飞行动画。
-    static let drop = Animation.spring(duration: 0.4, bounce: 0.12)
+    static let drop = Animation.spring(response: 0.4, dampingFraction: 0.82)
     /// 边缘翻页：距边距离与停留时长（持续停留则连续翻页）。
     static let pageTurnEdge = 28.0
     static let pageTurnDelay: TimeInterval = 0.55
     /// 编辑模式进出动画。
-    static let modeChange = Animation.spring(duration: 0.3)
+    static let modeChange = Animation.spring(response: 0.3, dampingFraction: 0.9)
     /// 长按菜单关闭后进编辑模式的等待（避免菜单预览下图标先抖起来）。
     static let menuCloseDelay: TimeInterval = 0.4
     /// 长按出菜单的静止时长（自触摸落下起算，0.3.34 改为
@@ -705,6 +705,8 @@ struct FolderHandoffRecord {
 struct DesktopView: View {
     @StateObject private var store = DesktopStore()
     @State private var currentPage: Int? = 0
+    /// iOS 16 分页兜底的拖动偏移（iOS 17+ 走 ScrollView 分页）。
+    @State private var pageDragX: CGFloat = 0
     @State private var openedApp: TestApp?
     @State private var iconFrames: [String: CGRect] = [:]
     @State private var sourceFrame: CGRect?
@@ -806,6 +808,8 @@ struct DesktopView: View {
     @State private var folderSettleWork: DispatchWorkItem?
     @State private var folderSettleBackstopWork: DispatchWorkItem?
     @State private var folderPage: Int? = 0
+    /// iOS 16 文件夹分页兜底的拖动偏移。
+    @State private var folderDragX: CGFloat = 0
     /// 文件夹面板渲染的成员快照（打开时取、内部操作时同步；
     /// 拖出交接期间冻结，使被拖应用的格子手势不中断）。
     @State private var folderDisplayApps: [String] = []
@@ -905,7 +909,7 @@ struct DesktopView: View {
                 await refreshGlassBackdrop(size: geo.size)
             }
             .onPreferenceChange(IconFramePreferenceKey.self) { iconFrames = $0 }
-            .onChange(of: shownPageCount) { _, count in
+            .onChange(of: shownPageCount) { count in
                 if let page = currentPage, page >= count { currentPage = count - 1 }
             }
             // 窗口安全区探针（非交互）：上报真实 insets 供布局使用；
@@ -929,7 +933,7 @@ struct DesktopView: View {
             .onAppear {
                 MimicDragLog.write("desktop appear editing=\(editing) openedApp=\(openedApp?.id ?? "nil")")
             }
-            .onChange(of: editing) { _, value in
+            .onChange(of: editing) { value in
                 MimicDragLog.write("editing changed=\(value) statusBarHidden=\(value)")
             }
         }
@@ -942,7 +946,7 @@ struct DesktopView: View {
         // 全版本有效（ZC 实测 iOS 27 的 toolbarVisibility 在
         // 无工具栏层级里不生效）。
         .statusBarHidden(editing)
-        .onChange(of: wallpaperPickerItem) { _, item in
+        .onChange(of: wallpaperPickerItem) { item in
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),
@@ -1066,20 +1070,66 @@ struct DesktopView: View {
 
     // MARK: 分页（按预览布局渲染，图标让位带 reflow 动画）
 
+    @ViewBuilder
     private func pages(_ layout: HomeLayout) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                ForEach(0..<shownPageCount, id: \.self) { page in
-                    pageContent(page, layout)
-                        .frame(width: layout.size.width, height: layout.size.height)
-                        .id(page)
+        if #available(iOS 17, *) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(0..<shownPageCount, id: \.self) { page in
+                        pageContent(page, layout)
+                            .frame(width: layout.size.width, height: layout.size.height)
+                            .id(page)
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $currentPage)
+            .scrollDisabled(editing || openedApp != nil || longPressMenuItem != nil)
+        } else {
+            legacyPager(layout)
         }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $currentPage)
-        .scrollDisabled(editing || openedApp != nil || longPressMenuItem != nil)
+    }
+
+    /// iOS 16 分页兜底：横排页 + 偏移 + 拖动吸附（该系统没有
+    /// scrollTarget 系列 API）。编辑/打开应用/菜单期间不翻页，
+    /// 边缘翻页仍走 currentPage 程序化切换。
+    private func legacyPager(_ layout: HomeLayout) -> some View {
+        let pageWidth = layout.size.width
+        let count = max(shownPageCount, 1)
+        let page = min(max(currentPage ?? 0, 0), count - 1)
+        let base = -CGFloat(page) * pageWidth
+        let minX = -CGFloat(count - 1) * pageWidth
+        let offsetX = min(max(base + pageDragX, minX - pageWidth * 0.3), pageWidth * 0.3)
+        return HStack(spacing: 0) {
+            ForEach(0..<shownPageCount, id: \.self) { page in
+                pageContent(page, layout)
+                    .frame(width: pageWidth, height: layout.size.height)
+            }
+        }
+        .offset(x: offsetX)
+        .frame(width: pageWidth, height: layout.size.height, alignment: .leading)
+        .clipped()
+        .animation(.easeInOut(duration: 0.3), value: currentPage)
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onChanged { value in
+                    guard !editing, openedApp == nil, longPressMenuItem == nil else { return }
+                    pageDragX = value.translation.width
+                }
+                .onEnded { value in
+                    guard !editing, openedApp == nil, longPressMenuItem == nil else {
+                        pageDragX = 0
+                        return
+                    }
+                    let projected = base + value.predictedEndTranslation.width
+                    let target = min(max(Int((-projected / pageWidth).rounded()), 0), count - 1)
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        currentPage = target
+                        pageDragX = 0
+                    }
+                }
+        )
     }
 
     private func pageContent(_ page: Int, _ layout: HomeLayout) -> some View {
@@ -3016,10 +3066,10 @@ struct DesktopView: View {
                         }
                     }
                     .onAppear { if folderRenaming { folderNameFocused = true } }
-                    .onChange(of: folderRenaming) { _, renaming in
+                    .onChange(of: folderRenaming) { renaming in
                         if renaming { folderNameFocused = true }
                     }
-                    .onChange(of: folderNameFocused) { _, focused in
+                    .onChange(of: folderNameFocused) { focused in
                         if !focused, let id = openedFolderID { finishFolderRename(folderID: id) }
                     }
             } else {
@@ -3048,22 +3098,28 @@ struct DesktopView: View {
     /// 不换层、同一触摸不断续）；页点在底部内距 10pt 处，
     /// 多于一页才显示。
     private func folderPanelContent(metrics: FolderPanelMetrics, layout: HomeLayout) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                ForEach(0..<folderPageCount, id: \.self) { _ in
-                    Color.clear
-                        .frame(width: metrics.panel.width, height: metrics.panel.height)
+        Group {
+            if #available(iOS 17, *) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(0..<folderPageCount, id: \.self) { _ in
+                            Color.clear
+                                .frame(width: metrics.panel.width, height: metrics.panel.height)
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .overlay(alignment: .topLeading) {
+                        folderIconsLayer(metrics: metrics, layout: layout)
+                    }
                 }
-            }
-            .scrollTargetLayout()
-            .overlay(alignment: .topLeading) {
-                folderIconsLayer(metrics: metrics, layout: layout)
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $folderPage)
+                .scrollDisabled(folderDrag != nil)
+            } else {
+                legacyFolderPager(metrics: metrics, layout: layout)
             }
         }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $folderPage)
-        .scrollDisabled(folderDrag != nil)
-        .onChange(of: folderPageCount) { _, count in
+        .onChange(of: folderPageCount) { count in
             if let page = folderPage, page >= count { folderPage = count - 1 }
         }
         .frame(width: metrics.panel.width, height: metrics.panel.height)
@@ -3079,6 +3135,50 @@ struct DesktopView: View {
                 .padding(.bottom, EditDesign.folderPageDotsInset)
             }
         }
+    }
+
+    /// iOS 16 文件夹分页兜底：页框横排 + 图标层同宽横排，
+    /// 整体偏移吸附到页（拖拽图标期间不翻页，边缘翻页走
+    /// folderPage 程序化切换）。
+    private func legacyFolderPager(metrics: FolderPanelMetrics, layout: HomeLayout) -> some View {
+        let pageWidth = metrics.panel.width
+        let count = max(folderPageCount, 1)
+        let page = min(max(folderPage ?? 0, 0), count - 1)
+        let base = -CGFloat(page) * pageWidth
+        let minX = -CGFloat(count - 1) * pageWidth
+        let offsetX = min(max(base + folderDragX, minX - pageWidth * 0.3), pageWidth * 0.3)
+        return ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                ForEach(0..<folderPageCount, id: \.self) { _ in
+                    Color.clear
+                        .frame(width: pageWidth, height: metrics.panel.height)
+                }
+            }
+            folderIconsLayer(metrics: metrics, layout: layout)
+        }
+        .offset(x: offsetX)
+        .frame(width: pageWidth, height: metrics.panel.height, alignment: .leading)
+        .clipped()
+        .animation(.easeInOut(duration: 0.3), value: folderPage)
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onChanged { value in
+                    guard folderDrag == nil else { return }
+                    folderDragX = value.translation.width
+                }
+                .onEnded { value in
+                    guard folderDrag == nil else {
+                        folderDragX = 0
+                        return
+                    }
+                    let projected = base + value.predictedEndTranslation.width
+                    let target = min(max(Int((-projected / pageWidth).rounded()), 0), count - 1)
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        folderPage = target
+                        folderDragX = 0
+                    }
+                }
+        )
     }
 
     private func folderIconsLayer(metrics: FolderPanelMetrics, layout: HomeLayout) -> some View {
@@ -3475,13 +3575,13 @@ struct JiggleModifier: ViewModifier {
             content
                 .rotationEffect(.radians(motion.tilt))
                 .offset(x: motion.x, y: motion.y)
-                .onChange(of: timeline.date) { _, date in
+                .onChange(of: timeline.date) { date in
                     if isActive {
                         motion = JiggleMotion(time: date.timeIntervalSinceReferenceDate, seed: seed)
                     }
                 }
         }
-        .onChange(of: isActive) { _, active in
+        .onChange(of: isActive) { active in
             if !active {
                 withAnimation(EditDesign.jiggleSettle) { motion = .rest }
             }
