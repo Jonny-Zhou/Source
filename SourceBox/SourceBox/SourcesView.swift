@@ -1,9 +1,11 @@
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 import VisionKit
 
 struct SourcesView: View {
     @EnvironmentObject private var store: SourceStore
+    @EnvironmentObject private var wallpaper: WallpaperStore
     /// Dock re-tap counter for this tab (scroll-to-top, then pop).
     var retapCount: Int = 0
     @State private var editMode: EditMode = .inactive
@@ -16,6 +18,8 @@ struct SourcesView: View {
     @State private var draftOrder: [UUID] = []
     @State private var importingHost = false
     @State private var hostImportMessage: String?
+    @State private var showWallpaperPicker = false
+    @State private var wallpaperItem: PhotosPickerItem?
 
     private var displayedRecords: [SourceRecord] {
         guard editMode == .active, !draftOrder.isEmpty else { return store.records }
@@ -116,6 +120,16 @@ struct SourcesView: View {
             .sheet(isPresented: $showAdd) {
                 AddSourceSheet()
             }
+            .photosPicker(isPresented: $showWallpaperPicker, selection: $wallpaperItem, matching: .images)
+            .onChange(of: wallpaperItem) { _, item in
+                guard let item else { return }
+                Task { @MainActor in
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        wallpaper.setImage(from: data)
+                    }
+                    wallpaperItem = nil
+                }
+            }
             .alert("提示", isPresented: Binding(
                 get: { store.globalError != nil },
                 set: { if !$0 { store.globalError = nil } }
@@ -150,6 +164,18 @@ struct SourcesView: View {
                         Label("导入已添加的源", systemImage: "tray.and.arrow.down")
                     }
                     .disabled(importingHost)
+                    Button {
+                        showWallpaperPicker = true
+                    } label: {
+                        Label("设置壁纸", systemImage: "photo")
+                    }
+                    if wallpaper.image != nil {
+                        Button {
+                            wallpaper.clear()
+                        } label: {
+                            Label("恢复默认壁纸", systemImage: "arrow.counterclockwise")
+                        }
+                    }
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 20, weight: .medium))
@@ -518,6 +544,7 @@ struct AddSourceSheet: View {
                     }
                 }
             }
+            .wallpaperFormBackdrop()
             .navigationTitle("添加软件源")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -885,6 +912,7 @@ struct SourceAppsView: View {
         .refreshable {
             await store.refreshSource(sourceID, force: true)
         }
+        .wallpaperBackdrop()
         .tabRetapScroll(retapCount: retapCount, onPopToRoot: onPopToRoot)
         .sheet(isPresented: $showUnlock) {
             if let record {
@@ -904,6 +932,7 @@ struct SourceAppsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
                 }
+                .wallpaperBackdrop()
                 .navigationTitle("源简介")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -995,6 +1024,7 @@ struct RefreshErrorSheet: View {
                 }
                 .padding(16)
             }
+            .wallpaperBackdrop()
             .navigationTitle("刷新错误")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1036,6 +1066,7 @@ struct EditSourceSheet: View {
                     }
                 }
             }
+            .wallpaperFormBackdrop()
             .navigationTitle("编辑软件源")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

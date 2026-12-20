@@ -660,6 +660,7 @@ struct AppDetailView: View {
                 }
                 .padding(16)
             }
+            .wallpaperBackdrop()
             .navigationTitle(entry.app.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

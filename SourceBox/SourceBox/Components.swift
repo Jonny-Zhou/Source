@@ -909,15 +909,20 @@ extension PageHeader where Leading == EmptyView {
 /// per-card material sampling cost in long lists.
 struct AppCardStyle: ViewModifier {
     var cornerRadius: CGFloat = 22
+    /// Over a custom wallpaper the card fill goes slightly
+    /// translucent so the photo reads through the card layer
+    /// while text stays on a near-opaque surface.
+    @Environment(\.wallpaperActive) private var wallpaperActive
 
     func body(content: Content) -> some View {
         content
             .background {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground)
+                        .opacity(wallpaperActive ? 0.86 : 1))
                     .overlay {
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                            .strokeBorder(Color.primary.opacity(wallpaperActive ? 0.10 : 0.06), lineWidth: 1)
                     }
                     .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
             }
@@ -1215,6 +1220,7 @@ struct UnlockSheet: View {
                     }
                 }
             }
+            .wallpaperFormBackdrop()
             .navigationTitle("解锁软件源")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

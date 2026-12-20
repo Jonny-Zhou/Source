@@ -120,6 +120,7 @@ struct GitHubTokenEditor: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .wallpaperFormBackdrop()
             .navigationTitle("GitHub Token")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

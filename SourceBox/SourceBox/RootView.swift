@@ -37,6 +37,7 @@ enum SourceBoxTab: Int, CaseIterable {
 struct RootView: View {
     @EnvironmentObject private var store: SourceStore
     @EnvironmentObject private var downloads: DownloadEngine
+    @EnvironmentObject private var wallpaper: WallpaperStore
     @Environment(\.scenePhase) private var scenePhase
     @Binding var pendingTab: SourceBoxTab?
     @State private var tab: SourceBoxTab = .sources
@@ -75,7 +76,11 @@ struct RootView: View {
                 .padding(.bottom, 24)
                 .ignoresSafeArea(.container, edges: .bottom)
         }
-        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        // Custom wallpaper (1.0.44) covers every page from
+        // here; without one the backdrop is the system grouped
+        // background, following light/dark as before.
+        .background { WallpaperBackdrop() }
+        .environment(\.wallpaperActive, wallpaper.image != nil)
         .task {
             // Proactive check at launch: cache paints first, stale
             // sources refetch in the background (5-minute freshness

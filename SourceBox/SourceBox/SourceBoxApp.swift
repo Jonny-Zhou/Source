@@ -16,6 +16,7 @@ struct SourceBoxApp: App {
     @UIApplicationDelegateAdaptor(SourceBoxAppDelegate.self) private var appDelegate
     @StateObject private var store = SourceStore()
     @StateObject private var downloads = DownloadEngine()
+    @StateObject private var wallpaper = WallpaperStore()
     @Environment(\.scenePhase) private var scenePhase
     @State private var pendingTab: SourceBoxTab?
     /// Mirror of scenePhase for the delayed inactive handoff
@@ -32,6 +33,7 @@ struct SourceBoxApp: App {
             RootView(pendingTab: $pendingTab)
                 .environmentObject(store)
                 .environmentObject(downloads)
+                .environmentObject(wallpaper)
                 .onOpenURL { url in
                     handleOpenURL(url)
                 }

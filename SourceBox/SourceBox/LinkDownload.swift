@@ -454,6 +454,7 @@ struct LinkDownloadSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .wallpaperFormBackdrop()
             .navigationTitle("链接下载")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
