@@ -46,10 +46,11 @@ enum Segmentation {
         // Foreground instances. Score every instance at buffer
         // resolution first, keep only the 12 largest, then scale up —
         // full-size work per instance was a major heat source.
-        let fgRequest = VNGenerateForegroundInstanceMaskRequest()
-        if (try? handler.perform([fgRequest])) != nil,
-           let obs = fgRequest.results?.first as? VNInstanceMaskObservation {
-            var scored: [(index: Int, small: [UInt8], bw: Int, bh: Int, area: Double)] = []
+        var scored: [(index: Int, small: [UInt8], bw: Int, bh: Int, area: Double)] = []
+        if #available(iOS 17, *) {
+            let fgRequest = VNGenerateForegroundInstanceMaskRequest()
+            if (try? handler.perform([fgRequest])) != nil,
+               let obs = fgRequest.results?.first as? VNInstanceMaskObservation {
             for index in obs.allInstances {
                 guard let buffer = try? obs.generateMaskedImage(
                     ofInstances: IndexSet(integer: index), from: handler,
@@ -59,6 +60,11 @@ enum Segmentation {
                 guard area > 0.0005 else { continue }
                 scored.append((index, small, bw, bh, area))
             }
+            }
+        } else {
+            scored = saliencyScored(handler: handler)
+        }
+        if !scored.isEmpty {
             scored.sort { $0.area > $1.area }
             var personCount = 0
             var objectCount = 0
@@ -248,6 +254,75 @@ enum Segmentation {
         var full = MaskOps.resized(mask, fromWidth: sw, fromHeight: sh, toWidth: w, toHeight: h)
         full = MaskOps.dilated(full, width: w, height: h, radius: 2)
         return full
+    }
+
+
+    /// iOS 16 fallback for foreground instances: objectness saliency
+    /// (available since iOS 13) thresholded and split into connected
+    /// components. Coarser than the iOS 17 instance mask, but keeps
+    /// smart tap, candidates and subject protection working.
+    private static func saliencyScored(handler: VNImageRequestHandler)
+        -> [(index: Int, small: [UInt8], bw: Int, bh: Int, area: Double)] {
+        let request = VNGenerateObjectnessBasedSaliencyImageRequest()
+        guard (try? handler.perform([request])) != nil,
+              let obs = request.results?.first as? VNSaliencyImageObservation else { return [] }
+        let buffer = obs.pixelBuffer
+        let bw = CVPixelBufferGetWidth(buffer), bh = CVPixelBufferGetHeight(buffer)
+        guard bw > 0, bh > 0 else { return [] }
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return [] }
+        let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+        let format = CVPixelBufferGetPixelFormatType(buffer)
+        var heat = [Float](repeating: 0, count: bw * bh)
+        var peak: Float = 0
+        for y in 0..<bh {
+            let row = base.advanced(by: y * rowBytes)
+            for x in 0..<bw {
+                let v: Float
+                if format == kCVPixelFormatType_OneComponent32Float {
+                    v = row.advanced(by: x * 4).load(as: Float.self)
+                } else {
+                    v = Float(row.advanced(by: x).load(as: UInt8.self)) / 255
+                }
+                heat[y * bw + x] = v
+                if v > peak { peak = v }
+            }
+        }
+        guard peak > 0.05 else { return [] }
+        let cut = peak * 0.45
+        var mask = [UInt8](repeating: 0, count: bw * bh)
+        for i in heat.indices where heat[i] >= cut { mask[i] = 255 }
+        // Connected components (4-neighbour) at buffer resolution.
+        var labels = [Int](repeating: -1, count: bw * bh)
+        var components: [[Int]] = []
+        for start in mask.indices where mask[start] > 0 && labels[start] < 0 {
+            var stack = [start]
+            labels[start] = components.count
+            var pixels: [Int] = []
+            while let idx = stack.popLast() {
+                pixels.append(idx)
+                let x = idx % bw, y = idx / bw
+                for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                    guard nx >= 0, nx < bw, ny >= 0, ny < bh else { continue }
+                    let j = ny * bw + nx
+                    if mask[j] > 0 && labels[j] < 0 {
+                        labels[j] = components.count
+                        stack.append(j)
+                    }
+                }
+            }
+            components.append(pixels)
+        }
+        var out: [(index: Int, small: [UInt8], bw: Int, bh: Int, area: Double)] = []
+        for (i, pixels) in components.enumerated() {
+            let area = Double(pixels.count) / Double(bw * bh)
+            guard area > 0.0005 else { continue }
+            var small = [UInt8](repeating: 0, count: bw * bh)
+            for px in pixels { small[px] = 255 }
+            out.append((i, small, bw, bh, area))
+        }
+        return out
     }
 
     // MARK: - Private helpers

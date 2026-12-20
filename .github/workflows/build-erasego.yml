@@ -44,7 +44,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee xcodebuild.log | tail -n 60
 
@@ -124,7 +124,7 @@ jobs:
           PHOTO_ADD=$(/usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryAddUsageDescription' "$PLIST")
           [ -n "$PHOTO_ADD" ] || { echo "::error::Missing NSPhotoLibraryAddUsageDescription"; exit 1; }
           MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
-          [ "$MIN_OS" = "17.0" ] || { echo "::error::MinimumOSVersion is $MIN_OS, expected 17.0"; exit 1; }
+          [ "$MIN_OS" = "16.0" ] || { echo "::error::MinimumOSVersion is $MIN_OS, expected 16.0"; exit 1; }
           python3 -c "import sys; d=open(sys.argv[1],'rb').read(); ok=d[:2]==b'\x08\x08' and b'CoreML8' not in d and b'CoreML7' in d; sys.exit(0 if ok else 1)" "$APP/MIGAN512.mlpackage/Data/com.apple.CoreML/model.mlmodel" || { echo "::error::MI-GAN model spec is not iOS 17 (spec 8 / CoreML7)"; exit 1; }
           python3 -c "import sys; data=open(sys.argv[1],'rb').read(); ok=('AI 消除'.encode() in data) and ('保护主体'.encode() in data) and (b'MIGAN512' in data); sys.exit(0 if ok else 1)" "$APP/$EXEC" || { echo "::error::Binary missing EraseGo markers"; exit 1; }
           DESC_CHECK=1
@@ -247,7 +247,7 @@ jobs:
               "localizedDescription": desc,
               "downloadURL": url,
               "size": size,
-              "minOSVersion": "17.0",
+              "minOSVersion": "16.0",
               "appPermissions": permissions,
           }
 

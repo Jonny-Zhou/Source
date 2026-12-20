@@ -42,7 +42,7 @@ struct HomeView: View {
             .preferredColorScheme(.dark)
         }
         .photosPicker(isPresented: $showPicker, selection: $pickerItem, matching: .images)
-        .onChange(of: pickerItem) { _, item in
+        .onChange(of: pickerItem) { item in
             guard let item else { return }
             Task { await openPicked(item) }
         }

@@ -44,7 +44,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee xcodebuild.log | tail -n 60
 
@@ -124,15 +124,15 @@ jobs:
           PHOTO_ADD=$(/usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryAddUsageDescription' "$PLIST")
           [ -n "$PHOTO_ADD" ] || { echo "::error::Missing NSPhotoLibraryAddUsageDescription"; exit 1; }
           MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
-          [ "$MIN_OS" = "17.0" ] || { echo "::error::MinimumOSVersion is $MIN_OS, expected 17.0"; exit 1; }
+          [ "$MIN_OS" = "16.0" ] || { echo "::error::MinimumOSVersion is $MIN_OS, expected 16.0"; exit 1; }
           python3 -c "import sys; d=open(sys.argv[1],'rb').read(); ok=d[:2]==b'\x08\x08' and b'CoreML8' not in d and b'CoreML7' in d; sys.exit(0 if ok else 1)" "$APP/MIGAN512.mlpackage/Data/com.apple.CoreML/model.mlmodel" || { echo "::error::MI-GAN model spec is not iOS 17 (spec 8 / CoreML7)"; exit 1; }
           python3 -c "import sys; data=open(sys.argv[1],'rb').read(); ok=('AI 消除'.encode() in data) and ('保护主体'.encode() in data) and (b'MIGAN512' in data); sys.exit(0 if ok else 1)" "$APP/$EXEC" || { echo "::error::Binary missing EraseGo markers"; exit 1; }
           DESC_CHECK=1
           DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
           [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
           case "$DESC" in
-            更新时间：*) ;;
-            *) echo "::error::release notes must start with 更新时间 (write them in the commit body)"; exit 1 ;;
+            更新版本：*|更新时间：*) ;;
+            *) echo "::error::release notes must start with 更新版本 or 更新时间 (write them in the commit body)"; exit 1 ;;
           esac
           if printf '%s' "$DESC" | grep -qE "欲火|一个木函"; then echo "::error::banned app name in release notes"; exit 1; fi
           {
@@ -247,7 +247,7 @@ jobs:
               "localizedDescription": desc,
               "downloadURL": url,
               "size": size,
-              "minOSVersion": "17.0",
+              "minOSVersion": "16.0",
               "appPermissions": permissions,
           }
 
@@ -276,6 +276,29 @@ jobs:
           app["appPermissions"] = permissions
 
           versions = app.get("versions", [])
+
+          # 文件大小行（Jonny 2026-12-20）：「更新时间」下一行加本版大小与较上版增减
+          _prev_size = None
+          for _v in versions:
+              if _v.get("version") != version:
+                  _prev_size = _v.get("size")
+                  break
+          if _prev_size:
+              _size_line = f"文件大小：{size/1000000:.1f} MB（较上版 {(size-_prev_size)/1000000:+.1f} MB）"
+          else:
+              _size_line = f"文件大小：{size/1000000:.1f} MB"
+          _lines = desc.split("\n")
+          # 更新版本行（Jonny 2026-12-21）：首行 更新版本：X.Y.Z，次行更新时间，第三行文件大小
+          if _lines and _lines[0].startswith("更新版本："):
+              _lines[0] = f"更新版本：{version}"
+          else:
+              _lines.insert(0, f"更新版本：{version}")
+          if len(_lines) > 2 and _lines[2].startswith("文件大小："):
+              _lines[2] = _size_line
+          else:
+              _lines.insert(2, _size_line)
+          desc = "\n".join(_lines)
+          entry["localizedDescription"] = desc
           if versions and versions[0].get("version") == version and versions[0].get("buildVersion") == build:
               versions[0] = entry
           else:
