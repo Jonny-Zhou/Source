@@ -157,20 +157,19 @@ struct WallpaperSurfaceModifier<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             if wallpaperActive {
-                // 1.0.52: material stepped up a notch
-                // (0.30→0.42 blur, 0.26→0.33 polarity
-                // fill) so card text holds over busy
-                // photos; the wallpaper still shows
-                // clearly through.
+                // 1.0.63: C tier (Jonny picked the most
+                // transparent preview) — blur 0.14,
+                // polarity fill 0.10, rim 0.12; the
+                // wallpaper shows through far more.
                 shape.fill(.ultraThinMaterial)
-                    .opacity(0.42)
+                    .opacity(0.14)
                     .overlay {
                         shape.fill(colorScheme == .dark
-                                   ? Color.black.opacity(0.33)
-                                   : Color.white.opacity(0.33))
+                                   ? Color.black.opacity(0.10)
+                                   : Color.white.opacity(0.10))
                     }
                     .overlay {
-                        shape.stroke(Color.primary.opacity(0.22), lineWidth: 1)
+                        shape.stroke(Color.primary.opacity(0.12), lineWidth: 1)
                     }
             } else {
                 shape.fill(Color(uiColor: .secondarySystemGroupedBackground))

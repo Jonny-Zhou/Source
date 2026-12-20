@@ -1003,22 +1003,22 @@ struct AppCardStyle: ViewModifier {
         content
             .background {
                 if wallpaperActive {
-                    // 1.0.52: same material step-up as
-                    // WallpaperSurfaceModifier — card text
-                    // holds over busy photos, wallpaper
-                    // still shows through.
+                    // 1.0.63: C tier (Jonny picked the most
+                    // transparent preview) — blur 0.14,
+                    // polarity fill 0.10, rim 0.12; the
+                    // wallpaper shows through far more.
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(.ultraThinMaterial)
-                        .opacity(0.42)
+                        .opacity(0.14)
                         .overlay {
                             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                                 .fill(colorScheme == .dark
-                                      ? Color.black.opacity(0.33)
-                                      : Color.white.opacity(0.33))
+                                      ? Color.black.opacity(0.10)
+                                      : Color.white.opacity(0.10))
                         }
                         .overlay {
                             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
+                                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
                         }
                         .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
                 } else {
