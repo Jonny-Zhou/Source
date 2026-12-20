@@ -304,6 +304,35 @@ final class ContainerBridge {
 
         let hasAuthoritativeSource = guest != nil || zeus != nil
         let now = Date()
+        // Version-lag bridge: the host manifest can still name
+        // the previous version for a while after a confirmed
+        // install. When the version came from the manifest
+        // (not from a physically scanned bundle) and a fresh
+        // succeeded dispatch record is newer, the record's
+        // version stands for the same 120s bridge window —
+        // otherwise the stale manifest version overwrites the
+        // optimistic flip and the finished update reappears
+        // on the badge until the manifest catches up.
+        let guestScannedBIDs = Set(guest?.apps.map(\.bundleIdentifier) ?? [])
+        for record in records.values where record.succeeded {
+            let bid = record.bundleIdentifier
+            guard !guestScannedBIDs.contains(bid),
+                  let existing = result[bid],
+                  let existingVersion = existing.version,
+                  now.timeIntervalSince(record.finishedAt) <= 120,
+                  VersionCompare.isNewer(
+                      version: record.version, build: record.build,
+                      than: existingVersion, installedBuild: existing.build
+                  ) else { continue }
+            result[bid] = InstalledApp(
+                bundleIdentifier: bid,
+                name: existing.name,
+                version: record.version,
+                build: record.build,
+                folder: existing.folder,
+                origin: existing.origin
+            )
+        }
         var contradicted: [String] = []
         var resurrected: [String] = []
         for record in records.values where record.succeeded && result[record.bundleIdentifier] == nil {

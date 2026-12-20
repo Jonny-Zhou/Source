@@ -611,9 +611,14 @@ extension SourceStore {
                 byKey[k] = entry
             }
         }
-        for entry in updates { offer(entry) }
+        // Live-filter both channels against the current
+        // installed set: cached lists (the rebuild's updates,
+        // the GitHub check's snapshot) can lag an install that
+        // just landed, and the badge/list must clear in the
+        // same beat the installed version flips.
+        for entry in updates where isStillUpdate(entry) { offer(entry) }
         if githubUpdatesEnabled {
-            for entry in githubUpdates { offer(entry) }
+            for entry in githubUpdates where isStillUpdate(entry) { offer(entry) }
         }
         return order.compactMap { byKey[$0] }
     }
@@ -781,7 +786,11 @@ extension SourceStore {
             githubCache.rateLimitedUntil = nil
         }
         saveGitHubCache()
-        githubUpdates = found.sorted { $0.app.name.localizedCompare($1.app.name) == .orderedAscending }
+        // Revalidate against the installed set as it stands
+        // NOW: an update may have landed while the check ran.
+        githubUpdates = found
+            .filter { isStillUpdate($0) }
+            .sorted { $0.app.name.localizedCompare($1.app.name) == .orderedAscending }
         githubLastCheckedAt = Date()
         if tokenInvalid {
             githubStatusText = "GitHub Token 无效，请检查或清除"

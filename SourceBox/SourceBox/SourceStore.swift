@@ -309,7 +309,26 @@ final class SourceStore: ObservableObject {
     /// The software page is still waiting for its first paint.
     var awaitingFirstPaint: Bool { !firstPaintReady && initialLoadInFlight }
     @Published private(set) var installed: [String: InstalledApp] = [:] {
-        didSet { if installed != oldValue { catalogDirty = true; scheduleRebuildIfNeeded() } }
+        didSet {
+            if installed != oldValue {
+                catalogDirty = true
+                scheduleRebuildIfNeeded()
+                // An install/update just landed (optimistic flip
+                // or scan): drop GitHub entries the new installed
+                // versions already satisfy and sync every badge
+                // now — the 更新 badge used to keep showing the
+                // finished update until a manual refresh, because
+                // the GitHub list was a check-time snapshot that
+                // nothing revalidated (Jonny, 2026-12-20).
+                pruneStaleGitHubUpdates()
+                // Before first paint the rebuild publish syncs
+                // the badge; syncing the seeded empty state
+                // here would zero a legit badge for a beat.
+                if firstPaintReady {
+                    IconBadgeSync.sync(count: badgeUpdateCount)
+                }
+            }
+        }
     }
     @Published var globalError: String?
     /// Device UDID used for UDID self-sign stores (persisted).
@@ -686,6 +705,39 @@ final class SourceStore: ObservableObject {
     var updates: [CatalogApp] {
         scheduleRebuildIfNeeded()
         return cachedUpdates
+    }
+
+    /// Live revalidation of one update candidate against the
+    /// CURRENT installed set: the physical bundle version is
+    /// the authority, so the moment an update lands the entry
+    /// stops counting — no waiting for the next rebuild or
+    /// GitHub check. Mirrors classifyUpdates' rules (installed
+    /// version must exist, best version must be newer, ignore
+    /// and skip state honored).
+    func isStillUpdate(_ entry: CatalogApp) -> Bool {
+        guard let installedApp = installedApp(for: entry),
+              let installedVersion = installedApp.version,
+              let best = entry.bestDownloadableVersion else { return false }
+        if ignoredAppKeys.contains(entry.groupKey) { return false }
+        if skippedVersions[entry.groupKey] == best.version { return false }
+        return VersionCompare.isNewer(
+            version: best.version, build: best.buildVersion,
+            than: installedVersion, installedBuild: installedApp.build
+        )
+    }
+
+    /// Drops GitHub entries the installed set no longer needs
+    /// (their update just landed, or the app was uninstalled /
+    /// ignored). The GitHub list is built at check time and
+    /// used to survive every later install untouched.
+    func pruneStaleGitHubUpdates() {
+        guard !githubUpdates.isEmpty else { return }
+        let kept = githubUpdates.filter { isStillUpdate($0) }
+        guard kept.count != githubUpdates.count else { return }
+        githubUpdates = kept
+        if !githubChecking, githubStatusText.hasPrefix("发现") {
+            githubStatusText = kept.isEmpty ? "GitHub 已是最新" : "发现 \(kept.count) 个 GitHub 更新"
+        }
     }
 
     /// The one update count every badge shows (Dock, ZC desktop icon,
@@ -2679,6 +2731,12 @@ final class SourceStore: ObservableObject {
     // MARK: Installed state
 
     private var installedScanInFlight = false
+    /// A rescan was requested while one was already running.
+    /// The in-flight scan read the host state as of its start,
+    /// so a request landing mid-scan (exactly when an install
+    /// completes) must not be dropped: it queues one follow-up
+    /// scan instead.
+    private var installedScanQueued = false
     private var lastInstalledScanAt: Date?
 
     /// Rescans the host installed set. The scan itself (app-group
@@ -2692,7 +2750,10 @@ final class SourceStore: ObservableObject {
     func refreshInstalled(force: Bool = false) {
         let now = Date()
         if !force, let last = lastInstalledScanAt, now.timeIntervalSince(last) < 1.5 { return }
-        guard !installedScanInFlight else { return }
+        guard !installedScanInFlight else {
+            installedScanQueued = true
+            return
+        }
         installedScanInFlight = true
         lastInstalledScanAt = now
         let records = dispatchRecords
@@ -2729,6 +2790,12 @@ final class SourceStore: ObservableObject {
                         self.dispatchRecords.removeValue(forKey: bid)
                     }
                     self.saveDispatchRecords()
+                }
+                // A rescan requested mid-scan runs now, against
+                // the host state as it stands after this scan.
+                if self.installedScanQueued {
+                    self.installedScanQueued = false
+                    self.refreshInstalled(force: true)
                 }
             }
         }
@@ -2815,20 +2882,31 @@ final class SourceStore: ObservableObject {
         refreshInstalled(force: true)
     }
 
-    /// Polls the host installed list briefly after an install so the
-    /// optimistic entry reconciles with the host's own record (version,
-    /// build, folder) as soon as the host publishes it. Stops only
-    /// when a host scan confirms the dispatched version — origin
-    /// alone once let a lagging manifest version stand.
+    /// Polls the host installed list after an install so the
+    /// optimistic entry reconciles with the host's own record
+    /// (version, build, folder) as soon as the host publishes
+    /// it. Scans are forced (a throttled or dropped scan once
+    /// left the finished update on the badge until a manual
+    /// refresh) and the loop runs until a physical scan
+    /// confirms the dispatched version — or a newer one —
+    /// is installed, up to ~2 minutes of host lag.
     private func verifyInstalledInBackground(bundleID: String) {
         Task { @MainActor in
-            for delay in [2.0, 5.0, 10.0, 20.0] {
+            for delay in [1.0, 2.0, 4.0, 8.0, 15.0, 30.0, 60.0] {
                 try? await Task.sleep(for: .seconds(delay))
-                refreshInstalled()
+                refreshInstalled(force: true)
+                // Give the forced scan a beat to publish before
+                // judging; the next iteration rescans anyway.
+                try? await Task.sleep(for: .milliseconds(800))
                 guard let current = installed[bundleID],
-                      current.origin == .zContainer || current.origin == .liveContainer else { continue }
-                let expected = dispatchRecords[bundleID]?.version
-                if expected == nil || current.version == expected {
+                      current.origin == .zContainer || current.origin == .liveContainer,
+                      let currentVersion = current.version else { continue }
+                guard let expected = dispatchRecords[bundleID]?.version else { return }
+                let expectedBuild = dispatchRecords[bundleID]?.build
+                if !VersionCompare.isNewer(
+                    version: expected, build: expectedBuild,
+                    than: currentVersion, installedBuild: current.build
+                ) {
                     return
                 }
             }

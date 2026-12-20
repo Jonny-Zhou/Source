@@ -683,7 +683,10 @@ final class DispatchCoordinator {
                 // LiveContainer hand-off (no Zeus result channel):
                 // completion is the installed version reaching the
                 // dispatched one, read from the physical guest scan.
-                store.refreshInstalled()
+                // Forced: this poll IS the completion detector, a
+                // throttled scan would delay the flip (and the
+                // badge clearing) by a whole poll cycle or more.
+                store.refreshInstalled(force: true)
                 if installedMatches(job: job, store: store) {
                     runningRetries[job.id] = nil
                     downloads.updateDispatch(job.id, state: .succeeded, message: "LiveContainer 已安装 \(job.version)")
