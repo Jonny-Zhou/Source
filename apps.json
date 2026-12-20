@@ -1556,25 +1556,25 @@
       "bundleIdentifier": "app.reiko.zcontainer",
       "developerName": "Jonny",
       "subtitle": "桌面式容器应用",
-      "version": "2.0.0.36",
-      "versionDate": "2026-12-20T00:34:09Z",
+      "version": "2.0.0.37",
+      "versionDate": "2026-12-20T00:56:54Z",
       "versionDescription": "更新时间：2026-12-20 01:23\n更新：\n- 屏幕边缘返回：左右边缘滑动返回，覆盖桌面、设置与客体应用，设置→通用可开关\n- 全局下载引擎：核心、IPA、更新、词表等全部下载统一走一套引擎，点下即下、多连接边下边加速、断点续传、后台下载不断速\n- 安卓底部导航栏：APK 窗口底部加返回/主页/最近任务三键，ZCDroid 设置可开关；安卓边缘滑动返回移除\n优化：\n- ZCDroid 核心更新不再弹 Face ID：核心为内置客体，更新走原地换包\n- JIT 首次使用的 DDI 改走全局下载引擎预下载\n- 更新弹窗说明超过 6 行折叠显示，可展开滚动，安装按钮始终可见\n修复：\n- 切后台后下载变慢：下载任务交接系统后台会话继续全速下载\n- 设置→添加 App 先闪回桌面再出文件选择器：选择器直接在设置页上打开\n- 点设置等分层图标时图标下出现黑色方块：内缩图稿图标裁剪后遮罩",
       "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-      "localizedDescription": "更新时间：2026-12-20 08:34\n修复：\n- 安卓应用标题被灵动岛遮挡：顶部安全区按屏幕安全区下发，内容从灵动岛下方开始\n- 状态栏与三大金刚沉浸色：按应用声明的颜色与画面边缘颜色显示，不再非黑即白\n",
+      "localizedDescription": "更新时间：2026-12-20 08:56\n修复：\n- 设置打开关闭时桌面不再缩放，动画的框线去掉\n- APK 图标：个别图标字形丢失、缩得过小、上下翻转、发白，已装图标自动重新统一\n- 安卓核心致命崩溃后不再自动重启循环，显示应用已退出，手动打开恢复\n",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
       "category": "utilities",
-      "size": 13901709,
+      "size": 13909868,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/main/screenshots/1.png"
       ],
       "versions": [
         {
-          "version": "2.0.0.36",
-          "date": "2026-12-20T00:34:09Z",
-          "localizedDescription": "更新时间：2026-12-20 08:34\n修复：\n- 安卓应用标题被灵动岛遮挡：顶部安全区按屏幕安全区下发，内容从灵动岛下方开始\n- 状态栏与三大金刚沉浸色：按应用声明的颜色与画面边缘颜色显示，不再非黑即白\n",
+          "version": "2.0.0.37",
+          "date": "2026-12-20T00:56:54Z",
+          "localizedDescription": "更新时间：2026-12-20 08:56\n修复：\n- 设置打开关闭时桌面不再缩放，动画的框线去掉\n- APK 图标：个别图标字形丢失、缩得过小、上下翻转、发白，已装图标自动重新统一\n- 安卓核心致命崩溃后不再自动重启循环，显示应用已退出，手动打开恢复\n",
           "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-          "size": 13901709,
+          "size": 13909868,
           "minOSVersion": "17.0",
           "appPermissions": {
             "entitlements": [
@@ -1629,11 +1629,11 @@
           "track": "stable",
           "releases": [
             {
-              "version": "2.0.0.36",
-              "date": "2026-12-20T00:34:09Z",
-              "localizedDescription": "更新时间：2026-12-20 08:34\n修复：\n- 安卓应用标题被灵动岛遮挡：顶部安全区按屏幕安全区下发，内容从灵动岛下方开始\n- 状态栏与三大金刚沉浸色：按应用声明的颜色与画面边缘颜色显示，不再非黑即白\n",
+              "version": "2.0.0.37",
+              "date": "2026-12-20T00:56:54Z",
+              "localizedDescription": "更新时间：2026-12-20 08:56\n修复：\n- 设置打开关闭时桌面不再缩放，动画的框线去掉\n- APK 图标：个别图标字形丢失、缩得过小、上下翻转、发白，已装图标自动重新统一\n- 安卓核心致命崩溃后不再自动重启循环，显示应用已退出，手动打开恢复\n",
               "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-              "size": 13901709,
+              "size": 13909868,
               "minOSVersion": "17.0"
             }
           ]
