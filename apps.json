@@ -1709,6 +1709,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.28",
+          "buildVersion": "36",
+          "date": "2026-12-20T21:38:10Z",
+          "localizedDescription": "更新版本：1.4.28\n更新时间：2026-12-21 05:36\n文件大小：1.3 MB（较上版 +0.0 MB）\n\n更新\n- 浏览器改为 Edge 式界面：底部五项工具栏（后退/前进/下载/标签/菜单），中间下载按钮回下载页\n- 地址栏方圆角条，刷新在栏内，下方青色加载进度线；未编辑时只显示域名\n- 设备模式改为单个按钮，点开菜单选苹果/桌面/安卓\n- 新增标签页：新建、切换、关闭，底栏显示标签数量\n- 资源嗅探改为右下角悬浮按钮，红色角标显示数量\n- 明显的「回到下载页面」按钮，历史与清除常驻顶部",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 1335116,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.4.27",
           "buildVersion": "35",
           "date": "2026-12-20T21:23:48Z",
@@ -2310,11 +2328,11 @@
           "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
         }
       },
-      "version": "1.4.27",
-      "versionDate": "2026-12-20T21:23:48Z",
-      "versionDescription": "更新版本：1.4.27\n更新时间：2026-12-21 05:24\n文件大小：1.3 MB（较上版 +0.0 MB）\n修复：\n- 右上角设置按钮双层胶囊：隐藏工具栏共享玻璃背景，只保留按钮自身系统液态玻璃单层\n- iOS 16–25 仍为材质胶囊回退，外观与点击区域不变",
+      "version": "1.4.28",
+      "versionDate": "2026-12-20T21:38:10Z",
+      "versionDescription": "更新版本：1.4.28\n更新时间：2026-12-21 05:36\n文件大小：1.3 MB（较上版 +0.0 MB）\n\n更新\n- 浏览器改为 Edge 式界面：底部五项工具栏（后退/前进/下载/标签/菜单），中间下载按钮回下载页\n- 地址栏方圆角条，刷新在栏内，下方青色加载进度线；未编辑时只显示域名\n- 设备模式改为单个按钮，点开菜单选苹果/桌面/安卓\n- 新增标签页：新建、切换、关闭，底栏显示标签数量\n- 资源嗅探改为右下角悬浮按钮，红色角标显示数量\n- 明显的「回到下载页面」按钮，历史与清除常驻顶部",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 1305737,
+      "size": 1335116,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
