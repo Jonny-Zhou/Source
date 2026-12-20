@@ -22,6 +22,7 @@ struct FluxGoApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(manager)
+                .task { await ParserRulesStore.shared.refreshIfNeeded() }
                 .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
                 .onOpenURL { url in
                     handleOpenURL(url)

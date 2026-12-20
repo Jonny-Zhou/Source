@@ -23,6 +23,15 @@
 
 内置 `DownloadEngine.swift`，正本在 Source 仓 `DownloadEngine/`（与 zContainer、SourceBox 共用同一套方案：立即开始、边下边爬坡、停滞看门狗、后台交接、单流兜底）。引擎优化按同步规则三边一起更新。
 
+## 解析规则远程更新
+
+多平台解析（抖音、快手、小红书、哔哩哔哩、微博、X、Instagram、西瓜、微视、YouTube）的可配置项抽在 `parser-rules.json`（Source 仓 `FluxGo/parser-rules.json`，raw 地址 `https://raw.githubusercontent.com/Jonny-Zhou/Source/main/FluxGo/parser-rules.json`）：
+
+- 每个平台：`enabled` 开关、`hosts`/`hostSuffixes` 平台识别、`endpoints` 接口地址（`{code}`/`{pk}`/`{videoId}`/`{awemeId}`/`{id}` 占位符）、`headers` 请求头、`markers` 页面数据提取标记、`params` 签名与请求参数（抖音 aid/版本/WebSign 盐/A-Bogus 参数、B站 qn/fnval、X lang 等）、`cookieDomain`、`videoKeys`/`titleKeys`/`authorKeys` 数据提取键、B站 `wbiTab` 与 `qualityLabels`、YouTube `clients` 客户端阶梯；顶层 `userAgents` 管桌面/移动/抖音 UA。
+- 签名算法本身（SM3、A-Bogus、WBI、X token、短码转 PK）在代码里，算法变了才需要发新 IPA；参数、接口、标记、域名变化只改规则表。
+- 更新流程：改 `parser-rules.json` → `version` 加一（必须递增，同版本不生效）→ 推送 Source 仓 main → FluxGo 启动与每次解析前自动拉取（10 分钟节流，设置页「更新解析规则」可手动强制），校验通过后缓存到 `Documents/parser-rules.json`；拉取失败或校验不过用缓存/内置规则兜底。设置页「解析规则」显示当前生效版本，日志 `parser rules updated: vN` 记录更新。
+- 停用某平台：把该平台 `enabled` 改 `false` 并递增版本，解析会明确提示已暂停。
+
 ## 构建
 
 GitHub Actions（`.github/workflows/build-fluxgo.yml`）：未签名归档 → ad-hoc 签名（应用与分享扩展均带 App Group 权限）→ 校验 → IPA 发布到 release 分支，源条目写入 `apps.json`。

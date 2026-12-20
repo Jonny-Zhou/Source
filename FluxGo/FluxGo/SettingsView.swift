@@ -16,6 +16,8 @@ struct SettingsView: View {
     @AppStorage(AppSettings.accentKey) private var accentRaw = AccentPreset.teal.rawValue
     @State private var showClearWebData = false
     @State private var webDataCleared = false
+    @State private var rulesVersion = ParserRulesStore.shared.version
+    @State private var rulesRefreshing = false
 
     var body: some View {
         List {
@@ -130,6 +132,27 @@ struct SettingsView: View {
                 settingRow(icon: "info.circle.fill", color: .blue, title: "版本") {
                     Text(versionText).foregroundStyle(.secondary)
                 }
+                settingRow(icon: "list.bullet.rectangle.fill", color: .teal, title: "解析规则") {
+                    if rulesRefreshing {
+                        ProgressView()
+                    } else {
+                        Text("v\(rulesVersion)").foregroundStyle(.secondary)
+                    }
+                }
+                Button {
+                    rulesRefreshing = true
+                    Task {
+                        await ParserRulesStore.shared.refreshIfNeeded(force: true)
+                        rulesVersion = ParserRulesStore.shared.version
+                        rulesRefreshing = false
+                    }
+                } label: {
+                    settingLabel(icon: "arrow.triangle.2.circlepath", color: .teal, title: "更新解析规则")
+                }
+                .disabled(rulesRefreshing)
+                Text("解析规则（平台接口、签名参数、页面标记）可远程更新：平台改规则时不用发新版，FluxGo 启动和解析前会自动拉取，失败时用内置规则。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Text("FluxGo 是专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接、发现页面媒体资源并解析出真实下载地址；抖音、快手、小红书、哔哩哔哩、微博、X、Instagram、西瓜、微视、YouTube 链接可直接解析下载。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)

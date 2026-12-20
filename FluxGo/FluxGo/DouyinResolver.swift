@@ -46,20 +46,25 @@ struct DouyinMedia {
 enum DouyinLink {
     static func isDouyin(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
+        let rule = ParserRulesStore.shared.rule(for: "douyin")
+        if let hosts = rule?.hosts, hosts.map({ $0.lowercased() }).contains(host) { return true }
+        if let suffixes = rule?.hostSuffixes, suffixes.contains(where: { host.hasSuffix($0.lowercased()) }) { return true }
         return host == "v.douyin.com" || host.hasSuffix(".douyin.com") || host == "douyin.com"
             || host.hasSuffix(".iesdouyin.com") || host == "iesdouyin.com"
     }
 
     static func awemeID(from url: URL) -> String? {
+        let rule = ParserRulesStore.shared.rule(for: "douyin")
+        let pathMarkers = rule?.idPathMarkers ?? ["video", "note"]
         let parts = url.pathComponents
-        for (index, part) in parts.enumerated() where part == "video" || part == "note" {
+        for (index, part) in parts.enumerated() where pathMarkers.contains(part) {
             if index + 1 < parts.count {
                 let candidate = parts[index + 1]
                 if candidate.allSatisfy(\.isNumber), candidate.count >= 10 { return candidate }
             }
         }
         if let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems {
-            for name in ["modal_id", "aweme_id", "item_id"] {
+            for name in rule?.idQueryNames ?? ["modal_id", "aweme_id", "item_id"] {
                 if let value = items.first(where: { $0.name == name })?.value,
                    value.allSatisfy(\.isNumber), value.count >= 10 { return value }
             }
@@ -152,18 +157,22 @@ enum SM3 {
 // MARK: - A-Bogus, ported from dtk/signing/native/abogus.py
 
 enum ABogus {
-    static let userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
-    static let browserInfo = "1920|947|1920|1032|1920|1032|1920|1080|Win32"
+    static var userAgent: String {
+        ParserRulesStore.shared.userAgent("douyin", fallback: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
+    }
+    static var browserInfo: String {
+        ParserRulesStore.shared.param("douyin", "browserInfo", fallback: "1920|947|1920|1032|1920|1032|1920|1080|Win32")
+    }
 
     private static let s3 = Array("ckdp1h4ZKsUB80/Mfvw36XIgR25+WQAlEi7NLboqYTOPuzmFjJnryx9HVGDaStCe")
     private static let s4 = Array("Dkdpgh2ZmsQB80/MfvV36XI1R45-WUAlEixNLwoqYTOPuzKFjJnry79HbGcaStCe")
-    private static let salt = "dhzx"
+    private static var salt: String { ParserRulesStore.shared.param("douyin", "abogusSalt", fallback: "dhzx") }
     private static let headerMagic: (UInt8, UInt8) = (3, 82)
     private static let sdkVersion: [UInt8] = [1, 0, 1, 0]
     private static let payloadKey: UInt8 = 0xD3
     private static let fortnightEpochMs: Int64 = 1_721_836_800_000
-    private static let pageID = 6241
-    private static let aid = 6383
+    private static var pageID: Int { Int(ParserRulesStore.shared.param("douyin", "abogusPageId", fallback: "6241")) ?? 6241 }
+    private static var aid: Int { Int(ParserRulesStore.shared.param("douyin", "abogusAid", fallback: "6383")) ?? 6383 }
     private static let noiseMasks: [UInt8] = [0x91, 0x42, 0x2C]
     private static let dataMasks: [UInt8] = [0x6E, 0xBD, 0xD3]
     private static let fieldOrder: [String] = [
@@ -356,7 +365,7 @@ enum ABogus {
 // MARK: - x-secsdk-web-signature, ported from dtk/signing/native/websign.py
 
 enum WebSign {
-    static let salt = "A96D855A08C0A9707F8BEF0D9A527E4E"
+    static var salt: String { ParserRulesStore.shared.param("douyin", "websignSalt", fallback: "A96D855A08C0A9707F8BEF0D9A527E4E") }
     static let uifidCookieNames = ["uifid", "uifid_temp", "uifidtemp", "UIFID", "UIFID_TEMP", "UIFIDTEMP"]
 
     /// URLSearchParams serialization: quote with safe `*-._`.
@@ -431,7 +440,7 @@ final class DouyinCookieMinter: NSObject, WKNavigationDelegate {
             wv.customUserAgent = ABogus.userAgent
             wv.navigationDelegate = self
             webView = wv
-            wv.load(URLRequest(url: URL(string: "https://www.douyin.com/")!))
+            wv.load(URLRequest(url: ParserRulesStore.shared.endpointURL("douyin", "home", fallback: "https://www.douyin.com/")))
             pollTask = Task { [weak self] in
                 // Poll the cookie store until the visitor cookies land.
                 for _ in 0..<40 {
@@ -496,7 +505,7 @@ final class DouyinPageExtractor: NSObject, WKNavigationDelegate {
             wv.customUserAgent = ABogus.userAgent
             wv.navigationDelegate = self
             webView = wv
-            wv.load(URLRequest(url: URL(string: "https://www.douyin.com/video/\(awemeID)")!))
+            wv.load(URLRequest(url: ParserRulesStore.shared.endpointURL("douyin", "videoPage", fallback: "https://www.douyin.com/video/{awemeId}", replacing: ["awemeId": awemeID])))
             pollTask = Task { [weak self] in
                 for _ in 0..<30 {
                     try? await Task.sleep(nanoseconds: 700_000_000)
@@ -578,7 +587,11 @@ enum DouyinResolver {
 
     @MainActor
     static func resolve(_ url: URL) async throws -> DouyinMedia {
+        await ParserRulesStore.shared.refreshIfNeeded()
         guard DouyinLink.isDouyin(url) else { throw DouyinError.notDouyin }
+        guard ParserRulesStore.shared.isEnabled("douyin") else {
+            throw DouyinError.api("抖音解析已暂停（规则 v\(ParserRulesStore.shared.version)）")
+        }
         let awemeID = try await resolveAwemeID(url)
         do {
             return try await fetchDetail(awemeID: awemeID, remint: false)
@@ -612,16 +625,18 @@ enum DouyinResolver {
             throw DouyinError.mintFailed
         }
 
+        let store = ParserRulesStore.shared
+        func p(_ key: String, _ fallback: String) -> String { store.param("douyin", key, fallback: fallback) }
         var pairs: [(String, String)] = [
-            ("device_platform", "webapp"), ("aid", "6383"), ("channel", "channel_pc_web"),
-            ("pc_client_type", "1"), ("version_code", "290100"), ("version_name", "29.1.0"),
-            ("cookie_enabled", "true"), ("screen_width", "1920"), ("screen_height", "1080"),
-            ("browser_language", "zh-CN"), ("browser_platform", "Win32"), ("browser_name", "Chrome"),
-            ("browser_version", "130.0.0.0"), ("browser_online", "true"), ("engine_name", "Blink"),
-            ("engine_version", "130.0.0.0"), ("os_name", "Windows"), ("os_version", "10"),
-            ("cpu_core_num", "12"), ("device_memory", "8"), ("platform", "PC"),
-            ("downlink", "10"), ("effective_type", "4g"), ("round_trip_time", "0"),
-            ("update_version_code", "170400"), ("aweme_id", awemeID),
+            ("device_platform", p("device_platform", "webapp")), ("aid", p("aid", "6383")), ("channel", p("channel", "channel_pc_web")),
+            ("pc_client_type", p("pc_client_type", "1")), ("version_code", p("version_code", "290100")), ("version_name", p("version_name", "29.1.0")),
+            ("cookie_enabled", p("cookie_enabled", "true")), ("screen_width", p("screen_width", "1920")), ("screen_height", p("screen_height", "1080")),
+            ("browser_language", p("browser_language", "zh-CN")), ("browser_platform", p("browser_platform", "Win32")), ("browser_name", p("browser_name", "Chrome")),
+            ("browser_version", p("browser_version", "130.0.0.0")), ("browser_online", p("browser_online", "true")), ("engine_name", p("engine_name", "Blink")),
+            ("engine_version", p("engine_version", "130.0.0.0")), ("os_name", p("os_name", "Windows")), ("os_version", p("os_version", "10")),
+            ("cpu_core_num", p("cpu_core_num", "12")), ("device_memory", p("device_memory", "8")), ("platform", p("platform", "PC")),
+            ("downlink", p("downlink", "10")), ("effective_type", p("effective_type", "4g")), ("round_trip_time", p("round_trip_time", "0")),
+            ("update_version_code", p("update_version_code", "170400")), ("aweme_id", awemeID),
         ]
         pairs.append(("msToken", jar["msToken"] ?? DouyinTokens.fakeMsToken()))
 
@@ -634,11 +649,12 @@ enum DouyinResolver {
         covered.append(("fp", verifyFp))
         let (query, _, signHeaders) = WebSign.sign(pairs: covered, uifid: uifid)
 
-        let endpoint = "https://www.douyin.com/aweme/v1/web/aweme/detail/?\(query)"
+        let detailBase = store.endpoint("douyin", "detail", fallback: "https://www.douyin.com/aweme/v1/web/aweme/detail/")
+        let endpoint = "\(detailBase)?\(query)"
         guard let requestURL = URL(string: endpoint) else { throw DouyinError.badLink }
         var request = URLRequest(url: requestURL)
         request.setValue(ABogus.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("https://www.douyin.com/", forHTTPHeaderField: "Referer")
+        request.setValue(store.headers("douyin")["Referer"] ?? "https://www.douyin.com/", forHTTPHeaderField: "Referer")
         request.setValue(jar.map { "\($0.key)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
         for (key, value) in signHeaders { request.setValue(value, forHTTPHeaderField: key) }
 
@@ -687,7 +703,7 @@ enum DouyinResolver {
         let author = ((detail["author"] as? [String: Any])?["nickname"] as? String) ?? ""
         let headers = [
             "User-Agent": ABogus.userAgent,
-            "Referer": "https://www.douyin.com/",
+            "Referer": ParserRulesStore.shared.headers("douyin")["Referer"] ?? "https://www.douyin.com/",
         ]
 
         // Image album （图文）: images[] with url_list; take the largest.
