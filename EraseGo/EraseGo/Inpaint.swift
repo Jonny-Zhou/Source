@@ -429,7 +429,7 @@ final class MIGAN {
         case .float32:
             array[key] = NSNumber(value: value)
         case .float16:
-            array[key] = NSNumber(value: Float16(value))
+            array[key] = NSNumber(value: Double(value))
         case .int32:
             array[key] = NSNumber(value: Int32(value.rounded()))
         default:
