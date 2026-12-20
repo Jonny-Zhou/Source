@@ -17,6 +17,32 @@ struct DownloadsView: View {
 
     private var layout: CatalogLayout { CatalogLayout(rawValue: layoutRaw) ?? .banner }
 
+    /// Batch progress strip (1.0.54): one glance at the newest
+    /// multi-select install — finished/total, failures called
+    /// out without stopping the queue.
+    private func batchStrip(_ batch: (total: Int, finished: Int, active: Int, failed: Int)) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "square.stack.3d.up.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
+                Text("批量安装：已完成 \(batch.finished)/\(batch.total)")
+                    .font(.system(size: 13, weight: .semibold))
+                if batch.failed > 0 {
+                    Text("· \(batch.failed) 个失败（不影响其余）")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.red)
+                }
+                Spacer()
+            }
+            ProgressView(value: Double(batch.finished), total: Double(max(batch.total, 1)))
+                .tint(Color(red: 0.0, green: 0.45, blue: 0.95))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
     private var active: [DownloadJob] {
         downloads.jobs.filter { $0.state == .downloading || $0.state == .queued || $0.state == .paused }
     }
@@ -62,6 +88,10 @@ struct DownloadsView: View {
 
                     if clipboardHasLink {
                         clipboardBanner
+                    }
+
+                    if let batch = downloads.latestBatch {
+                        batchStrip(batch)
                     }
 
                     if downloads.jobs.isEmpty {
@@ -517,11 +547,22 @@ final class DispatchCoordinator {
     /// is declared a real failure. Background deferrals
     /// never count against this.
     private let maxHandoffAttempts = 3
+    /// Serial chain for host hand-offs (1.0.54): batch installs
+    /// dispatch to the host install entry one at a time, in
+    /// completion order. A failed hand-off marks its own job and
+    /// the chain moves on — the queue never stalls on one app.
+    private var dispatchChain: Task<Void, Never>?
 
     func dispatch(job: DownloadJob, store: SourceStore, downloads: DownloadEngine) async {
         runningRetries[job.id] = 0
         downloads.resetHandoffAttempts(job.id)
-        await dispatchOnce(job: job, store: store, downloads: downloads)
+        let previous = dispatchChain
+        let task = Task { @MainActor in
+            await previous?.value
+            await dispatchOnce(job: job, store: store, downloads: downloads)
+        }
+        dispatchChain = task
+        await task.value
     }
 
     private func dispatchOnce(job: DownloadJob, store: SourceStore, downloads: DownloadEngine) async {

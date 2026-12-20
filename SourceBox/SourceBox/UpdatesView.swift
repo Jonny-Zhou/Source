@@ -196,12 +196,7 @@ struct UpdatesView: View {
                         EmptyStateView(symbol: "checkmark.circle", title: "已是最新", message: "容器里已安装的软件没有可用更新")
                     } else {
                         BigActionButton(title: "全部更新（\(store.visibleUpdates.count)）") {
-                            for entry in store.visibleUpdates {
-                                let target = entry.bestEntry
-                                if let latest = target.latest {
-                                    downloads.enqueue(app: target, version: latest)
-                                }
-                            }
+                            downloads.enqueueBatch(entries: store.visibleUpdates)
                         }
                         if layout == .banner {
                             LazyVStack(spacing: 12) {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppsView: View {
     @EnvironmentObject private var store: SourceStore
+    @EnvironmentObject private var downloads: DownloadEngine
     /// Dock re-tap counter: scrolls this page to top (no nav stack
     /// to pop on this tab).
     var retapCount: Int = 0
@@ -17,6 +18,12 @@ struct AppsView: View {
     /// watchdog-killed, the app on every sort switch.)
     @State private var filtered: [CatalogApp] = []
     @State private var filtering = false
+    /// Multi-select batch install (1.0.54): select mode swaps
+    /// row taps to selection toggles; the bottom bar queues the
+    /// whole selection through DownloadEngine.enqueueBatch.
+    @State private var selecting = false
+    @State private var selectedIDs: Set<String> = []
+    @State private var batchToast: String?
 
     private var layout: CatalogLayout { CatalogLayout(rawValue: layoutRaw) ?? .banner }
     private var sort: CatalogSort { CatalogSort(rawValue: sortRaw) ?? .defaultOrder }
@@ -71,6 +78,14 @@ struct AppsView: View {
                             ProgressView()
                                 .controlSize(.small)
                         }
+                        Button(selecting ? "完成" : "多选") {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                selecting.toggle()
+                                if !selecting { selectedIDs.removeAll() }
+                            }
+                        }
+                        .font(.system(size: 15, weight: .semibold))
+                        .buttonStyle(.plain)
                         SortToggleButton()
                         LayoutToggleButton()
                     }
@@ -110,14 +125,14 @@ struct AppsView: View {
                     } else if layout == .banner {
                         LazyVStack(spacing: 10) {
                             ForEach(filtered.prefix(revealLimit)) { entry in
-                                CatalogRow(entry: entry)
+                                CatalogRow(entry: entry, selection: selecting ? selectedIDs.contains(entry.id) : nil, onToggleSelect: { toggleSelect(entry) })
                             }
                             revealSentinel
                         }
                     } else {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                             ForEach(filtered.prefix(revealLimit)) { entry in
-                                CatalogGridCell(entry: entry)
+                                CatalogGridCell(entry: entry, selection: selecting ? selectedIDs.contains(entry.id) : nil, onToggleSelect: { toggleSelect(entry) })
                             }
                         }
                         revealSentinel
@@ -133,12 +148,89 @@ struct AppsView: View {
                 await store.refreshAll(force: true)
             }
             .tabRetapScroll(retapCount: retapCount)
+            .overlay(alignment: .bottom) {
+                if selecting {
+                    batchBar
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 92)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let batchToast {
+                    CopyToastView(text: batchToast)
+                        .padding(.bottom, 160)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: selecting)
+            .animation(.easeInOut(duration: 0.2), value: batchToast)
             .onChange(of: searchText) { _, _ in revealLimit = 240 }
             .onChange(of: selectedSourceID) { _, _ in revealLimit = 240 }
             .onChange(of: sortRaw) { _, _ in revealLimit = 240 }
             .task(id: filterKey) {
                 await recomputeFiltered()
             }
+        }
+    }
+
+    // MARK: Batch install (1.0.54)
+
+    /// An entry can join a batch when it has a downloadable
+    /// latest version and is not behind a source unlock.
+    private func batchEligible(_ entry: CatalogApp) -> Bool {
+        !entry.groupLocked && entry.bestEntry.latest != nil
+    }
+
+    private func toggleSelect(_ entry: CatalogApp) {
+        guard batchEligible(entry) else {
+            showBatchToast("「\(entry.app.name)」暂不可批量安装")
+            return
+        }
+        if selectedIDs.contains(entry.id) {
+            selectedIDs.remove(entry.id)
+        } else {
+            selectedIDs.insert(entry.id)
+        }
+    }
+
+    private var batchBar: some View {
+        HStack(spacing: 12) {
+            Button("全选") {
+                selectedIDs = Set(filtered.filter(batchEligible).map(\.id))
+            }
+            .font(.system(size: 15, weight: .semibold))
+            .buttonStyle(.plain)
+            Text("已选 \(selectedIDs.count) 个")
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button {
+                let entries = filtered.filter { selectedIDs.contains($0.id) }
+                let queued = downloads.enqueueBatch(entries: entries)
+                selecting = false
+                selectedIDs.removeAll()
+                showBatchToast(queued > 0 ? "已加入批量队列 \(queued) 个，下载页看进度" : "所选应用已在队列中")
+            } label: {
+                Text("批量安装")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(selectedIDs.isEmpty ? Color.gray : Color(red: 0.0, green: 0.45, blue: 0.95), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(selectedIDs.isEmpty)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .wallpaperSurface(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func showBatchToast(_ text: String) {
+        batchToast = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            if batchToast == text { batchToast = nil }
         }
     }
 
@@ -341,6 +433,11 @@ struct CatalogRow: View {
     @EnvironmentObject private var store: SourceStore
     @EnvironmentObject private var downloads: DownloadEngine
     var entry: CatalogApp
+    /// Batch-select state (1.0.54): nil = normal mode (tap opens
+    /// detail); true/false = select mode, tap toggles selection
+    /// and the install capsule gives way to a checkmark.
+    var selection: Bool? = nil
+    var onToggleSelect: (() -> Void)? = nil
     @State private var showDetail = false
     @State private var actionToast: String?
     @State private var pendingUninstall: InstalledApp?
@@ -365,12 +462,24 @@ struct CatalogRow: View {
                 }
             }
             Spacer()
-            EntryActionButton(entry: entry)
+            if let selection {
+                Image(systemName: selection ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 26))
+                    .foregroundStyle(selection ? Color(red: 0.0, green: 0.45, blue: 0.95) : Color.secondary.opacity(0.5))
+            } else {
+                EntryActionButton(entry: entry)
+            }
         }
         .padding(12)
         .appCardStyle()
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .onTapGesture { showDetail = true }
+        .onTapGesture {
+            if selection != nil {
+                onToggleSelect?()
+            } else {
+                showDetail = true
+            }
+        }
         .contextMenu {
             AppCardMenu(entry: entry, onCopy: copyDownloadLink, onToast: showToast, onUninstall: { pendingUninstall = $0 })
         }
@@ -451,6 +560,9 @@ struct CatalogGridCell: View {
     @EnvironmentObject private var store: SourceStore
     @EnvironmentObject private var downloads: DownloadEngine
     var entry: CatalogApp
+    /// Batch-select state (1.0.54), same contract as CatalogRow.
+    var selection: Bool? = nil
+    var onToggleSelect: (() -> Void)? = nil
     @State private var showDetail = false
     @State private var actionToast: String?
     @State private var pendingUninstall: InstalledApp?
@@ -491,8 +603,15 @@ struct CatalogGridCell: View {
                         .padding(.top, 2)
                 }
                 Spacer(minLength: 6)
-                EntryActionButton(entry: entry, compact: true)
-                    .frame(height: 30, alignment: .leading)
+                if let selection {
+                    Image(systemName: selection ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 24))
+                        .foregroundStyle(selection ? Color(red: 0.0, green: 0.45, blue: 0.95) : Color.secondary.opacity(0.5))
+                        .frame(height: 30, alignment: .leading)
+                } else {
+                    EntryActionButton(entry: entry, compact: true)
+                        .frame(height: 30, alignment: .leading)
+                }
             }
             .frame(maxHeight: .infinity)
         }
@@ -501,7 +620,13 @@ struct CatalogGridCell: View {
         .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .topLeading)
         .appCardStyle()
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .onTapGesture { showDetail = true }
+        .onTapGesture {
+            if selection != nil {
+                onToggleSelect?()
+            } else {
+                showDetail = true
+            }
+        }
         .contextMenu {
             AppCardMenu(entry: entry, onCopy: copyDownloadLink, onToast: showToast, onUninstall: { pendingUninstall = $0 })
         }

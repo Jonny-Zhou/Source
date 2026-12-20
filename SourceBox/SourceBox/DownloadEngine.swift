@@ -43,6 +43,10 @@ struct DownloadJob: Codable, Identifiable, Sendable {
     /// after the coordinator's cap the job fails for
     /// real. Optional so older jobs still decode.
     var handoffAttempts: Int?
+    /// Batch group stamped by enqueueBatch (1.0.54): jobs from one
+    /// multi-select install share an ID so the downloads page can
+    /// show batch progress. Optional so older jobs still decode.
+    var batchID: UUID?
     var createdAt: Date
     var finishedAt: Date?
     /// Index into the mirror candidate list chosen by the speed probe.
@@ -534,6 +538,31 @@ final class DownloadEngine: NSObject, ObservableObject {
     // MARK: Queue API
 
     func enqueue(app: CatalogApp, version: AltVersion) {
+        enqueue(app: app, version: version, batchID: nil)
+    }
+
+    /// Batch install (1.0.54): queue every selected app in one go.
+    /// Downloads run through the normal queue (max 2 concurrent);
+    /// dispatch to the host is serialized by DispatchCoordinator,
+    /// so installs land one by one and a single failure never
+    /// blocks the rest of the queue. Returns how many jobs were
+    /// actually queued (already-active/completed siblings absorb
+    /// their tap inside enqueue, as with a single install).
+    @discardableResult
+    func enqueueBatch(entries: [CatalogApp]) -> Int {
+        let batchID = UUID()
+        var queued = 0
+        for entry in entries {
+            let target = entry.bestEntry
+            guard let latest = target.latest, !target.locked else { continue }
+            let before = jobs.count
+            enqueue(app: target, version: latest, batchID: batchID)
+            if jobs.count > before { queued += 1 }
+        }
+        return queued
+    }
+
+    private func enqueue(app: CatalogApp, version: AltVersion, batchID: UUID?) {
         // One record per app+version: an active job absorbs the tap, a
         // completed job re-dispatches instead of downloading again (this
         // used to stack duplicate rows: one 已安装, one 发送失败).
@@ -566,6 +595,7 @@ final class DownloadEngine: NSObject, ObservableObject {
             dispatchState: .notDispatched,
             dispatchMessage: nil,
             zeusRequestID: nil,
+            batchID: batchID,
             createdAt: Date(),
             finishedAt: nil,
             candidateIndex: nil,
@@ -865,6 +895,25 @@ final class DownloadEngine: NSObject, ObservableObject {
     /// A finished download whose install is in flight at the host.
     /// The catalog capsule keys off this so it stays up as 安装中…
     /// instead of falling back to 安装/更新 the moment bytes land.
+    /// Progress of the newest batch (1.0.54): total queued,
+    /// finished (downloaded or failed), and still-active count.
+    /// Nil when no batch exists or every batch job is long done
+    /// and dispatched — the strip hides itself then.
+    var latestBatch: (total: Int, finished: Int, active: Int, failed: Int)? {
+        let batches = Dictionary(grouping: jobs.filter { $0.batchID != nil }, by: { $0.batchID! })
+        guard let newest = batches.values.max(by: { ($0.map(\.createdAt).max() ?? .distantPast) < ($1.map(\.createdAt).max() ?? .distantPast) }) else { return nil }
+        let active = newest.filter { $0.state == .queued || $0.state == .downloading || $0.state == .paused }.count
+        let failed = newest.filter { $0.state == .failed || $0.dispatchState == .failed }.count
+        let finished = newest.count - active
+        if active == 0, newest.allSatisfy({ $0.dispatchState == .succeeded || $0.dispatchState == .failed || $0.state == .failed }) {
+            // Keep the strip while any batch job still awaits a
+            // result; hide only when everything settled.
+            let settled = newest.allSatisfy { $0.dispatchState == .succeeded || $0.dispatchState == .failed || $0.state == .failed }
+            if settled { return nil }
+        }
+        return (newest.count, finished, active, failed)
+    }
+
     func installingJob(forBundleID bundleID: String, version: String? = nil) -> DownloadJob? {
         if let version, let exact = jobs.first(where: {
             $0.bundleIdentifier == bundleID && $0.version == version
