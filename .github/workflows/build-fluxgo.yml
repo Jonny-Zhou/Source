@@ -135,6 +135,11 @@ jobs:
           [ "$EXT_BID" = "com.jonny.fluxgo.ShareExtension" ] || { echo "::error::Unexpected extension bundle ID $EXT_BID"; exit 1; }
           DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
           [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
+          case "$DESC" in
+            更新时间：*) ;;
+            *) echo "::error::release notes must start with 更新时间 (write them in the commit body)"; exit 1 ;;
+          esac
+          if printf '%s' "$DESC" | grep -qE "欲火|一个木函"; then echo "::error::banned app name in release notes"; exit 1; fi
           {
             echo "version=$VERSION"
             echo "build=$BUILD"
