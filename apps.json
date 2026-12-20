@@ -2293,6 +2293,22 @@
       "category": "photo-video",
       "versions": [
         {
+          "version": "1.0.6",
+          "buildVersion": "7",
+          "date": "2026-12-20T20:48:20Z",
+          "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-21 04:48\n文件大小：17.6 MB（较上版 +0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装\n- iOS 16 上智能点选与主体保护走显著性回退，消除功能不变",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
+          "size": 17562124,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
+              "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.0.5",
           "buildVersion": "6",
           "date": "2026-12-20T18:27:50Z",
@@ -2398,11 +2414,11 @@
           "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
         }
       },
-      "version": "1.0.5",
-      "versionDate": "2026-12-20T18:27:50Z",
-      "versionDescription": "更新版本：1.0.5\n更新时间：2026-12-21 02:27\n文件大小：17.6 MB（较上版 +0.0 MB）\n修复：\n- 纯色/渐变背景上的文字、圆环涂抹后消除无效：背景均匀时直接用背景色填充，内容真正消失\n- 消除结果新增校验：内容没被消除时自动换填充方式重试，不再假报完成\n- 画笔/套索涂抹的主体像素不再被保护主体挡回，涂哪消哪；未涂抹的主体仍受保护",
+      "version": "1.0.6",
+      "versionDate": "2026-12-20T20:48:20Z",
+      "versionDescription": "更新版本：1.0.6\n更新时间：2026-12-21 04:48\n文件大小：17.6 MB（较上版 +0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装\n- iOS 16 上智能点选与主体保护走显著性回退，消除功能不变",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
-      "size": 17559493,
+      "size": 17562124,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png"
     },
     {
