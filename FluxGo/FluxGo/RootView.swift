@@ -137,17 +137,25 @@ struct FloatingDock: View {
             }
         }
         .padding(5)
+        .frame(width: 168)
         .background {
             // Deeper tint under the glass so the Dock
             // reads clearly in both appearances.
-            Capsule().fill(Color(.systemBackground).opacity(0.55))
+            Capsule().fill(Color(.systemBackground).opacity(0.45))
         }
-        .glassEffect(.regular.tint(Color.primary.opacity(0.10)).interactive(), in: Capsule())
+        .glassEffect(.regular.tint(Color.accentColor.opacity(0.10)).interactive(), in: Capsule())
         .overlay {
-            Capsule().stroke(Color.primary.opacity(0.18), lineWidth: 1)
+            // Specular top edge: the liquid-glass tell.
+            Capsule()
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.55), Color.white.opacity(0.06), Color.primary.opacity(0.14)],
+                        startPoint: .top, endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
         }
         .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
-        .padding(.horizontal, 16)
     }
 
     private func dockButton(_ item: Item) -> some View {
@@ -174,11 +182,22 @@ struct FloatingDock: View {
                     .font(.caption2.weight(selected ? .semibold : .regular))
             }
             .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.72))
-            .frame(maxWidth: .infinity)
+            .frame(width: 52)
             .padding(.vertical, 6)
             .background {
                 if selected {
-                    Capsule().fill(Color.accentColor)
+                    Capsule()
+                        .fill(Color.accentColor.opacity(0.92))
+                        .overlay {
+                            Capsule().stroke(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.65), Color.white.opacity(0.05)],
+                                    startPoint: .top, endPoint: .bottom
+                                ),
+                                lineWidth: 1
+                            )
+                        }
+                        .shadow(color: Color.accentColor.opacity(0.45), radius: 6, y: 2)
                 }
             }
             .contentShape(Capsule())
