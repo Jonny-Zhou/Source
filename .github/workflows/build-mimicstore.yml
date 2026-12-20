@@ -287,6 +287,23 @@ jobs:
               ],
               "privacy": {},
           }
+
+          # 文件大小行（Jonny 2026-12-20）：「更新时间」下一行加本版大小与较上版增减
+          _prev_size = None
+          for _v in versions:
+              if _v.get("version") != version:
+                  _prev_size = _v.get("size")
+                  break
+          if _prev_size:
+              _size_line = f"文件大小：{size/1000000:.1f} MB（较上版 {(size-_prev_size)/1000000:+.1f} MB）"
+          else:
+              _size_line = f"文件大小：{size/1000000:.1f} MB"
+          _lines = desc.split("\n")
+          if len(_lines) > 1 and _lines[1].startswith("文件大小："):
+              _lines[1] = _size_line
+          else:
+              _lines.insert(1, _size_line)
+          desc = "\n".join(_lines)
           versions.insert(0, {
               "version": version,
               "date": now,
