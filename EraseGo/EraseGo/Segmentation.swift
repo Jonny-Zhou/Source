@@ -50,8 +50,9 @@ enum Segmentation {
             var personCount = 0
             var objectCount = 0
             for index in instances {
-                guard let buffer = try? obs.instanceMask(forInstances: IndexSet(integer: index)) else { continue }
-                let mask = maskFromPixelBuffer(buffer, width: w, height: h, threshold: 127)
+                guard let buffer = try? obs.generateMaskedImage(
+                    forInstances: IndexSet(integer: index), from: handler, options: [:]) else { continue }
+                let mask = maskFromMaskedImage(buffer, width: w, height: h)
                 let area = MaskOps.areaFraction(of: mask)
                 guard area > 0.0005 else { continue }
                 analysis.instanceMasks[index] = mask
@@ -183,8 +184,12 @@ enum Segmentation {
             ? image.resized(toWidth: max(1, Int(Float(w) * scale)), height: max(1, Int(Float(h) * scale)))
             : image
         let sw = small.width, sh = small.height
-        let sx = min(sw - 1, max(0, Int(seed.x * Float(sw) / Float(w))))
-        let sy = min(sh - 1, max(0, Int(seed.y * Float(sh) / Float(h))))
+        let seedScaleX: CGFloat = CGFloat(sw) / CGFloat(w)
+        let seedScaleY: CGFloat = CGFloat(sh) / CGFloat(h)
+        let rawX: Int = Int(seed.x * seedScaleX)
+        let rawY: Int = Int(seed.y * seedScaleY)
+        let sx: Int = min(sw - 1, max(0, rawX))
+        let sy: Int = min(sh - 1, max(0, rawY))
         let seedIdx = (sy * sw + sx) * 4
         let sr = Float(small.pixels[seedIdx]), sg = Float(small.pixels[seedIdx + 1]), sb = Float(small.pixels[seedIdx + 2])
 
@@ -260,6 +265,38 @@ enum Segmentation {
         }
         guard aCount > 0 else { return 0 }
         return Double(both) / Double(aCount)
+    }
+
+    /// Mask from a `generateMaskedImage` buffer: instance pixels are
+    /// opaque, everything else transparent — the alpha channel is the mask.
+    static func maskFromMaskedImage(_ buffer: CVPixelBuffer, width w: Int, height h: Int) -> [UInt8] {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let bw = CVPixelBufferGetWidth(buffer)
+        let bh = CVPixelBufferGetHeight(buffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
+        let format = CVPixelBufferGetPixelFormatType(buffer)
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else {
+            return [UInt8](repeating: 0, count: w * h)
+        }
+        var small = [UInt8](repeating: 0, count: bw * bh)
+        let ptr = base.assumingMemoryBound(to: UInt8.self)
+        for y in 0..<bh {
+            let row = ptr + y * bytesPerRow
+            for x in 0..<bw {
+                let alpha: UInt8
+                switch format {
+                case kCVPixelFormatType_32BGRA, kCVPixelFormatType_32RGBA:
+                    alpha = row[x * 4 + 3]
+                case kCVPixelFormatType_32ARGB:
+                    alpha = row[x * 4]
+                default:
+                    alpha = row[x]
+                }
+                small[y * bw + x] = alpha > 127 ? 255 : 0
+            }
+        }
+        return MaskOps.resized(small, fromWidth: bw, fromHeight: bh, toWidth: w, toHeight: h)
     }
 
     /// Convert a Vision mask pixel buffer (any common format) to a
