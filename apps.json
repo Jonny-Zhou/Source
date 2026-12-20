@@ -1537,6 +1537,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.18",
+          "buildVersion": "26",
+          "date": "2026-12-20T13:16:34Z",
+          "localizedDescription": "更新时间：2026-12-20 21:14 更新： - 作者主页批量下载：粘贴作者主页链接，列出全部作品可多选批量下载（抖音/X/B站/微博/快手/小红书/Instagram/YouTube，上限 300 条；部分平台需先在浏览器登录） - 下载中的任务新增暂停/继续/删除控制，删除直接删无确认框 修复： - 多条链接一起粘贴只下载第一条：自动拆分全部链接逐条处理 优化： - 设置胶囊改主题青色、去掉外圈\n文件大小：1.1 MB（较上版 +0.1 MB）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 1088000,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.17",
           "buildVersion": "25",
           "date": "2026-12-20T13:03:56Z",
@@ -1960,11 +1977,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.17",
-      "versionDate": "2026-12-20T13:03:56Z",
-      "versionDescription": "更新时间：2026-12-20 21:05\n文件大小：1.0 MB（较上版 +0.0 MB）\n\n修复\n- 同一链接重复下载不再报分片不存在：分片丢失自动重新下载，删除文件或清缓存后重下恢复正常\n- 失败任务增加明确的「重试」按钮，点击后重新下载\n\n优化\n- 左滑删除块改为与卡片一致的圆角",
+      "version": "1.4.18",
+      "versionDate": "2026-12-20T13:16:34Z",
+      "versionDescription": "更新时间：2026-12-20 21:14 更新： - 作者主页批量下载：粘贴作者主页链接，列出全部作品可多选批量下载（抖音/X/B站/微博/快手/小红书/Instagram/YouTube，上限 300 条；部分平台需先在浏览器登录） - 下载中的任务新增暂停/继续/删除控制，删除直接删无确认框 修复： - 多条链接一起粘贴只下载第一条：自动拆分全部链接逐条处理 优化： - 设置胶囊改主题青色、去掉外圈\n文件大小：1.1 MB（较上版 +0.1 MB）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 979332,
+      "size": 1088000,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
