@@ -51,7 +51,8 @@ enum Segmentation {
             var objectCount = 0
             for index in instances {
                 guard let buffer = try? obs.generateMaskedImage(
-                    forInstances: IndexSet(integer: index), from: handler, options: [:]) else { continue }
+                    ofInstances: IndexSet(integer: index), from: handler,
+                    croppedToInstancesExtent: false) else { continue }
                 let mask = maskFromMaskedImage(buffer, width: w, height: h)
                 let area = MaskOps.areaFraction(of: mask)
                 guard area > 0.0005 else { continue }
