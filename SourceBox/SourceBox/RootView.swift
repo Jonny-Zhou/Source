@@ -69,11 +69,10 @@ struct RootView: View {
             }
                 .id(resumeEpoch)
                 .padding(.horizontal, 16)
-                // 1.0.20: dock sits 12pt above the physical bottom
-                // edge (was safe-area bottom + 2, i.e. ~36pt on
-                // Face ID iPhones) — 24pt lower, still clear of
-                // the home-indicator swipe zone's center.
-                .padding(.bottom, 12)
+                // 1.0.40: raise the dock 19pt (about 5mm) from
+                // the 1.0.39 position, so it sits 31pt above the
+                // physical bottom edge.
+                .padding(.bottom, 31)
                 .ignoresSafeArea(.container, edges: .bottom)
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())

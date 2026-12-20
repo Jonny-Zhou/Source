@@ -80,9 +80,9 @@ struct SourcesView: View {
                     .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 0, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                // Bottom clearance for the Dock.
+                // Bottom clearance for the Dock (raised 19pt in 1.0.40).
                 Color.clear
-                    .frame(height: 102)
+                    .frame(height: 121)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -862,7 +862,7 @@ struct SourceAppsView: View {
             }
             .padding(.top, 1)
             .padding(.horizontal, 16)
-            .padding(.bottom, 78)
+            .padding(.bottom, 97)
         }
         .onChange(of: sortRaw) { _, _ in revealLimit = 240 }
         .task(id: store.catalogGeneration) {
