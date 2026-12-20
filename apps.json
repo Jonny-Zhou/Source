@@ -1253,6 +1253,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.4",
+          "buildVersion": "12",
+          "date": "2026-12-20T00:24:33Z",
+          "localizedDescription": "FluxGo 1.4.4：Dock 对比度加强（选中项强调色填充+白字，未选可读，深色玻璃描边）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 594487,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.3",
           "buildVersion": "11",
           "date": "2026-12-20T00:22:00Z",
@@ -1438,11 +1455,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.3",
-      "versionDate": "2026-12-20T00:22:00Z",
-      "versionDescription": "FluxGo 1.4.3：文字搜索改百度；路由定稿（下载链接下载、其余全进浏览器）",
+      "version": "1.4.4",
+      "versionDate": "2026-12-20T00:24:33Z",
+      "versionDescription": "FluxGo 1.4.4：Dock 对比度加强（选中项强调色填充+白字，未选可读，深色玻璃描边）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 593480,
+      "size": 594487,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
