@@ -2602,25 +2602,25 @@
       "bundleIdentifier": "app.reiko.zcontainer",
       "developerName": "Jonny",
       "subtitle": "桌面式容器应用",
-      "version": "2.0.0.53",
-      "versionDate": "2026-12-20T20:38:41Z",
-      "versionDescription": "更新版本：2.0.0.53\n更新时间：2026-12-21 04:38\n文件大小：11.4 MB（较上版 -0.0 MB）\n修复：\n- 启动卡死：悬浮按钮恢复校验与多任务栏互相触发形成死循环，主线程被占满导致桌面无响应、手机发烫；校验改为只在真有死窗口时才清理，并加防重入\n- 安装被拒：下载引擎遇到不支持分段的服务器时把安装包截断，宿主误报「请提供 IPA 或 APK」；整包下载改为单段完整接收\n- App 安装选项：设置→App 顶部的安装方式行完整显示当前选项与切换箭头\n更新：\n- 容器改名改为手动：已有容器的 UUID 文件夹不再自动迁移，新建容器仍用 BID 命名（第二个 BID2、第三个 BID3）\n优化：\n- 下载任务文件夹自动清理，ZCEngine 不再堆积哈希文件夹\n",
+      "version": "2.0.0.56",
+      "versionDate": "2026-12-20T21:39:54Z",
+      "versionDescription": "更新版本：2.0.0.56\n更新时间：2026-12-21 05:39\n文件大小：11.4 MB（较上版 +0.0 MB）\n修复：\n- 安卓应用图标颜色错误：调色板 PNG 图标的透明区域被当成实色绘制，图标底色变色（如购物应用图标变绿）；图标改为完整解码后绘制，透明区域恢复正常\n- 安卓矢量图标上下颠倒：矢量前景绘制时坐标翻转错误，图标方向反了；已修正绘制方向与旋转方向\n- 已安装的安卓应用图标自动重新生成一次，桌面图标随之刷新",
       "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-      "localizedDescription": "更新版本：2.0.0.53\n更新时间：2026-12-21 04:38\n文件大小：11.4 MB（较上版 -0.0 MB）\n修复：\n- 启动卡死：悬浮按钮恢复校验与多任务栏互相触发形成死循环，主线程被占满导致桌面无响应、手机发烫；校验改为只在真有死窗口时才清理，并加防重入\n- 安装被拒：下载引擎遇到不支持分段的服务器时把安装包截断，宿主误报「请提供 IPA 或 APK」；整包下载改为单段完整接收\n- App 安装选项：设置→App 顶部的安装方式行完整显示当前选项与切换箭头\n更新：\n- 容器改名改为手动：已有容器的 UUID 文件夹不再自动迁移，新建容器仍用 BID 命名（第二个 BID2、第三个 BID3）\n优化：\n- 下载任务文件夹自动清理，ZCEngine 不再堆积哈希文件夹\n",
+      "localizedDescription": "更新版本：2.0.0.56\n更新时间：2026-12-21 05:39\n文件大小：11.4 MB（较上版 +0.0 MB）\n修复：\n- 安卓应用图标颜色错误：调色板 PNG 图标的透明区域被当成实色绘制，图标底色变色（如购物应用图标变绿）；图标改为完整解码后绘制，透明区域恢复正常\n- 安卓矢量图标上下颠倒：矢量前景绘制时坐标翻转错误，图标方向反了；已修正绘制方向与旋转方向\n- 已安装的安卓应用图标自动重新生成一次，桌面图标随之刷新",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
       "category": "utilities",
-      "size": 11949269,
+      "size": 11988476,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/main/screenshots/1.png"
       ],
       "versions": [
         {
-          "version": "2.0.0.53",
-          "date": "2026-12-20T20:38:41Z",
-          "localizedDescription": "更新版本：2.0.0.53\n更新时间：2026-12-21 04:38\n文件大小：11.4 MB（较上版 -0.0 MB）\n修复：\n- 启动卡死：悬浮按钮恢复校验与多任务栏互相触发形成死循环，主线程被占满导致桌面无响应、手机发烫；校验改为只在真有死窗口时才清理，并加防重入\n- 安装被拒：下载引擎遇到不支持分段的服务器时把安装包截断，宿主误报「请提供 IPA 或 APK」；整包下载改为单段完整接收\n- App 安装选项：设置→App 顶部的安装方式行完整显示当前选项与切换箭头\n更新：\n- 容器改名改为手动：已有容器的 UUID 文件夹不再自动迁移，新建容器仍用 BID 命名（第二个 BID2、第三个 BID3）\n优化：\n- 下载任务文件夹自动清理，ZCEngine 不再堆积哈希文件夹\n",
+          "version": "2.0.0.56",
+          "date": "2026-12-20T21:39:54Z",
+          "localizedDescription": "更新版本：2.0.0.56\n更新时间：2026-12-21 05:39\n文件大小：11.4 MB（较上版 +0.0 MB）\n修复：\n- 安卓应用图标颜色错误：调色板 PNG 图标的透明区域被当成实色绘制，图标底色变色（如购物应用图标变绿）；图标改为完整解码后绘制，透明区域恢复正常\n- 安卓矢量图标上下颠倒：矢量前景绘制时坐标翻转错误，图标方向反了；已修正绘制方向与旋转方向\n- 已安装的安卓应用图标自动重新生成一次，桌面图标随之刷新",
           "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-          "size": 11949269,
+          "size": 11988476,
           "minOSVersion": "17.0",
           "appPermissions": {
             "entitlements": [
@@ -2675,11 +2675,11 @@
           "track": "stable",
           "releases": [
             {
-              "version": "2.0.0.53",
-              "date": "2026-12-20T20:38:41Z",
-              "localizedDescription": "更新版本：2.0.0.53\n更新时间：2026-12-21 04:38\n文件大小：11.4 MB（较上版 -0.0 MB）\n修复：\n- 启动卡死：悬浮按钮恢复校验与多任务栏互相触发形成死循环，主线程被占满导致桌面无响应、手机发烫；校验改为只在真有死窗口时才清理，并加防重入\n- 安装被拒：下载引擎遇到不支持分段的服务器时把安装包截断，宿主误报「请提供 IPA 或 APK」；整包下载改为单段完整接收\n- App 安装选项：设置→App 顶部的安装方式行完整显示当前选项与切换箭头\n更新：\n- 容器改名改为手动：已有容器的 UUID 文件夹不再自动迁移，新建容器仍用 BID 命名（第二个 BID2、第三个 BID3）\n优化：\n- 下载任务文件夹自动清理，ZCEngine 不再堆积哈希文件夹\n",
+              "version": "2.0.0.56",
+              "date": "2026-12-20T21:39:54Z",
+              "localizedDescription": "更新版本：2.0.0.56\n更新时间：2026-12-21 05:39\n文件大小：11.4 MB（较上版 +0.0 MB）\n修复：\n- 安卓应用图标颜色错误：调色板 PNG 图标的透明区域被当成实色绘制，图标底色变色（如购物应用图标变绿）；图标改为完整解码后绘制，透明区域恢复正常\n- 安卓矢量图标上下颠倒：矢量前景绘制时坐标翻转错误，图标方向反了；已修正绘制方向与旋转方向\n- 已安装的安卓应用图标自动重新生成一次，桌面图标随之刷新",
               "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-              "size": 11949269,
+              "size": 11988476,
               "minOSVersion": "17.0"
             }
           ]
