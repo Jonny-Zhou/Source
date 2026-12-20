@@ -150,7 +150,7 @@ struct DownloadsView: View {
     var onOpenSettings: () -> Void = {}
     @EnvironmentObject private var manager: DownloadManager
     @State private var linkText = ""
-    @State private var clipboardCandidate: URL?
+    @State private var clipboardCandidates: [URL] = []
     @State private var kindFilter: FileKind?
     @State private var probing = false
     @State private var dismissedClipboard: String?
@@ -160,8 +160,8 @@ struct DownloadsView: View {
         ScrollView {
             VStack(spacing: 12) {
                 heroCard
-                if let candidate = clipboardCandidate {
-                    clipboardBanner(candidate)
+                if !clipboardCandidates.isEmpty {
+                    clipboardBanner(clipboardCandidates)
                 }
                 if !manager.tasks.isEmpty {
                     kindChips
@@ -211,19 +211,12 @@ struct DownloadsView: View {
                 Text("设置")
                     .font(.footnote.weight(.semibold))
             }
-            .foregroundStyle(Color.primary)
+            // Theme teal, clean single layer, no
+            // outer ring (Jonny 21:05–21:06 CST).
+            .foregroundStyle(Color.accentColor)
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
-            .fluxGlassCapsule(tint: Color.accentColor.opacity(0.12), interactive: true)
-            .overlay {
-                Capsule().stroke(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.5), Color.white.opacity(0.05), Color.primary.opacity(0.12)],
-                        startPoint: .top, endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
-            }
+            .fluxGlassCapsule(tint: Color.accentColor.opacity(0.20), interactive: true)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -369,25 +362,27 @@ struct DownloadsView: View {
         submitLink()
     }
 
-    private func clipboardBanner(_ candidate: URL) -> some View {
+    private func clipboardBanner(_ candidates: [URL]) -> some View {
         HStack(spacing: 8) {
             Image(systemName: FluxSymbol.name("doc.on.clipboard.fill", fallback: "doc.on.doc"))
                 .foregroundStyle(Color.accentColor)
-            Text("剪贴板有链接：\(candidate.host ?? candidate.absoluteString)")
+            Text(candidates.count > 1
+                 ? "剪贴板有 \(candidates.count) 条链接"
+                 : "剪贴板有链接：\(candidates[0].host ?? candidates[0].absoluteString)")
                 .font(.footnote)
                 .lineLimit(1)
             Spacer()
-            Button(clipboardActionTitle(candidate)) {
-                manager.routeSmart(url: candidate)
-                clipboardCandidate = nil
+            Button(candidates.count > 1 ? "全部处理" : clipboardActionTitle(candidates[0])) {
+                manager.routeURLs(candidates)
+                clipboardCandidates = []
             }
             .font(.footnote.weight(.semibold))
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
             .controlSize(.small)
             Button {
-                dismissedClipboard = candidate.absoluteString
-                clipboardCandidate = nil
+                dismissedClipboard = candidates.map(\.absoluteString).joined(separator: "\n")
+                clipboardCandidates = []
             } label: {
                 Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
             }
@@ -512,61 +507,43 @@ struct DownloadsView: View {
     }
 
     private func submitLink() {
-        // One smart entry, never an error: a real link
-        // routes by kind, a bare domain opens as a
+        // One smart entry, never an error: links route
+        // by kind (every link in the text, queued in
+        // order — batch paste downloads them all, not
+        // just the first), a bare domain opens as a
         // webpage, anything else becomes a web search.
         // Only empty input does nothing.
         let text = linkText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        guard let url = LinkParser.extractURL(from: text) else {
-            let target: URL?
-            if !text.contains(" "), text.contains(".") {
-                target = URL(string: "https://" + text)
-            } else {
-                let query = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
-                target = URL(string: "https://www.baidu.com/s?wd=" + query)
-            }
-            if let target {
-                manager.openInBrowser(target)
-                linkText = ""
-                clipboardCandidate = nil
-            }
+        let urls = LinkParser.extractURLs(from: text)
+        if !urls.isEmpty {
+            manager.routeURLs(urls)
+            linkText = ""
+            clipboardCandidates = []
             return
         }
-        switch SmartRouter.classify(url) {
-        case .douyin, .media, .download:
-            manager.addSmart(url: url)
+        let target: URL?
+        if !text.contains(" "), text.contains(".") {
+            target = URL(string: "https://" + text)
+        } else {
+            let query = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
+            target = URL(string: "https://www.baidu.com/s?wd=" + query)
+        }
+        if let target {
+            manager.openInBrowser(target)
             linkText = ""
-            clipboardCandidate = nil
-        case .browse:
-            manager.openInBrowser(url)
-            linkText = ""
-            clipboardCandidate = nil
-        case .probe:
-            probing = true
-            Task { @MainActor in
-                let route = await SmartRouter.probe(url)
-                probing = false
-                if route == .download {
-                    manager.addSmart(url: url)
-                } else {
-                    manager.openInBrowser(url)
-                }
-                linkText = ""
-                clipboardCandidate = nil
-            }
+            clipboardCandidates = []
         }
     }
 
     private func refreshClipboard() {
-        guard let url = manager.clipboardURL() else {
-            clipboardCandidate = nil
-            return
+        let urls = manager.clipboardURLs().filter { url in
+            !manager.tasks.contains { $0.urlString == url.absoluteString && $0.state != .failed }
         }
-        let already = manager.tasks.contains { $0.urlString == url.absoluteString && $0.state != .failed }
-        // A dismissed candidate stays dismissed until the
-        // clipboard content changes.
-        clipboardCandidate = (already || url.absoluteString == dismissedClipboard) ? nil : url
+        // A dismissed candidate set stays dismissed
+        // until the clipboard content changes.
+        let key = urls.map(\.absoluteString).joined(separator: "\n")
+        clipboardCandidates = (urls.isEmpty || key == dismissedClipboard) ? [] : urls
     }
 }
 
@@ -718,6 +695,61 @@ struct TaskCard: View {
         .font(.caption.weight(.medium))
     }
 
+    /// Explicit task controls on the card: pause /
+    /// resume / retry / delete as labeled capsules
+    /// (the ring's small center icon alone read as
+    /// decoration). Delete acts directly — the
+    /// deliberate tap on a labeled button is the
+    /// guard, no confirmation dialog (1.4.10 rule).
+    @ViewBuilder
+    private var taskControls: some View {
+        HStack(spacing: 6) {
+            switch task.state {
+            case .downloading, .waiting:
+                controlCapsule("暂停", icon: "pause.fill", color: .accentColor) {
+                    manager.pause(task.id)
+                }
+                controlCapsule("删除", icon: "trash", color: .red) {
+                    manager.cancelAndDelete(task.id)
+                }
+            case .resolving:
+                controlCapsule("删除", icon: "trash", color: .red) {
+                    manager.cancelAndDelete(task.id)
+                }
+            case .paused:
+                controlCapsule("继续", icon: "play.fill", color: .accentColor) {
+                    manager.resume(task.id)
+                }
+                controlCapsule("删除", icon: "trash", color: .red) {
+                    manager.cancelAndDelete(task.id)
+                }
+            case .failed:
+                controlCapsule("重试", icon: "arrow.clockwise", color: .red) {
+                    manager.retry(task.id)
+                }
+                controlCapsule("删除", icon: "trash", color: .red) {
+                    manager.cancelAndDelete(task.id)
+                }
+            case .completed:
+                EmptyView()
+            }
+        }
+    }
+
+    private func controlCapsule(_ title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(color, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title) \(task.fileName)")
+    }
+
     private var metaLine: some View {
         HStack(spacing: 4) {
             if let host = task.url?.host {
@@ -725,24 +757,7 @@ struct TaskCard: View {
                     .lineLimit(1)
             }
             Spacer()
-            if task.state == .failed {
-                // Explicit, recognizable retry: the
-                // ring's small circular arrow alone
-                // read as decoration, not a button.
-                Button {
-                    manager.retry(task.id)
-                } label: {
-                    Label("重试", systemImage: "arrow.clockwise")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(Color.red, in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("重试 \(task.fileName)")
-            }
+            taskControls
         }
         .font(.caption2)
         .foregroundStyle(.secondary)
@@ -1099,9 +1114,16 @@ struct MediaSelectionView: View {
         }
         .presentationDetents([.medium, .large])
         .onAppear {
-            selected = Set(pending.media.options
-                .filter { $0.source.isEmpty || $0.source == "主帖" }
-                .map(\.id))
+            // Author batches default to everything
+            // selected (batch download is the point);
+            // single-post picks keep main-post defaults.
+            if pending.media.authorBatch {
+                selected = Set(pending.media.options.map(\.id))
+            } else {
+                selected = Set(pending.media.options
+                    .filter { $0.source.isEmpty || $0.source == "主帖" }
+                    .map(\.id))
+            }
         }
     }
 

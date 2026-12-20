@@ -88,9 +88,16 @@ final class DownloadManager: ObservableObject {
         }
         if !interrupted.isEmpty { persist() }
         for id in interrupted { start(id) }
-        // 解析中途被杀掉的抖音任务，重启后重新解析。
+        // 解析中途被杀掉的任务，重启后重新解析：
+        // 作者批量作品静默重解析，其余按平台走。
         for task in tasks where task.state == .resolving {
-            resolveDouyin(task.id)
+            if task.silentResolve == true {
+                resolveWorkSilently(task.id)
+            } else if let url = task.url, DouyinLink.isDouyin(url) {
+                resolveDouyin(task.id)
+            } else {
+                resolveMedia(task.id)
+            }
         }
         checkPendingSharedItems()
         speedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -124,6 +131,30 @@ final class DownloadManager: ObservableObject {
     /// download / parse / browse accordingly. Used by
     /// the input box, clipboard banner, share-in and
     /// fluxgo://add alike.
+    /// Batch entry: every link in pasted/shared text
+    /// is queued through the smart router in order
+    /// (the share-in drain uses the same path).
+    /// Pasting several links used to download only
+    /// the first because intake extracted one URL.
+    func routeURLs(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        FluxLog.write("batch route: \(urls.count) link(s)")
+        for url in urls {
+            routeSmart(url: url)
+        }
+    }
+
+    /// Extracts every link from arbitrary text and
+    /// routes them all. Returns false when the text
+    /// holds no link (caller falls back to search).
+    @discardableResult
+    func routeText(_ text: String) -> Bool {
+        let urls = LinkParser.extractURLs(from: text)
+        guard !urls.isEmpty else { return false }
+        routeURLs(urls)
+        return true
+    }
+
     func routeSmart(url: URL) {
         switch SmartRouter.classify(url) {
         case .douyin, .media, .download:
@@ -201,6 +232,15 @@ final class DownloadManager: ObservableObject {
         persist()
         Task { [weak self] in
             do {
+                // Author homepage: list every work for
+                // batch selection instead of resolving
+                // the page as a single post.
+                if let author = try await MediaResolver.authorMedia(url) {
+                    guard let self else { return }
+                    FluxLog.write("author listing: \(author.platform.rawValue) \(author.author) items=\(author.options.count)")
+                    self.pendingResolution = PendingResolution(id: id, media: author)
+                    return
+                }
                 let media = try await MediaResolver.resolve(url)
                 guard let self else { return }
                 if media.options.count == 1 {
@@ -273,6 +313,9 @@ final class DownloadManager: ObservableObject {
         }
         let stem = mediaStem(media)
         func name(for option: MediaOption, position: Int) -> String {
+            if let fileStem = option.fileStem, !fileStem.isEmpty {
+                return "\(fileStem).\(option.fileExtension)"
+            }
             guard chosen.count > 1 else { return "\(stem).\(option.fileExtension)" }
             let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|")
             let tag = option.source.components(separatedBy: illegal).joined(separator: "_")
@@ -280,11 +323,104 @@ final class DownloadManager: ObservableObject {
             let suffix = tag.isEmpty ? "\(position + 1)" : tag
             return "\(stem)-\(suffix).\(option.fileExtension)"
         }
-        applyOption(first, media: media, fileName: name(for: first, position: 0), to: id)
-        for (offset, opt) in chosen.dropFirst().enumerated() {
-            add(url: opt.url, fileName: name(for: opt, position: offset + 1), headers: media.headers, gifPending: opt.kind == .gif, audioURL: opt.audioURL)
+        // Direct options download at once; work-page
+        // options (author batch) each become a
+        // resolving task that silently resolves its
+        // work (highest quality / all media).
+        var placeholderUsed = false
+        for (position, option) in chosen.enumerated() {
+            if option.needsResolve {
+                if !placeholderUsed {
+                    placeholderUsed = true
+                    prepareWorkTask(id, option: option, media: media)
+                } else {
+                    let task = DownloadTask(
+                        id: UUID(), urlString: option.url.absoluteString,
+                        fileName: uniqueFileName(name(for: option, position: position)),
+                        state: .resolving, bytesWritten: 0, totalBytes: -1,
+                        createdAt: Date(), finishedAt: nil, errorMessage: nil,
+                        headers: media.headers.isEmpty ? nil : media.headers,
+                        silentResolve: true
+                    )
+                    tasks.insert(task, at: 0)
+                    resolveWorkSilently(task.id)
+                }
+            } else if !placeholderUsed {
+                placeholderUsed = true
+                applyOption(option, media: media, fileName: name(for: option, position: position), to: id)
+            } else {
+                add(url: option.url, fileName: name(for: option, position: position), headers: media.headers, gifPending: option.kind == .gif, audioURL: option.audioURL)
+            }
         }
+        persist()
         FluxLog.write("media selection: \(media.platform.rawValue) chose \(chosen.count)/\(media.options.count)")
+        _ = first
+    }
+
+    /// Points the placeholder task at one author
+    /// work page and starts its silent resolve.
+    private func prepareWorkTask(_ id: UUID, option: MediaOption, media: ResolvedMedia) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        tasks[index].urlString = option.url.absoluteString
+        tasks[index].fileName = uniqueFileName("\(option.fileStem ?? mediaStem(media)).\(option.fileExtension)")
+        tasks[index].headers = media.headers.isEmpty ? nil : media.headers
+        tasks[index].state = .resolving
+        tasks[index].silentResolve = true
+        persist()
+        resolveWorkSilently(id)
+    }
+
+    /// Author-batch work resolve: no picker — a
+    /// multi-media work downloads all its media, a
+    /// quality-tier work takes the highest tier.
+    private func resolveWorkSilently(_ id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }),
+              let url = tasks[index].url else { return }
+        tasks[index].state = .resolving
+        tasks[index].errorMessage = nil
+        persist()
+        Task { [weak self] in
+            do {
+                let media: ResolvedMedia
+                if DouyinLink.isDouyin(url) {
+                    let dy = try await DouyinResolver.resolve(url)
+                    media = ResolvedMedia(
+                        platform: .douyin, title: dy.title, author: dy.author,
+                        options: dy.urls.enumerated().map { i, u in
+                            MediaOption(label: dy.isAlbum ? "图片 \(i + 1)" : dy.qualityLabel,
+                                        kind: dy.isAlbum ? .image : .video, url: u,
+                                        fileExtension: dy.isAlbum ? "jpg" : "mp4")
+                        },
+                        headers: dy.headers, multiItem: dy.isAlbum)
+                } else {
+                    media = try await MediaResolver.resolve(url)
+                }
+                guard let self else { return }
+                self.applyResolvedSilently(media, to: id)
+            } catch {
+                guard let self, let i = self.tasks.firstIndex(where: { $0.id == id }) else { return }
+                self.tasks[i].state = .failed
+                self.tasks[i].errorMessage = error.localizedDescription
+                FluxLog.write("work resolve failed: \(error.localizedDescription)")
+                self.persist()
+            }
+        }
+    }
+
+    private func applyResolvedSilently(_ media: ResolvedMedia, to id: UUID) {
+        guard let first = media.options.first else { return }
+        let stem = mediaStem(media)
+        if media.multiItem {
+            applyOption(first, media: media, fileName: "\(stem)-1.\(first.fileExtension)", to: id)
+            for (offset, opt) in media.options.dropFirst().enumerated() {
+                add(url: opt.url, fileName: "\(stem)-\(offset + 2).\(opt.fileExtension)", headers: media.headers, gifPending: opt.kind == .gif, audioURL: opt.audioURL)
+            }
+        } else {
+            applyMedia(media, option: first, to: id)
+        }
+        if let i = tasks.firstIndex(where: { $0.id == id }) {
+            tasks[i].silentResolve = nil
+        }
     }
 
     func cancelPendingResolution() {
@@ -301,6 +437,12 @@ final class DownloadManager: ObservableObject {
         persist()
         Task { [weak self] in
             do {
+                if let author = try await MediaResolver.authorMedia(url) {
+                    guard let self else { return }
+                    FluxLog.write("author listing: douyin \(author.author) items=\(author.options.count)")
+                    self.pendingResolution = PendingResolution(id: id, media: author)
+                    return
+                }
                 let media = try await DouyinResolver.resolve(url)
                 self?.applyDouyin(media, to: id)
             } catch {
@@ -391,21 +533,29 @@ final class DownloadManager: ObservableObject {
                     FluxLog.write("share-in text -> search: \(item.value)")
                     openInBrowser(url)
                 }
-            } else if let url = LinkParser.extractURL(from: item.value) {
-                FluxLog.write("share-in url: \(url.absoluteString)")
-                routeSmart(url: url)
+            } else {
+                let urls = LinkParser.extractURLs(from: item.value)
+                if !urls.isEmpty {
+                    FluxLog.write("share-in urls: \(urls.count)")
+                    routeURLs(urls)
+                }
             }
         }
     }
 
     func clipboardURL() -> URL? {
+        clipboardURLs().first
+    }
+
+    /// Every link on the clipboard (batch paste).
+    func clipboardURLs() -> [URL] {
         if let url = UIPasteboard.general.url,
            let scheme = url.scheme?.lowercased(),
            ["http", "https", "itms-services", "itms"].contains(scheme) {
-            return url
+            return [url]
         }
-        guard let text = UIPasteboard.general.string else { return nil }
-        return LinkParser.extractURL(from: text)
+        guard let text = UIPasteboard.general.string else { return [] }
+        return LinkParser.extractURLs(from: text)
     }
 
     // MARK: Control
@@ -474,6 +624,10 @@ final class DownloadManager: ObservableObject {
         if let task = tasks.first(where: { $0.id == id }),
            let url = task.url, DouyinLink.isDouyin(url) {
             resolveDouyin(id)
+            return
+        }
+        if let task = tasks.first(where: { $0.id == id }), task.silentResolve == true {
+            resolveWorkSilently(id)
             return
         }
         if let task = tasks.first(where: { $0.id == id }),

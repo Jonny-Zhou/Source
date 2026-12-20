@@ -21,10 +21,11 @@ import UniformTypeIdentifiers
 // behaviour; code written independently.
 
 enum MediaPlatform: String, CaseIterable {
-    case kuaishou, xiaohongshu, bilibili, weibo, twitter, instagram, youtube, xigua, weishi
+    case douyin, kuaishou, xiaohongshu, bilibili, weibo, twitter, instagram, youtube, xigua, weishi
 
     var label: String {
         switch self {
+        case .douyin: return "抖音"
         case .kuaishou: return "快手"
         case .xiaohongshu: return "小红书"
         case .bilibili: return "哔哩哔哩"
@@ -48,11 +49,13 @@ enum MediaPlatform: String, CaseIterable {
             }
         }
         switch host {
+        case "v.douyin.com", "www.douyin.com", "douyin.com", "www.iesdouyin.com", "iesdouyin.com":
+            return .douyin
         case "v.kuaishou.com", "www.kuaishou.com", "kuaishou.com", "m.gifshow.com", "www.gifshow.com":
             return .kuaishou
         case "xhslink.cn", "xhslink.com", "www.xiaohongshu.com", "xiaohongshu.com":
             return .xiaohongshu
-        case "b23.tv", "www.bilibili.com", "bilibili.com", "m.bilibili.com":
+        case "b23.tv", "www.bilibili.com", "bilibili.com", "m.bilibili.com", "space.bilibili.com":
             return .bilibili
         case "weibo.com", "www.weibo.com", "m.weibo.cn", "video.weibo.com", "h5.video.weibo.com", "t.cn":
             return .weibo
@@ -92,6 +95,14 @@ struct MediaOption: Identifiable {
     /// the download is converted to a real .gif file
     /// after it lands.
     enum Kind { case video, image, audio, gif }
+    /// Author-batch item whose URL is a work page,
+    /// not a direct link: on confirm, the work is
+    /// resolved silently (highest quality / all its
+    /// media) and downloaded without a picker.
+    var needsResolve: Bool = false
+    /// Per-item filename stem (author works carry
+    /// their own titles); nil uses the media title.
+    var fileStem: String? = nil
 }
 
 struct ResolvedMedia {
@@ -106,6 +117,9 @@ struct ResolvedMedia {
     /// on the multi-select page instead of everything
     /// downloading automatically.
     var multiItem: Bool = false
+    /// Author-homepage batch: selection page
+    /// defaults to everything selected.
+    var authorBatch: Bool = false
     var isAlbum: Bool { options.count > 1 && options.allSatisfy { $0.kind == .image } }
 }
 
@@ -317,6 +331,8 @@ enum MediaResolver {
             throw MediaResolveError.unsupported("\(platform.label)解析已暂停（规则 v\(ParserRulesStore.shared.version)）")
         }
         switch platform {
+        case .douyin:
+            throw MediaResolveError.unsupported("抖音链接走抖音解析通道")
         case .kuaishou: return try await resolveKuaishou(url)
         case .xiaohongshu: return try await resolveXiaohongshu(url)
         case .bilibili: return try await resolveBilibili(url)
@@ -327,6 +343,118 @@ enum MediaResolver {
         case .xigua: return try await resolveXigua(url)
         case .weishi: return try await resolveWeishi(url)
         }
+    }
+
+    // MARK: Author homepages (batch download)
+
+    /// Author-homepage listing: when `url` is an
+    /// author's page, returns every work as a
+    /// multi-item ResolvedMedia for the selection
+    /// page (direct options where the listing API
+    /// serves direct links, `needsResolve` page
+    /// options where each work still needs its own
+    /// resolve). Returns nil for ordinary post
+    /// links so single-post resolving proceeds.
+    /// Throws only when an author page was detected
+    /// but its listing failed.
+    static func authorMedia(_ url: URL) async throws -> ResolvedMedia? {
+        await ParserRulesStore.shared.refreshIfNeeded()
+        guard let platform = MediaPlatform.detect(url) else { return nil }
+        guard ParserRulesStore.shared.isEnabled(platform.rawValue) else { return nil }
+        var target = url
+        if isShortLinkHost((url.host ?? "").lowercased()) {
+            target = (try? await MediaHTTP.expand(url)) ?? url
+        }
+        guard isAuthorURL(target, platform: platform) else { return nil }
+        var batch = try await authorBatch(target, platform: platform)
+        batch.authorBatch = true
+        return batch
+    }
+
+    private static func authorBatch(_ target: URL, platform: MediaPlatform) async throws -> ResolvedMedia {
+        switch platform {
+        case .douyin:
+            return try await DouyinResolver.authorMedia(target)
+        case .bilibili:
+            return try await bilibiliAuthorMedia(target)
+        case .twitter:
+            return try await twitterAuthorMedia(target)
+        case .weibo:
+            return try await weiboAuthorMedia(target)
+        case .kuaishou:
+            return try await kuaishouAuthorMedia(target)
+        case .xiaohongshu:
+            return try await xiaohongshuAuthorMedia(target)
+        case .instagram:
+            return try await instagramAuthorMedia(target)
+        case .youtube:
+            return try await youtubeAuthorMedia(target)
+        case .xigua, .weishi:
+            throw MediaResolveError.unsupported("\(platform.label)作者主页批量下载暂不支持，请粘贴单个作品链接")
+        }
+    }
+
+    private static func isShortLinkHost(_ host: String) -> Bool {
+        ["b23.tv", "t.co", "xhslink.cn", "xhslink.com", "v.kuaishou.com", "v.douyin.com", "m.gifshow.com"].contains(host)
+    }
+
+    /// Pure path-shape author detection (no network):
+    /// profile/homepage URLs only, never post URLs.
+    static func isAuthorURL(_ url: URL, platform: MediaPlatform) -> Bool {
+        let host = (url.host ?? "").lowercased()
+        let parts = url.pathComponents.filter { $0 != "/" }
+        switch platform {
+        case .douyin:
+            return DouyinLink.isAuthorURL(url)
+        case .bilibili:
+            if host == "space.bilibili.com" { return parts.first.map { Int64($0) != nil } ?? false }
+            return parts.first == "space"
+        case .twitter:
+            guard let first = parts.first, first != "i" else { return false }
+            let reserved: Set<String> = ["home", "explore", "notifications", "messages", "search", "settings", "login", "signup", "compose", "bookmarks", "lists", "communities", "jobs", "tos", "privacy", "about", "download", "intent", "share", "hashtag", "safety", "account", "password"]
+            guard !reserved.contains(first.lowercased()) else { return false }
+            let validName = first.count >= 1 && first.count <= 15
+                && first.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
+            guard validName else { return false }
+            if parts.count == 1 { return true }
+            let tabs: Set<String> = ["media", "with_replies", "highlights", "articles", "likes", "following", "followers", "lists", "subs"]
+            return tabs.contains(parts[1].lowercased())
+        case .weibo:
+            if parts.first == "u" { return parts.count >= 2 }
+            if host == "m.weibo.cn" { return parts.first == "u" }
+            return parts.count == 1 && parts[0] != "detail"
+        case .kuaishou:
+            return parts.first == "profile"
+        case .xiaohongshu:
+            return parts.count >= 3 && parts[0] == "user" && parts[1] == "profile"
+        case .instagram:
+            guard parts.count == 1 else { return false }
+            let reserved: Set<String> = ["p", "reel", "reels", "stories", "explore", "accounts", "direct", "tv"]
+            return !reserved.contains(parts[0].lowercased())
+        case .youtube:
+            guard let first = parts.first else { return false }
+            return first.hasPrefix("@") || first == "channel" || first == "c" || first == "user"
+        case .xigua, .weishi:
+            return false
+        }
+    }
+
+    /// Filename-safe stem for an author work title.
+    static func workStem(_ title: String, fallback: String) -> String {
+        let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|")
+        var stem = title.components(separatedBy: illegal).joined(separator: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if stem.count > 50 { stem = String(stem.prefix(50)) }
+        return stem.isEmpty ? fallback : stem
+    }
+
+    /// "2026-12-20" from a unix timestamp (seconds).
+    static func dateLabel(_ seconds: Int64) -> String {
+        guard seconds > 0 else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))
     }
 
     // MARK: Kuaishou
@@ -366,10 +494,100 @@ enum MediaResolver {
                              headers: ParserRulesStore.shared.headers("kuaishou", fallback: ["Referer": "https://www.kuaishou.com/"]))
     }
 
+    /// 快手主页批量：桌面 GraphQL
+    /// visionProfilePhotoList + pcursor 分页。
+    /// 未登录必吃验证码（沙箱实测 400002），
+    /// 需浏览器登录 cookie；条目走 needsResolve，
+    /// 下载时逐条单解析拿新鲜直链。
+    private static func kuaishouAuthorMedia(_ url: URL) async throws -> ResolvedMedia {
+        let comps = url.pathComponents.filter { $0 != "/" }
+        var eid: String?
+        if let i = comps.firstIndex(of: "profile"), i + 1 < comps.count { eid = comps[i + 1] }
+        else if let i = comps.firstIndex(of: "user"), i + 1 < comps.count { eid = comps[i + 1] }
+        guard let eid, !eid.isEmpty else {
+            throw MediaResolveError.unsupported("无法识别的快手主页链接")
+        }
+        var cookies = await MediaHTTP.browserCookies(for: "kuaishou.com")
+        for (k, v) in await MediaHTTP.browserCookies(for: "gifshow.com") { cookies[k] = v }
+        guard cookies["kuaishou.server.webday7_st"] != nil || cookies["userId"] != nil else {
+            throw MediaResolveError.needsLogin("快手主页批量需登录：在浏览器页登录快手后重试")
+        }
+        let headers = ["Referer": "https://www.kuaishou.com/profile/\(eid)",
+                       "Cookie": MediaHTTP.cookieHeader(cookies)]
+        let query = """
+        query visionProfilePhotoList($pcursor: String, $userId: String, $page: String) {
+          visionProfilePhotoList(pcursor: $pcursor, userId: $userId, page: $page) {
+            result pcursor
+            feeds { type author { id name headerUrl }
+                    photo { id caption timestamp coverUrl photoUrl mainUrl duration photoType } }
+          } }
+        """
+        var options: [MediaOption] = []
+        var seen = Set<String>()
+        var author = ""
+        var pcursor = ""
+        var partial = false
+        while options.count < 300 {
+            let body: [String: Any] = ["operationName": "visionProfilePhotoList",
+                "variables": ["page": "profile", "pcursor": pcursor, "userId": eid], "query": query]
+            let json = try await MediaHTTP.postJSON(URL(string: "https://www.kuaishou.com/graphql")!,
+                                                    body: body, headers: headers)
+            let data = JSONWalk.dict(JSONWalk.dict(json)["data"])
+            if JSONWalk.int(data["result"]) == 400002 {
+                if options.isEmpty {
+                    throw MediaResolveError.needsLogin("快手触发验证：先在浏览器打开该主页完成验证后重试")
+                }
+                partial = true
+                break
+            }
+            let list = JSONWalk.dict(data["visionProfilePhotoList"])
+            guard JSONWalk.int(list["result"]) == 1 else {
+                if options.isEmpty {
+                    throw MediaResolveError.needsLogin("快手主页获取失败（\(JSONWalk.int(list["result"]) ?? -1)）：请在浏览器登录快手后重试")
+                }
+                partial = true
+                break
+            }
+            let before = options.count
+            for feed in JSONWalk.arr(list["feeds"]).map({ JSONWalk.dict($0) }) {
+                let photo = JSONWalk.dict(feed["photo"])
+                guard let pid = JSONWalk.str(photo["id"]), seen.insert(pid).inserted,
+                      let pageURL = URL(string: "https://www.kuaishou.com/short-video/\(pid)") else { continue }
+                if author.isEmpty { author = JSONWalk.str(JSONWalk.dict(feed["author"])["name"]) ?? "" }
+                let title = JSONWalk.str(photo["caption"]) ?? "快手作品"
+                let ts = JSONWalk.int(photo["timestamp"]).map { $0 / 1000 } ?? 0
+                var option = MediaOption(
+                    label: title, kind: .video, url: pageURL, audioURL: nil,
+                    fileExtension: "mp4", sizeHint: nil,
+                    previewURL: JSONWalk.str(photo["coverUrl"]).flatMap(URL.init(string:)),
+                    source: dateLabel(ts))
+                option.needsResolve = true
+                option.fileStem = workStem(title, fallback: pid)
+                options.append(option)
+                if options.count >= 300 { break }
+            }
+            pcursor = JSONWalk.str(list["pcursor"]) ?? ""
+            if options.count == before || pcursor.isEmpty || pcursor == "no_more" { break }
+            try? await Task.sleep(nanoseconds: 800_000_000)
+        }
+        guard !options.isEmpty else {
+            throw MediaResolveError.notFound("快手主页未返回作品（账号可能无公开作品）")
+        }
+        let name = author.isEmpty ? "快手作者" : author
+        let title = partial
+            ? "\(name) 的作品（已加载 \(options.count) 条）"
+            : "\(name) 的作品（\(options.count)）"
+        return ResolvedMedia(platform: .kuaishou, title: title, author: name,
+                             options: options, headers: [:], multiItem: true)
+    }
+
     // MARK: Xiaohongshu
 
     private static func resolveXiaohongshu(_ url: URL) async throws -> ResolvedMedia {
-        let landing = try await MediaHTTP.expand(url)
+        // Token URLs must not be HEAD-expanded: the
+        // cookieless probe 302s to a security page
+        // and drops the xsec_token.
+        let landing = url.absoluteString.contains("xsec_token") ? url : try await MediaHTTP.expand(url)
         var headers: [String: String] = [:]
         let cookies = await MediaHTTP.browserCookies(for: ParserRulesStore.shared.cookieDomain("xiaohongshu", fallback: "xiaohongshu.com"))
         if !cookies.isEmpty { headers["Cookie"] = MediaHTTP.cookieHeader(cookies) }
@@ -419,6 +637,75 @@ enum MediaResolver {
         guard !options.isEmpty else { throw MediaResolveError.notFound("小红书解析失败：未找到可下载的媒体") }
         return ResolvedMedia(platform: .xiaohongshu, title: title, author: author, options: options,
                              headers: ParserRulesStore.shared.headers("xiaohongshu", fallback: ["Referer": "https://www.xiaohongshu.com/"]))
+    }
+
+    /// 小红书主页批量：登录态 SSR 首屏
+    /// （__INITIAL_STATE__ 约 30 条，含置顶）。
+    /// 分页接口需 x-s 签名、纯 Swift 不可复刻，
+    /// 只交付首屏并明示。条目保留 xsec_token，
+    /// 下载时逐条单解析。
+    private static func xiaohongshuAuthorMedia(_ url: URL) async throws -> ResolvedMedia {
+        let cookies = await MediaHTTP.browserCookies(for: "xiaohongshu.com")
+        guard cookies["web_session"] != nil else {
+            throw MediaResolveError.needsLogin("小红书主页批量需登录：在浏览器页登录小红书后重试")
+        }
+        var req = URLRequest(url: url)
+        req.setValue(MediaHTTP.desktopUA, forHTTPHeaderField: "User-Agent")
+        req.setValue(MediaHTTP.cookieHeader(cookies), forHTTPHeaderField: "Cookie")
+        let (data, response) = try await URLSession.shared.data(for: req)
+        if (response as? HTTPURLResponse)?.url?.path.contains("/login") == true {
+            throw MediaResolveError.needsLogin("小红书登录已失效：请在浏览器重新登录后重试")
+        }
+        let html = String(decoding: data, as: UTF8.self)
+        guard let state = JSONWalk.extractObject(from: html, marker: "window.__INITIAL_STATE__=") else {
+            throw MediaResolveError.notFound("小红书主页解析失败：页面未返回数据")
+        }
+        let user = JSONWalk.dict(JSONWalk.dict(state)["user"])
+        let author = JSONWalk.str(JSONWalk.dict(JSONWalk.dict(user["userPageData"])["basicInfo"])["nickname"]) ?? ""
+        var cards: [[String: Any]] = []
+        let columns = JSONWalk.arr(user["notes"]).map { JSONWalk.arr($0).map { JSONWalk.dict($0) } }
+        if columns.contains(where: { !$0.isEmpty }) {
+            var row = 0
+            while cards.count < columns.reduce(0, { $0 + $1.count }) {
+                var progressed = false
+                for col in columns where row < col.count { cards.append(col[row]); progressed = true }
+                if !progressed { break }
+                row += 1
+            }
+        } else {
+            cards = JSONWalk.deepCollect(user, key: "noteCard")
+        }
+        var options: [MediaOption] = []
+        var seen = Set<String>()
+        for card in cards {
+            let noteCard = JSONWalk.dict(card["noteCard"])
+            guard let nid = JSONWalk.str(card["id"]) ?? JSONWalk.str(noteCard["id"]),
+                  seen.insert(nid).inserted else { continue }
+            let token = JSONWalk.str(card["xsecToken"]) ?? JSONWalk.str(noteCard["xsecToken"]) ?? ""
+            var page = "https://www.xiaohongshu.com/explore/\(nid)"
+            if !token.isEmpty {
+                page += "?xsec_token=\(token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? token)&xsec_source=pc_user"
+            }
+            guard let pageURL = URL(string: page) else { continue }
+            let title = JSONWalk.str(noteCard["displayTitle"]) ?? "小红书笔记"
+            let cover = JSONWalk.str(JSONWalk.dict(noteCard["cover"])["urlDefault"])
+                ?? JSONWalk.str(JSONWalk.dict(noteCard["cover"])["urlPre"])
+            var option = MediaOption(
+                label: title, kind: .image, url: pageURL, audioURL: nil,
+                fileExtension: "jpg", sizeHint: nil,
+                previewURL: cover.flatMap { URL(string: $0.replacingOccurrences(of: "http://", with: "https://")) })
+            option.needsResolve = true
+            option.fileStem = workStem(title, fallback: nid)
+            options.append(option)
+        }
+        guard !options.isEmpty else {
+            throw MediaResolveError.notFound("小红书主页未返回笔记（登录态可能已失效）")
+        }
+        let name = author.isEmpty ? "小红书作者" : author
+        return ResolvedMedia(platform: .xiaohongshu,
+                             title: "\(name) 的笔记（首屏 \(options.count) 条）",
+                             author: name, options: options,
+                             headers: [:], multiItem: true)
     }
 
     // MARK: Bilibili
@@ -524,6 +811,162 @@ enum MediaResolver {
         return ResolvedMedia(platform: .bilibili, title: title, author: author, options: options, headers: headers)
     }
 
+    // MARK: Bilibili author
+
+    /// UP主主页投稿列表：/x/space/wbi/arc/search
+    /// 分页拉全部（上限 300）。该接口有风控：
+    /// 先取 finger/spi 的 buvid3/buvid4 作 cookie
+    /// （沙箱实测，无 buvid 直接 412），浏览器已
+    /// 登录的 cookie 一并带上。条目是作品页选项
+    /// （needsResolve），确认后逐个静默解析。
+    private static func bilibiliAuthorMedia(_ url: URL) async throws -> ResolvedMedia {
+        let host = (url.host ?? "").lowercased()
+        let parts = url.pathComponents.filter { $0 != "/" }
+        let mid: String?
+        if host == "space.bilibili.com" {
+            mid = parts.first.flatMap { Int64($0) != nil ? $0 : nil }
+        } else if parts.first == "space", parts.count >= 2 {
+            mid = Int64(parts[1]) != nil ? parts[1] : nil
+        } else {
+            mid = nil
+        }
+        guard let mid else {
+            throw MediaResolveError.unsupported("无法识别的B站主页链接")
+        }
+        let store = ParserRulesStore.shared
+        var headers = store.headers("bilibili", fallback: ["Referer": "https://space.bilibili.com/\(mid)"])
+        headers["Referer"] = "https://space.bilibili.com/\(mid)"
+        headers["Origin"] = "https://space.bilibili.com"
+
+        // Browser cookies first (logged-in sessions hit
+        // risk control far less); spi only fills buvid.
+        var cookies = await MediaHTTP.browserCookies(for: store.cookieDomain("bilibili", fallback: "bilibili.com"))
+        func applyCookies() {
+            if !cookies.isEmpty { headers["Cookie"] = MediaHTTP.cookieHeader(cookies) }
+        }
+        func refreshBuvid() async {
+            if let spi = try? await MediaHTTP.getJSON(
+                store.endpointURL("bilibili", "spi", fallback: "https://api.bilibili.com/x/frontend/finger/spi"),
+                headers: headers) {
+                let data = JSONWalk.dict(JSONWalk.dict(spi)["data"])
+                if let b3 = JSONWalk.str(data["b_3"]) { cookies["buvid3"] = b3 }
+                if let b4 = JSONWalk.str(data["b_4"]) { cookies["buvid4"] = b4 }
+                cookies["b_nut"] = "100"
+                applyCookies()
+            }
+        }
+        if cookies["buvid3"] == nil { await refreshBuvid() } else { applyCookies() }
+
+        let nav = try await MediaHTTP.getJSON(store.endpointURL("bilibili", "nav", fallback: "https://api.bilibili.com/x/web-interface/nav"), headers: headers)
+        let wbi = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(nav)["data"])["wbi_img"])
+        func keyOf(_ u: String?) -> String {
+            guard let u, let name = u.split(separator: "/").last else { return "" }
+            return String(name.split(separator: ".").first ?? "")
+        }
+        let mixin = wbiMixinKey(imgKey: keyOf(JSONWalk.str(wbi["img_url"])), subKey: keyOf(JSONWalk.str(wbi["sub_url"])))
+        guard !mixin.isEmpty else {
+            throw MediaResolveError.network("B站主页读取失败：签名密钥获取失败，请稍后重试")
+        }
+
+        var author = ""
+        var cardMissing = false
+        if let card = try? await MediaHTTP.getJSON(URL(string: "\(store.endpoint("bilibili", "card", fallback: "https://api.bilibili.com/x/web-interface/card"))?mid=\(mid)")!, headers: headers) {
+            let root = JSONWalk.dict(card)
+            if JSONWalk.int(root["code"]) == 0 {
+                author = JSONWalk.str(JSONWalk.dict(JSONWalk.dict(root["data"])["card"])["name"]) ?? ""
+            } else if JSONWalk.int(root["code"]) == -404 {
+                cardMissing = true
+            }
+        }
+
+        // nil = risk-control stop after one retry.
+        func pageJSON(_ pn: Int) async throws -> [String: Any]? {
+            for attempt in 0..<2 {
+                let signed = wbiSign(["mid": mid, "ps": "30", "tid": "0", "pn": String(pn),
+                                      "order": "pubdate", "keyword": "", "platform": "web",
+                                      "web_location": "1550101", "order_avoided": "true"], mixin: mixin)
+                var comps = URLComponents(string: store.endpoint("bilibili", "arcSearch", fallback: "https://api.bilibili.com/x/space/wbi/arc/search"))!
+                comps.queryItems = signed.map { URLQueryItem(name: $0.key, value: $0.value) }
+                do {
+                    let root = JSONWalk.dict(try await MediaHTTP.getJSON(comps.url!, headers: headers))
+                    let code = JSONWalk.int(root["code"]) ?? -1
+                    if code == 0 { return root }
+                    if [-352, -412, -799].contains(code) {
+                        if attempt == 0 {
+                            try? await Task.sleep(nanoseconds: 3_000_000_000)
+                            await refreshBuvid()
+                            continue
+                        }
+                        return nil
+                    }
+                    throw MediaResolveError.network("B站主页读取失败：\(JSONWalk.str(root["message"]) ?? "接口返回错误（\(code)）")")
+                } catch let e as MediaResolveError {
+                    if e.errorDescription?.contains("412") == true {
+                        if attempt == 0 {
+                            try? await Task.sleep(nanoseconds: 3_000_000_000)
+                            await refreshBuvid()
+                            continue
+                        }
+                        return nil
+                    }
+                    throw e
+                }
+            }
+            return nil
+        }
+
+        var options: [MediaOption] = []
+        var seen = Set<String>()
+        var total = Int.max
+        var pn = 1
+        var partial = false
+        while options.count < 300 && options.count < total {
+            if pn > 1 { try? await Task.sleep(nanoseconds: 900_000_000) }
+            guard let root = try await pageJSON(pn) else {
+                if options.isEmpty {
+                    throw MediaResolveError.network("B站风控拦截：可先在浏览器打开该UP主主页（或登录B站）后再重试")
+                }
+                partial = true
+                break
+            }
+            let data = JSONWalk.dict(root["data"])
+            total = Int(JSONWalk.int(JSONWalk.dict(data["page"])["count"]) ?? 0)
+            let vlist = JSONWalk.arr(JSONWalk.dict(data["list"])["vlist"]).map { JSONWalk.dict($0) }
+            if vlist.isEmpty { break }
+            for v in vlist {
+                guard let bvid = JSONWalk.str(v["bvid"]), seen.insert(bvid).inserted,
+                      let pageURL = URL(string: "https://www.bilibili.com/video/\(bvid)") else { continue }
+                let title = JSONWalk.str(v["title"]) ?? "哔哩哔哩视频"
+                if author.isEmpty { author = JSONWalk.str(v["author"]) ?? "" }
+                var pic = JSONWalk.str(v["pic"])
+                if pic?.hasPrefix("//") == true { pic = "https:" + pic! }
+                else if pic?.hasPrefix("http://") == true { pic = "https://" + pic!.dropFirst(7) }
+                var option = MediaOption(
+                    label: title, kind: .video, url: pageURL, audioURL: nil,
+                    fileExtension: "mp4", sizeHint: nil,
+                    previewURL: pic.flatMap(URL.init(string:)),
+                    source: dateLabel(JSONWalk.int(v["created"]) ?? 0))
+                option.needsResolve = true
+                option.fileStem = workStem(title, fallback: bvid)
+                options.append(option)
+                if options.count >= 300 { break }
+            }
+            pn += 1
+        }
+        guard !options.isEmpty else {
+            throw MediaResolveError.notFound(cardMissing
+                ? "未找到该UP主，请检查链接"
+                : "该UP主没有公开投稿（投稿列表可能已隐藏）")
+        }
+        let name = author.isEmpty ? "UP主 \(mid)" : author
+        let title = partial
+            ? "\(name) 的投稿（已加载 \(options.count) 条，后续被风控拦截）"
+            : "\(name) 的投稿（\(options.count)）"
+        return ResolvedMedia(platform: .bilibili, title: title,
+                             author: name, options: options,
+                             headers: headers, multiItem: true)
+    }
+
     // MARK: Weibo
 
     private static func resolveWeibo(_ url: URL) async throws -> ResolvedMedia {
@@ -593,6 +1036,161 @@ enum MediaResolver {
         return ResolvedMedia(platform: .weibo, title: title, author: author, options: options, headers: headers)
     }
 
+    // MARK: Weibo author
+
+    private static var weiboVisitorCache: (cookies: [String: String], date: Date)?
+
+    /// Visitor SUB/SUBP via passport genvisitor +
+    /// incarnate (pure HTTP, sandbox-verified):
+    /// unlocks m.weibo.cn getIndex page 1 without
+    /// login; deeper pages may need a real login.
+    private static func weiboVisitorCookies() async -> [String: String] {
+        if let c = weiboVisitorCache, Date().timeIntervalSince(c.date) < 6 * 3600 { return c.cookies }
+        let fp = #"{\"os\":\"1\",\"browser\":\"Chrome131,0,0,0\",\"fonts\":\"undefined\",\"screenInfo\":\"1920*1080*24\",\"plugins\":\"Portable Document Format::internal-pdf-viewer::Chrome PDF Plugin\"}"#
+        var genReq = URLRequest(url: URL(string: "https://passport.weibo.com/visitor/genvisitor")!)
+        genReq.httpMethod = "POST"
+        genReq.httpBody = "cb=gen_callback&fp=\(fp.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? fp)".data(using: .utf8)
+        genReq.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        genReq.setValue(MediaHTTP.desktopUA, forHTTPHeaderField: "User-Agent")
+        guard let (genData, _) = try? await URLSession.shared.data(for: genReq) else { return [:] }
+        let genBody = String(decoding: genData, as: UTF8.self)
+        func grab(_ key: String, in body: String) -> String? {
+            guard let range = body.range(of: "\"\(key)\":\"([^\"]+)\"", options: .regularExpression) else { return nil }
+            let parts = String(body[range]).split(separator: "\"")
+            return parts.count > 3 ? String(parts[3]) : nil
+        }
+        guard let tid = grab("tid", in: genBody) else { return [:] }
+        let inc = URL(string: "https://visitor.passport.weibo.cn/visitor/visitor?a=incarnate&t=\(tid)&w=2&c=095&gc=&cb=cross_domain&from=weibo&domain=.weibo.cn")!
+        guard let (incData, _) = try? await URLSession.shared.data(for: URLRequest(url: inc)) else { return [:] }
+        let body = String(decoding: incData, as: UTF8.self)
+        guard let sub = grab("sub", in: body) else { return [:] }
+        var cookies = ["SUB": sub]
+        if let subp = grab("subp", in: body) { cookies["SUBP"] = subp }
+        weiboVisitorCache = (cookies, Date())
+        return cookies
+    }
+
+    private static func weiboUID(from landing: URL, cookies: [String: String]) async -> String? {
+        let parts = landing.pathComponents.filter { $0 != "/" }
+        if let i = parts.firstIndex(of: "u"), i + 1 < parts.count, parts[i + 1].allSatisfy(\.isNumber) {
+            return parts[i + 1]
+        }
+        if parts.count == 1, parts[0].allSatisfy(\.isNumber) { return parts[0] }
+        if parts.count == 1 {
+            let name = parts[0].addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? parts[0]
+            var req = URLRequest(url: URL(string: "https://m.weibo.cn/n/\(name)")!)
+            req.setValue(MediaHTTP.mobileUA, forHTTPHeaderField: "User-Agent")
+            if !cookies.isEmpty { req.setValue(MediaHTTP.cookieHeader(cookies), forHTTPHeaderField: "Cookie") }
+            if let (_, resp) = try? await URLSession.shared.data(for: req),
+               let final = resp.url, final.pathComponents.contains("u") {
+                return final.pathComponents.last
+            }
+        }
+        return nil
+    }
+
+    /// One mblog's media: video stream, else pics
+    /// at the API's largest size.
+    private static func weiboMediaOptions(_ mblog: [String: Any]) -> [MediaOption] {
+        let pageInfo = JSONWalk.dict(mblog["page_info"])
+        let mediaInfo = JSONWalk.dict(pageInfo["media_info"])
+        if let s = JSONWalk.str(mediaInfo["stream_url_hd"]) ?? JSONWalk.str(mediaInfo["stream_url"]),
+           let u = URL(string: s) {
+            let cover = JSONWalk.str(JSONWalk.dict(pageInfo["page_pic"])["url"]).flatMap(URL.init(string:))
+            return [MediaOption(label: "视频 · MP4", kind: .video, url: u, audioURL: nil,
+                                fileExtension: "mp4", sizeHint: nil, previewURL: cover)]
+        }
+        var out: [MediaOption] = []
+        let pics = JSONWalk.arr(mblog["pics"]).map { JSONWalk.dict($0) }
+        for (i, pic) in pics.enumerated() {
+            guard let s = JSONWalk.str(JSONWalk.dict(pic["large"])["url"]) ?? JSONWalk.str(pic["url"]),
+                  let u = URL(string: s) else { continue }
+            out.append(MediaOption(label: "原图 \(i + 1)/\(pics.count)", kind: .image, url: u,
+                                   audioURL: nil, fileExtension: "jpg", sizeHint: nil, previewURL: u))
+        }
+        return out
+    }
+
+    /// 微博主页批量：m.weibo.cn container 分页拉
+    /// 全部微博的媒体（上限 300 条作品）。登录
+    /// cookie 优先（翻页靠它）；无登录时访客
+    /// cookie 至少第一页，翻页被挡则标记 partial。
+    private static func weiboAuthorMedia(_ url: URL) async throws -> ResolvedMedia {
+        var cookies = await MediaHTTP.browserCookies(for: "weibo.com")
+        for (k, v) in await MediaHTTP.browserCookies(for: "weibo.cn") { cookies[k] = v }
+        let loggedIn = cookies["SUB"] != nil
+        if !loggedIn { cookies = await weiboVisitorCookies() }
+        guard let uid = await weiboUID(from: url, cookies: cookies) else {
+            throw MediaResolveError.unsupported("没识别到微博主页，请粘贴 weibo.com/u/… 或主页链接")
+        }
+        let headers: [String: String] = [
+            "Referer": "https://m.weibo.cn/u/\(uid)",
+            "X-Requested-With": "XMLHttpRequest",
+            "Cookie": MediaHTTP.cookieHeader(cookies),
+        ]
+        let dateFmt = DateFormatter()
+        dateFmt.locale = Locale(identifier: "en_US_POSIX")
+        dateFmt.dateFormat = "EEE MMM dd HH:mm:ss Z yyyy"
+        var options: [MediaOption] = []
+        var seen = Set<String>()
+        var author = ""
+        var workCount = 0
+        var partial = false
+        pageLoop: for page in 1...40 {
+            if workCount >= 300 { break }
+            let api = URL(string: "https://m.weibo.cn/api/container/getIndex?type=uid&value=\(uid)&containerid=107603\(uid)&page=\(page)")!
+            let json = try await MediaHTTP.getJSON(api, ua: MediaHTTP.mobileUA, headers: headers)
+            let root = JSONWalk.dict(json)
+            guard (root["ok"] as? NSNumber)?.intValue == 1 else {
+                if workCount == 0 {
+                    throw MediaResolveError.needsLogin("微博需要登录，请先在浏览器打开微博登录后再试")
+                }
+                partial = true
+                break pageLoop
+            }
+            let cards = JSONWalk.arr(JSONWalk.dict(root["data"])["cards"]).map { JSONWalk.dict($0) }
+            let mblogs = cards.compactMap { $0["mblog"] as? [String: Any] }
+            if mblogs.isEmpty { break }
+            for mblog in mblogs {
+                guard let id = JSONWalk.str(mblog["id"]), seen.insert(id).inserted else { continue }
+                if author.isEmpty {
+                    author = JSONWalk.str(JSONWalk.dict(mblog["user"])["screen_name"]) ?? ""
+                }
+                let own = weiboMediaOptions(mblog)
+                let retweeted = JSONWalk.dict(mblog["retweeted_status"])
+                let chosen = own.isEmpty && !retweeted.isEmpty ? weiboMediaOptions(retweeted) : own
+                if chosen.isEmpty { continue }
+                workCount += 1
+                let rawText = (JSONWalk.str(mblog["text"]) ?? "")
+                    .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let title = rawText.isEmpty ? "微博作品" : String(rawText.prefix(40))
+                let stem = workStem(title, fallback: "微博作品")
+                let day = JSONWalk.str(mblog["created_at"]).flatMap { dateFmt.date(from: $0) }
+                    .map { dateLabel(Int64($0.timeIntervalSince1970)) } ?? ""
+                for (i, var opt) in chosen.enumerated() {
+                    opt.label = chosen.count > 1 ? "\(title) · \(opt.label)" : title
+                    opt.source = day + (own.isEmpty ? "（转发）" : "")
+                    opt.fileStem = chosen.count > 1 ? "\(stem)-\(i + 1)" : stem
+                    options.append(opt)
+                }
+                if workCount >= 300 { break }
+            }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+        guard workCount > 0 else {
+            throw MediaResolveError.notFound("该账号暂无可下载的公开微博（可能全是纯文字，或主页不公开）")
+        }
+        let name = author.isEmpty ? "微博用户 \(uid)" : author
+        let title = partial
+            ? "\(name) 的微博（已加载 \(workCount) 条，登录微博可加载全部）"
+            : "\(name) 的微博（\(workCount)）"
+        return ResolvedMedia(platform: .weibo, title: title, author: name,
+                             options: options,
+                             headers: ["Referer": "https://m.weibo.cn/", "User-Agent": MediaHTTP.mobileUA],
+                             multiItem: true)
+    }
+
     // MARK: X / Twitter
 
     private static func xToken(for id: String) -> String {
@@ -647,6 +1245,7 @@ enum MediaResolver {
         var authorName: String
         var screenName: String
         var text: String
+        var createdAt: String
         var quoted: Bool
         var media: [[String: Any]]
     }
@@ -687,6 +1286,7 @@ enum MediaResolver {
             authorName: authorName,
             screenName: screenName,
             text: JSONWalk.str(legacy["full_text"]) ?? "",
+            createdAt: JSONWalk.str(legacy["created_at"]) ?? "",
             quoted: quoted,
             media: media
         )
@@ -885,6 +1485,238 @@ enum MediaResolver {
         return ResolvedMedia(platform: .twitter, title: title.isEmpty ? "X 帖子" : title, author: author, options: options, headers: [:], multiItem: multiItem)
     }
 
+    /// X author batch: UserByScreenName resolves
+    /// the account, UserTweets pages the timeline
+    /// and media is filtered out (sandbox-verified:
+    /// guest pagination works; the media-tab
+    /// operations 404 for guests). A logged-in
+    /// browser session is used when present so
+    /// followed protected accounts read too.
+    private static func twitterAuthorMedia(_ url: URL) async throws -> ResolvedMedia {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard let username = parts.first, !username.isEmpty else {
+            throw MediaResolveError.unsupported("无法识别的 X 主页链接")
+        }
+        let store = ParserRulesStore.shared
+        let bearer = store.param("twitter", "bearer", fallback: "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA")
+        let cookies = await MediaHTTP.browserCookies(for: "x.com")
+        let loggedIn = cookies["auth_token"] != nil && cookies["ct0"] != nil
+        var headers: [String: String] = [
+            "Authorization": "Bearer \(bearer)",
+            "x-twitter-active-user": "yes",
+            "x-twitter-client-language": store.param("twitter", "lang", fallback: "en"),
+            "Referer": "https://x.com/",
+        ]
+        if loggedIn {
+            headers["Cookie"] = MediaHTTP.cookieHeader(cookies)
+            headers["x-csrf-token"] = cookies["ct0"]
+            headers["x-twitter-auth-type"] = "OAuth2Session"
+        } else {
+            let activateURL = store.endpointURL("twitter", "guestActivate", fallback: "https://api.twitter.com/1.1/guest/activate.json")
+            let activateData = try await MediaHTTP.post(activateURL, headers: ["Authorization": "Bearer \(bearer)"])
+            let activateJSON = try JSONSerialization.jsonObject(with: activateData)
+            guard let guestToken = JSONWalk.str(JSONWalk.dict(activateJSON)["guest_token"]) else {
+                throw MediaResolveError.network("X 访客令牌获取失败")
+            }
+            headers["x-guest-token"] = guestToken
+        }
+        func encoded(_ object: [String: Any]) -> String {
+            let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+            let json = String(decoding: data, as: UTF8.self)
+            var allowed = CharacterSet.alphanumerics
+            allowed.insert(charactersIn: "-._~")
+            return json.addingPercentEncoding(withAllowedCharacters: allowed) ?? json
+        }
+        func graphql(queryIDs: [String], op: String, variables: [String: Any],
+                     features: [String: Any], fieldToggles: [String: Any] = [:]) async throws -> Any {
+            let base = store.endpoint("twitter", "graphqlBase", fallback: "https://x.com/i/api/graphql")
+            var lastError: Error?
+            for qid in queryIDs {
+                var query = "variables=\(encoded(variables))&features=\(encoded(features))"
+                if !fieldToggles.isEmpty { query += "&fieldToggles=\(encoded(fieldToggles))" }
+                guard let api = URL(string: "\(base)/\(qid)/\(op)?\(query)") else { continue }
+                do { return try await MediaHTTP.getJSON(api, headers: headers) }
+                catch { lastError = error }
+            }
+            throw lastError ?? MediaResolveError.network("X 接口请求失败")
+        }
+        let userFeatures: [String: Any] = [
+            "hidden_profile_subscriptions_enabled": true,
+            "rweb_tipjar_consumption_enabled": true,
+            "responsive_web_graphql_exclude_directive_enabled": true,
+            "verified_phone_label_enabled": false,
+            "subscriptions_verification_info_is_identity_verified_enabled": true,
+            "subscriptions_verification_info_verified_since_enabled": true,
+            "highlights_tweets_tab_ui_enabled": true,
+            "responsive_web_twitter_article_notes_tab_enabled": true,
+            "subscriptions_feature_can_gift_premium": true,
+            "creator_subscriptions_tweet_preview_api_enabled": true,
+            "responsive_web_graphql_skip_user_profile_image_extensions_enabled": false,
+            "responsive_web_graphql_timeline_navigation_enabled": true,
+        ]
+        func parseUser(_ json: Any) throws -> (restID: String, name: String, screenName: String, isProtected: Bool) {
+            let data = JSONWalk.dict(JSONWalk.dict(json)["data"])
+            var result = JSONWalk.dict(JSONWalk.dict(data["user"])["result"])
+            if result.isEmpty { result = JSONWalk.dict(JSONWalk.dict(data["user_result_by_screen_name"])["result"]) }
+            if JSONWalk.str(result["__typename"]) == "UserUnavailable" {
+                throw MediaResolveError.notFound("该 X 账号不存在或已被停用")
+            }
+            guard let restID = JSONWalk.str(result["rest_id"]) else {
+                throw MediaResolveError.notFound("未找到该 X 账号，请检查链接")
+            }
+            let core = JSONWalk.dict(result["core"])
+            let legacy = JSONWalk.dict(result["legacy"])
+            let isProtected = (legacy["protected"] as? NSNumber)?.boolValue
+                ?? (JSONWalk.dict(result["privacy"])["protected"] as? NSNumber)?.boolValue ?? false
+            return (restID,
+                    JSONWalk.str(core["name"]) ?? JSONWalk.str(legacy["name"]) ?? username,
+                    JSONWalk.str(core["screen_name"]) ?? JSONWalk.str(legacy["screen_name"]) ?? username,
+                    isProtected)
+        }
+        let user: (restID: String, name: String, screenName: String, isProtected: Bool)
+        do {
+            let json = try await graphql(
+                queryIDs: [store.param("twitter", "userByScreenNameQueryId", fallback: "IGgvgiOx4QZndDHuD3x9TQ"), "AWbeRIdkLtqTRN7yL_H8yw"],
+                op: "UserByScreenName",
+                variables: ["screen_name": username, "withGrokTranslatedBio": false],
+                features: userFeatures,
+                fieldToggles: ["withPayments": false, "withAuxiliaryUserLabels": true])
+            user = try parseUser(json)
+        } catch let e as MediaResolveError {
+            if case .notFound = e { throw e }
+            let json = try await graphql(
+                queryIDs: ["GKel4CWaF_QgTXfO5guBEA"],
+                op: "UserByScreenName",
+                variables: ["screenName": username, "withIdentity": true,
+                            "__relay_internal__pv__xclientsfeaturesappviewercansendmoneyrelayprovider": false,
+                            "__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider": false],
+                features: userFeatures)
+            user = try parseUser(json)
+        }
+        if user.isProtected && !loggedIn {
+            throw MediaResolveError.needsLogin("该账号已锁定（受保护），请先在浏览器登录 X 并关注后再试")
+        }
+        let tweetFeatures: [String: Any] = [
+            "rweb_tipjar_consumption_enabled": true,
+            "responsive_web_graphql_exclude_directive_enabled": true,
+            "verified_phone_label_enabled": false,
+            "creator_subscriptions_tweet_preview_api_enabled": true,
+            "responsive_web_graphql_timeline_navigation_enabled": true,
+            "responsive_web_graphql_skip_user_profile_image_extensions_enabled": false,
+            "communities_web_enable_tweet_community_results_fetch": true,
+            "c9s_tweet_anatomy_moderator_badge_enabled": true,
+            "articles_preview_enabled": true,
+            "responsive_web_edit_tweet_api_enabled": true,
+            "graphql_is_translatable_rweb_tweet_is_translatable_enabled": true,
+            "view_counts_everywhere_api_enabled": true,
+            "longform_notetweets_consumption_enabled": true,
+            "responsive_web_twitter_article_tweet_consumption_enabled": true,
+            "tweet_awards_web_tipping_enabled": false,
+            "creator_subscriptions_quote_tweet_preview_enabled": false,
+            "freedom_of_speech_not_reach_fetch_enabled": true,
+            "standardized_nudges_misinfo": true,
+            "tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled": true,
+            "rweb_video_timestamps_enabled": true,
+            "longform_notetweets_rich_text_read_enabled": true,
+            "longform_notetweets_inline_media_enabled": true,
+            "responsive_web_enhance_cards_enabled": false,
+        ]
+        let dateFmt = DateFormatter()
+        dateFmt.locale = Locale(identifier: "en_US_POSIX")
+        dateFmt.dateFormat = "EEE MMM dd HH:mm:ss Z yyyy"
+        func tweetDate(_ s: String) -> String {
+            guard let d = dateFmt.date(from: s) else { return "" }
+            return dateLabel(Int64(d.timeIntervalSince1970))
+        }
+
+        var options: [MediaOption] = []
+        var seenTweets = Set<String>()
+        var seenMedia = Set<String>()
+        var cursor: String?
+        var pages = 0
+        var partial = false
+        while options.count < 300 && pages < 30 {
+            pages += 1
+            var variables: [String: Any] = [
+                "userId": user.restID, "count": 20,
+                "includePromotedContent": true,
+                "withQuickPromoteEligibilityTweetFields": true,
+                "withVoice": true,
+            ]
+            if let cursor { variables["cursor"] = cursor }
+            let json: Any
+            do {
+                json = try await graphql(
+                    queryIDs: [store.param("twitter", "userTweetsQueryId", fallback: "E3opETHurmVJflFsUBVuUQ")],
+                    op: "UserTweets", variables: variables, features: tweetFeatures,
+                    fieldToggles: ["withArticleRichContentState": true, "withArticlePlainText": false,
+                                   "withGrokAnalyze": false, "withDisallowedReplyControls": false])
+            } catch {
+                if options.isEmpty {
+                    throw MediaResolveError.network("X 主页读取失败：\(error.localizedDescription)")
+                }
+                partial = true
+                break
+            }
+            var tweets: [XTweet] = []
+            var pageSeen = Set<String>()
+            xCollectTweets(json, quoted: false, into: &tweets, seen: &pageSeen)
+            var newTweets = 0
+            for tweet in tweets where !tweet.quoted
+                && tweet.screenName.lowercased() == user.screenName.lowercased()
+                && seenTweets.insert(tweet.id).inserted {
+                newTweets += 1
+                let date = tweetDate(tweet.createdAt)
+                let text = tweet.text
+                    .replacingOccurrences(of: #"https://t\.co/\S+"#, with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let title = text.isEmpty ? "X 帖子" : String(text.prefix(40))
+                let stem = workStem(title, fallback: tweet.id)
+                for (i, media) in tweet.media.enumerated() {
+                    let mediaKey = JSONWalk.str(media["id_str"]) ?? JSONWalk.str(media["media_url_https"]) ?? ""
+                    guard !mediaKey.isEmpty, seenMedia.insert(mediaKey).inserted else { continue }
+                    let preview = JSONWalk.str(media["media_url_https"]).flatMap { URL(string: "\($0)?format=jpg&name=small") }
+                    var option: MediaOption?
+                    switch JSONWalk.str(media["type"]) ?? "" {
+                    case "photo":
+                        if let s = JSONWalk.str(media["media_url_https"]),
+                           let u = URL(string: "\(s)?format=jpg&name=orig") {
+                            option = MediaOption(label: "\(title) · 原图", kind: .image, url: u, audioURL: nil,
+                                                 fileExtension: "jpg", sizeHint: nil, previewURL: preview, source: date)
+                        }
+                    case "video":
+                        if let best = xBestVariant(media) {
+                            option = MediaOption(label: "\(title) · 视频", kind: .video, url: best.url, audioURL: nil,
+                                                 fileExtension: "mp4", sizeHint: nil, previewURL: preview, source: date)
+                        }
+                    case "animated_gif":
+                        if let best = xBestVariant(media) {
+                            option = MediaOption(label: "\(title) · GIF", kind: .gif, url: best.url, audioURL: nil,
+                                                 fileExtension: "gif", sizeHint: nil, previewURL: preview, source: date)
+                        }
+                    default: break
+                    }
+                    if var option {
+                        option.fileStem = tweet.media.count > 1 ? "\(stem)-\(i + 1)" : stem
+                        options.append(option)
+                        if options.count >= 300 { break }
+                    }
+                }
+            }
+            let next = xBottomCursor(json)
+            if newTweets == 0 || next == nil || next == cursor { break }
+            cursor = next
+        }
+        guard !options.isEmpty else {
+            throw MediaResolveError.notFound("该账号没有可下载的媒体（或媒体均需登录查看）")
+        }
+        let title = partial
+            ? "\(user.name) 的媒体（已加载 \(options.count) 项）"
+            : "\(user.name) 的媒体（\(options.count)）"
+        return ResolvedMedia(platform: .twitter, title: title, author: user.name,
+                             options: options, headers: [:], multiItem: true)
+    }
+
     private static func resolveTwitterSyndication(id: String) async throws -> ResolvedMedia {
         let synBase = ParserRulesStore.shared.endpoint("twitter", "syndication", fallback: "https://cdn.syndication.twimg.com/tweet-result")
         let lang = ParserRulesStore.shared.param("twitter", "lang", fallback: "en")
@@ -1014,6 +1846,93 @@ enum MediaResolver {
                              headers: ["Referer": ParserRulesStore.shared.headers("instagram")["Referer"] ?? "https://www.instagram.com/"])
     }
 
+    /// Instagram 主页批量：web_profile_info
+    /// 换 id + feed/user 分页（与单条 Channel B
+    /// 同一登录机制）。条目走 needsResolve，
+    /// 轮播与直链过期都由单解析兜底；分页
+    /// 保留延迟与上限防 checkpoint。
+    private static func instagramAuthorMedia(_ url: URL) async throws -> ResolvedMedia {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard let username = parts.first, !username.isEmpty else {
+            throw MediaResolveError.unsupported("无法识别的 Instagram 主页链接")
+        }
+        let cookies = await MediaHTTP.browserCookies(for: "instagram.com")
+        guard cookies["sessionid"] != nil else {
+            throw MediaResolveError.needsLogin("Instagram 需登录：在浏览器页登录 Instagram 后再解析")
+        }
+        var headers = ["X-IG-App-ID": "936619743392459", "X-ASBD-ID": "198387",
+                       "Origin": "https://www.instagram.com", "X-Requested-With": "XMLHttpRequest",
+                       "Referer": "https://www.instagram.com/\(username)/",
+                       "Cookie": MediaHTTP.cookieHeader(cookies)]
+        if let csrf = cookies["csrftoken"] { headers["X-CSRFToken"] = csrf }
+        let profile = try await MediaHTTP.getJSON(
+            URL(string: "https://www.instagram.com/api/v1/users/web_profile_info/?username=\(username)")!,
+            headers: headers)
+        let user = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(profile)["data"])["user"])
+        guard let uid = JSONWalk.str(user["id"]) else {
+            throw MediaResolveError.notFound("Instagram 主页解析失败：未取到用户 id（登录态可能已失效）")
+        }
+        let author = JSONWalk.str(user["username"]) ?? username
+        var options: [MediaOption] = []
+        var seen = Set<String>()
+        var maxID: String?
+        var partial = false
+        while options.count < 300 {
+            var feedURL = "https://i.instagram.com/api/v1/feed/user/\(uid)/?count=12"
+            if let maxID { feedURL += "&max_id=\(maxID)" }
+            let json: Any
+            do {
+                json = try await MediaHTTP.getJSON(URL(string: feedURL)!, headers: headers)
+            } catch {
+                if options.isEmpty { throw error }
+                partial = true
+                break
+            }
+            let root = JSONWalk.dict(json)
+            guard JSONWalk.str(root["status"]) == "ok" else {
+                if options.isEmpty {
+                    throw MediaResolveError.needsLogin("Instagram 接口拒绝（\(JSONWalk.str(root["message"]) ?? "未知")）：请稍后重试或重新登录")
+                }
+                partial = true
+                break
+            }
+            let before = options.count
+            for item in JSONWalk.arr(root["items"]).map({ JSONWalk.dict($0) }) {
+                guard let code = JSONWalk.str(item["code"]), seen.insert(code).inserted,
+                      let pageURL = URL(string: "https://www.instagram.com/p/\(code)/") else { continue }
+                let cover = JSONWalk.arr(JSONWalk.dict(item["image_versions2"])["candidates"])
+                    .map { JSONWalk.dict($0) }
+                    .sorted { (JSONWalk.int($0["width"]) ?? 0) > (JSONWalk.int($1["width"]) ?? 0) }
+                    .first.flatMap { JSONWalk.str($0["url"]) }.flatMap(URL.init(string:))
+                let caption = (JSONWalk.str(JSONWalk.dict(item["caption"])["text"]) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let title = caption.isEmpty ? "Instagram 作品" : String(caption.prefix(40))
+                let isVideo = !JSONWalk.arr(item["video_versions"]).isEmpty
+                var option = MediaOption(
+                    label: title, kind: isVideo ? .video : .image, url: pageURL, audioURL: nil,
+                    fileExtension: isVideo ? "mp4" : "jpg", sizeHint: nil,
+                    previewURL: cover,
+                    source: dateLabel(JSONWalk.int(item["taken_at"]) ?? 0))
+                option.needsResolve = true
+                option.fileStem = workStem(title, fallback: code)
+                options.append(option)
+                if options.count >= 300 { break }
+            }
+            let more = (root["more_available"] as? Bool) == true
+            maxID = JSONWalk.str(root["next_max_id"])
+            if options.count == before || !more || maxID == nil { break }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+        }
+        guard !options.isEmpty else {
+            throw MediaResolveError.notFound("Instagram 主页未返回作品（私密账号需先关注）")
+        }
+        let title = partial
+            ? "\(author) 的作品（已加载 \(options.count) 条）"
+            : "\(author) 的作品（\(options.count)）"
+        return ResolvedMedia(platform: .instagram, title: title, author: author,
+                             options: options, headers: [:], multiItem: true)
+    }
+
     // MARK: YouTube (experimental)
 
     private struct YTClient { let name: String; let version: String; let ua: String; let extra: [String: Any] }
@@ -1104,6 +2023,116 @@ enum MediaResolver {
             lastError = "YouTube 解析失败：该客户端未返回直链"
         }
         throw MediaResolveError.notFound("\(lastError)（YouTube 解析为实验性，可换网络或登录后重试）")
+    }
+
+    /// YouTube 频道批量：ytInitialData 首屏 +
+    /// InnerTube browse continuation 分页
+    /// （videos + shorts 两 tab，沙箱全链路验证）。
+    /// 条目走 needsResolve，下载时逐条 player 解析。
+    private static func youtubeAuthorMedia(_ url: URL) async throws -> ResolvedMedia {
+        var comps = url.pathComponents.filter { $0 != "/" }
+        let tabs: Set<String> = ["videos", "shorts", "streams", "live", "playlists", "community", "featured", "about"]
+        while let last = comps.last, tabs.contains(last) { comps.removeLast() }
+        guard !comps.isEmpty else {
+            throw MediaResolveError.unsupported("无法识别的 YouTube 频道链接")
+        }
+        let root = "https://www.youtube.com/" + comps.joined(separator: "/")
+        func pageValue(_ html: String, _ key: String) -> String? {
+            guard let r = html.range(of: "\"\(key)\":\"") else { return nil }
+            return String(html[r.upperBound...].prefix(while: { $0 != "\"" }))
+        }
+        var options: [MediaOption] = []
+        var seen = Set<String>()
+        var author = ""
+        func collect(_ node: Any) {
+            for lv in JSONWalk.deepCollect(node, key: "lockupViewModel").map({ JSONWalk.dict($0["lockupViewModel"]) }) {
+                guard let vid = JSONWalk.str(lv["contentId"]), vid.count == 11, seen.insert(vid).inserted,
+                      let pageURL = URL(string: "https://www.youtube.com/watch?v=\(vid)") else { continue }
+                let meta = JSONWalk.dict(JSONWalk.dict(lv["metadata"])["lockupMetadataViewModel"])
+                let rows = JSONWalk.arr(JSONWalk.dict(JSONWalk.dict(meta["metadata"])["contentMetadataViewModel"])["metadataRows"])
+                let rowParts = JSONWalk.arr(JSONWalk.dict(rows.first)["metadataParts"]).map { JSONWalk.dict($0) }
+                let image = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(lv["contentImage"])["thumbnailViewModel"])["image"])
+                let thumb = JSONWalk.arr(image["sources"]).map { JSONWalk.dict($0) }
+                    .last.flatMap { JSONWalk.str($0["url"]) }.flatMap(URL.init(string:))
+                let title = JSONWalk.str(JSONWalk.dict(meta["title"])["content"]) ?? "YouTube 视频"
+                var option = MediaOption(
+                    label: title, kind: .video, url: pageURL, audioURL: nil,
+                    fileExtension: "mp4", sizeHint: nil, previewURL: thumb,
+                    source: rowParts.count > 1 ? (JSONWalk.str(rowParts[1]["text"]) ?? "") : "")
+                option.needsResolve = true
+                option.fileStem = workStem(title, fallback: vid)
+                options.append(option)
+            }
+            for sl in JSONWalk.deepCollect(node, key: "shortsLockupViewModel").map({ JSONWalk.dict($0["shortsLockupViewModel"]) }) {
+                let ep = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(sl["onTap"])["innertubeCommand"])["reelWatchEndpoint"])
+                guard let vid = JSONWalk.str(ep["videoId"]), seen.insert(vid).inserted,
+                      let pageURL = URL(string: "https://www.youtube.com/shorts/\(vid)") else { continue }
+                let a11y = JSONWalk.str(sl["accessibilityText"]) ?? ""
+                let title = a11y.components(separatedBy: ", ").first ?? "YouTube Short"
+                var option = MediaOption(
+                    label: title, kind: .video, url: pageURL, audioURL: nil,
+                    fileExtension: "mp4", sizeHint: nil,
+                    previewURL: URL(string: "https://i.ytimg.com/vi/\(vid)/hqdefault.jpg"),
+                    source: "Shorts")
+                option.needsResolve = true
+                option.fileStem = workStem(title, fallback: vid)
+                options.append(option)
+            }
+            for vr in JSONWalk.deepCollect(node, key: "videoRenderer").map({ JSONWalk.dict($0["videoRenderer"]) }) {
+                guard let vid = JSONWalk.str(vr["videoId"]), seen.insert(vid).inserted,
+                      let pageURL = URL(string: "https://www.youtube.com/watch?v=\(vid)") else { continue }
+                let title = JSONWalk.str(JSONWalk.dict(vr["title"])["simpleText"])
+                    ?? JSONWalk.str(JSONWalk.dict(JSONWalk.arr(JSONWalk.dict(vr["title"])["runs"]).first)["text"]) ?? "YouTube 视频"
+                let thumb = JSONWalk.arr(JSONWalk.dict(vr["thumbnail"])["thumbnails"]).map { JSONWalk.dict($0) }
+                    .last.flatMap { JSONWalk.str($0["url"]) }.flatMap(URL.init(string:))
+                var option = MediaOption(
+                    label: title, kind: .video, url: pageURL, audioURL: nil,
+                    fileExtension: "mp4", sizeHint: nil, previewURL: thumb,
+                    source: JSONWalk.str(JSONWalk.dict(vr["publishedTimeText"])["simpleText"]) ?? "")
+                option.needsResolve = true
+                option.fileStem = workStem(title, fallback: vid)
+                options.append(option)
+            }
+        }
+        func continuationToken(_ node: Any) -> String? {
+            JSONWalk.deepCollect(node, key: "continuationItemRenderer")
+                .compactMap { JSONWalk.str(JSONWalk.dict(JSONWalk.dict(JSONWalk.dict($0["continuationItemRenderer"])["continuationEndpoint"])["continuationCommand"])["token"]) }
+                .first
+        }
+        for tab in ["videos", "shorts"] where options.count < 300 {
+            let html = String(decoding: try await MediaHTTP.get(URL(string: "\(root)/\(tab)")!), as: UTF8.self)
+            guard let initial = JSONWalk.extractObject(from: html, marker: "var ytInitialData =") else { continue }
+            if author.isEmpty,
+               let header = JSONWalk.deepCollect(initial, key: "pageHeaderViewModel").first {
+                let dyn = JSONWalk.dict(JSONWalk.dict(JSONWalk.dict(header["pageHeaderViewModel"])["title"])["dynamicTextViewModel"])
+                author = JSONWalk.str(JSONWalk.dict(dyn["text"])["content"]) ?? ""
+            }
+            collect(initial)
+            let apiKey = pageValue(html, "INNERTUBE_API_KEY")
+            let clientVersion = pageValue(html, "INNERTUBE_CLIENT_VERSION") ?? "2.20241201.00.00"
+            let visitorData = pageValue(html, "visitorData")
+            var token = continuationToken(initial)
+            var usedTokens = Set<String>()
+            while options.count < 300, let t = token, usedTokens.insert(t).inserted {
+                var client: [String: Any] = ["clientName": "WEB", "clientVersion": clientVersion, "hl": "zh-CN", "gl": "CN"]
+                if let visitorData { client["visitorData"] = visitorData }
+                let browseURL = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false" + (apiKey.map { "&key=\($0)" } ?? "")
+                guard let json = try? await MediaHTTP.postJSON(URL(string: browseURL)!,
+                    body: ["context": ["client": client], "continuation": t]) else { break }
+                let before = options.count
+                collect(json)
+                token = continuationToken(json)
+                if options.count == before { break }
+            }
+        }
+        guard !options.isEmpty else {
+            throw MediaResolveError.notFound("YouTube 频道未返回视频")
+        }
+        let name = author.isEmpty ? "YouTube 频道" : author
+        return ResolvedMedia(platform: .youtube,
+                             title: "\(name) 的视频（\(options.count)）",
+                             author: name, options: options,
+                             headers: [:], multiItem: true)
     }
 
     // MARK: Xigua

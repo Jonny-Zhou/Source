@@ -71,6 +71,31 @@ enum DouyinLink {
         }
         return nil
     }
+
+    /// Author homepage: /user/{sec_uid} (share links
+    /// land here after expansion), or a sec_uid
+    /// query on a share/user path.
+    static func isAuthorURL(_ url: URL) -> Bool {
+        secUID(from: url) != nil
+    }
+
+    static func secUID(from url: URL) -> String? {
+        let parts = url.pathComponents
+        for (index, part) in parts.enumerated() where part == "user" {
+            if index + 1 < parts.count {
+                let candidate = parts[index + 1]
+                if candidate.count >= 10 { return candidate }
+            }
+        }
+        if let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems {
+            for name in ["sec_uid", "sec_user_id"] {
+                if let value = items.first(where: { $0.name == name })?.value, value.count >= 10 {
+                    return value
+                }
+            }
+        }
+        return nil
+    }
 }
 
 // MARK: - SM3 (GB/T 32905-2016), ported from dtk/signing/native/sm3.py
@@ -607,6 +632,159 @@ enum DouyinResolver {
                 return try await DouyinPageExtractor().extract(awemeID: awemeID)
             }
         }
+    }
+
+    // MARK: Author batch
+
+    /// Signed GET shared by the author endpoints:
+    /// fetchDetail's signing block with business
+    /// parameters swapped in (same fingerprint set +
+    /// msToken + a_bogus + WebSign — the combination
+    /// the detail route already runs on device).
+    @MainActor
+    private static func signedData(path: String, business: [(String, String)]) async throws -> Data {
+        let jar = try await DouyinCookieMinter().mint()
+        guard let uifid = WebSign.uifidCookieNames.compactMap({ jar[$0] }).first else {
+            throw DouyinError.mintFailed
+        }
+        let store = ParserRulesStore.shared
+        func p(_ key: String, _ fallback: String) -> String { store.param("douyin", key, fallback: fallback) }
+        var pairs: [(String, String)] = [
+            ("device_platform", p("device_platform", "webapp")), ("aid", p("aid", "6383")), ("channel", p("channel", "channel_pc_web")),
+            ("pc_client_type", p("pc_client_type", "1")), ("version_code", p("version_code", "290100")), ("version_name", p("version_name", "29.1.0")),
+            ("cookie_enabled", p("cookie_enabled", "true")), ("screen_width", p("screen_width", "1920")), ("screen_height", p("screen_height", "1080")),
+            ("browser_language", p("browser_language", "zh-CN")), ("browser_platform", p("browser_platform", "Win32")), ("browser_name", p("browser_name", "Chrome")),
+            ("browser_version", p("browser_version", "130.0.0.0")), ("browser_online", p("browser_online", "true")), ("engine_name", p("engine_name", "Blink")),
+            ("engine_version", p("engine_version", "130.0.0.0")), ("os_name", p("os_name", "Windows")), ("os_version", p("os_version", "10")),
+            ("cpu_core_num", p("cpu_core_num", "12")), ("device_memory", p("device_memory", "8")), ("platform", p("platform", "PC")),
+            ("downlink", p("downlink", "10")), ("effective_type", p("effective_type", "4g")), ("round_trip_time", p("round_trip_time", "0")),
+            ("update_version_code", p("update_version_code", "170400")),
+        ]
+        pairs += business
+        pairs.append(("msToken", jar["msToken"] ?? DouyinTokens.fakeMsToken()))
+        let signedQuery = pairs.map { "\(formQuote($0.0))=\(formQuote($0.1))" }.joined(separator: "&")
+        var covered = pairs + [("a_bogus", ABogus.value(query: signedQuery))]
+        let verifyFp = jar["s_v_web_id"] ?? DouyinTokens.verifyFp()
+        covered.append(("verifyFp", verifyFp))
+        covered.append(("fp", verifyFp))
+        let (query, _, signHeaders) = WebSign.sign(pairs: covered, uifid: uifid)
+        guard let requestURL = URL(string: "https://www.douyin.com\(path)?\(query)") else { throw DouyinError.badLink }
+        var request = URLRequest(url: requestURL)
+        request.setValue(ABogus.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(store.headers("douyin")["Referer"] ?? "https://www.douyin.com/", forHTTPHeaderField: "Referer")
+        request.setValue(jar.map { "\($0.key)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
+        for (key, value) in signHeaders { request.setValue(value, forHTTPHeaderField: key) }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            throw DouyinError.http(status, String(data: data, encoding: .utf8) ?? "")
+        }
+        return data
+    }
+
+    /// Author homepage batch: every public work as
+    /// a multi-item selection (videos direct, albums
+    /// per image). Pages /aweme/post/ by max_cursor
+    /// up to 300 works; a mid-list risk-control stop
+    /// returns what was gathered, marked partial.
+    @MainActor
+    static func authorMedia(_ url: URL) async throws -> ResolvedMedia {
+        guard let secUID = DouyinLink.secUID(from: url) else {
+            throw DouyinError.api("没识别到作者主页，请粘贴作者主页链接（douyin.com/user/…）")
+        }
+        do {
+            return try await fetchAuthorWorks(secUID: secUID)
+        } catch {
+            clearCookies()
+            return try await fetchAuthorWorks(secUID: secUID)
+        }
+    }
+
+    @MainActor
+    private static func fetchAuthorWorks(secUID: String, cap: Int = 300) async throws -> ResolvedMedia {
+        var works: [(id: String, media: DouyinMedia, cover: URL?, created: Int64)] = []
+        var seen = Set<String>()
+        var cursor = "0"
+        var author = ""
+        var partial = false
+        pageLoop: while works.count < cap {
+            let data = try await signedData(path: "/aweme/v1/web/aweme/post/", business: [
+                ("sec_user_id", secUID), ("max_cursor", cursor), ("count", "20"),
+                ("publish_video_strategy_type", "2"), ("from_user_page", "1"),
+                ("locate_query", "false"), ("need_time_list", "1"),
+                ("show_live_replay_strategy", "1"), ("time_list_query", "0"),
+                ("pc_libra_divert", "Windows"), ("whale_cut_token", ""),
+            ])
+            guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw DouyinError.api("响应不是 JSON")
+            }
+            if let code = (root["status_code"] as? NSNumber)?.intValue, code != 0 {
+                if works.isEmpty { throw DouyinError.api((root["status_msg"] as? String) ?? "status_code=\(code)") }
+                partial = true
+                break pageLoop
+            }
+            let list = root["aweme_list"] as? [[String: Any]] ?? []
+            if list.isEmpty { break }
+            for detail in list {
+                guard let id = detail["aweme_id"] as? String, seen.insert(id).inserted else { continue }
+                guard let media = try? parseDetailDict(detail) else { continue }
+                if author.isEmpty {
+                    author = ((detail["author"] as? [String: Any])?["nickname"] as? String) ?? ""
+                }
+                let video = detail["video"] as? [String: Any]
+                let coverStr = ((video?["origin_cover"] as? [String: Any])?["url_list"] as? [String])?.first
+                    ?? ((video?["cover"] as? [String: Any])?["url_list"] as? [String])?.first
+                    ?? ((detail["images"] as? [[String: Any]])?.first?["url_list"] as? [String])?.first
+                let created = (detail["create_time"] as? NSNumber)?.int64Value ?? 0
+                works.append((id, media, coverStr.flatMap(URL.init(string:)), created))
+                if works.count >= cap { break }
+            }
+            let hasMore = (root["has_more"] as? NSNumber)?.intValue ?? 0
+            let next = (root["max_cursor"] as? NSNumber).map { String($0.int64Value) } ?? cursor
+            if hasMore == 0 || next == cursor { break }
+            cursor = next
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+        if works.isEmpty {
+            let profile = try? await signedData(path: "/aweme/v1/web/user/profile/other/", business: [
+                ("sec_user_id", secUID), ("publish_video_strategy_type", "2"), ("personal_center_strategy", "1"),
+            ])
+            let user = profile.flatMap { try? JSONSerialization.jsonObject(with: $0) }
+                .flatMap { ($0 as? [String: Any])?["user"] as? [String: Any] }
+            if let user, ((user["aweme_count"] as? NSNumber)?.intValue ?? 0) == 0 {
+                throw DouyinError.api("该作者暂无公开作品")
+            }
+            throw DouyinError.api(user == nil ? "作者不存在或主页已设为私密" : "该作者暂无可下载的公开作品")
+        }
+        var options: [MediaOption] = []
+        for work in works {
+            let title = work.media.title.isEmpty ? "抖音作品" : work.media.title
+            let stem = MediaResolver.workStem(title, fallback: "抖音作品")
+            let day = MediaResolver.dateLabel(work.created)
+            if work.media.isAlbum {
+                for (i, u) in work.media.urls.enumerated() {
+                    var option = MediaOption(label: "\(title) · 图集 \(i + 1)/\(work.media.urls.count)", kind: .image,
+                                             url: u, audioURL: nil, fileExtension: "jpg", sizeHint: nil,
+                                             previewURL: work.cover ?? u, source: day)
+                    option.fileStem = "\(stem)-\(i + 1)"
+                    options.append(option)
+                }
+            } else if let u = work.media.urls.first {
+                var option = MediaOption(label: "\(title) · \(work.media.qualityLabel)", kind: .video,
+                                         url: u, audioURL: nil, fileExtension: "mp4", sizeHint: nil,
+                                         previewURL: work.cover, source: day)
+                option.fileStem = stem
+                options.append(option)
+            }
+        }
+        let name = author.isEmpty ? "抖音作者" : author
+        let title = partial
+            ? "\(name) 的作品（已加载 \(works.count) 条，后续被风控拦截）"
+            : "\(name) 的作品（\(works.count)）"
+        return ResolvedMedia(platform: .douyin, title: title, author: name,
+                             options: options,
+                             headers: works.first?.media.headers ?? ["User-Agent": ABogus.userAgent, "Referer": "https://www.douyin.com/"],
+                             multiItem: true)
     }
 
     private static func resolveAwemeID(_ url: URL) async throws -> String {

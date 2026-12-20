@@ -226,6 +226,9 @@ struct DownloadTask: Identifiable, Codable, Equatable {
     var gifPending: Bool?
     /// GIF 转换失败（已保留 MP4）：文件菜单可重试转换。
     var gifFailed: Bool?
+    /// 作者批量下载的作品任务：重试时静默重新解析
+    /// 作品页（最高画质/全部媒体），不弹选择页。
+    var silentResolve: Bool?
 
     var needsGifConversion: Bool { gifPending == true }
     var url: URL? { URL(string: urlString) }

@@ -6,8 +6,11 @@
       "cookieDomain": "bilibili.com",
       "enabled": true,
       "endpoints": {
+        "arcSearch": "https://api.bilibili.com/x/space/wbi/arc/search",
+        "card": "https://api.bilibili.com/x/web-interface/card",
         "nav": "https://api.bilibili.com/x/web-interface/nav",
         "playurl": "https://api.bilibili.com/x/player/wbi/playurl",
+        "spi": "https://api.bilibili.com/x/frontend/finger/spi",
         "view": "https://api.bilibili.com/x/web-interface/view"
       },
       "headers": {
@@ -17,7 +20,8 @@
         "b23.tv",
         "www.bilibili.com",
         "bilibili.com",
-        "m.bilibili.com"
+        "m.bilibili.com",
+        "space.bilibili.com"
       ],
       "params": {
         "fnval": "4048",
@@ -233,9 +237,9 @@
     "twitter": {
       "enabled": true,
       "endpoints": {
-        "syndication": "https://cdn.syndication.twimg.com/tweet-result",
+        "graphqlBase": "https://x.com/i/api/graphql",
         "guestActivate": "https://api.twitter.com/1.1/guest/activate.json",
-        "graphqlBase": "https://x.com/i/api/graphql"
+        "syndication": "https://cdn.syndication.twimg.com/tweet-result"
       },
       "hosts": [
         "x.com",
@@ -246,9 +250,11 @@
         "t.co"
       ],
       "params": {
-        "lang": "en",
         "bearer": "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
-        "tweetDetailQueryId": "dQDdKtt882nl-Km98FJGSQ"
+        "lang": "en",
+        "tweetDetailQueryId": "dQDdKtt882nl-Km98FJGSQ",
+        "userByScreenNameQueryId": "IGgvgiOx4QZndDHuD3x9TQ",
+        "userTweetsQueryId": "E3opETHurmVJflFsUBVuUQ"
       }
     },
     "weibo": {
@@ -377,11 +383,11 @@
       ]
     }
   },
-  "updatedAt": "2026-12-20T18:40:00+08:00",
+  "updatedAt": "2026-12-20 13:13",
   "userAgents": {
     "desktop": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "douyin": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
     "mobile": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
   },
-  "version": 2
+  "version": 4
 }
