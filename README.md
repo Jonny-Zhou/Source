@@ -6,7 +6,7 @@ Jonny 的源码与发布仓。zContainer 生态的自有组件正本都收在这
 
 | 目录 | 是什么 | 形态 |
 |---|---|---|
-| [`DownloadEngine/`](DownloadEngine/) | ZC 与 SourceBox 共用的下载引擎正本：立即开始、边下边爬坡、分段断点续传、停滞看门狗、真后台、单流兜底。下载优化 ZC 全局与盒子一起更新。 | 源码组件 |
+| [`DownCore/`](DownCore/) | ZC 与 SourceBox 共用的下载引擎 DownCore 正本：立即开始、边下边爬坡、分段断点续传、停滞看门狗、真后台、单流兜底。下载优化 ZC 全局与盒子一起更新。 | 源码组件 |
 | [`StikJIT/`](StikJIT/) | ZC 内置 JIT：ZCJIT 载荷入口源码 + StikJIT 上游载荷（MPL-2.0）。给需要 JIT 的客体开 JIT，不再依赖外部跳转。 | 源码组件（非模块） |
 | [`ZCDroid/`](ZCDroid/) | ZC Droid 安卓转译核心：更新清单、发布索引、源码增量（相对 Husk 上游的全部改动）与补丁。核心独立版本号，ZC 按清单下载安装。 | 源码组件（非模块） |
 

@@ -1,6 +1,6 @@
 //
 //  DownloadEngine.swift
-//  DownloadEngine（规范源码，Jonny-Zhou/Source）
+//  DownCore（规范源码，Jonny-Zhou/Source）
 //
 //  ZC 与 SourceBox 共用的下载引擎正本。方案（2026-12-19 定稿）：
 //  - 立即开始：第一个请求就带 Range 要第一块，字节在第一个

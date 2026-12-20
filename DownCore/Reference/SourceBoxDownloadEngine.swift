@@ -1,6 +1,6 @@
 //
 //  SourceBoxDownloadEngine.swift（参考实现）
-//  DownloadEngine/Reference
+//  DownCore/Reference
 //
 //  SourceBox 1.0.34 的下载引擎原样存档（提交 5c02a81），
 //  真机验证峰值 54.8 MB/s。方案与 ../DownloadEngine.swift

@@ -1,6 +1,6 @@
-# DownloadEngine（下载引擎）
+# DownCore（下载引擎）
 
-zContainer（ZC）与 SourceBox（盒子）共用的下载引擎规范源码。2026-12-19 定稿，2026-12-20 入仓。
+zContainer（ZC）与 SourceBox（盒子）共用的下载引擎规范源码。2026-12-19 定稿，2026-12-20 入仓并改名 DownCore（原 DownloadEngine/）。
 
 ## 同步规则（最重要）
 
@@ -69,6 +69,7 @@ DownloadEngine.logger = { line in /* 写日志 */ }
 
 - 2026-12-19：方案定稿（立即开始、边下边爬坡、分块续传、停滞看门狗、后台交接、单流兜底）；ZC 全局化（2.0.0.30）与盒子同步（1.0.34）同日落地。
 - 2026-12-20：规范源码入仓 Jonny-Zhou/Source `DownloadEngine/`，同步规则确立。
+- 2026-12-20：改名 DownCore，目录由 `DownloadEngine/` 更名为 `DownCore/`；Swift 类型名与文件名不变，同步规则不变。
 - 2026-12-20：新增宿主可调连接上限 `DownloadEngine.maxConnections`（4–32，默认 16），FluxGo 设置页使用；ZC 与盒子同步此旋钮时行为不变（默认即原上限）。
 
 ## 来源与许可
