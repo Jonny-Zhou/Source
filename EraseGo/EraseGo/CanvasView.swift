@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// Zoomable painting canvas.
-/// - One-finger pan paints (brush point offset above the fingertip).
+/// - One-finger pan paints exactly under the fingertip.
 /// - Pinch zooms, two-finger pan moves.
 /// - Tap serves smart-select / stamp source / quick repair.
 struct CanvasView: UIViewRepresentable {
@@ -45,8 +45,9 @@ final class CanvasUIView: UIView {
     private var lastShowOriginal = false
     private var lassoPoints: [CGPoint] = []
 
-    /// Brush point sits above the fingertip so the stroke stays visible.
-    private let brushOffsetPoints: CGFloat = 56
+    /// Painting happens exactly under the fingertip (Jonny 19:20 CST:
+    /// the stroke must track the finger; the loupe provides the
+    /// magnified view instead of an offset brush).
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -147,32 +148,23 @@ final class CanvasUIView: UIView {
                                       endAngle: .pi * 2, clockwise: true).cgPath
     }
 
-    /// Convert a touch location (in this view) to image-space, applying
-    /// the brush offset for painting tools.
-    private func imagePoint(from location: CGPoint, applyOffset: Bool) -> CGPoint {
+    /// Convert a touch location (in this view) to image-space.
+    /// contentView.convert accounts for the content transform (zoom),
+    /// bounds and center; dividing by fitScale maps content points to
+    /// image pixels. No brush offset: the paint point is the finger.
+    private func imagePoint(from location: CGPoint) -> CGPoint {
         let inContent = contentView.convert(location, from: self)
         var point = CGPoint(x: inContent.x / fitScale, y: inContent.y / fitScale)
-        if applyOffset {
-            point.y -= brushOffsetPoints / (fitScale * zoom)
-        }
         guard let model else { return point }
         point.x = min(max(0, point.x), CGFloat(model.width - 1))
         point.y = min(max(0, point.y), CGFloat(model.height - 1))
         return point
     }
 
-    private var paintsWithOffset: Bool {
-        guard let model else { return false }
-        switch model.tool {
-        case .brush, .eraser, .line, .stamp: return true
-        case .smart, .lasso, .quickRepair: return false
-        }
-    }
-
     @objc private func handlePaintPan(_ gesture: UIPanGestureRecognizer) {
         guard let model, !showOriginal else { return }
         let location = gesture.location(in: self)
-        let point = imagePoint(from: location, applyOffset: paintsWithOffset)
+        let point = imagePoint(from: location)
         switch gesture.state {
         case .began:
             if model.tool == .lasso { lassoPoints = [point] }
@@ -204,13 +196,13 @@ final class CanvasUIView: UIView {
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
         guard let model, !showOriginal else { return }
-        let point = imagePoint(from: gesture.location(in: self), applyOffset: false)
+        let point = imagePoint(from: gesture.location(in: self))
         switch model.tool {
         case .smart, .quickRepair, .stamp:
             model.beginStroke(at: point)
             model.endStroke()
         case .brush, .eraser, .line:
-            model.beginStroke(at: imagePoint(from: gesture.location(in: self), applyOffset: true))
+            model.beginStroke(at: point)
             model.endStroke()
         case .lasso:
             break

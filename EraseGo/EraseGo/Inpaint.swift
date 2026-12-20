@@ -60,7 +60,8 @@ enum InpaintEngine {
             result = teleaFill(image: image, mask: effective)
         } else if let ai = MIGAN.shared.fill(image: image, mask: effective,
                                              highQuality: tier == .high,
-                                             cancellation: cancellation) {
+                                             cancellation: cancellation),
+                  fillLooksPlausible(original: image, filled: ai, mask: effective) {
             result = ai
         } else {
             // Model unavailable (should not happen): fall back so the
@@ -79,6 +80,45 @@ enum InpaintEngine {
             }
         }
         return result
+    }
+
+    /// Sanity gate for AI fills: a healthy fill continues the
+    /// surrounding colours, so mean channel spread (max-min) inside
+    /// the hole stays in line with the border ring. Saturated
+    /// garbage (the 1.0.3 green-blotch failure) has hole spread
+    /// far above the border's. Implausible fills fall back to Telea.
+    static func fillLooksPlausible(original: PixelImage, filled: PixelImage,
+                                   mask: [UInt8]) -> Bool {
+        let w = original.width, h = original.height
+        guard filled.width == w, filled.height == h, mask.count == w * h,
+              let bbox = MaskOps.boundingBox(of: mask, width: w, height: h) else {
+            return false
+        }
+        let ring = MaskOps.dilated(mask, width: w, height: h, radius: max(4, w / 300))
+        var holeSum = 0.0, holeCount = 0
+        var ringSum = 0.0, ringCount = 0
+        let x0 = max(0, Int(bbox.minX) - w / 150 - 4), x1 = min(w - 1, Int(bbox.maxX) + w / 150 + 4)
+        let y0 = max(0, Int(bbox.minY) - h / 150 - 4), y1 = min(h - 1, Int(bbox.maxY) + h / 150 + 4)
+        let step = max(1, (x1 - x0) / 200)
+        for y in stride(from: y0, through: y1, by: step) {
+            for x in stride(from: x0, through: x1, by: step) {
+                let i = y * w + x
+                let p = i * 4
+                if mask[i] > 0 {
+                    let r = Int(filled.pixels[p]), g = Int(filled.pixels[p + 1]), b = Int(filled.pixels[p + 2])
+                    holeSum += Double(max(r, g, b) - min(r, g, b))
+                    holeCount += 1
+                } else if ring[i] > 0 {
+                    let r = Int(original.pixels[p]), g = Int(original.pixels[p + 1]), b = Int(original.pixels[p + 2])
+                    ringSum += Double(max(r, g, b) - min(r, g, b))
+                    ringCount += 1
+                }
+            }
+        }
+        guard holeCount > 0, ringCount > 0 else { return true }
+        let holeSpread = holeSum / Double(holeCount)
+        let ringSpread = ringSum / Double(ringCount)
+        return holeSpread <= max(48, ringSpread * 3 + 24)
     }
 
     // MARK: - Telea fast-marching inpainting
@@ -322,7 +362,11 @@ final class MIGAN {
         guard !loadAttempted else { return }
         loadAttempted = true
         let config = MLModelConfiguration()
-        config.computeUnits = .all
+        // CPU+GPU only: the previous .all (ANE) path produced
+        // saturated garbage fills on device while the same graph
+        // verified correct numerically off-device. The model is
+        // also rebuilt fp32 (see MIGAN512.mlpackage provenance).
+        config.computeUnits = .cpuAndGPU
         if let url = Bundle.main.url(forResource: "MIGAN512", withExtension: "mlmodelc") {
             model = try? MLModel(contentsOf: url, configuration: config)
             if model != nil { return }
@@ -336,7 +380,9 @@ final class MIGAN {
         let cacheDir = support?.appendingPathComponent("EraseGo/Models", isDirectory: true)
         if let cacheDir {
             try? fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
-            let cached = cacheDir.appendingPathComponent("MIGAN512.mlmodelc")
+            // v2: model rebuilt fp32 in 1.0.4 — never reuse a
+            // compiled cache from the previous model file.
+            let cached = cacheDir.appendingPathComponent("MIGAN512-v2.mlmodelc")
             if fm.fileExists(atPath: cached.path) {
                 model = try? MLModel(contentsOf: cached, configuration: config)
                 if model != nil { return }
@@ -384,6 +430,15 @@ final class MIGAN {
             rect.size.height = min(rect.height, CGFloat(h))
             rect.origin.x = max(0, min(rect.origin.x, CGFloat(w) - rect.width))
             rect.origin.y = max(0, min(rect.origin.y, CGFloat(h) - rect.height))
+            // Integer rect: PixelImage.cropped and MaskOps.cropped
+            // must agree on size, or the mask shears against the
+            // image (fractional origins could differ by a pixel).
+            rect = CGRect(x: rect.origin.x.rounded(.down),
+                          y: rect.origin.y.rounded(.down),
+                          width: rect.width.rounded(),
+                          height: rect.height.rounded())
+            rect.size.width = min(rect.width, CGFloat(w) - rect.origin.x)
+            rect.size.height = min(rect.height, CGFloat(h) - rect.origin.y)
 
             let crop = current.cropped(to: rect)
             let cropMask = MaskOps.cropped(currentMask, width: w, rect: rect)

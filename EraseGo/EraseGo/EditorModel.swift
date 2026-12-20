@@ -212,7 +212,9 @@ final class EditorModel: ObservableObject {
         recountMask()
         selectedCandidateID = candidate.id
         refreshSelectionState(force: true)
-        statusMessage = "已选中\(candidate.label)，点 AI 消除"
+        if tier != .auto {
+            statusMessage = "已选中\(candidate.label)，点 AI 消除"
+        }
         if candidate.kind == .person {
             let image = working
             let personMask = candidate.mask
@@ -223,8 +225,11 @@ final class EditorModel: ObservableObject {
                     self.mask = MaskOps.union(self.mask, shadow)
                     self.recountMask()
                     self.refreshSelectionState(force: true)
+                    self.maybeAutoErase()
                 }
             }
+        } else {
+            maybeAutoErase()
         }
     }
 
@@ -267,7 +272,9 @@ final class EditorModel: ObservableObject {
         mask = MaskOps.union(mask, m)
         recountMask()
         refreshSelectionState(force: true)
-        statusMessage = "已选中，点 AI 消除"
+        if tier != .auto {
+            statusMessage = "已选中，点 AI 消除"
+        }
         if analysis.personInstances.contains(index) {
             let image = working
             Task.detached(priority: .userInitiated) { [weak self] in
@@ -277,8 +284,11 @@ final class EditorModel: ObservableObject {
                     self.mask = MaskOps.union(self.mask, shadow)
                     self.recountMask()
                     self.refreshSelectionState(force: true)
+                    self.maybeAutoErase()
                 }
             }
+        } else {
+            maybeAutoErase()
         }
     }
 
@@ -294,7 +304,10 @@ final class EditorModel: ObservableObject {
                 self.mask = MaskOps.union(self.mask, grown)
                 self.recountMask()
                 self.refreshSelectionState(force: true)
-                self.statusMessage = "已选中，点 AI 消除"
+                if self.tier != .auto {
+                    self.statusMessage = "已选中，点 AI 消除"
+                }
+                self.maybeAutoErase()
             }
         }
     }
@@ -376,6 +389,21 @@ final class EditorModel: ObservableObject {
         loupeImage = nil
         brushRingPoint = nil
         refreshSelectionState(force: true)
+        // AUTO: lifting the finger starts the erase (Jonny 19:20 CST).
+        // The eraser only edits the selection, so it never auto-erases;
+        // the line tool erases after its async grow lands.
+        switch tool {
+        case .brush, .lasso:
+            maybeAutoErase()
+        default:
+            break
+        }
+    }
+
+    /// AUTO tier: erase as soon as a selection is complete.
+    private func maybeAutoErase() {
+        guard tier == .auto, hasSelection, !processing else { return }
+        eraseSelection()
     }
 
     func cancelStroke() {
@@ -520,6 +548,7 @@ final class EditorModel: ObservableObject {
                 self.mask = grown
                 self.recountMask()
                 self.refreshSelectionState(force: true)
+                self.maybeAutoErase()
             }
         }
     }
