@@ -470,19 +470,20 @@ struct SourceCard: View {
                 // shows through while the source keeps its
                 // color identity; card text follows the
                 // system color scheme (1.0.49: the wallpaper
-                // never forces a scheme). 1.0.64 (Jonny): 20%
-                // more transparent — blur 0.42→0.34, tint fill
-                // 0.30→0.24 / 0.14→0.11, rim 0.18→0.14.
+                // never forces a scheme). 1.0.64 (Jonny): only
+                // the source-color tag layer goes 20% more
+                // transparent — tint fill 0.30→0.24 /
+                // 0.14→0.11; the glass blur and rim stay.
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .fill(.ultraThinMaterial)
-                    .opacity(0.34)
+                    .opacity(0.42)
                     .overlay {
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
                             .fill(tint.opacity(record.enabled ? 0.24 : 0.11))
                     }
                     .overlay {
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+                            .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
                     }
             } else {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
