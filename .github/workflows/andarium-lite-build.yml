@@ -23,15 +23,15 @@ jobs:
         working-directory: kernarium
     env:
       PENDING_INPUTS_DECISION: 20261214-los24-r39
-      BUILD_NUMBER: "24"
-      RELEASE_TAG: andarium-lite-4
+      BUILD_NUMBER: "25"
+      RELEASE_TAG: andarium-lite-5
       PREBUILT_BASE: https://github.com/imxieyi/Kernarium/releases/download/andarium-1.3
     steps:
       - name: 检出 Kernarium
         uses: actions/checkout@v4
         with:
           repository: Jonny-Zhou/Kernarium
-          ref: de26711050f1f27a12bdc4856ff7a57226197c38
+          ref: e8c14b95210fe47c757206ed191d406d8cfe0670
           path: kernarium
           fetch-depth: 0
 
@@ -184,14 +184,14 @@ jobs:
       run:
         working-directory: kernarium
     env:
-      BUILD_NUMBER: "24"
-      RELEASE_TAG: andarium-lite-4
+      BUILD_NUMBER: "25"
+      RELEASE_TAG: andarium-lite-5
     steps:
       - name: 检出 Kernarium
         uses: actions/checkout@v4
         with:
           repository: Jonny-Zhou/Kernarium
-          ref: de26711050f1f27a12bdc4856ff7a57226197c38
+          ref: e8c14b95210fe47c757206ed191d406d8cfe0670
           path: kernarium
 
       - name: 下载精简交接包
