@@ -1,5 +1,5 @@
-# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ f0dcdf7，核心 1.0.31）
-# 共 3790 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
+# ZC Droid 核心完整文件清单（Jonny-Zhou/Husk fork @ b5b31d2，核心 1.0.32）
+# 共 3791 个文件；* 标记为 ZC Droid 增量（本目录 source/ 已收录），其余为 Husk 上游 a1c8039 原样。
   .github/ISSUE_TEMPLATE/1-husk-problem.yml
   .github/ISSUE_TEMPLATE/2-game-or-app.yml
   .github/ISSUE_TEMPLATE/3-feature.yml
@@ -2716,7 +2716,7 @@
 * src/java-framework/src/android/content/pm/SigningInfo.java
   src/java-framework/src/android/content/pm/VersionedPackage.java
   src/java-framework/src/android/content/res/AssetFileDescriptor.java
-  src/java-framework/src/android/content/res/AssetManager.java
+* src/java-framework/src/android/content/res/AssetManager.java
   src/java-framework/src/android/content/res/ColorStateList.java
 * src/java-framework/src/android/content/res/CompatibilityInfo.java
 * src/java-framework/src/android/content/res/Configuration.java
@@ -3618,7 +3618,7 @@
   src/translation-layer-next/husk-tl-jni-audiotrack.c
   src/translation-layer-next/husk-tl-jni-cocos.c
   src/translation-layer-next/husk-tl-jni-fmod.c
-  src/translation-layer-next/husk-tl-jni-gms.c
+* src/translation-layer-next/husk-tl-jni-gms.c
   src/translation-layer-next/husk-tl-jni-godot-kotlin.c
   src/translation-layer-next/husk-tl-jni-godot.c
 * src/translation-layer-next/husk-tl-jni-hle.c
@@ -3789,4 +3789,5 @@
 * verify129.py
 * verify130.py
 * verify131.py
+* verify132.py
 * zcdroid-notes.md
