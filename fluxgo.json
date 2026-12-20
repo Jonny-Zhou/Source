@@ -16,6 +16,23 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.10",
+          "buildVersion": "18",
+          "date": "2026-12-20T09:06:38Z",
+          "localizedDescription": "更新时间：2026-12-20 17:04\n\n修复：\n- 已下载文件左滑点删除直接删除，不再弹出「删除这个文件？」确认对话框，菜单删除同样直接删除",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 857963,
+          "minOSVersion": "26.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
+            }
+          }
+        },
+        {
           "version": "1.4.9",
           "buildVersion": "17",
           "date": "2026-12-20T07:51:33Z",
@@ -303,11 +320,11 @@
           "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册"
         }
       },
-      "version": "1.4.9",
-      "versionDate": "2026-12-20T07:51:33Z",
-      "versionDescription": "更新时间：2026-12-20 15:47\n更新：\n- 解析规则可远程更新：平台接口、签名参数、页面标记抽成规则表，平台改规则不用发新版\n- 启动与解析前自动拉取最新规则，失败用内置规则兜底\n- 设置新增解析规则版本显示与手动更新",
+      "version": "1.4.10",
+      "versionDate": "2026-12-20T09:06:38Z",
+      "versionDescription": "更新时间：2026-12-20 17:04\n\n修复：\n- 已下载文件左滑点删除直接删除，不再弹出「删除这个文件？」确认对话框，菜单删除同样直接删除",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 860373,
+      "size": 857963,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     }
   ],
