@@ -760,53 +760,11 @@ final class DownloadEngine: NSObject, ObservableObject {
                 onJobCompleted?(done)
             }
         }
-    }
-
-    /// Imports an IPA file handed to SourceBox (Files share / open-in):
-    /// copies it in as an already-completed link job and dispatches.
-    func enqueueLocalFile(_ fileURL: URL) {
-        let accessing = fileURL.startAccessingSecurityScopedResource()
-        defer { if accessing { fileURL.stopAccessingSecurityScopedResource() } }
-        let job = DownloadJob(
-            id: UUID(),
-            bundleIdentifier: LinkDownloadParser.syntheticID(for: fileURL),
-            appName: fileURL.deletingPathExtension().lastPathComponent,
-            version: "未知版本",
-            build: nil,
-            urlString: fileURL.absoluteString,
-            totalBytes: 0,
-            state: .queued,
-            errorMessage: nil,
-            dispatchState: .notDispatched,
-            dispatchMessage: nil,
-            zeusRequestID: nil,
-            createdAt: Date(),
-            finishedAt: nil,
-            candidateIndex: nil,
-            isLinkDownload: true,
-            isSelfUpdate: false
-        )
-        jobs.insert(job, at: 0)
-        let directory = jobDirectory(job.id)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        do {
-            try FileManager.default.copyItem(at: fileURL, to: finalFileURL(job))
-        } catch {
-            update(job.id) { $0.state = .failed; $0.errorMessage = "文件导入失败：\(error.localizedDescription)" }
-            saveJobs()
-            return
-        }
-        let size = (try? FileManager.default.attributesOfItem(atPath: finalFileURL(job).path))?[.size] as? NSNumber
-        update(job.id) {
-            $0.state = .completed
-            $0.totalBytes = size?.int64Value ?? 0
-            $0.finishedAt = Date()
-        }
-        applyIPAIdentity(jobID: job.id)
-        progress[job.id] = 1
-        saveJobs()
-        if let done = jobs.first(where: { $0.id == job.id }), done.dispatchState != .succeeded {
-            onJobCompleted?(done)
+        // 1.0.57: share-extension inbox copies are single-use —
+        // remove the parked file once its import copy finished
+        // (success or failure) so the group inbox never grows.
+        if source.path.contains("/SourceBoxShareInbox/") {
+            try? FileManager.default.removeItem(at: source)
         }
     }
 

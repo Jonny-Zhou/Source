@@ -93,6 +93,13 @@ struct SourceBoxApp: App {
                             try? await Task.sleep(for: .milliseconds(150))
                             store.refreshInstalled()
                             downloads.resumeAfterForeground()
+                            // 1.0.57: drain anything the share
+                            // extension parked while we were away
+                            // (its sourcebox://share-in open may
+                            // have raced suspension).
+                            if let tab = ShareInbox.drain(store: store, downloads: downloads) {
+                                pendingTab = tab
+                            }
                             DispatchCoordinator.shared.checkPendingResults(store: store, downloads: downloads)
                             // Returning to the foreground checks for
                             // updates proactively (throttled inside);
@@ -104,13 +111,28 @@ struct SourceBoxApp: App {
         }
     }
 
-    /// Handles sourcebox://download?url=… deep links and IPA files opened
-    /// into SourceBox from Files/share sheets. A source link shared this
-    /// way is routed to source management instead of the downloader.
+    /// Handles sourcebox://download?url=… deep links and IPA/APK
+    /// files opened into SourceBox from Files/share sheets. A
+    /// source link shared this way is routed to source
+    /// management instead of the downloader.
     private func handleOpenURL(_ url: URL) {
         if url.isFileURL {
-            downloads.enqueueLocalFile(url)
-            pendingTab = .downloads
+            // 1.0.57: batch import path (APK-aware, card
+            // progress, serial install dispatch).
+            if downloads.enqueueLocalFiles([url]) > 0 {
+                pendingTab = .downloads
+            } else {
+                store.globalError = "只支持 IPA / APK 文件"
+            }
+            return
+        }
+        // Share extension wake-up (1.0.57): drain the parked
+        // files/links onto the downloads page.
+        if url.scheme?.lowercased() == "sourcebox",
+           url.host?.lowercased() == "share-in" {
+            if let tab = ShareInbox.drain(store: store, downloads: downloads) {
+                pendingTab = tab
+            }
             return
         }
         // Host-triggered silent update check (zContainer cold
@@ -138,9 +160,19 @@ struct SourceBoxApp: App {
             }
             return
         }
-        switch LinkDownloadParser.parse(url.absoluteString) {
+        if let tab = Self.handleSharedLink(url.absoluteString, store: store, downloads: downloads) {
+            pendingTab = tab
+        }
+    }
+
+    /// Shared link/text handling for deep links and the share
+    /// extension queue: download links enqueue on the downloads
+    /// page, source links are added as sources. Returns the
+    /// landing tab, or nil when an error was surfaced instead.
+    @MainActor
+    static func handleSharedLink(_ raw: String, store: SourceStore, downloads: DownloadEngine) -> SourceBoxTab? {
+        switch LinkDownloadParser.parse(raw) {
         case .success(let link):
-            pendingTab = .downloads
             Task { @MainActor in
                 var target = link
                 if link.isManifest {
@@ -154,11 +186,13 @@ struct SourceBoxApp: App {
                 }
                 downloads.enqueueLink(url: target.url, name: target.suggestedName, version: target.guessedVersion)
             }
+            return .downloads
         case .failure(.looksLikeSource(let sourceURL)):
             store.addSource(urlString: sourceURL.absoluteString)
-            pendingTab = .sources
+            return .sources
         case .failure(let error):
             store.globalError = error.userMessage
+            return nil
         }
     }
 }
