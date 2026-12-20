@@ -115,9 +115,14 @@ struct SourcesView: View {
             // the re-tap (scroll detail top, then pop back here).
             .tabRetapScroll(retapCount: retapCount, enabled: selectedSource == nil)
             .navigationBarHidden(true)
-            .navigationDestination(item: $selectedSource) { sourceID in
-                SourceAppsView(sourceID: sourceID, retapCount: retapCount) {
-                    withAnimation { selectedSource = nil }
+            .navigationDestination(isPresented: Binding(
+                get: { selectedSource != nil },
+                set: { if !$0 { selectedSource = nil } }
+            )) {
+                if let sourceID = selectedSource {
+                    SourceAppsView(sourceID: sourceID, retapCount: retapCount) {
+                        withAnimation { selectedSource = nil }
+                    }
                 }
             }
             .sheet(isPresented: $showAdd) {
