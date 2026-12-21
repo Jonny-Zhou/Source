@@ -77,7 +77,35 @@ enum ChannelError: Error {
     }
 }
 
+/// 诊断日志：写客体 Documents/Logs/Widget.log，空状态时把
+/// 最近一次读取的诊断摘要显示出来，一眼看出卡在哪一步。
+enum WidgetLog {
+    private static let queue = DispatchQueue(label: "widget.log")
+
+    static func log(_ message: String) {
+        queue.async {
+            let fm = FileManager.default
+            guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+            let dir = docs.appendingPathComponent("Logs", isDirectory: true)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent("Widget.log")
+            let formatter = ISO8601DateFormatter()
+            let line = "\(formatter.string(from: Date())) \(message)\n"
+            if let handle = try? FileHandle(forWritingTo: url) {
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: Data(line.utf8))
+                try? handle.close()
+            } else {
+                try? Data(line.utf8).write(to: url)
+            }
+        }
+    }
+}
+
 enum SigningChannel {
+    /// 最近一次读取的诊断摘要（空状态时显示）。
+    private(set) static var lastDiagnostics = "尚未读取"
+
     private struct BaseRequest: Codable {
         let id: String
         let op: String
@@ -102,11 +130,16 @@ enum SigningChannel {
     static func listSignedApps() async -> Result<SignedAppsFile, ChannelError> {
         let id = UUID().uuidString
         let req = BaseRequest(id: id, op: "listSignedApps", ts: Date().timeIntervalSince1970)
+        WidgetLog.log("listSignedApps id=\(id)")
         switch await send(req, id: id, timeoutSeconds: 20) {
         case .failure(let error):
+            lastDiagnostics = "请求失败：\(error.displayMessage)"
+            WidgetLog.log("listSignedApps failed: \(error.displayMessage)")
             return .failure(error)
         case .success:
-            return .success(await readAppsFile())
+            let file = await readAppsFile()
+            WidgetLog.log("listSignedApps ok apps=\(file.apps.count) updatedAt=\(file.updatedAt)")
+            return .success(file)
         }
     }
 
@@ -145,16 +178,30 @@ enum SigningChannel {
     /// 读不到时按空列表处理（宿主无签名应用时可能不写文件）。
     private static func readAppsFile() async -> SignedAppsFile {
         guard let dir = signingDirectory() else {
+            lastDiagnostics = "未找到 zContainer 应用组"
+            WidgetLog.log("readAppsFile: no group root")
             return SignedAppsFile(updatedAt: Date().timeIntervalSince1970, apps: [])
         }
         let url = dir.appendingPathComponent("apps.json")
+        var lastError = "文件不存在"
         for _ in 0..<5 {
-            if let data = try? Data(contentsOf: url),
-               let file = try? JSONDecoder().decode(SignedAppsFile.self, from: data) {
-                return file
+            if let data = try? Data(contentsOf: url) {
+                do {
+                    let file = try JSONDecoder().decode(SignedAppsFile.self, from: data)
+                    let when = file.updatedAt > 0
+                        ? Date(timeIntervalSince1970: file.updatedAt).formatted(date: .omitted, time: .shortened)
+                        : "未知"
+                    lastDiagnostics = "宿主数据：\(file.apps.count) 个应用，更新于 \(when)"
+                    WidgetLog.log("readAppsFile ok path=\(url.path) apps=\(file.apps.count)")
+                    return file
+                } catch {
+                    lastError = "解析失败：\(error.localizedDescription)"
+                }
             }
             try? await Task.sleep(nanoseconds: 400_000_000)
         }
+        lastDiagnostics = "读不到宿主数据（\(lastError)）"
+        WidgetLog.log("readAppsFile failed path=\(url.path): \(lastError)")
         return SignedAppsFile(updatedAt: Date().timeIntervalSince1970, apps: [])
     }
 
@@ -175,10 +222,12 @@ enum SigningChannel {
             guard let data = try? Data(contentsOf: resultURL),
                   let result = try? JSONDecoder().decode(HostResult.self, from: data),
                   result.id == id else { continue }
+            WidgetLog.log("host result id=\(id) ok=\(result.ok) message=\(result.message ?? "-")")
             if result.ok { return .success(result) }
             let message = result.message ?? "宿主处理失败"
             return .failure(isUnsupported(message) ? .needsHostUpdate : .hostFailure(message))
         }
+        WidgetLog.log("host result timeout id=\(id) after \(timeoutSeconds)s dir=\(dir.path)")
         return .failure(.needsHostUpdate)
     }
 
@@ -199,19 +248,27 @@ enum SigningChannel {
         let fm = FileManager.default
         let base = "group.app.reiko.zeus"
         var candidates: [String] = []
-        if let team = teamIdentifier() {
+        let team = teamIdentifier()
+        WidgetLog.log("teamIdentifier=\(team ?? "nil")")
+        if let team {
             candidates.append(base + "." + team)
         }
         candidates.append(base)
         var first: URL?
         for candidate in candidates {
-            guard let url = fm.containerURL(forSecurityApplicationGroupIdentifier: candidate) else { continue }
+            guard let url = fm.containerURL(forSecurityApplicationGroupIdentifier: candidate) else {
+                WidgetLog.log("group candidate \(candidate): no container")
+                continue
+            }
             if first == nil { first = url }
             let manifest = url
                 .appendingPathComponent("zContainer", isDirectory: true)
                 .appendingPathComponent("Apps.json")
-            if fm.fileExists(atPath: manifest.path) { return url }
+            let hasManifest = fm.fileExists(atPath: manifest.path)
+            WidgetLog.log("group candidate \(candidate): \(url.path) Apps.json=\(hasManifest ? "yes" : "no")")
+            if hasManifest { return url }
         }
+        WidgetLog.log("group root fallback: \(first?.path ?? "nil")")
         return first
     }
 
