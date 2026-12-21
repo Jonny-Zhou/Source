@@ -422,6 +422,7 @@ struct DetailView: View {
 
     // MARK: - 同模特 / 同系列
 
+    /// 同模特：本地索引按模特名筛（站点搜索结果在 loadSameModel 里合并）
     private func computeSameModel() -> [GalleryItem] {
         var pool: [GalleryItem] = store.downloaded.map(\.item)
         pool += store.cachedFeed(key: "home")
@@ -429,6 +430,7 @@ struct DetailView: View {
             pool += store.cachedFeed(key: "cat-\(cat.name)")
             if let slug = cat.seedSlug { pool += store.cachedFeed(key: "home-\(slug)") }
         }
+        pool += store.searchLocal(keyword: detailItem.model)
         var seen = Set<String>()
         return pool.filter { candidate in
             guard candidate.model == detailItem.model, candidate.id != detailItem.id,
@@ -436,6 +438,20 @@ struct DetailView: View {
             seen.insert(candidate.id)
             return true
         }
+    }
+
+    /// 同模特更多：站点按模特名搜索补全（严格同模特），与本地索引合并去重
+    private func loadSameModel() async {
+        var merged = computeSameModel()
+        if let result = try? await site.searchSite(keyword: detailItem.model, page: 1) {
+            let seen = Set(merged.map(\.id))
+            let fresh = result.items.filter {
+                $0.model == detailItem.model && $0.id != detailItem.id && !seen.contains($0.id)
+            }
+            merged.append(contentsOf: fresh)
+            store.indexItems(result.items)
+        }
+        sameModel = Array(merged.prefix(12))
     }
 
     @ViewBuilder
@@ -566,14 +582,26 @@ struct DetailView: View {
             detailFailed = !loaded
             loadingDetail = false
         }
+        await loadSameModel()
         await loadSameSeries()
     }
 
+    /// 同系列更多：同分类最新两页，排除当前套与已在同模特区出现的（两区不重复）
     private func loadSameSeries() async {
         guard let path = CategoryCatalog.category(forSlug: detailItem.categorySlug)?.listPath else { return }
-        if let result = try? await site.fetchList(path: path, page: 1) {
-            sameSeries = result.items
+        var collected: [GalleryItem] = []
+        var seen = Set<String>()
+        for page in 1...2 {
+            guard let result = try? await site.fetchList(path: path, page: page) else { break }
+            for item in result.items where seen.insert(item.id).inserted {
+                collected.append(item)
+            }
+            if page >= result.totalPages { break }
         }
+        let modelIDs = Set(sameModel.map(\.id))
+        sameSeries = Array(collected.filter {
+            $0.id != detailItem.id && !modelIDs.contains($0.id)
+        }.prefix(12))
     }
 
     private func shareSet() async {
