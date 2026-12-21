@@ -693,11 +693,11 @@ final class SiteClient: ObservableObject {
         lock.xrdLocked { categoriesValue.first(where: { $0.name == name }) }
     }
 
-    func listPath(for category: CategoryDef) -> String? {
-        if let resolved = category(named: category.name)?.resolvedPath {
+    func listPath(for cat: CategoryDef) -> String? {
+        if let resolved = category(named: cat.name)?.resolvedPath {
             return resolved
         }
-        return category.listPath
+        return cat.listPath
     }
 
     /// 抓首页导航解析分类路径，回填 Store，并逐分类抓第 1 页补最新封面/期号/套数
