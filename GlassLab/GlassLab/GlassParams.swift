@@ -15,43 +15,42 @@ enum RefractionMode: Int, Codable, CaseIterable {
     }
 }
 
-/// 玻璃全部可调参数。默认值来自 bilalgursen/liquid-glass（MIT，源自 Glass-HQ）
-/// 的卡片/控件配方与 Atrium 简报，按报告 §7 组合：卡片=径向弯曲+磨砂+饱和1.2+染色0.4+迟滞字色。
+/// 玻璃全部可调参数。默认值即液态玻璃3号（iOS 27 真机实测模型，深研二轮定版）。
 struct GlassParams: Codable, Equatable {
     /// 折射模式（径向弯曲/边缘折射/关闭）
-    var refractionMode: RefractionMode = .radial
+    var refractionMode: RefractionMode = .edge
     /// 弯曲量（边缘向中心拉力，0...0.6）
-    var bend: Double = 0.22
+    var bend: Double = 16.0 / 60.0
     /// 弯曲衰减指数（越大越贴边）
     var decay: Double = 12
     /// 磨砂（mip 层级，0=清晰）
-    var frost: Double = 1.2
+    var frost: Double = 0
     /// 饱和度
-    var saturation: Double = 1.2
+    var saturation: Double = 1.09
     /// 染色覆盖（浅色混白、深色混深灰）
-    var tint: Double = 0.4
+    var tint: Double = 0
     /// 边缘光线强度
-    var rim: Double = 0.55
+    var rim: Double = 0.52
     /// 内阴影强度
-    var innerShadow: Double = 0.35
+    var innerShadow: Double = 0.16
     /// 顶部反射强度
-    var topRefl: Double = 0.3
+    var topRefl: Double = 0.10
     /// 底部暖焦散强度
-    var caustic: Double = 0.08
+    var caustic: Double = 0
     /// 色散强度（通道错位倍率）
-    var dispersion: Double = 0.5
+    var dispersion: Double = 0
     /// 环境镜面反射增益
-    var mirrorGain: Double = 1.8
+    var mirrorGain: Double = 0
     /// 镜面反射取景距离（×模块高）
     var mirrorReach: Double = 0.55
     /// 菲涅尔边缘增亮
-    var fresnel: Double = 0.3
+    var fresnel: Double = 0.35
     /// 投影强度
-    var shadow: Double = 0.25
+    var shadow: Double = 0.30
     /// 斜面带宽（pt，内阴影/边缘带基准）
-    var bevel: Double = 24
+    var bevel: Double = 30
     /// 字色迟滞上阈值（亮度高于此用深字）
-    var hiThresh: Double = 0.50
+    var hiThresh: Double = 0.52
     /// 字色迟滞下阈值（亮度低于此用浅字）
     var loThresh: Double = 0.42
     /// 文字光晕强度
@@ -65,7 +64,7 @@ struct GlassParams: Codable, Equatable {
     /// 填充透明度（0=不填充，1=纯色玻璃）
     var fillOpacity: Double = 0
     /// 峰值位移（pt，边缘折射 v2；0=由弯曲×斜面宽推导）
-    var peakDisp: Double = 0
+    var peakDisp: Double = 16
     /// 位移曲线指数（|D|=M(1−深度/带宽)^p，iOS 27 实测约 2.2）
     var profileP: Double = 2.2
     /// 双路磨砂锐利路占比（iOS 27 实测约 0.29，深色自动 +0.05）
@@ -73,63 +72,28 @@ struct GlassParams: Codable, Equatable {
     /// 宽模糊路 mip 层级（σ≈15pt 对应约 5.2）
     var wideFrost: Double = 5.2
     /// 浅色染色罩（中性 245，iOS 27 实测约 0.52；0=不用，走旧染色）
-    var veilLight: Double = 0
+    var veilLight: Double = 0.52
     /// 深色染色罩（中性 77，iOS 27 实测约 0.41）
-    var veilDark: Double = 0
+    var veilDark: Double = 0.41
     /// 轮廓外侧暗线强度（iOS 27 深色边，1=实测值）
     var contour: Double = 1.0
 
-    // MARK: 预设（液态/磨砂/纯透/控件）
+    // MARK: 预设（液态玻璃1号/2号/3号，2026-12-22 定版）
 
-    /// 推荐起步：iOS 27 小组件档（真机实测模型），复位与滑杆默认值即此档
-    static var recommended: GlassParams { ios27Widget }
+    /// 推荐起步即液态玻璃3号，复位与滑杆默认值同此档
+    static var recommended: GlassParams { liquidGlass3 }
 
-    static var card: GlassParams {
-        var p = GlassParams()
-        p.refractionMode = .radial
-        p.bend = 0.22; p.decay = 12; p.frost = 1.2; p.saturation = 1.2; p.tint = 0.4
-        p.rim = 0.25; p.innerShadow = 0.2; p.topRefl = 0.1; p.caustic = 0.04
-        p.dispersion = 0.4; p.mirrorGain = 0.8; p.fresnel = 0.15; p.shadow = 0.25
-        return p
-    }
+    // 三档同源（iOS 27 真机实测模型，深研二轮小组件档），仅底部投影强度不同：
+    // 带宽 30、峰值位移 16、曲线 p=2.2、锐利路 0.29、宽路 mip 5.2、
+    // 染色罩浅 0.52/深 0.41、色散 0、镜面 0（折叠替代）。
+    // 参数文件：GlassLab/params/liquid-glass-{1,2,3}.json 与 LiquidGlass/params/ 同名文件逐字节一致
 
-    static var control: GlassParams {
+    private static func liquidGlassBase(shadow: Double) -> GlassParams {
         var p = GlassParams()
         p.refractionMode = .edge
-        p.bend = 0.3; p.decay = 8; p.frost = 0.6; p.saturation = 1.15; p.tint = 0.25
-        p.rim = 0.55; p.innerShadow = 0.35; p.topRefl = 0.3; p.caustic = 0.08
-        p.dispersion = 0.5; p.mirrorGain = 1.8; p.fresnel = 0.3; p.shadow = 0.2
-        return p
-    }
-
-    static var liquid: GlassParams {
-        var p = GlassParams()
-        p.refractionMode = .edge
-        p.bend = 0.35; p.decay = 6; p.frost = 0.3; p.saturation = 1.25; p.tint = 0.12
-        p.rim = 0.8; p.innerShadow = 0.3; p.topRefl = 0.35; p.caustic = 0.1
-        p.dispersion = 0.7; p.mirrorGain = 2.2; p.fresnel = 0.45; p.shadow = 0.2
-        return p
-    }
-
-    static var frosted: GlassParams {
-        var p = GlassParams()
-        p.refractionMode = .radial
-        p.bend = 0.06; p.decay = 12; p.frost = 2.6; p.saturation = 1.1; p.tint = 0.5
-        p.rim = 0.2; p.innerShadow = 0.15; p.topRefl = 0.08; p.caustic = 0.03
-        p.dispersion = 0.15; p.mirrorGain = 0.4; p.fresnel = 0.1; p.shadow = 0.25
-        return p
-    }
-
-    // MARK: iOS 27 实测预设（2026-12-22 深研二轮）
-    // 依据 iOS 27 真机标定靶直测：带宽≈0.25×短边（钳 10–30）、峰值位移≈0.29×短边（钳 8–16）、
-    // 曲线 p=2.2、锐利路 0.29、宽路 mip 5.2、染色罩浅 0.52/深 0.41、色散 0、镜面 0（折叠替代）。
-
-    private static func ios27Base(band: Double, peak: Double) -> GlassParams {
-        var p = GlassParams()
-        p.refractionMode = .edge
-        p.bevel = band
-        p.peakDisp = peak
-        p.bend = peak / (2 * band)
+        p.bevel = 30
+        p.peakDisp = 16
+        p.bend = 16.0 / 60.0
         p.profileP = 2.2
         p.frost = 0
         p.sharpFrac = 0.29
@@ -146,36 +110,19 @@ struct GlassParams: Codable, Equatable {
         p.mirrorGain = 0
         p.mirrorReach = 0.55
         p.fresnel = 0.35
-        p.shadow = 0.30
+        p.shadow = shadow
         p.contour = 1.0
         p.hiThresh = 0.52
         p.loThresh = 0.42
         return p
     }
 
-    /// iOS 27 控件档（48pt 按钮/胶囊：带宽 12、位移 14，折叠深约 6.5pt 与实测一致）
-    static var ios27Control: GlassParams { ios27Base(band: 12, peak: 14) }
-    /// iOS 27 Dock 档（高 106：带宽 26、位移 16）
-    static var ios27Dock: GlassParams { ios27Base(band: 26, peak: 16) }
-    /// iOS 27 小组件档（160：带宽 30、位移 16）
-    static var ios27Widget: GlassParams { ios27Base(band: 30, peak: 16) }
-    /// iOS 27 大卡档（320：带宽 30、位移 16，染色罩略升保可读）
-    static var ios27Card: GlassParams {
-        var p = ios27Base(band: 30, peak: 16)
-        p.veilLight = 0.56
-        p.shadow = 0.36
-        return p
-    }
-
-    /// 纯透：不磨砂、极淡染色，只留边缘光与轻折射，壁纸细节全透
-    static var clear: GlassParams {
-        var p = GlassParams()
-        p.refractionMode = .radial
-        p.bend = 0.15; p.decay = 12; p.frost = 0; p.saturation = 1.1; p.tint = 0.05
-        p.rim = 0.5; p.innerShadow = 0.2; p.topRefl = 0.25; p.caustic = 0.05
-        p.dispersion = 0.3; p.mirrorGain = 1.2; p.fresnel = 0.3; p.shadow = 0.2
-        return p
-    }
+    /// 液态玻璃1号（无底部投影）
+    static var liquidGlass1: GlassParams { liquidGlassBase(shadow: 0) }
+    /// 液态玻璃2号（轻投影）
+    static var liquidGlass2: GlassParams { liquidGlassBase(shadow: 0.10) }
+    /// 液态玻璃3号（小组件档原值，投影 0.3）
+    static var liquidGlass3: GlassParams { liquidGlassBase(shadow: 0.3) }
 
     // MARK: 兼容旧版 JSON（缺新键时用默认值）
 
@@ -220,15 +167,9 @@ struct GlassParams: Codable, Equatable {
 
     /// 与预设完全一致时返回预设名，否则「自定义」
     var presetName: String {
-        if self == .ios27Control { return "iOS27控件" }
-        if self == .ios27Dock { return "iOS27Dock" }
-        if self == .ios27Widget { return "iOS27小组件" }
-        if self == .ios27Card { return "iOS27大卡" }
-        if self == .liquid { return "液态" }
-        if self == .frosted { return "磨砂" }
-        if self == .clear { return "纯透" }
-        if self == .control { return "控件" }
-        if self == .card { return "卡片" }
+        if self == .liquidGlass1 { return "液态玻璃1号" }
+        if self == .liquidGlass2 { return "液态玻璃2号" }
+        if self == .liquidGlass3 { return "液态玻璃3号" }
         return "自定义"
     }
 

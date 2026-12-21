@@ -144,17 +144,16 @@ struct DebugPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("预设（点一下直接套用）").font(.system(size: 13, weight: .semibold))
             HStack(spacing: 8) {
-                presetButton("iOS27控件", "按钮胶囊") { p.wrappedValue = .ios27Control }
-                presetButton("iOS27Dock", "底部栏") { p.wrappedValue = .ios27Dock }
-                presetButton("iOS27小组件", "桌面组件") { p.wrappedValue = .ios27Widget }
-                presetButton("iOS27大卡", "大卡片") { p.wrappedValue = .ios27Card }
+                presetButton("液态玻璃1号", "无投影") { p.wrappedValue = .liquidGlass1 }
+                presetButton("液态玻璃2号", "轻投影") { p.wrappedValue = .liquidGlass2 }
+                presetButton("液态玻璃3号", "小组件档") { p.wrappedValue = .liquidGlass3 }
             }
             Button {
                 p.wrappedValue = .recommended
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "star.fill").font(.system(size: 11))
-                    Text("推荐起步参数（iOS27 小组件配方，不知道调什么先用这个）")
+                    Text("推荐起步参数（液态玻璃3号，不知道调什么先用这个）")
                         .font(.system(size: 13, weight: .medium))
                 }
                 .frame(maxWidth: .infinity)
