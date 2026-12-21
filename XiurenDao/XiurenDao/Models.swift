@@ -137,6 +137,29 @@ enum SlideshowStyle: String, CaseIterable, Identifiable {
     }
 }
 
+/// 保存位置：app 内 / 手机相册「秀人岛」/ 系统文件导出
+enum SaveDestination: String, CaseIterable, Identifiable {
+    case app = "app"
+    case photos = "photos"
+    case files = "files"
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .app: return "App 内"
+        case .photos: return "手机相册"
+        case .files: return "文件"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .app: return "tray.and.arrow.down.fill"
+        case .photos: return "photo.on.rectangle.angled"
+        case .files: return "folder.fill"
+        }
+    }
+}
+
 /// 分页进度记忆（内容锚点）
 struct FeedAnchor: Codable {
     var page: Int

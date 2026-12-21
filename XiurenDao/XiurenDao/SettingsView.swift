@@ -10,6 +10,9 @@ struct SettingsView: View {
     @AppStorage("density") private var densityRaw: String = Density.dense.rawValue
     @AppStorage("slideshowInterval") private var slideshowInterval: Int = 3
     @AppStorage("slideshowStyle") private var slideshowStyleRaw: String = SlideshowStyle.fade.rawValue
+    @AppStorage("singleSaveDestination") private var singleDestinationRaw: String = SaveDestination.photos.rawValue
+    @AppStorage("setSaveDestination") private var setDestinationRaw: String = SaveDestination.app.rawValue
+    @AppStorage("askSaveDestination") private var askSaveDestination = true
 
     @State private var cacheBytes: Int64 = 0
     @State private var retesting = false
@@ -23,6 +26,7 @@ struct SettingsView: View {
                 lineSection
                 privacySection
                 browseSection
+                saveSection
                 storageSection
                 aboutSection
             }
@@ -179,6 +183,54 @@ struct SettingsView: View {
             .listRowBackground(XTheme.card)
         } header: {
             Text("浏览").foregroundColor(XTheme.secondary)
+        }
+    }
+
+    // MARK: - 保存位置
+
+    private var saveSection: some View {
+        Section {
+            HStack {
+                Label("单张默认位置", systemImage: "photo")
+                    .foregroundColor(XTheme.text)
+                Spacer()
+                Picker("单张默认位置", selection: $singleDestinationRaw) {
+                    ForEach(SaveDestination.allCases) { destination in
+                        Text(destination.label).tag(destination.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(XTheme.accent)
+            }
+            .listRowBackground(XTheme.card)
+
+            HStack {
+                Label("整套默认位置", systemImage: "photo.stack")
+                    .foregroundColor(XTheme.text)
+                Spacer()
+                Picker("整套默认位置", selection: $setDestinationRaw) {
+                    ForEach(SaveDestination.allCases) { destination in
+                        Text(destination.label).tag(destination.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(XTheme.accent)
+            }
+            .listRowBackground(XTheme.card)
+
+            Toggle(isOn: $askSaveDestination) {
+                Label("下载时询问位置", systemImage: "questionmark.circle")
+                    .foregroundColor(XTheme.text)
+            }
+            .tint(XTheme.accent)
+            .listRowBackground(XTheme.card)
+
+            Text("手机相册保存进「秀人岛」相簿；文件走系统导出，可存到「文件」App。")
+                .font(.system(size: 12))
+                .foregroundColor(XTheme.secondary)
+                .listRowBackground(XTheme.card)
+        } header: {
+            Text("保存位置").foregroundColor(XTheme.secondary)
         }
     }
 

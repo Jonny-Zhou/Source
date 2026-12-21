@@ -17,6 +17,18 @@ struct ViewerView: View {
     @EnvironmentObject private var downloads: DownloadManager
     @AppStorage("slideshowInterval") private var slideshowInterval: Int = 3
     @AppStorage("slideshowStyle") private var slideshowStyleRaw: String = SlideshowStyle.fade.rawValue
+    @AppStorage("singleSaveDestination") private var singleDestinationRaw: String = SaveDestination.photos.rawValue
+    @AppStorage("setSaveDestination") private var setDestinationRaw: String = SaveDestination.app.rawValue
+    @AppStorage("askSaveDestination") private var askSaveDestination = true
+    @State private var showSingleDestinationDialog = false
+    @State private var showSetDestinationDialog = false
+
+    private var singleDestination: SaveDestination {
+        SaveDestination(rawValue: singleDestinationRaw) ?? .photos
+    }
+    private var setDestination: SaveDestination {
+        SaveDestination(rawValue: setDestinationRaw) ?? .app
+    }
 
     private var slideshowStyle: SlideshowStyle {
         SlideshowStyle(rawValue: slideshowStyleRaw) ?? .fade
@@ -93,6 +105,35 @@ struct ViewerView: View {
         }
         .sheet(isPresented: $showShare) {
             if let shareItems { ShareSheet(items: shareItems) }
+        }
+        .confirmationDialog("保存到", isPresented: $showSingleDestinationDialog, titleVisibility: .visible) {
+            ForEach(SaveDestination.allCases) { destination in
+                Button(destination == singleDestination ? "\(destination.label)（默认）" : destination.label) {
+                    Task { await saveCurrent(destination: destination) }
+                }
+            }
+            Button("取消", role: .cancel) {}
+        }
+        .confirmationDialog("整套下载到", isPresented: $showSetDestinationDialog, titleVisibility: .visible) {
+            ForEach(SaveDestination.allCases) { destination in
+                Button(destination == setDestination ? "\(destination.label)（默认）" : destination.label) {
+                    Task { await downloads.downloadSet(item: item, site: site, store: store, destination: destination) }
+                }
+            }
+            Button("取消", role: .cancel) {}
+        }
+        .onChange(of: downloads.completionMessage) { message in
+            if let message {
+                showToast(message)
+                downloads.completionMessage = nil
+            }
+        }
+        .onChange(of: downloads.pendingShareURLs) { urls in
+            if let urls, !urls.isEmpty {
+                shareItems = urls
+                showShare = true
+                downloads.pendingShareURLs = nil
+            }
         }
     }
 
@@ -262,7 +303,7 @@ struct ViewerView: View {
         }
         .contextMenu {
             Button {
-                Task { await saveCurrent() }
+                requestSaveCurrent()
             } label: { Label("保存单图", systemImage: "square.and.arrow.down") }
             Button {
                 Task { await shareCurrent() }
@@ -311,7 +352,7 @@ struct ViewerView: View {
                     .padding(.horizontal, 10)
 
                 chromeButton(icon: saving ? "hourglass" : "square.and.arrow.down", label: "保存") {
-                    Task { await saveCurrent() }
+                    requestSaveCurrent()
                 }
                 chromeButton(icon: "square.and.arrow.up", label: "分享") {
                     Task { await shareCurrent() }
@@ -389,7 +430,7 @@ struct ViewerView: View {
             .glassCapsule(radius: 20)
         } else {
             Button {
-                Task { await downloads.downloadSet(item: item, site: site, store: store) }
+                requestDownloadSet()
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.down.circle.fill")
@@ -412,15 +453,38 @@ struct ViewerView: View {
         return try await downloads.downloadSingle(item: item, index: selectedIndex, site: site, store: store)
     }
 
-    private func saveCurrent() async {
+    private func requestSaveCurrent() {
+        if askSaveDestination {
+            showSingleDestinationDialog = true
+        } else {
+            Task { await saveCurrent(destination: singleDestination) }
+        }
+    }
+
+    private func requestDownloadSet() {
+        if askSaveDestination {
+            showSetDestinationDialog = true
+        } else {
+            Task { await downloads.downloadSet(item: item, site: site, store: store, destination: setDestination) }
+        }
+    }
+
+    private func saveCurrent(destination: SaveDestination) async {
         guard !saving else { return }
         saving = true
         defer { saving = false }
         do {
-            // 单张保存进系统相册「秀人岛」相簿（整套下载仍只存沙盒）
             let url = try await currentFileURL()
-            try await PhotoAlbumSaver.saveToXiurenAlbum(fileURL: url)
-            showToast("已保存到相册「秀人岛」")
+            switch destination {
+            case .photos:
+                try await PhotoAlbumSaver.saveToXiurenAlbum(fileURL: url)
+                showToast("已保存到相册「秀人岛」")
+            case .app:
+                showToast("已保存到已下载")
+            case .files:
+                shareItems = [url]
+                showShare = true
+            }
         } catch PhotoAlbumSaver.SaveError.permissionDenied {
             showToast("相册权限未开启，请在设置中允许访问照片")
         } catch {
@@ -462,6 +526,41 @@ enum PhotoAlbumSaver {
         }
         let album = try await fetchOrCreateAlbum(named: "秀人岛")
         try await addAsset(fileURL: fileURL, to: album)
+    }
+
+    /// 整套保存进「秀人岛」相簿，返回成功张数（分批写入，单批失败逐张回退）
+    static func saveBatchToXiurenAlbum(fileURLs: [URL]) async throws -> Int {
+        let status = await requestReadWriteAuthorization()
+        guard status == .authorized || status == .limited else {
+            throw SaveError.permissionDenied
+        }
+        let album = try await fetchOrCreateAlbum(named: "秀人岛")
+        var saved = 0
+        for chunk in fileURLs.xrdChunked(into: 40) {
+            do {
+                try await performChanges {
+                    var placeholders: [PHObjectPlaceholder] = []
+                    for url in chunk {
+                        let creation = PHAssetCreationRequest.forAsset()
+                        creation.addResource(with: .photo, fileURL: url, options: nil)
+                        if let placeholder = creation.placeholderForCreatedAsset {
+                            placeholders.append(placeholder)
+                        }
+                    }
+                    if let albumRequest = PHAssetCollectionChangeRequest(for: album), !placeholders.isEmpty {
+                        albumRequest.addAssets(placeholders as NSArray)
+                    }
+                }
+                saved += chunk.count
+            } catch {
+                for url in chunk {
+                    if (try? await addAsset(fileURL: url, to: album)) != nil {
+                        saved += 1
+                    }
+                }
+            }
+        }
+        return saved
     }
 
     private static func requestReadWriteAuthorization() async -> PHAuthorizationStatus {

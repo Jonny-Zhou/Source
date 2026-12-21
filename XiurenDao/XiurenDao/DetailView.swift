@@ -22,6 +22,13 @@ struct DetailView: View {
     @State private var shareItems: [Any]?
     @State private var showShare = false
     @State private var toast: String?
+    @State private var showSetDestinationDialog = false
+    @AppStorage("setSaveDestination") private var setDestinationRaw: String = SaveDestination.app.rawValue
+    @AppStorage("askSaveDestination") private var askSaveDestination = true
+
+    private var setDestination: SaveDestination {
+        SaveDestination(rawValue: setDestinationRaw) ?? .app
+    }
 
     @Namespace private var viewerNS
 
@@ -118,6 +125,27 @@ struct DetailView: View {
         .refreshable { await loadDetail() }
         .sheet(isPresented: $showShare) {
             if let shareItems { ShareSheet(items: shareItems) }
+        }
+        .confirmationDialog("整套下载到", isPresented: $showSetDestinationDialog, titleVisibility: .visible) {
+            ForEach(SaveDestination.allCases) { destination in
+                Button(destination == setDestination ? "\(destination.label)（默认）" : destination.label) {
+                    Task { await downloads.downloadSet(item: detailItem, site: site, store: store, destination: destination) }
+                }
+            }
+            Button("取消", role: .cancel) {}
+        }
+        .onChange(of: downloads.completionMessage) { message in
+            if let message {
+                showToast(message)
+                downloads.completionMessage = nil
+            }
+        }
+        .onChange(of: downloads.pendingShareURLs) { urls in
+            if let urls, !urls.isEmpty {
+                shareItems = urls
+                showShare = true
+                downloads.pendingShareURLs = nil
+            }
         }
     }
 
@@ -263,7 +291,7 @@ struct DetailView: View {
             }
         } else {
             Button {
-                Task { await downloads.downloadSet(item: detailItem, site: site, store: store) }
+                requestDownloadSet()
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.down.circle.fill")
@@ -503,6 +531,14 @@ struct DetailView: View {
     }
 
     /// 详情加载：自动重试 3 次（每次间隔递增，网络层已含切线重试）；全失败给失败态可手动重试
+    private func requestDownloadSet() {
+        if askSaveDestination {
+            showSetDestinationDialog = true
+        } else {
+            Task { await downloads.downloadSet(item: detailItem, site: site, store: store, destination: setDestination) }
+        }
+    }
+
     private func loadDetail() async {
         sameModel = computeSameModel()
         if !isLocal {

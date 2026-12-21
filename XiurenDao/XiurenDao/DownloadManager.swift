@@ -17,6 +17,10 @@ enum DownloadError: Error, LocalizedError {
 final class DownloadManager: ObservableObject {
     @Published private(set) var progress: [String: Double] = [:]
     @Published private(set) var activeIDs: Set<String> = []
+    /// 整套下载完成提示（相册/文件去向的收尾结果，界面消费后清掉）
+    @Published var completionMessage: String?
+    /// 整套导出到「文件」时待分享的文件清单
+    @Published var pendingShareURLs: [URL]?
 
     private let lock = NSLock()
     private var progressStorage: [String: Double] = [:]
@@ -33,7 +37,8 @@ final class DownloadManager: ObservableObject {
 
     /// 下载整套图集；已在下载中则等待同一次任务（若它被取消过，收尾后自动续下一次）。
     /// 断网/失败保留已下文件与进度，可再次调用续下。
-    func downloadSet(item: GalleryItem, site: SiteClient, store: Store) async {
+    func downloadSet(item: GalleryItem, site: SiteClient, store: Store,
+                     destination: SaveDestination = .app) async {
         var restartedAfterExisting = false
         while true {
             let entry: (task: Task<Void, Never>, created: Bool) = lock.xrdLocked {
@@ -44,6 +49,7 @@ final class DownloadManager: ObservableObject {
                 let created = Task { [weak self] in
                     guard let self = self else { return }
                     await self.performDownloadSet(item: item, site: site, store: store)
+                    await self.finishDestination(item: item, store: store, destination: destination)
                 }
                 tasks[item.id] = created
                 return (task: created, created: true)
@@ -54,6 +60,30 @@ final class DownloadManager: ObservableObject {
             }
             // 等到的是一个刚被取消/收尾的旧任务且未下完：重新发起一次续下
             restartedAfterExisting = true
+        }
+    }
+
+    /// 整套去向收尾：相册批量入「秀人岛」相簿；文件则备好分享清单（系统导出到文件）
+    private func finishDestination(item: GalleryItem, store: Store, destination: SaveDestination) async {
+        guard destination != .app else { return }
+        guard !isCancelled(item.id), let set = store.downloadedSet(id: item.id), set.complete else { return }
+        let folder = store.folderURL(for: set)
+        let files = DetailView.localFiles(in: folder)
+        guard !files.isEmpty else { return }
+        switch destination {
+        case .app:
+            return
+        case .photos:
+            do {
+                let saved = try await PhotoAlbumSaver.saveBatchToXiurenAlbum(fileURLs: files)
+                await MainActor.run { completionMessage = "已保存 \(saved) 张到相册「秀人岛」" }
+            } catch PhotoAlbumSaver.SaveError.permissionDenied {
+                await MainActor.run { completionMessage = "相册权限未开启，图集已保存在 App 内" }
+            } catch {
+                await MainActor.run { completionMessage = "保存到相册失败，图集已保存在 App 内" }
+            }
+        case .files:
+            await MainActor.run { pendingShareURLs = files }
         }
     }
 
