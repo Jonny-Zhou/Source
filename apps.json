@@ -3012,10 +3012,23 @@
     {
       "bundleIdentifier": "com.jonny.puredesk",
       "developerName": "Jonny",
-      "localizedDescription": "纯桌面：全调用 iOS 系统组件与特性——系统玻璃、Dock、分页桌面、文件夹、小组件、聚焦搜索、角标与通知演示、壁纸与图标外观档。",
+      "localizedDescription": "",
       "tintColor": "#0A84FF",
       "category": "utilities",
       "versions": [
+        {
+          "version": "27.0.0.2",
+          "buildVersion": "2",
+          "date": "2026-12-21T11:16:00Z",
+          "localizedDescription": "更新版本：27.0.0.2\n更新时间：2026-12-21 19:14\n文件大小：2.9 MB（较上版 +0.6 MB）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+          "size": 3049930,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        },
         {
           "version": "27.0.0.1",
           "buildVersion": "1",
@@ -3036,11 +3049,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "27.0.0.1",
-      "versionDate": "2026-12-21T10:40:37Z",
-      "versionDescription": "更新版本：27.0.0.1\n更新时间：2026-12-21 18:37\n文件大小：2.3 MB",
+      "version": "27.0.0.2",
+      "versionDate": "2026-12-21T11:16:00Z",
+      "versionDescription": "更新版本：27.0.0.2\n更新时间：2026-12-21 19:14\n文件大小：2.9 MB（较上版 +0.6 MB）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
-      "size": 2402013,
+      "size": 3049930,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png"
     },
     {
