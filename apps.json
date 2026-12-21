@@ -1385,10 +1385,25 @@
     {
       "bundleIdentifier": "com.jonny.mimicstore",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：0.3.37\n更新时间：2026-12-21 15:26\n文件大小：1.8 MB（较上版 +0.0 MB）\n更新：Dock 玻璃换成自研 Metal 玻璃（边缘折射、无磨砂、强边缘光、高镜面增益），尺寸与圆角保持系统 Dock 规格（边距 14pt、高 106pt、圆角 41pt）；壁纸或外观变化时静态重渲染，日常翻页与抖动不增加逐帧开销，渲染失败自动回退原材质。页点与搜索胶囊保持原材质。",
+      "localizedDescription": "更新版本：0.3.38\n更新时间：2026-12-21 16:02\n文件大小：2.0 MB（较上版 +0.2 MB）\n更新：桌面加入小组件超级编辑器——编辑模式里添加 2×2 / 4×2 小组件（网格占位），实时编辑：拖动吸附网格线、角部自由缩放、复制与删除、图标大小与自由摆放、文字自编辑、填充色与透明度；每模块独立玻璃参数，调试面板点选目标调参，滑杆一动立刻变，带单项复位、预设与参数码导出（与玻璃实验室互导）。Dock 也纳入编辑器：编辑模式点 Dock 调它的玻璃参数，实时渲染，尺寸与圆角保持系统规格。布局与参数自动保存，重启保留。",
       "tintColor": "#5AC8FA",
       "category": "utilities",
       "versions": [
+        {
+          "version": "0.3.38",
+          "date": "2026-12-21T08:06:37Z",
+          "localizedDescription": "更新版本：0.3.38\n更新时间：2026-12-21 16:02\n文件大小：2.0 MB（较上版 +0.2 MB）\n更新：桌面加入小组件超级编辑器——编辑模式里添加 2×2 / 4×2 小组件（网格占位），实时编辑：拖动吸附网格线、角部自由缩放、复制与删除、图标大小与自由摆放、文字自编辑、填充色与透明度；每模块独立玻璃参数，调试面板点选目标调参，滑杆一动立刻变，带单项复位、预设与参数码导出（与玻璃实验室互导）。Dock 也纳入编辑器：编辑模式点 Dock 调它的玻璃参数，实时渲染，尺寸与圆角保持系统规格。布局与参数自动保存，重启保留。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
+          "size": 2010532,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups",
+              "keychain-access-groups"
+            ],
+            "privacy": {}
+          }
+        },
         {
           "version": "0.3.37",
           "date": "2026-12-21T07:28:17Z",
@@ -1842,11 +1857,11 @@
       ],
       "name": "MimicStore",
       "subtitle": "拟态商店 · 桌面骨架",
-      "version": "0.3.37",
-      "versionDate": "2026-12-21T07:28:17Z",
-      "versionDescription": "更新版本：0.3.37\n更新时间：2026-12-21 15:26\n文件大小：1.8 MB（较上版 +0.0 MB）\n更新：Dock 玻璃换成自研 Metal 玻璃（边缘折射、无磨砂、强边缘光、高镜面增益），尺寸与圆角保持系统 Dock 规格（边距 14pt、高 106pt、圆角 41pt）；壁纸或外观变化时静态重渲染，日常翻页与抖动不增加逐帧开销，渲染失败自动回退原材质。页点与搜索胶囊保持原材质。",
+      "version": "0.3.38",
+      "versionDate": "2026-12-21T08:06:37Z",
+      "versionDescription": "更新版本：0.3.38\n更新时间：2026-12-21 16:02\n文件大小：2.0 MB（较上版 +0.2 MB）\n更新：桌面加入小组件超级编辑器——编辑模式里添加 2×2 / 4×2 小组件（网格占位），实时编辑：拖动吸附网格线、角部自由缩放、复制与删除、图标大小与自由摆放、文字自编辑、填充色与透明度；每模块独立玻璃参数，调试面板点选目标调参，滑杆一动立刻变，带单项复位、预设与参数码导出（与玻璃实验室互导）。Dock 也纳入编辑器：编辑模式点 Dock 调它的玻璃参数，实时渲染，尺寸与圆角保持系统规格。布局与参数自动保存，重启保留。",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
-      "size": 1781135,
+      "size": 2010532,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
       "appPermissions": {
         "entitlements": [
