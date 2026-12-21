@@ -2,10 +2,10 @@
  "bundleIdentifier": "com.jonny.zcdroid",
  "contractVersion": 1,
  "displayName": "ZC Droid",
- "latest": "1.0.40",
+ "latest": "1.0.41",
  "minHostVersion": "2.0.0.25",
  "name": "ZC Droid",
- "recommendedHostVersion": "2.0.0.44",
+ "recommendedHostVersion": "2.0.0.62",
  "releaseTemplate": {
   "build": "5",
   "date": "YYYY-MM-DDTHH:mm:ss+08:00",
@@ -18,6 +18,20 @@
   "version": "1.0.3"
  },
  "releases": [
+  {
+   "build": "42",
+   "contractVersion": 1,
+   "date": "2026-12-21T12:21:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Source/releases/download/zcdroid-1.0.41/ZCDroid-1.0.41.ipa",
+   "minHostVersion": "2.0.0.25",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "更新版本：1.0.41\n更新时间：2026-12-21 12:21\n文件大小：55.7 MB（较上版 +0.2 MB）\n\n修复：\n- 通知崩溃：非法编码文本导致通知投递崩溃（N_post），全核心字符串拼接统一守卫，异常文本按空串处理不再崩。\n- 内容越线：修复安全区回归——沉浸/隐藏栏状态下内容不再侵入状态栏与导航栏，栏下选项可正常点按。\n- 微信/支付宝/抖音启动链：逐个定位并补齐启动缺口（类加载、本地库符号、压缩包与系统调用面）。\n\n更新：\n- 媒体信息读取（MediaMetadataRetriever）、相机与图片解码（ACamera/AImageReader/AImageDecoder）、定位与卫星状态、快捷方式与媒体会话无害化、媒体 DRM 基础面补齐。\n- GLES 补齐至 3.0/3.1/3.2 全量符号。\n- 配合 ZC 新布局：共享存储路径解析与停止时偏好落盘。\n\n说明：本版未经真机测试（CI 构建通过，需 ZC 真机验证）。回滚 1.0.40/1.0.36/1.0.35/1.0.34/1.0.33/1.0.32/1.0.31/1.0.30/1.0.28 保留，1.0.29 已知卡启动请勿停留。",
+   "patches": [],
+   "recommendedHostVersion": "2.0.0.62",
+   "sha256": "5ab074b6f6a3b419fc2b80c83e26273b45f44e46c5c08e2c0f7ccb48c165e99d",
+   "size": 55735900,
+   "version": "1.0.41"
+  },
   {
    "build": "41",
    "contractVersion": 1,
