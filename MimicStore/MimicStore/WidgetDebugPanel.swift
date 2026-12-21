@@ -1,13 +1,18 @@
 import SwiftUI
 
-/// 玻璃调试面板（超级编辑器，0.3.38）：底部半透明浮层，
-/// 桌面模块与 Dock 保持可见，滑杆一动着色器实时重绘。
-/// 点哪个模块调哪一个；点 Dock 调 Dock（尺寸圆角不动）。
+/// 玻璃调试面板（超级编辑器，0.3.39）：底部浮层，桌面
+/// 模块与各玻璃表面保持可见，滑杆一动着色器实时重绘。
+/// 目标可选：小组件模块 / Dock / 文件夹 / 搜索胶囊 /
+/// 编辑面板 / 弹窗；表面尺寸圆角不动，只调玻璃参数。
+/// 面板背景本身也是自研玻璃（编辑面板表面）。
 /// 顶部把手可拖动调高度，点收起只留标题栏。
 struct WidgetDebugPanel: View {
     @ObservedObject var store: WidgetStore
     @Binding var isPresented: Bool
     let maxHeight: CGFloat
+    var wallpaperImage: UIImage? = nil
+    var viewSize: CGSize = .zero
+    var dark = false
 
     @State private var panelHeight: CGFloat = 400
     @State private var collapsed = false
@@ -21,22 +26,34 @@ struct WidgetDebugPanel: View {
     @State private var copiedCode = false
     @State private var showClearConfirm = false
 
-    /// 调参目标：Dock / 选中模块 / 第一个模块
+    /// 调参目标：表面 / Dock / 选中模块 / 第一个模块
     private enum Target {
+        case surface(GlassSurface)
         case dock
         case module(WidgetModule)
         case none
     }
 
     private var target: Target {
+        if let surface = store.selectedSurface { return .surface(surface) }
         if store.dockSelected { return .dock }
         if let id = store.selectedID, let m = store.module(with: id) { return .module(m) }
         if let m = store.modules.first { return .module(m) }
         return .none
     }
 
+    /// 目标是否为固定几何表面（Dock/文件夹/胶囊/面板/弹窗）
+    private var isSurfaceTarget: Bool {
+        switch target {
+        case .surface, .dock: return true
+        case .module, .none: return false
+        }
+    }
+
     private var targetLabel: String {
         switch target {
+        case .surface(let surface):
+            return "\(surface.title)（已选中）· \(store.params(for: surface).presetName)"
         case .dock:
             return "Dock（已选中）· \(store.dockParams.presetName)"
         case .module(let m):
@@ -49,14 +66,21 @@ struct WidgetDebugPanel: View {
         }
     }
 
-    /// 复位目标：Jonny 调定组（单项复位与全部复位都回到这组）
-    private var defaults: WidgetGlassParams { .jonny }
+    /// 复位目标：该目标的微调组（单项复位与全部复位都回到这组）
+    private var defaults: WidgetGlassParams {
+        switch target {
+        case .surface(let surface): return surface.tunedDefault
+        case .dock: return .tunedDock
+        case .module, .none: return .tunedWidget
+        }
+    }
 
-    /// 参数绑定到当前目标（Dock 参数或模块独立快照），实时生效
+    /// 参数绑定到当前目标（表面参数 / Dock 参数 / 模块独立快照），实时生效
     private var p: Binding<WidgetGlassParams> {
         Binding(
             get: {
                 switch target {
+                case .surface(let surface): return store.params(for: surface)
                 case .dock: return store.dockParams
                 case .module(let m): return store.effectiveParams(for: m)
                 case .none: return store.params
@@ -64,6 +88,8 @@ struct WidgetDebugPanel: View {
             },
             set: { newValue in
                 switch target {
+                case .surface(let surface):
+                    store.setParams(newValue, for: surface)
                 case .dock:
                     store.dockParams = newValue
                     store.save()
@@ -79,6 +105,10 @@ struct WidgetDebugPanel: View {
 
     private var currentExport: WidgetParamsExport? {
         switch target {
+        case .surface(let surface):
+            let params = store.params(for: surface)
+            return WidgetParamsExport(moduleID: surface.exportID, moduleIndex: 0,
+                                      preset: params.presetName, params: params)
         case .dock:
             return WidgetParamsExport(moduleID: "dock", moduleIndex: 0,
                                       preset: store.dockParams.presetName, params: store.dockParams)
@@ -127,8 +157,9 @@ struct WidgetDebugPanel: View {
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("点哪个调哪一个：点模块调模块、点 Dock 调 Dock，滑杆一动立刻变。每个参数右侧的复位键只把该项恢复 Jonny 调定值。")
+                        Text("点哪个调哪一个：点模块调模块、点 Dock/文件夹/胶囊调对应表面，也可在下面直接选目标。滑杆一动立刻变；每个参数右侧的复位键只把该项恢复该目标的微调组。")
                             .font(.system(size: 11)).foregroundColor(.secondary)
+                        targetSection
                         presetSection
                         commonSection
                         lightSection
@@ -143,7 +174,7 @@ struct WidgetDebugPanel: View {
             }
         }
         .frame(height: collapsed ? 62 : panelHeight)
-        .background(.ultraThinMaterial)
+        .background { panelGlassBackground }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
@@ -155,7 +186,10 @@ struct WidgetDebugPanel: View {
             Button("取消", role: .cancel) { importText = "" }
             Button("导入") {
                 if let parsed = WidgetParamsExport.decodeImport(importText) {
-                    if parsed.moduleID == "dock" {
+                    if let surface = GlassSurface(rawValue: parsed.moduleID) {
+                        store.setParams(parsed.params, for: surface)
+                        store.selectSurface(surface)
+                    } else if parsed.moduleID == "dock" {
                         store.dockParams = parsed.params
                         store.selectDock()
                         store.save()
@@ -171,13 +205,82 @@ struct WidgetDebugPanel: View {
         }
     }
 
+    // MARK: 目标选择
+
+    private var targetSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("调参目标").font(.system(size: 13, weight: .semibold))
+            HStack(spacing: 8) {
+                ForEach(GlassSurface.allCases, id: \.self) { surface in
+                    targetChip(title: surface.title, selected: store.selectedSurface == surface) {
+                        store.selectSurface(surface)
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                targetChip(title: "小组件", selected: store.selectedSurface == nil && !store.dockSelected) {
+                    if let m = store.modules.first {
+                        store.selectModule(m.id)
+                    } else {
+                        store.clearSelection()
+                    }
+                }
+                Text("表面尺寸与圆角保持系统规格，只调玻璃。")
+                    .font(.system(size: 11)).foregroundColor(.secondary)
+                Spacer()
+            }
+        }
+    }
+
+    private func targetChip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .foregroundColor(selected ? .white : .primary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(selected ? Color.accentColor : Color.primary.opacity(0.06),
+                            in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 面板背景：自研编辑面板玻璃（按面板在桌面中的帧裁切采样）
+    @ViewBuilder
+    private var panelGlassBackground: some View {
+        if viewSize != .zero {
+            GeometryReader { geo in
+                let rect = geo.frame(in: .named(DesktopView.rootSpace))
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    SurfaceGlassCropView(
+                        rect: rect,
+                        cornerRadius: 22,
+                        params: store.params(for: .editPanel),
+                        wallpaperImage: wallpaperImage,
+                        dark: dark,
+                        viewSize: viewSize,
+                        live: store.selectedSurface == .editPanel
+                    )
+                }
+            }
+        } else {
+            Rectangle().fill(.ultraThinMaterial)
+        }
+    }
+
     // MARK: 预设一键
 
     private var presetSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("预设（点一下直接套用）").font(.system(size: 13, weight: .semibold))
             HStack(spacing: 8) {
-                presetButton("Jonny", "调定组") { p.wrappedValue = .jonny }
+                presetButton("微调Dock", "bevel14") { p.wrappedValue = .tunedDock }
+                presetButton("微调小组件", "bevel20") { p.wrappedValue = .tunedWidget }
+                presetButton("微调大卡", "bevel26") { p.wrappedValue = .tunedCard }
+            }
+            HStack(spacing: 8) {
+                presetButton("Jonny", "原调定组") { p.wrappedValue = .jonny }
                 presetButton("液态", "折射最强") { p.wrappedValue = .liquid }
                 presetButton("磨砂", "安静模糊") { p.wrappedValue = .frosted }
                 presetButton("纯透", "壁纸全透") { p.wrappedValue = .clear }
@@ -197,11 +300,11 @@ struct WidgetDebugPanel: View {
             }
             .buttonStyle(.plain)
             Button {
-                p.wrappedValue = .jonny
+                p.wrappedValue = defaults
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.counterclockwise").font(.system(size: 11))
-                    Text("全部复位（所有参数恢复 Jonny 调定值）")
+                    Text("全部复位（恢复该目标的微调组）")
                         .font(.system(size: 13, weight: .medium))
                 }
                 .frame(maxWidth: .infinity)
@@ -209,7 +312,7 @@ struct WidgetDebugPanel: View {
                 .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
-            .disabled(p.wrappedValue == .jonny)
+            .disabled(p.wrappedValue == defaults)
             Button {
                 store.applyParamsToAll(p.wrappedValue)
             } label: {
@@ -281,8 +384,8 @@ struct WidgetDebugPanel: View {
                         .font(.system(size: 11)).foregroundColor(.secondary)
                 }
                 slider("填充透明度", "调大玻璃越接近填充纯色；0 是不填充，1 是纯色玻璃。", p.fillOpacity, 0...1, "%.2f", def: defaults.fillOpacity)
-                if case .dock = target {
-                    Text("Dock 尺寸与圆角保持 iOS 规格，只调玻璃参数。")
+                if isSurfaceTarget {
+                    Text("该表面尺寸与圆角保持系统规格，只调玻璃参数。")
                         .font(.system(size: 11)).foregroundColor(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
@@ -372,7 +475,7 @@ struct WidgetDebugPanel: View {
                 Button("粘贴导入") { showImport = true }
                     .buttonStyle(.bordered)
             }
-            Text("导出带标识（模块或 Dock）；导入参数码/JSON 时按标识对号入座，找不到对应目标则应用到当前目标。")
+            Text("导出带标识（模块 / Dock / 文件夹 / 搜索胶囊 / 编辑面板 / 弹窗）；导入参数码/JSON 时按标识对号入座，找不到对应目标则应用到当前目标。")
                 .font(.system(size: 11)).foregroundColor(.secondary)
         }
     }

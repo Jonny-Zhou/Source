@@ -120,16 +120,22 @@ fragment float4 glassFragment(VertexOut in [[stage_in]],
         } else if (m.p4.x < 1.5) {
             float band = max(m.p3.w, 1.0);
             float et = clamp(depth / band, 0.0, 1.0);
-            pull = m.p0.y * pow(1.0 - et, 1.6);
+            // 边缘曲线 p=2（圆弧斜面，Snell 近似；深研 §9.4）
+            pull = m.p0.y * pow(1.0 - et, 2.0);
             float2 nUV = normal * (band / u.resolution) * u.uvScale;
             bentUV = uv - nUV * pull * 2.0;
             dirUV = normalize(-normal + 1e-6);
         }
-        float2 off = dirUV * m.p2.z * pull * 0.02;
         float3 glass;
-        glass.r = wallpaper.sample(samp, bentUV + off, level(m.p0.w)).r;
-        glass.g = wallpaper.sample(samp, bentUV,       level(m.p0.w)).g;
-        glass.b = wallpaper.sample(samp, bentUV - off, level(m.p0.w)).b;
+        if (pull > 0.01) {
+            // 色散三采样只在有折射位移时做（省电；深研 §9.4）
+            float2 off = dirUV * m.p2.z * pull * 0.02;
+            glass.r = wallpaper.sample(samp, bentUV + off, level(m.p0.w)).r;
+            glass.g = wallpaper.sample(samp, bentUV,       level(m.p0.w)).g;
+            glass.b = wallpaper.sample(samp, bentUV - off, level(m.p0.w)).b;
+        } else {
+            glass = wallpaper.sample(samp, bentUV, level(m.p0.w)).rgb;
+        }
 
         // 饱和
         glass = mix(float3(luma(glass)), glass, m.p1.x);
@@ -137,12 +143,11 @@ fragment float4 glassFragment(VertexOut in [[stage_in]],
         // 填充颜色：玻璃本体色（透明度 0 时不生效），镜面/染色/光照在其上叠加
         glass = mix(glass, m.p5.rgb, clamp(m.p5.w, 0.0, 1.0));
 
-        // 环境镜面反射：边缘反射周围环境（bilalgursen MIRROR）
+        // 环境镜面反射：边缘反射周围环境（bilalgursen MIRROR）；
+        // 单 mip 采样替代三采样（省电；深研 §9.4）
         float reach = clamp(m.p3.x * height, 24.0, 96.0);
         float2 nUV = normal * reach / u.resolution * u.uvScale;
-        float3 env = wallpaper.sample(samp, uv + nUV * 0.4, level(2.0)).rgb * 0.25
-                   + wallpaper.sample(samp, uv + nUV * 0.7, level(2.0)).rgb * 0.35
-                   + wallpaper.sample(samp, uv + nUV * 1.0, level(2.0)).rgb * 0.40;
+        float3 env = wallpaper.sample(samp, uv + nUV * 0.7, level(2.5)).rgb;
         float mirrorBand = exp(-depth / (0.58 * minHalf));
         glass = mix(glass, env, clamp(mirrorBand * m.p2.w * 0.22, 0.0, 0.65));
         glass += max(env - base, 0.0) * mirrorBand * m.p2.w * 0.35;
@@ -175,8 +180,10 @@ fragment float4 glassFragment(VertexOut in [[stage_in]],
         float depthNorm = clamp(depth / minHalf, 0.0, 1.0);
         glass += smoothstep(0.72, 0.98, depthNorm) * downW * m.p2.y * float3(1.0, 0.92, 0.86);
 
-        // 边缘光线（方向权重 studio）+ 内侧漫射
-        float studio = rightW * rightW * fall * 0.9 + downW * downW * 0.2 + leftW * leftW * 0.55;
+        // 边缘光线（方向权重 studio：上 1.0 / 下 0.85 /
+        // 左 0.15 / 右 0.15，iOS 上下亮、侧边暗；深研 §9.4）+ 内侧漫射
+        float studio = upW * upW * 1.0 + downW * downW * 0.85
+                     + leftW * leftW * 0.15 + rightW * rightW * fall * 0.15;
         float rimLine = exp(-depth / 1.4);
         float rimGlow = exp(-depth / 4.5) * 0.18;
         glass += (rimLine * studio + rimGlow) * m.p1.z * 0.55;
@@ -185,12 +192,14 @@ fragment float4 glassFragment(VertexOut in [[stage_in]],
         float edgeF = pow(1.0 - t, 2.0);
         glass += m.p3.y * edgeF * (0.4 + 0.6 * studio) * 0.22;
 
-        // 外缘细描边（深色时内侧白线）
+        // 外缘细描边（深色时内侧白线；浅色加 0.5pt 深色发丝线，iOS 27 同款）
         float border = exp(-depth / 0.8);
         if (u.darkMode > 0.5) {
             glass += border * 0.22;
         } else {
             glass *= (1.0 - border * 0.10);
+            float hairline = 1.0 - smoothstep(0.0, 0.5, depth);
+            glass *= (1.0 - hairline * 0.16);
         }
 
         color = glass;

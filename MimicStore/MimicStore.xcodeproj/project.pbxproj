@@ -18,6 +18,7 @@
 		0000000000000000000000F9 /* WidgetMetal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000F8 /* WidgetMetal.swift */; };
 		0000000000000000000000FB /* WidgetOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000FA /* WidgetOverlay.swift */; };
 		0000000000000000000000FD /* WidgetDebugPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000FC /* WidgetDebugPanel.swift */; };
+		0000000000000000000000FF /* HostBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000FE /* HostBridge.swift */; };
 		000000000000000000000200 /* alipay.heic in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000100 /* alipay.heic */; };
 		000000000000000000000201 /* amap.heic in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000101 /* amap.heic */; };
 		000000000000000000000202 /* bilibili.heic in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000102 /* bilibili.heic */; };
@@ -79,6 +80,7 @@
 		0000000000000000000000F8 /* WidgetMetal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetMetal.swift; sourceTree = "<group>"; };
 		0000000000000000000000FA /* WidgetOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetOverlay.swift; sourceTree = "<group>"; };
 		0000000000000000000000FC /* WidgetDebugPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetDebugPanel.swift; sourceTree = "<group>"; };
+		0000000000000000000000FE /* HostBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostBridge.swift; sourceTree = "<group>"; };
 		000000000000000000000100 /* alipay.heic */ = {isa = PBXFileReference; lastKnownFileType = image.heic; path = SeedIcons/alipay.heic; sourceTree = "<group>"; };
 		000000000000000000000101 /* amap.heic */ = {isa = PBXFileReference; lastKnownFileType = image.heic; path = SeedIcons/amap.heic; sourceTree = "<group>"; };
 		000000000000000000000102 /* bilibili.heic */ = {isa = PBXFileReference; lastKnownFileType = image.heic; path = SeedIcons/bilibili.heic; sourceTree = "<group>"; };
@@ -162,6 +164,7 @@
 				0000000000000000000000F8 /* WidgetMetal.swift */,
 				0000000000000000000000FA /* WidgetOverlay.swift */,
 				0000000000000000000000FC /* WidgetDebugPanel.swift */,
+				0000000000000000000000FE /* HostBridge.swift */,
 				000000000000000000000100 /* alipay.heic */,
 				000000000000000000000101 /* amap.heic */,
 				000000000000000000000102 /* bilibili.heic */,
@@ -345,6 +348,7 @@
 				0000000000000000000000F9 /* WidgetMetal.swift in Sources */,
 				0000000000000000000000FB /* WidgetOverlay.swift in Sources */,
 				0000000000000000000000FD /* WidgetDebugPanel.swift in Sources */,
+				0000000000000000000000FF /* HostBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -402,7 +406,7 @@
 				CODE_SIGN_ENTITLEMENTS = MimicStore/MimicStore.entitlements;
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 0.3.38;
+				CURRENT_PROJECT_VERSION = 0.3.39;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -411,7 +415,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.38;
+				MARKETING_VERSION = 0.3.39;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.mimicstore;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -427,7 +431,7 @@
 				CODE_SIGN_ENTITLEMENTS = MimicStore/MimicStore.entitlements;
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 0.3.38;
+				CURRENT_PROJECT_VERSION = 0.3.39;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -436,7 +440,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.38;
+				MARKETING_VERSION = 0.3.39;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.mimicstore;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

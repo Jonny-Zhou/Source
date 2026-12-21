@@ -75,8 +75,53 @@ struct WidgetGlassParams: Codable, Equatable {
 
     // MARK: 预设
 
-    /// Jonny 调定组（默认参数，复位目标；Dock 现行玻璃同组）
+    /// Jonny 调定组（原参数组，保留为预设「Jonny」；0.3.39 起
+    /// 默认改走深研 §9.4 微调表，复位目标按目标面取微调组）
     static var jonny: WidgetGlassParams { WidgetGlassParams() }
+
+    // MARK: 深研 §9.4 微调组（0.3.39 默认）
+    //
+    // 按表面尺寸分档：Dock bevel 14/bend 0.32、小组件
+    // bevel 20/bend 0.25、大卡 bevel 26/bend 0.21；曲线
+    // p=2（着色器）；dispersion 0.05；rim 三档
+    // 0.55/0.50/0.45；frost 0.5–1.2。源：
+    // mimic-glass-params-tuned-20261221.json。
+
+    /// Dock 微调组
+    static var tunedDock: WidgetGlassParams {
+        var p = WidgetGlassParams()
+        p.refractionMode = .edge
+        p.bend = 0.32; p.decay = 24; p.frost = 0.5; p.saturation = 1.12; p.tint = 0
+        p.rim = 0.55; p.innerShadow = 0.22; p.topRefl = 0.25; p.caustic = 0
+        p.dispersion = 0.05; p.mirrorGain = 1.0; p.mirrorReach = 0.55; p.fresnel = 0.25; p.shadow = 0.15
+        p.bevel = 14; p.hiThresh = 0.52; p.loThresh = 0.42; p.halo = 0.9342297911643982
+        p.radiusOverride = false; p.radiusValue = 41
+        return p
+    }
+
+    /// 小组件微调组（新模块默认）
+    static var tunedWidget: WidgetGlassParams {
+        var p = WidgetGlassParams()
+        p.refractionMode = .edge
+        p.bend = 0.25; p.decay = 24; p.frost = 0.8; p.saturation = 1.12; p.tint = 0.04
+        p.rim = 0.50; p.innerShadow = 0.20; p.topRefl = 0.25; p.caustic = 0
+        p.dispersion = 0.05; p.mirrorGain = 0.9; p.mirrorReach = 0.55; p.fresnel = 0.25; p.shadow = 0.15
+        p.bevel = 20; p.hiThresh = 0.52; p.loThresh = 0.42; p.halo = 0.9342297911643982
+        p.radiusOverride = false; p.radiusValue = 24
+        return p
+    }
+
+    /// 大卡微调组（文件夹面板/弹窗/搜索卡默认）
+    static var tunedCard: WidgetGlassParams {
+        var p = WidgetGlassParams()
+        p.refractionMode = .edge
+        p.bend = 0.21; p.decay = 24; p.frost = 1.2; p.saturation = 1.10; p.tint = 0.08
+        p.rim = 0.45; p.innerShadow = 0.18; p.topRefl = 0.22; p.caustic = 0
+        p.dispersion = 0.04; p.mirrorGain = 0.8; p.mirrorReach = 0.55; p.fresnel = 0.22; p.shadow = 0.18
+        p.bevel = 26; p.hiThresh = 0.52; p.loThresh = 0.42; p.halo = 0.9342297911643982
+        p.radiusOverride = false; p.radiusValue = 28
+        return p
+    }
 
     /// 推荐起步：卡片配方（径向弯曲+磨砂+饱和1.2+染色0.4）
     static var card: WidgetGlassParams {
@@ -166,6 +211,9 @@ struct WidgetGlassParams: Codable, Equatable {
 
     /// 与预设完全一致时返回预设名，否则「自定义」
     var presetName: String {
+        if self == .tunedDock { return "微调·Dock" }
+        if self == .tunedWidget { return "微调·小组件" }
+        if self == .tunedCard { return "微调·大卡" }
         if self == .jonny { return "Jonny" }
         if self == .liquid { return "液态" }
         if self == .frosted { return "磨砂" }

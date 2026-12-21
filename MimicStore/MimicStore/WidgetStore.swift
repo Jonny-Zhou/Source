@@ -118,11 +118,55 @@ struct WidgetModule: Identifiable, Codable, Equatable {
     }
 }
 
+/// 可调玻璃的桌面表面（0.3.39：能换的玻璃面全换自研，
+/// 默认深研 §9.4 微调组；Jonny 原组保留为预设）
+enum GlassSurface: String, Codable, CaseIterable {
+    case dock
+    case folder
+    case pill
+    case editPanel
+    case menu
+
+    var title: String {
+        switch self {
+        case .dock: return "Dock"
+        case .folder: return "文件夹"
+        case .pill: return "搜索胶囊"
+        case .editPanel: return "编辑面板"
+        case .menu: return "弹窗"
+        }
+    }
+
+    /// 该表面的微调默认组（复位目标）
+    var tunedDefault: WidgetGlassParams {
+        switch self {
+        case .dock: return .tunedDock
+        case .pill: return .tunedWidget
+        case .folder, .editPanel, .menu: return .tunedCard
+        }
+    }
+
+    /// 参数码标识
+    var exportID: String { rawValue }
+}
+
 struct WidgetPersistedState: Codable {
     var modules: [WidgetModule] = []
-    var params: WidgetGlassParams = .jonny
+    var params: WidgetGlassParams = .tunedWidget
     /// Dock 玻璃参数（尺寸圆角不走参数，走 HomeLayout 实测表）
-    var dockParams: WidgetGlassParams = .jonny
+    var dockParams: WidgetGlassParams = .tunedDock
+    /// 各表面玻璃参数（0.3.39）；旧数据缺键时取微调默认
+    var surfaceParams: [String: WidgetGlassParams] = [:]
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        modules = try c.decodeIfPresent([WidgetModule].self, forKey: .modules) ?? []
+        params = try c.decodeIfPresent(WidgetGlassParams.self, forKey: .params) ?? .tunedWidget
+        dockParams = try c.decodeIfPresent(WidgetGlassParams.self, forKey: .dockParams) ?? .tunedDock
+        surfaceParams = try c.decodeIfPresent([String: WidgetGlassParams].self, forKey: .surfaceParams) ?? [:]
+    }
 }
 
 /// 拖动/拉伸中的实时矩形盒：不走 @Published，渲染器 draw 时直接读，
@@ -234,13 +278,37 @@ enum WidgetSnapEngine {
 @MainActor
 final class WidgetStore: ObservableObject {
     @Published var modules: [WidgetModule] = []
-    /// 全局参数模板（新模块与旧数据回退用）
-    @Published var params: WidgetGlassParams = .jonny
-    /// Dock 玻璃参数（编辑器可调；尺寸圆角不动）
-    @Published var dockParams: WidgetGlassParams = .jonny
+    /// 全局参数模板（新模块与旧数据回退用；0.3.39 默认微调·小组件）
+    @Published var params: WidgetGlassParams = .tunedWidget
+    /// Dock 玻璃参数（编辑器可调；尺寸圆角不动；默认微调·Dock）
+    @Published var dockParams: WidgetGlassParams = .tunedDock
+    /// 各表面玻璃参数（文件夹/搜索胶囊/编辑面板/弹窗）
+    @Published var surfaceParams: [GlassSurface: WidgetGlassParams] = [:]
     @Published var selectedID: UUID? = nil
     /// Dock 是否被选中调参（与模块选中互斥）
     @Published var dockSelected = false
+    /// 被选中调参的表面（与模块/Dock 选中互斥）
+    @Published var selectedSurface: GlassSurface? = nil
+
+    func params(for surface: GlassSurface) -> WidgetGlassParams {
+        if surface == .dock { return dockParams }
+        return surfaceParams[surface] ?? surface.tunedDefault
+    }
+
+    func setParams(_ p: WidgetGlassParams, for surface: GlassSurface) {
+        if surface == .dock {
+            dockParams = p
+        } else {
+            surfaceParams[surface] = p
+        }
+        save()
+    }
+
+    func selectSurface(_ surface: GlassSurface) {
+        selectedSurface = surface
+        selectedID = nil
+        dockSelected = surface == .dock
+    }
     /// 拖动吸附辅助线（页面坐标）：竖线 x 列表 / 横线 y 列表，拖动结束清空
     @Published var snapVerticalGuides: [Double] = []
     @Published var snapHorizontalGuides: [Double] = []
@@ -400,18 +468,37 @@ final class WidgetStore: ObservableObject {
 
     func selectModule(_ id: UUID?) {
         selectedID = id
-        if id != nil { dockSelected = false }
+        if id != nil {
+            dockSelected = false
+            selectedSurface = nil
+        }
     }
 
     func selectDock() {
         dockSelected = true
         selectedID = nil
+        selectedSurface = .dock
     }
 
     func clearSelection() {
         selectedID = nil
         dockSelected = false
+        selectedSurface = nil
         clearSnapGuides()
+    }
+
+    /// 窗口尺寸变化时把模块钳制回窗口内（分屏/小窗适配）
+    func clampToScreen(_ size: CGSize) {
+        var changed = false
+        modules = modules.map { m in
+            var m = m
+            let nx = min(max(0, m.x), max(0, Double(size.width) - m.w))
+            let ny = min(max(0, m.y), max(0, Double(size.height) - m.h))
+            if nx != m.x || ny != m.y { changed = true }
+            m.x = nx; m.y = ny
+            return m
+        }
+        if changed { save() }
     }
 
     // MARK: 持久化
@@ -426,7 +513,11 @@ final class WidgetStore: ObservableObject {
         saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard let self, !Task.isCancelled else { return }
-            let snapshot = WidgetPersistedState(modules: self.modules, params: self.params, dockParams: self.dockParams)
+            var snapshot = WidgetPersistedState()
+            snapshot.modules = self.modules
+            snapshot.params = self.params
+            snapshot.dockParams = self.dockParams
+            snapshot.surfaceParams = Dictionary(uniqueKeysWithValues: self.surfaceParams.map { ($0.key.rawValue, $0.value) })
             if let data = try? JSONEncoder().encode(snapshot) {
                 try? data.write(to: self.stateURL, options: .atomic)
             }
@@ -439,5 +530,19 @@ final class WidgetStore: ObservableObject {
         modules = decoded.modules
         params = decoded.params
         dockParams = decoded.dockParams
+        surfaceParams = Dictionary(uniqueKeysWithValues: decoded.surfaceParams.compactMap { k, v in
+            GlassSurface(rawValue: k).map { ($0, v) }
+        })
+        // 0.3.39 默认迁移：仍是 Jonny 原组的默认位切到微调组
+        // （用户手调过的组不动；Jonny 原组保留为预设可切回）
+        var migrated = false
+        if params == .jonny { params = .tunedWidget; migrated = true }
+        if dockParams == .jonny { dockParams = .tunedDock; migrated = true }
+        modules = modules.map { m in
+            var m = m
+            if m.params == .jonny { m.params = .tunedWidget; migrated = true }
+            return m
+        }
+        if migrated { save() }
     }
 }

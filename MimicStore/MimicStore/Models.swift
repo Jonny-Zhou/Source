@@ -26,6 +26,12 @@ struct TestApp: Identifiable, Equatable {
     var multicolor = false
     /// 包内真实图标文件名（中国区 App Store 图标，SeedIcons/<iconFile>.heic）；nil 走系统仿制/字形渲染。
     var iconFile: String?
+    /// 宿主模式：ZC listApps 的 key（启动走 zcontainer 链接）；nil 为演示目录应用
+    var hostKey: String? = nil
+    /// 宿主模式：应用 bundleId
+    var bundleId: String? = nil
+    /// 宿主模式：安卓应用（图标角标绿点）
+    var isAndroid = false
 }
 
 extension Color {
@@ -81,8 +87,16 @@ enum TestAppCatalog {
         TestApp(id: "appstore", name: "App Store", symbol: "a.square.fill", topHex: 0x3EC6F3, bottomHex: 0x0A5CFF),
     ]
 
-    static func app(_ id: String) -> TestApp? { all.first { $0.id == id } }
-    static func contains(_ id: String) -> Bool { all.contains { $0.id == id } }
+    /// 宿主模式注册表（0.3.39）：ZC 真实应用 + 设置/SideStore。
+    /// 非空时目录以宿主应用为准（演示目录仅独立模式用）。
+    static var hostApps: [TestApp] = []
+
+    static var effectiveAll: [TestApp] { hostApps.isEmpty ? all : hostApps }
+
+    static func app(_ id: String) -> TestApp? {
+        hostApps.first { $0.id == id } ?? all.first { $0.id == id }
+    }
+    static func contains(_ id: String) -> Bool { app(id) != nil }
 
     /// iOS 系统仿制应用（无包内真实图标文件）：重置布局时排在最前面。
     static func isSystemApp(_ app: TestApp) -> Bool { app.iconFile == nil }
@@ -435,6 +449,146 @@ final class DesktopStore: ObservableObject {
         let saved = SavedLayoutV2(dock: dock, pages: pages)
         if let data = try? JSONEncoder().encode(saved) {
             UserDefaults.standard.set(data, forKey: Self.layoutKeyV2)
+        }
+        if hostMode { scheduleHostSync() }
+    }
+
+    // MARK: 宿主模式（0.3.39 真桌面）
+
+    /// 是否已接上 ZC 宿主（真实应用/真实布局/真启动）
+    @Published private(set) var hostMode = false
+    @Published private(set) var hostVersion: String?
+    private var hostSyncTask: Task<Void, Never>?
+
+    /// 采用宿主快照：目录换真实应用，布局按宿主 itemId 还原
+    /// （app:<key> / settings / sidestore / folder:<fid>）。
+    func adoptHostSnapshot(_ snapshot: HostSnapshotInfo) {
+        hostVersion = snapshot.hostVersion
+        var apps: [TestApp] = snapshot.apps.map { host in
+            TestApp(
+                id: "host:\(host.key)",
+                name: host.name,
+                symbol: host.isAndroid ? "a.square.fill" : "app.fill",
+                topHex: 0x5E9BFF, bottomHex: 0x0A5CFF,
+                iconFile: host.bundleId.flatMap { HostBridge.iconFileByBundleId[$0] },
+                hostKey: host.key,
+                bundleId: host.bundleId,
+                isAndroid: host.isAndroid
+            )
+        }
+        apps.append(TestApp(id: "settings", name: "设置", symbol: "gearshape.fill",
+                            topHex: 0xE9E9EE, bottomHex: 0xC7C7CC, glyphHex: 0x636366))
+        apps.append(TestApp(id: "sidestore", name: "SideStore", symbol: "storefront.fill",
+                            topHex: 0x3EC6F3, bottomHex: 0x0A5CFF))
+        TestAppCatalog.hostApps = apps
+        let validKeys = Set(snapshot.apps.map(\.key))
+
+        func item(fromHostID hostID: String) -> DesktopItem? {
+            if hostID == "settings" { return .app("settings") }
+            if hostID == "sidestore" { return .app("sidestore") }
+            if hostID.hasPrefix("app:") {
+                let key = String(hostID.dropFirst(4))
+                guard validKeys.contains(key) else { return nil }
+                return .app("host:\(key)")
+            }
+            if hostID.hasPrefix("folder:") {
+                let fid = String(hostID.dropFirst(7))
+                guard let folder = snapshot.layout.folders[fid] else { return nil }
+                let members = folder.items.compactMap { memberID -> String? in
+                    guard memberID.hasPrefix("app:") else { return nil }
+                    let key = String(memberID.dropFirst(4))
+                    return validKeys.contains(key) ? "host:\(key)" : nil
+                }
+                guard !members.isEmpty else { return nil }
+                return DesktopItem(id: "folder:\(fid)", appID: "",
+                                   folderName: folder.name.isEmpty ? "文件夹" : folder.name,
+                                   folderApps: members)
+            }
+            return nil
+        }
+
+        var seen = Set<String>()
+        func dedup(_ item: DesktopItem?) -> DesktopItem? {
+            guard let item else { return nil }
+            let members = item.memberAppIDs.filter { !seen.contains($0) }
+            guard !members.isEmpty else { return nil }
+            members.forEach { seen.insert($0) }
+            if item.isFolder {
+                var copy = item
+                copy.folderApps = members
+                return copy
+            }
+            return item
+        }
+
+        let newDock = Self.normalizedDock(snapshot.layout.dock.map { dedup(item(fromHostID: $0)) })
+        var newPages: [[DesktopItem?]] = []
+        for hostPage in snapshot.layout.pages {
+            var slots: [DesktopItem?] = []
+            for hostID in hostPage {
+                slots.append(dedup(item(fromHostID: hostID)))
+            }
+            // 宿主页是紧凑列表：逐格填入，溢出顺延下一页
+            var page = Self.emptyPage()
+            var slot = 0
+            for entry in slots {
+                guard let entry else { continue }
+                if slot >= DesktopMetrics.slotsPerPage {
+                    newPages.append(page)
+                    page = Self.emptyPage()
+                    slot = 0
+                }
+                page[slot] = entry
+                slot += 1
+            }
+            newPages.append(page)
+        }
+        if newPages.isEmpty { newPages = [Self.emptyPage()] }
+        // 未被布局引用的真实应用补到空位（不丢应用）
+        for app in apps where !seen.contains(app.id) {
+            if let page = newPages.firstIndex(where: { $0.contains(nil) }),
+               let slot = newPages[page].firstIndex(where: { $0 == nil }) {
+                newPages[page][slot] = .app(app.id)
+            } else {
+                newPages.append(Self.emptyPage())
+                newPages[newPages.count - 1][0] = .app(app.id)
+            }
+            seen.insert(app.id)
+        }
+        dock = newDock
+        pages = newPages
+        hostMode = true
+        MimicDragLog.write("host snapshot adopted apps=\(snapshot.apps.count) pages=\(newPages.count) host=\(snapshot.hostVersion ?? "?")")
+        save()
+    }
+
+    /// Mimic 内整理结果同步回宿主（防抖 1.5s；dock 按协议不变）
+    private func scheduleHostSync() {
+        hostSyncTask?.cancel()
+        hostSyncTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let self, !Task.isCancelled, self.hostMode else { return }
+            var folders: [String: HostFolderInfo] = [:]
+            func hostID(for item: DesktopItem) -> String? {
+                if item.isFolder {
+                    let fid = item.id.hasPrefix("folder:") ? String(item.id.dropFirst(7)) : "mimic-\(item.id)"
+                    let members = (item.folderApps ?? []).compactMap { appID -> String? in
+                        appID.hasPrefix("host:") ? "app:\(String(appID.dropFirst(5)))" : nil
+                    }
+                    guard !members.isEmpty else { return nil }
+                    folders[fid] = HostFolderInfo(name: item.folderName ?? "文件夹", items: members)
+                    return "folder:\(fid)"
+                }
+                if item.appID == "settings" { return "settings" }
+                if item.appID == "sidestore" { return "sidestore" }
+                if item.appID.hasPrefix("host:") { return "app:\(String(item.appID.dropFirst(5)))" }
+                return nil
+            }
+            let hostPages: [[String]] = self.pages.map { page in
+                page.compactMap { $0 }.compactMap(hostID)
+            }.filter { !$0.isEmpty }
+            let ok = await HostBridge.applyLayout(pages: hostPages, folders: folders)
+            MimicDragLog.write("host applyLayout ok=\(ok)")
         }
     }
 

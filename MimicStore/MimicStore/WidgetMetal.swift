@@ -240,20 +240,119 @@ final class WidgetGlassEngine {
         u.darkMode = dark ? 1 : 0
         u.refractionMode = Float(g.refractionMode.rawValue)
         let capped = Array(modules.prefix(32))
-        u.moduleCount = Int32(capped.count)
-        var mods = capped.map { WidgetModuleUniform(params: $0.params, rect: $0.rect, radius: $0.radius) }
-        if mods.isEmpty { mods = [WidgetModuleUniform()] }
         enc.setRenderPipelineState(pipeline)
-        enc.setVertexBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
-        enc.setFragmentBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
-        enc.setFragmentBytes(&mods, length: MemoryLayout<WidgetModuleUniform>.stride * mods.count, index: 1)
         if let tex = wallpaperTexture {
             enc.setFragmentTexture(tex, index: 0)
         }
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        // 按模块裁剪逐个绘制（scissor = 模块矩形 + 投影边距）：
+        // 成本随玻璃面积走，不随模块数 × 全屏走（深研 §9.4）。
+        let scale = view.contentScaleFactor
+        let drawableSize = view.drawableSize
+        if capped.isEmpty {
+            u.moduleCount = 0
+            var empty = [WidgetModuleUniform()]
+            enc.setVertexBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
+            enc.setFragmentBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
+            enc.setFragmentBytes(&empty, length: MemoryLayout<WidgetModuleUniform>.stride, index: 1)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        } else {
+            for module in capped {
+                u.moduleCount = 1
+                var mods = [WidgetModuleUniform(params: module.params, rect: module.rect, radius: module.radius)]
+                enc.setVertexBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
+                enc.setFragmentBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
+                enc.setFragmentBytes(&mods, length: MemoryLayout<WidgetModuleUniform>.stride, index: 1)
+                let margin: CGFloat = 28
+                let sx = max(0, Int((module.rect.minX - margin) * scale))
+                let sy = max(0, Int((module.rect.minY - margin) * scale))
+                let ex = min(Int(drawableSize.width), Int((module.rect.maxX + margin) * scale))
+                let ey = min(Int(drawableSize.height), Int((module.rect.maxY + margin) * scale))
+                if ex > sx, ey > sy {
+                    enc.setScissorRect(MTLScissorRect(x: sx, y: sy, width: ex - sx, height: ey - sy))
+                }
+                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            }
+        }
         enc.endEncoding()
         cmd.present(drawable)
         cmd.commit()
+    }
+
+    // MARK: 静态烘焙（非编辑态：参数/壁纸/尺寸不变时只渲染一次）
+
+    private var bakeCache: [String: UIImage] = [:]
+
+    /// 把一组模块烘焙成一张图（全视图尺寸，透明底，只含玻璃与投影）。
+    /// key 相同直接回缓存，不再走 GPU（省电；深研 §9.4）。
+    func bake(modules: [(rect: CGRect, params: WidgetGlassParams, radius: Double)],
+              size: CGSize, dark: Bool, key: String) -> UIImage? {
+        if let cached = bakeCache[key] { return cached }
+        guard let device, let pipeline, let queue, size.width > 0, size.height > 0 else { return nil }
+        let scale = UIScreen.main.scale
+        let w = Int(size.width * scale), h = Int(size.height * scale)
+        guard w > 0, h > 0 else { return nil }
+        let texDesc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+        texDesc.usage = [.renderTarget, .shaderRead]
+        texDesc.storageMode = .shared
+        guard let target = device.makeTexture(descriptor: texDesc) else { return nil }
+        let rpd = MTLRenderPassDescriptor()
+        rpd.colorAttachments[0].texture = target
+        rpd.colorAttachments[0].loadAction = .clear
+        rpd.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        rpd.colorAttachments[0].storeAction = .store
+        guard let cmd = queue.makeCommandBuffer(),
+              let enc = cmd.makeRenderCommandEncoder(descriptor: rpd) else { return nil }
+        let (uvScale, uvOffset) = fillTransform(viewSize: size)
+        let g = modules.first?.params ?? .tunedWidget
+        var u = WidgetGlassUniforms()
+        u.resolution = SIMD2(Float(size.width), Float(size.height))
+        u.uvScale = SIMD2(Float(uvScale.x), Float(uvScale.y))
+        u.uvOffset = SIMD2(Float(uvOffset.x), Float(uvOffset.y))
+        u.bend = Float(g.bend); u.decay = Float(g.decay); u.frost = Float(g.frost)
+        u.saturation = Float(g.saturation); u.tint = Float(g.tint); u.rim = Float(g.rim)
+        u.innerShadow = Float(g.innerShadow); u.topRefl = Float(g.topRefl); u.caustic = Float(g.caustic)
+        u.dispersion = Float(g.dispersion); u.mirrorGain = Float(g.mirrorGain); u.mirrorReach = Float(g.mirrorReach)
+        u.fresnel = Float(g.fresnel); u.shadow = Float(g.shadow); u.bevel = Float(g.bevel)
+        u.darkMode = dark ? 1 : 0
+        u.refractionMode = Float(g.refractionMode.rawValue)
+        enc.setRenderPipelineState(pipeline)
+        if let tex = wallpaperTexture { enc.setFragmentTexture(tex, index: 0) }
+        // 烘焙只画玻璃本体（投影在烘焙图里以透明底呈现不成立，
+        // 着色器输出 alpha=1 会盖住壁纸）——烘焙图整图即玻璃采样结果，
+        // 显示时按模块圆角裁切，故这里逐模块 scissor 绘制即可。
+        for module in modules.prefix(32) {
+            u.moduleCount = 1
+            var mods = [WidgetModuleUniform(params: module.params, rect: module.rect, radius: module.radius)]
+            enc.setVertexBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
+            enc.setFragmentBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
+            enc.setFragmentBytes(&mods, length: MemoryLayout<WidgetModuleUniform>.stride, index: 1)
+            let margin: CGFloat = 28
+            let sx = max(0, Int((module.rect.minX - margin) * scale))
+            let sy = max(0, Int((module.rect.minY - margin) * scale))
+            let ex = min(w, Int((module.rect.maxX + margin) * scale))
+            let ey = min(h, Int((module.rect.maxY + margin) * scale))
+            if ex > sx, ey > sy {
+                enc.setScissorRect(MTLScissorRect(x: sx, y: sy, width: ex - sx, height: ey - sy))
+            }
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        enc.endEncoding()
+        cmd.commit()
+        cmd.waitUntilCompleted()
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        target.getBytes(&bytes, bytesPerRow: w * 4,
+                        from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
+                               bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: false,
+                               intent: .defaultIntent) else { return nil }
+        let image = UIImage(cgImage: cg, scale: scale, orientation: .up)
+        if bakeCache.count > 24 { bakeCache.removeAll() }
+        bakeCache[key] = image
+        return image
     }
 }
 
@@ -320,6 +419,99 @@ struct WidgetPageMetalView: UIViewRepresentable {
             }
             WidgetGlassEngine.shared.draw(in: view, modules: list, dark: dark)
         }
+    }
+}
+
+// MARK: - 表面玻璃（文件夹/胶囊/编辑面板/弹窗，0.3.39）
+
+/// 任意桌面表面的自研玻璃：rect 为桌面坐标，渲染按 rect
+/// 裁切采样壁纸。编辑调参时实时重绘；非编辑时静态烘焙
+/// （参数/壁纸/尺寸不变只渲染一次）。Metal 不可用回退 nil，
+/// 调用方走模拟玻璃/材质。
+struct SurfaceGlassView: View {
+    let rect: CGRect
+    let cornerRadius: Double
+    let params: WidgetGlassParams
+    let wallpaperImage: UIImage?
+    let dark: Bool
+    let viewSize: CGSize
+    /// true=实时渲染（编辑调参中），false=静态烘焙
+    let live: Bool
+
+    var body: some View {
+        Group {
+            if live {
+                DockLiveMetalView(dockFrame: rect, cornerRadius: cornerRadius,
+                                  params: params, wallpaperImage: wallpaperImage, dark: dark)
+                    .frame(width: viewSize.width, height: viewSize.height)
+                    .mask {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .frame(width: rect.width, height: rect.height)
+                            .position(x: rect.midX, y: rect.midY)
+                    }
+            } else if let baked = bakedImage {
+                Image(uiImage: baked)
+                    .resizable()
+                    .frame(width: viewSize.width, height: viewSize.height)
+                    .mask {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .frame(width: rect.width, height: rect.height)
+                            .position(x: rect.midX, y: rect.midY)
+                    }
+                    .shadow(color: .black.opacity(0.18 * params.shadow / 0.15), radius: 10, y: 3)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var bakedImage: UIImage? {
+        let engine = WidgetGlassEngine.shared
+        engine.syncWallpaper(image: wallpaperImage, dark: dark)
+        guard engine.available else { return nil }
+        let key = "surface|\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))|\(cornerRadius)|\(dark)|\(params.exportJSON().hashValue)|\(Int(viewSize.width))x\(Int(viewSize.height))|\(wallpaperImage.map { ObjectIdentifier($0).hashValue } ?? 0)"
+        return engine.bake(modules: [(rect: rect, params: params, radius: cornerRadius)],
+                           size: viewSize, dark: dark, key: key)
+    }
+}
+
+/// 表面玻璃的局部裁切版：视图尺寸就是 rect 尺寸，内部把
+/// 全屏渲染结果偏移到 rect 对应区域再裁切。给文件夹面板、
+/// 编辑胶囊、菜单卡这类「background 垫在内容下」的玻璃面用。
+struct SurfaceGlassCropView: View {
+    let rect: CGRect
+    let cornerRadius: Double
+    let params: WidgetGlassParams
+    let wallpaperImage: UIImage?
+    let dark: Bool
+    let viewSize: CGSize
+    let live: Bool
+
+    var body: some View {
+        Group {
+            if live {
+                DockLiveMetalView(dockFrame: rect, cornerRadius: cornerRadius,
+                                  params: params, wallpaperImage: wallpaperImage, dark: dark)
+                    .frame(width: viewSize.width, height: viewSize.height)
+                    .offset(x: -rect.minX, y: -rect.minY)
+            } else if let baked = bakedImage {
+                Image(uiImage: baked)
+                    .resizable()
+                    .frame(width: viewSize.width, height: viewSize.height)
+                    .offset(x: -rect.minX, y: -rect.minY)
+            }
+        }
+        .frame(width: max(rect.width, 0), height: max(rect.height, 0), alignment: .topLeading)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .allowsHitTesting(false)
+    }
+
+    private var bakedImage: UIImage? {
+        let engine = WidgetGlassEngine.shared
+        engine.syncWallpaper(image: wallpaperImage, dark: dark)
+        guard engine.available else { return nil }
+        let key = "surface|\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))|\(cornerRadius)|\(dark)|\(params.exportJSON().hashValue)|\(Int(viewSize.width))x\(Int(viewSize.height))|\(wallpaperImage.map { ObjectIdentifier($0).hashValue } ?? 0)"
+        return engine.bake(modules: [(rect: rect, params: params, radius: cornerRadius)],
+                           size: viewSize, dark: dark, key: key)
     }
 }
 

@@ -584,7 +584,9 @@ struct HomeLayout {
         // 不依赖运行时 safeArea.bottom：启动瞬间 insets 可能为零，
         // 0.3.17–0.3.19 曾因此误判 flush 使 Dock 圆角变 0。
         isDockFlush = isPhone && portrait && PhoneLayout.portrait(size).dockInset == 0
-        if isPhone && portrait {
+        // 窗口窄于 360pt（ZC 分屏/小窗）时走公式布局：网格与
+        // Dock 按当前窗口宽度重排，不再套全屏实测表（0.3.39）
+        if isPhone && portrait && size.width >= 360 {
             let layout = PhoneLayout.portrait(size)
             iconSize = layout.iconSize
             pitch = CGSize(width: layout.columnPitch(screenWidth: size.width), height: layout.rowPitch)
@@ -602,20 +604,23 @@ struct HomeLayout {
             editControlsCenterY = max(safeArea.top * 0.53, editCapsuleSize.height / 2 + 4)
             editControlsInset = max(size.width * (39.0 / 402.0), 16)
         } else {
-            let dockHeight = 107.0
+            // 公式布局（横屏/平板/窄窗口）：全部按当前窗口尺寸算
+            let dockHeight = min(107.0, max(72.0, size.width * 0.25))
             let dockBottom = 8.0
             dockFrame = CGRect(x: 8, y: size.height - dockBottom - dockHeight, width: size.width - 16, height: dockHeight)
             dockCornerRadius = 32
-            dockPitch = 98.67
-            pillCenter = CGPoint(x: size.width / 2, y: dockFrame.minY - 30)
-            let top = max(safeArea.top, 20) + 24.8
-            let bottom = pillCenter.y - 15 - 4
-            let left = max(safeArea.leading, 24)
-            let right = size.width - max(safeArea.trailing, 24)
+            let sidePad = min(24.0, max(10.0, size.width * 0.05))
+            let left = max(safeArea.leading, sidePad)
+            let right = size.width - max(safeArea.trailing, sidePad)
             let pitchW = (right - left) / Double(DesktopMetrics.columns)
+            let top = max(safeArea.top, 20) + 24.8
+            pillCenter = CGPoint(x: size.width / 2, y: dockFrame.minY - 30)
+            let bottom = pillCenter.y - 15 - 4
             let pitchH = (bottom - top) / Double(DesktopMetrics.rows)
             pitch = CGSize(width: pitchW, height: pitchH)
-            iconSize = max(min(68, pitchH - 19.3 - 12, pitchW - 16), 20)
+            iconSize = max(min(68, pitchH - 19.3 - 12, pitchW - 14), 20)
+            // Dock 图标间距按窗口宽收紧，4 个图标不溢出
+            dockPitch = min(98.67, max(iconSize + 8, (dockFrame.width - iconSize - 24) / 3))
             firstIconCenter = CGPoint(x: left + pitchW / 2, y: top + (pitchH - iconSize - 19.3) / 2 + iconSize / 2)
             editCapsuleSize = CGSize(width: 59.5, height: 25.5)
             editControlsCenterY = 16 + editCapsuleSize.height / 2
@@ -715,6 +720,12 @@ struct DesktopView: View {
     @StateObject private var widgetStore = WidgetStore()
     @State private var showWidgetDebug = false
     @State private var editingWidgetID: UUID?
+    /// 搜索浮层（0.3.39：搜索胶囊真可用）
+    @State private var showSearch = false
+    @State private var searchText = ""
+    @FocusState private var searchFocused: Bool
+    /// 上次窗口尺寸（尺寸变化重排/重吸附用）
+    @State private var lastWindowSize: CGSize = .zero
     @State private var currentPage: Int? = 0
     /// iOS 16 分页兜底的拖动偏移（iOS 17+ 走 ScrollView 分页）。
     @State private var pageDragX: CGFloat = 0
@@ -861,6 +872,14 @@ struct DesktopView: View {
 
     private var shownPageCount: Int { max(shown.pages.count, widgetStore.maxPage + 1, 1) }
 
+    /// 当前需要实时渲染的玻璃表面：编辑调参选中的表面，
+    /// 或文件夹展开/收起动画中的文件夹表面；其余静态烘焙。
+    private var surfaceLiveSurface: GlassSurface? {
+        if editing, let surface = widgetStore.selectedSurface { return surface }
+        if openedFolderID != nil && !folderSettled { return .folder }
+        return nil
+    }
+
     var body: some View {
         // 根层单个 GeometryReader 并在最外层 ignoresSafeArea：
         // geo.size 即窗口尺寸。安全区取 WindowSafeAreaProbe 上报的
@@ -903,13 +922,21 @@ struct DesktopView: View {
                         .zIndex(28)
                         .transition(.opacity)
                 }
+                if showSearch {
+                    searchOverlay(layout)
+                        .zIndex(27)
+                        .transition(.opacity)
+                }
                 // 玻璃调试浮层（超级编辑器）：模块与 Dock 保持可见，
                 // 滑杆一动着色器实时重绘（0.3.38）。
                 if editing && showWidgetDebug {
                     VStack {
                         Spacer()
                         WidgetDebugPanel(store: widgetStore, isPresented: $showWidgetDebug,
-                                         maxHeight: geo.size.height * 0.78)
+                                         maxHeight: geo.size.height * 0.78,
+                                         wallpaperImage: store.wallpaperImage ?? WallpaperImageProvider.defaultImage,
+                                         viewSize: geo.size,
+                                         dark: colorScheme == .dark)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -928,6 +955,14 @@ struct DesktopView: View {
             // 模拟玻璃壁纸快照注入环境：各玻璃面按自身帧裁切。
             .environment(\.simulatedGlassBackdrop, glassBackdrop)
             .environment(\.dockGlassBackdrop, dockGlassBackdrop)
+            .environment(\.surfaceGlassContext, SurfaceGlassContext(
+                wallpaper: store.wallpaperImage ?? WallpaperImageProvider.defaultImage,
+                viewSize: geo.size,
+                folderParams: widgetStore.params(for: .folder),
+                editPanelParams: widgetStore.params(for: .editPanel),
+                menuParams: widgetStore.params(for: .menu),
+                liveSurface: surfaceLiveSurface
+            ))
             .task(id: GlassBackdropKey(
                 wallpaperID: store.wallpaperImage.map { ObjectIdentifier($0) },
                 width: Int(geo.size.width.rounded()),
@@ -973,13 +1008,40 @@ struct DesktopView: View {
                 // 小组件拖动实时矩形 → Metal 视图同帧重绘
                 widgetStore.onLiveRectChange = { WidgetGlassEngine.shared.redrawAll() }
             }
+            // 窗口尺寸变化（ZC 分屏/小窗/旋转）：布局按新尺寸
+            // 重排，分页重吸附到当前页，小组件钳制回窗口内
+            .onChange(of: geo.size) { newSize in
+                guard newSize != lastWindowSize else { return }
+                let first = lastWindowSize == .zero
+                lastWindowSize = newSize
+                MimicDragLog.write("window size=\(Self.rectText(CGRect(origin: .zero, size: newSize))) first=\(first)")
+                widgetStore.clampToScreen(newSize)
+                if !first, let page = currentPage {
+                    var transaction = Transaction()
+                    transaction.animation = nil
+                    withTransaction(transaction) { currentPage = page }
+                }
+            }
+            // 宿主快照（真桌面）：在 ZC 里时拉真实应用与布局
+            .task {
+                guard HostBridge.inHost else {
+                    MimicDragLog.write("host bridge: standalone (no zeus group)")
+                    return
+                }
+                if let snapshot = await HostBridge.listApps() {
+                    store.adoptHostSnapshot(snapshot)
+                    currentPage = 0
+                } else {
+                    MimicDragLog.write("host bridge: listApps timeout, demo catalog")
+                }
+            }
             .onChange(of: editing) { value in
                 MimicDragLog.write("editing changed=\(value) statusBarHidden=\(value)")
             }
         }
         .ignoresSafeArea()
         .preferredColorScheme(store.appearanceMode.colorScheme)
-        .modifier(StatusBarSchemeModifier(dark: openedApp == nil || colorScheme == .dark))
+        .modifier(StatusBarSchemeModifier(dark: openedApp == nil || colorScheme == .dark, hidden: editing))
         // 状态栏只绑定编辑模式（Jonny 规则）：正常模式显示，
         // 仅编辑模式隐藏——编辑胶囊占状态栏位置，需可点左上
         // 「编辑」与右上「完成」。与 ZC 一致；statusBarHidden
@@ -1037,11 +1099,12 @@ struct DesktopView: View {
 
     private func desktopGroup(_ layout: HomeLayout, layoutOrigin: CGPoint) -> some View {
         Group {
-            wallpaper
+            wallpaperView(size: layout.size)
             pages(layout)
             dock(layout)
             pill(layout, layoutOrigin: layoutOrigin)
         }
+        .frame(width: layout.size.width, height: layout.size.height)
         .scaleEffect(desktopScaleFactor)
         .allowsHitTesting(openedApp == nil)
     }
@@ -1115,7 +1178,7 @@ struct DesktopView: View {
         return SimulatedGlassBackdrop(image: blurred, size: window.bounds.size)
     }
 
-    private var wallpaper: some View {
+    private func wallpaperView(size: CGSize) -> some View {
         Group {
             if let image = store.wallpaperImage {
                 Image(uiImage: image)
@@ -1125,6 +1188,10 @@ struct DesktopView: View {
                 DefaultWallpaperView()
             }
         }
+        // 按当前窗口尺寸裁切铺满（分屏/小窗下壁纸跟随窗口，
+        // 不再按图片固有尺寸溢出拼缝；0.3.39）
+        .frame(width: size.width, height: size.height)
+        .clipped()
         .overlay {
             if colorScheme == .dark {
                 Color.black.opacity(0.22)
@@ -1212,20 +1279,25 @@ struct DesktopView: View {
                     MimicDragLog.write("longpress blank(page) editing=\(editing)")
                     if !editing { enterEditMode() }
                 }
-            // 小组件玻璃层（0.3.38）：壁纸之上、图标之下，
-            // 参数变化即重绘（实时）；Metal 不可用时回退材质。
+            // 小组件玻璃层（0.3.39）：壁纸之上、图标之下。
+            // 编辑时实时渲染；非编辑静态烘焙（参数/壁纸/尺寸
+            // 不变只渲染一次，省电）；Metal 不可用回退材质。
             if WidgetGlassEngine.shared.available {
-                WidgetPageMetalView(
-                    page: page,
-                    modules: widgetStore.modules(onPage: page),
-                    globalParams: widgetStore.params,
-                    wallpaperImage: store.wallpaperImage ?? WallpaperImageProvider.defaultImage,
-                    dark: colorScheme == .dark,
-                    liveRectBox: widgetStore.liveRectBox,
-                    radiusFor: { widgetStore.effectiveRadius($0) }
-                )
-                .frame(width: layout.size.width, height: layout.size.height)
-                .allowsHitTesting(false)
+                if editing {
+                    WidgetPageMetalView(
+                        page: page,
+                        modules: widgetStore.modules(onPage: page),
+                        globalParams: widgetStore.params,
+                        wallpaperImage: store.wallpaperImage ?? WallpaperImageProvider.defaultImage,
+                        dark: colorScheme == .dark,
+                        liveRectBox: widgetStore.liveRectBox,
+                        radiusFor: { widgetStore.effectiveRadius($0) }
+                    )
+                    .frame(width: layout.size.width, height: layout.size.height)
+                    .allowsHitTesting(false)
+                } else {
+                    bakedWidgetPageView(page: page, layout: layout)
+                }
             } else {
                 ForEach(widgetStore.modules(onPage: page)) { m in
                     RoundedRectangle(cornerRadius: widgetStore.effectiveRadius(m), style: .continuous)
@@ -1265,6 +1337,58 @@ struct DesktopView: View {
         }
     }
 
+    /// 非编辑态小组件玻璃：整页模块一次烘焙成图，按模块
+    /// 圆角并集裁切显示（深研 §9.4 静态烘焙省电）。
+    @ViewBuilder
+    private func bakedWidgetPageView(page: Int, layout: HomeLayout) -> some View {
+        let modules = widgetStore.modules(onPage: page)
+        if modules.isEmpty {
+            Color.clear
+        } else if let baked = bakedWidgetPageImage(page: page, modules: modules, layout: layout) {
+            Image(uiImage: baked)
+                .resizable()
+                .frame(width: layout.size.width, height: layout.size.height)
+                .mask {
+                    ZStack {
+                        ForEach(modules) { m in
+                            RoundedRectangle(cornerRadius: widgetStore.effectiveRadius(m), style: .continuous)
+                                .frame(width: m.w, height: m.h)
+                                .position(x: m.x + m.w / 2, y: m.y + m.h / 2)
+                        }
+                    }
+                }
+                .shadow(color: .black.opacity(0.16), radius: 10, y: 3)
+                .allowsHitTesting(false)
+        } else {
+            WidgetPageMetalView(
+                page: page,
+                modules: modules,
+                globalParams: widgetStore.params,
+                wallpaperImage: store.wallpaperImage ?? WallpaperImageProvider.defaultImage,
+                dark: colorScheme == .dark,
+                liveRectBox: widgetStore.liveRectBox,
+                radiusFor: { widgetStore.effectiveRadius($0) }
+            )
+            .frame(width: layout.size.width, height: layout.size.height)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func bakedWidgetPageImage(page: Int, modules: [WidgetModule], layout: HomeLayout) -> UIImage? {
+        let engine = WidgetGlassEngine.shared
+        let wallpaper = store.wallpaperImage ?? WallpaperImageProvider.defaultImage
+        engine.syncWallpaper(image: wallpaper, dark: colorScheme == .dark)
+        guard engine.available else { return nil }
+        let list = modules.map { m in
+            (rect: m.rect, params: widgetStore.effectiveParams(for: m), radius: widgetStore.effectiveRadius(m))
+        }
+        let moduleKey = modules.map { m in
+            "\(m.id.uuidString)|\(Int(m.x)),\(Int(m.y)),\(Int(m.w)),\(Int(m.h))|\(widgetStore.effectiveParams(for: m).exportJSON().hashValue)|\(widgetStore.effectiveRadius(m))"
+        }.joined(separator: ";")
+        let key = "page|\(page)|\(colorScheme == .dark)|\(Int(layout.size.width))x\(Int(layout.size.height))|\(wallpaper.map { ObjectIdentifier($0).hashValue } ?? 0)|\(moduleKey)"
+        return engine.bake(modules: list, size: layout.size, dark: colorScheme == .dark, key: key)
+    }
+
     /// 页面上所有条目（空格跳过）。
     private func anchorItems(_ slots: [DesktopItem?]) -> [(slot: Int, item: DesktopItem)] {
         slots.enumerated().compactMap { index, item in
@@ -1283,23 +1407,19 @@ struct DesktopView: View {
     private func dock(_ layout: HomeLayout) -> some View {
         let items = shown.dock.compactMap { $0 }
         return ZStack {
-            // Dock 玻璃（0.3.38）：实时 Metal 渲染（参数可调，
-            // 尺寸圆角走实测表不动）；Metal 不可用回退静态帧。
+            // Dock 玻璃（0.3.39）：自研玻璃，尺寸圆角走实测表
+            // 不动；编辑调参时实时渲染，非编辑静态烘焙省电。
             if WidgetGlassEngine.shared.available {
-                DockLiveMetalView(
-                    dockFrame: layout.dockFrame,
+                SurfaceGlassView(
+                    rect: layout.dockFrame,
                     cornerRadius: layout.dockCornerRadius,
                     params: widgetStore.dockParams,
                     wallpaperImage: store.wallpaperImage ?? WallpaperImageProvider.defaultImage,
-                    dark: colorScheme == .dark
+                    dark: colorScheme == .dark,
+                    viewSize: layout.size,
+                    live: editing && (widgetStore.dockSelected || widgetStore.selectedSurface == .dock)
                 )
                 .frame(width: layout.size.width, height: layout.size.height)
-                .mask {
-                    RoundedRectangle(cornerRadius: layout.dockCornerRadius, style: .continuous)
-                        .frame(width: layout.dockFrame.width, height: layout.dockFrame.height)
-                        .position(x: layout.dockFrame.midX, y: layout.dockFrame.midY)
-                }
-                .shadow(color: .black.opacity(0.20), radius: 12, y: 4)
                 .allowsHitTesting(false)
             } else {
                 RoundedRectangle(cornerRadius: layout.dockCornerRadius, style: .continuous)
@@ -1350,43 +1470,85 @@ struct DesktopView: View {
 
     // MARK: 胶囊（第一页「搜索」，其余页页点，与 iOS 26 一致）
 
+    /// 搜索胶囊/页点胶囊的桌面坐标矩形（表面玻璃采样用）
+    private func pillRect(_ layout: HomeLayout) -> CGRect {
+        let showSearch = (currentPage ?? 0) == 0 && !editing && openedApp == nil
+        let w: Double = showSearch
+            ? 86
+            : Double(shownPageCount) * 6.33 + Double(max(shownPageCount - 1, 0)) * 7.67 + 42
+        return CGRect(x: layout.pillCenter.x - w / 2, y: layout.pillCenter.y - 15, width: w, height: 30)
+    }
+
     private func pill(_ layout: HomeLayout, layoutOrigin: CGPoint) -> some View {
         let showSearch = (currentPage ?? 0) == 0 && !editing && openedApp == nil
-        return Group {
-            if showSearch {
-                Button {
-                    if let settings = TestAppCatalog.app("settings") {
-                        openApp(settings, frame: pillFrame(layout, layoutOrigin: layoutOrigin))
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("搜索")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(height: 30)
-                    .padding(.horizontal, 14)
-                    .modifier(DockGlass(cornerRadius: 15, capsule: true))
-                }
-                .buttonStyle(.plain)
+        let rect = pillRect(layout)
+        return ZStack {
+            // 表面玻璃（0.3.39）：自研玻璃，编辑器可调；
+            // Metal 不可用回退模拟玻璃
+            if WidgetGlassEngine.shared.available {
+                SurfaceGlassView(rect: rect, cornerRadius: 15,
+                                 params: widgetStore.params(for: .pill),
+                                 wallpaperImage: store.wallpaperImage ?? WallpaperImageProvider.defaultImage,
+                                 dark: colorScheme == .dark,
+                                 viewSize: layout.size,
+                                 live: editing && widgetStore.selectedSurface == .pill)
+                    .frame(width: layout.size.width, height: layout.size.height)
             } else {
-                HStack(spacing: 7.67) {
-                    ForEach(0..<shownPageCount, id: \.self) { page in
-                        Circle()
-                            .fill(page == (currentPage ?? 0) ? Color.white : Color.white.opacity(0.45))
-                            .frame(width: 6.33, height: 6.33)
+                Capsule()
+                    .fill(.clear)
+                    .frame(width: rect.width, height: rect.height)
+                    .modifier(DockGlass(cornerRadius: 15, capsule: true))
+                    .position(x: rect.midX, y: rect.midY)
+            }
+            Group {
+                if showSearch {
+                    Button {
+                        searchText = ""
+                        withAnimation(.easeOut(duration: 0.22)) { showSearch = true }
+                        searchFocused = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("搜索")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: rect.width, height: 30)
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    HStack(spacing: 7.67) {
+                        ForEach(0..<shownPageCount, id: \.self) { page in
+                            Circle()
+                                .fill(page == (currentPage ?? 0) ? Color.white : Color.white.opacity(0.45))
+                                .frame(width: 6.33, height: 6.33)
+                        }
+                    }
+                    .frame(width: rect.width, height: 30)
+                    .contentShape(Capsule())
+                    .onTapGesture {
+                        // 编辑模式点页点胶囊：选中该表面调玻璃
+                        if editing {
+                            widgetStore.selectSurface(.pill)
+                            showWidgetDebug = true
+                        }
                     }
                 }
-                .frame(height: 30)
-                .padding(.horizontal, 21)
-                .modifier(DockGlass(cornerRadius: 15, capsule: true))
+            }
+            .position(x: rect.midX, y: rect.midY)
+            if editing && widgetStore.selectedSurface == .pill {
+                Capsule()
+                    .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                    .frame(width: rect.width, height: rect.height)
+                    .position(x: rect.midX, y: rect.midY)
+                    .allowsHitTesting(false)
             }
         }
+        .frame(width: layout.size.width, height: layout.size.height)
         .animation(.easeInOut(duration: 0.25), value: currentPage)
         .animation(.easeInOut(duration: 0.25), value: showSearch)
-        .position(layout.pillCenter)
     }
 
     /// 搜索胶囊在 rootSpace 中的帧（缩放动画起点，须与图标帧同系）。
@@ -1396,6 +1558,134 @@ struct DesktopView: View {
             y: layoutOrigin.y + layout.pillCenter.y - 15,
             width: 80, height: 30
         )
+    }
+
+    // MARK: 搜索（0.3.39：搜索胶囊真可用）
+
+    private var searchResults: [TestApp] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let all = TestAppCatalog.effectiveAll
+        guard !q.isEmpty else { return all }
+        return all.filter { app in
+            app.name.localizedCaseInsensitiveContains(q)
+                || app.id.localizedCaseInsensitiveContains(q)
+                || (app.bundleId?.localizedCaseInsensitiveContains(q) ?? false)
+        }
+    }
+
+    private func closeSearch() {
+        searchFocused = false
+        withAnimation(.easeOut(duration: 0.18)) { showSearch = false }
+    }
+
+    private func searchOverlay(_ layout: HomeLayout) -> some View {
+        let cardWidth = min(520, max(240, layout.size.width - 32))
+        let cardHeight = min(max(340, layout.size.height - 190), 620)
+        let cardRect = CGRect(
+            x: (layout.size.width - cardWidth) / 2,
+            y: 64,
+            width: cardWidth,
+            height: cardHeight
+        )
+        let columns = max(3, min(4, Int(cardWidth / 78)))
+        let grid = Array(repeating: GridItem(.flexible(), spacing: 12), count: columns)
+        return ZStack {
+            Color.black.opacity(colorScheme == .dark ? 0.34 : 0.22)
+                .ignoresSafeArea()
+                .onTapGesture { closeSearch() }
+            if WidgetGlassEngine.shared.available {
+                SurfaceGlassView(
+                    rect: cardRect,
+                    cornerRadius: 28,
+                    params: widgetStore.params(for: .menu),
+                    wallpaperImage: store.wallpaperImage ?? WallpaperImageProvider.defaultImage,
+                    dark: colorScheme == .dark,
+                    viewSize: layout.size,
+                    live: false
+                )
+                .frame(width: layout.size.width, height: layout.size.height)
+            } else {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .frame(width: cardRect.width, height: cardRect.height)
+                    .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+                    .position(x: cardRect.midX, y: cardRect.midY)
+            }
+            VStack(spacing: 14) {
+                HStack(spacing: 10) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        TextField("搜索应用", text: $searchText)
+                            .font(.system(size: 16))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($searchFocused)
+                            .submitLabel(.search)
+                        if !searchText.isEmpty {
+                            Button {
+                                searchText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("清空搜索")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 42)
+                    .background(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), in: Capsule())
+                    Button("取消") { closeSearch() }
+                        .font(.system(size: 15, weight: .semibold))
+                        .buttonStyle(.plain)
+                }
+                if searchResults.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 28, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Text("没有找到应用")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        LazyVGrid(columns: grid, spacing: 18) {
+                            ForEach(searchResults) { app in
+                                Button {
+                                    let target = app
+                                    closeSearch()
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                                        openApp(target, frame: nil)
+                                    }
+                                } label: {
+                                    VStack(spacing: 6) {
+                                        TestAppIcon(app: app, size: min(58, layout.iconSize), live: true)
+                                        Text(app.name)
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+            .padding(16)
+            .frame(width: cardRect.width, height: cardRect.height)
+            .position(x: cardRect.midX, y: cardRect.midY)
+        }
+        .frame(width: layout.size.width, height: layout.size.height)
+        .onAppear { searchFocused = true }
     }
 
     // MARK: 条目格（网格 / Dock）
@@ -2602,6 +2892,13 @@ struct DesktopView: View {
 
     private func openApp(_ app: TestApp, frame: CGRect?) {
         guard openedApp == nil else { return }
+        // 真启动（0.3.39）：宿主模式走 zcontainer 链接启动
+        // ZC 内的真实应用（含安卓）；独立模式走 URL scheme
+        // 启动设备上的真实应用。都不可用时回退演示缩放窗口。
+        if HostBridge.launch(app: app) {
+            MimicDragLog.write("real launch app=\(app.id)")
+            return
+        }
         closeWork?.cancel(); closeWork = nil
         zoomSettleLogWork?.cancel(); zoomSettleLogWork = nil
         zoomSettleSnapWork?.cancel(); zoomSettleSnapWork = nil
@@ -3305,6 +3602,11 @@ struct DesktopView: View {
             if let page = folderPage, page >= count { folderPage = count - 1 }
         }
         .frame(width: metrics.panel.width, height: metrics.panel.height)
+        // 编辑模式点文件夹面板：选中文件夹表面调玻璃
+        // （调试面板打开时目标随之切换到文件夹）
+        .simultaneousGesture(TapGesture().onEnded {
+            if editing { widgetStore.selectSurface(.folder) }
+        })
         .overlay(alignment: .bottom) {
             if folderPageCount > 1 {
                 HStack(spacing: EditDesign.folderPageDotSpacing) {
@@ -3839,7 +4141,68 @@ struct FolderGlassBackground: View {
     var backdrop: SimulatedGlassBackdrop? = nil
 
     var body: some View {
-        SimulatedGlassBackground(cornerRadius: cornerRadius, style: .clear, backdropOverride: backdrop)
+        SurfaceGlassLocalBackground(
+            surface: .folder,
+            cornerRadius: cornerRadius,
+            fallbackStyle: .clear,
+            backdropOverride: backdrop
+        )
+    }
+}
+
+/// 以 background 形式垫在内容下的自研表面玻璃（0.3.39）：
+/// 按自身在 rootSpace 中的帧裁切采样；Metal 不可用或
+/// 上下文未就绪时回退模拟玻璃。
+struct SurfaceGlassLocalBackground: View {
+    let surface: GlassSurface
+    var cornerRadius: CGFloat
+    var capsule = false
+    var backdropImage: UIImage? = nil
+    var fallbackStyle: SimulatedGlassStyle = .clear
+    var backdropOverride: SimulatedGlassBackdrop? = nil
+
+    @Environment(\.surfaceGlassContext) private var context
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var params: WidgetGlassParams {
+        switch surface {
+        case .folder: return context.folderParams
+        case .editPanel: return context.editPanelParams
+        case .menu: return context.menuParams
+        case .dock, .pill: return context.menuParams
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let rect = geo.frame(in: .named(DesktopView.rootSpace))
+            let radius = capsule ? min(geo.size.width, geo.size.height) / 2 : cornerRadius
+            let wallpaper = backdropImage ?? context.wallpaper
+            let engine = WidgetGlassEngine.shared
+            engine.syncWallpaper(image: wallpaper, dark: colorScheme == .dark)
+            Group {
+                if context.viewSize != .zero && engine.available {
+                    SurfaceGlassCropView(
+                        rect: rect,
+                        cornerRadius: radius,
+                        params: params,
+                        wallpaperImage: wallpaper,
+                        dark: colorScheme == .dark,
+                        viewSize: context.viewSize,
+                        live: context.liveSurface == surface
+                    )
+                } else {
+                    SimulatedGlassBackground(
+                        cornerRadius: cornerRadius,
+                        capsule: capsule,
+                        style: fallbackStyle,
+                        backdropOverride: backdropOverride
+                    )
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -3857,10 +4220,32 @@ private struct SimulatedGlassBackdropKey: EnvironmentKey {
     static let defaultValue: SimulatedGlassBackdrop? = nil
 }
 
+/// 自研表面玻璃的共享上下文（0.3.39）：文件夹/编辑胶囊/
+/// 菜单卡等以 background 垫底的玻璃面按自身 rootSpace 帧
+/// 裁切采样。liveSurface 非 nil 时该表面实时渲染（编辑
+/// 调参中或文件夹展开动画中），其余表面静态烘焙省电。
+struct SurfaceGlassContext {
+    var wallpaper: UIImage? = nil
+    var viewSize: CGSize = .zero
+    var folderParams: WidgetGlassParams = .tunedCard
+    var editPanelParams: WidgetGlassParams = .tunedCard
+    var menuParams: WidgetGlassParams = .tunedCard
+    var liveSurface: GlassSurface? = nil
+}
+
+private struct SurfaceGlassContextKey: EnvironmentKey {
+    static let defaultValue = SurfaceGlassContext()
+}
+
 extension EnvironmentValues {
     var simulatedGlassBackdrop: SimulatedGlassBackdrop? {
         get { self[SimulatedGlassBackdropKey.self] }
         set { self[SimulatedGlassBackdropKey.self] = newValue }
+    }
+
+    var surfaceGlassContext: SurfaceGlassContext {
+        get { self[SurfaceGlassContextKey.self] }
+        set { self[SurfaceGlassContextKey.self] = newValue }
     }
 }
 
@@ -4163,7 +4548,15 @@ struct ContextMenuGlass: ViewModifier {
 
     func body(content: Content) -> some View {
         return content
-            .background { SimulatedGlassBackground(cornerRadius: 24, style: .regular, backdropOverride: backdrop) }
+            .background {
+                SurfaceGlassLocalBackground(
+                    surface: .menu,
+                    cornerRadius: 24,
+                    backdropImage: backdrop?.image,
+                    fallbackStyle: .regular,
+                    backdropOverride: backdrop
+                )
+            }
             .shadow(color: .black.opacity(0.28), radius: 24, y: 10)
     }
 }
@@ -4182,10 +4575,15 @@ struct ContextMenuRowButtonStyle: ButtonStyle {
 
 struct EditCapsuleGlass: ViewModifier {
     func body(content: Content) -> some View {
-        // 模拟清透玻璃（壁纸快照裁切）；按压高亮由 EditCapsule
-        // 的 hoverEffect 提供，不再需要 glassEffect 的 interactive。
+        // 自研编辑面板玻璃（0.3.39，编辑器可调）；按压高亮由
+        // EditCapsule 的 hoverEffect 提供。
         content.background {
-            SimulatedGlassBackground(cornerRadius: 0, capsule: true, style: .clear)
+            SurfaceGlassLocalBackground(
+                surface: .editPanel,
+                cornerRadius: 0,
+                capsule: true,
+                fallbackStyle: .clear
+            )
         }
     }
 }
@@ -4201,36 +4599,47 @@ struct EditCapsuleGlass: ViewModifier {
 
 struct StatusBarSchemeModifier: ViewModifier {
     let dark: Bool
+    var hidden = false
     func body(content: Content) -> some View {
-        content.background(StatusBarStyleHost(dark: dark))
+        content.background(StatusBarStyleHost(dark: dark, hidden: hidden))
     }
 }
 
 private struct StatusBarStyleHost: UIViewControllerRepresentable {
     let dark: Bool
+    let hidden: Bool
 
     func makeUIViewController(context: Context) -> StatusBarStyleViewController {
         let controller = StatusBarStyleViewController()
         controller.dark = dark
+        controller.hidden = hidden
         return controller
     }
 
     func updateUIViewController(_ controller: StatusBarStyleViewController, context: Context) {
-        guard controller.dark != dark else { return }
+        guard controller.dark != dark || controller.hidden != hidden else { return }
         controller.dark = dark
+        controller.hidden = hidden
         controller.setNeedsStatusBarAppearanceUpdate()
         // 根控制器一并重查，保证宿主转发链立即刷新。
         controller.view.window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
-        MimicDragLog.write("statusbar dark=\(dark)")
+        MimicDragLog.write("statusbar dark=\(dark) hidden=\(hidden)")
     }
 }
 
 private final class StatusBarStyleViewController: UIViewController {
     var dark = false
+    var hidden = false
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         dark ? .lightContent : .default
     }
+
+    /// 编辑模式隐藏状态栏（UIKit 层，与 SwiftUI statusBarHidden 双保险；
+    /// ZC 客体窗口里 SwiftUI 层可能被宿主转发链吞掉）
+    override var prefersStatusBarHidden: Bool { hidden }
+
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
 }
 
 /// 小组件编辑 sheet 的标识盒（0.3.38）
