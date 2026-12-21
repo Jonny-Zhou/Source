@@ -81,8 +81,8 @@ struct GlassParams: Codable, Equatable {
 
     // MARK: 预设（液态/磨砂/纯透/控件）
 
-    /// 推荐起步：卡片配方（径向弯曲+磨砂+饱和1.2+染色0.4），默认值即此档
-    static var recommended: GlassParams { card }
+    /// 推荐起步：iOS 27 小组件档（真机实测模型），复位与滑杆默认值即此档
+    static var recommended: GlassParams { ios27Widget }
 
     static var card: GlassParams {
         var p = GlassParams()
