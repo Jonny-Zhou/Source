@@ -26,27 +26,34 @@ struct WidgetView: View {
 
 struct ClockWidget: View {
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let d = ctx.date
-            let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "HH:mm"
-            let f2 = DateFormatter(); f2.locale = Locale(identifier: "zh_CN"); f2.dateFormat = "M月d日 EEEE"
+        TimelineView(.periodic(from: Date(), by: 1)) { ctx in
             VStack(spacing: 4) {
-                Text(f.string(from: d)).font(.system(size: 34, weight: .semibold, design: .rounded))
-                Text(f2.string(from: d)).font(.footnote).foregroundStyle(.secondary)
+                Text(Self.timeText(ctx.date)).font(.system(size: 34, weight: .semibold, design: .rounded))
+                Text(Self.dateText(ctx.date)).font(.footnote).foregroundStyle(.secondary)
             }
         }
+    }
+    static func timeText(_ d: Date) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "HH:mm"
+        return f.string(from: d)
+    }
+    static func dateText(_ d: Date) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日 EEEE"
+        return f.string(from: d)
     }
 }
 
 struct CalendarWidget: View {
     var body: some View {
-        let d = Date()
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "EEEE"
         VStack(spacing: 2) {
-            Text(f.string(from: d)).font(.subheadline.weight(.semibold)).foregroundStyle(.red)
-            Text("\(Calendar.current.component(.day, from: d))").font(.system(size: 40, weight: .light))
+            Text(Self.weekdayText()).font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+            Text("\(Calendar.current.component(.day, from: Date()))").font(.system(size: 40, weight: .light))
             Text("今天没有日程").font(.caption).foregroundStyle(.secondary)
         }
+    }
+    static func weekdayText() -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "EEEE"
+        return f.string(from: Date())
     }
 }
 
