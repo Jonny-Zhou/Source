@@ -2760,6 +2760,19 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.4",
+          "buildVersion": "5",
+          "date": "2026-12-21T07:22:46Z",
+          "localizedDescription": "更新版本：1.0.4\n更新时间：2026-12-21 15:21\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：调试面板每个参数加复位键，点一下只把该项恢复推荐起步值；新增全部复位。\n更新：新模块不再预置文字；编辑里可添加文字，已有文字可改内容、字号、颜色，也可删除。\n更新：模块可填充颜色，系统取色器选色，填充透明度滑杆调浓淡。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
+          "size": 5972841,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.0.3",
           "buildVersion": "4",
           "date": "2026-12-21T07:16:39Z",
@@ -2818,11 +2831,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.0.3",
-      "versionDate": "2026-12-21T07:16:39Z",
-      "versionDescription": "更新版本：1.0.3\n更新时间：2026-12-21 15:15\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：复制模块（同尺寸同内容同参数快照，方便对比调参）；每模块独立玻璃参数，点哪个模块调试面板就调哪一个（标题显示当前模块，选中时有参数标签）；一键复制参数码（短码+JSON，带模块标识）与应用到全部模块；拖动吸附对齐线（其它模块/屏幕中心）；图标大小可调；内容位置九宫格；图标/文字长按自由拖动摆放；清空全部模块（二次确认）。",
+      "version": "1.0.4",
+      "versionDate": "2026-12-21T07:22:46Z",
+      "versionDescription": "更新版本：1.0.4\n更新时间：2026-12-21 15:21\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：调试面板每个参数加复位键，点一下只把该项恢复推荐起步值；新增全部复位。\n更新：新模块不再预置文字；编辑里可添加文字，已有文字可改内容、字号、颜色，也可删除。\n更新：模块可填充颜色，系统取色器选色，填充透明度滑杆调浓淡。",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
-      "size": 5941323,
+      "size": 5972841,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/glasslab-icon.png"
     },
     {
