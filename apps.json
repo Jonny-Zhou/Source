@@ -2905,58 +2905,6 @@
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png"
     },
     {
-      "name": "DeskTidy",
-      "bundleIdentifier": "com.jonny.desktidy",
-      "developerName": "Jonny",
-      "subtitle": "桌面整理",
-      "localizedDescription": "zContainer 桌面整理工具：四种分组（经典/混排/按类型建文件夹/安卓打包）× 四种排序（名称/安装时间/启动次数/最近启动），可只排安卓；Dock 与已有文件夹不动。需 ZC 2.0.0.51。",
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/desktidy-icon-v2.png",
-      "tintColor": "#2f7bff",
-      "appPermissions": {
-        "entitlements": [
-          "com.apple.security.application-groups"
-        ],
-        "privacy": {}
-      },
-      "versions": [
-        {
-          "version": "1.1.1",
-          "buildVersion": "3",
-          "date": "2026-12-21T10:36:43Z",
-          "localizedDescription": "更新版本：1.1.1\n更新时间：2026-12-21 18:25\n文件大小：0.1 MB（较上版 +0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/DeskTidy.ipa",
-          "size": 134083,
-          "minOSVersion": "16.0",
-          "appPermissions": {
-            "entitlements": [
-              "com.apple.security.application-groups"
-            ],
-            "privacy": {}
-          }
-        },
-        {
-          "version": "1.1.0",
-          "buildVersion": "2",
-          "date": "2026-12-21T01:41:00+08:00",
-          "localizedDescription": "更新版本：1.1.0\n更新时间：2026-12-21 01:41\n文件大小：0.1 MB（较上版 +0.1 MB）\n更新：\n- 桌面整理四项：按类型自动建文件夹、排序组合（默认 iOS 靠前安卓靠后）、只排安卓、安卓打包进「Android」文件夹\n- 整理规则全在 DeskTidy 侧，后续玩法更新不用等 ZC 发版；需 ZC 2.0.0.51 的桌面接口\n",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/DeskTidy.ipa",
-          "size": 134268,
-          "minOSVersion": "17.0",
-          "appPermissions": {
-            "entitlements": [
-              "com.apple.security.application-groups"
-            ],
-            "privacy": {}
-          }
-        }
-      ],
-      "version": "1.1.1",
-      "size": 134083,
-      "versionDate": "2026-12-21T10:36:43Z",
-      "versionDescription": "更新版本：1.1.1\n更新时间：2026-12-21 18:25\n文件大小：0.1 MB（较上版 +0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/DeskTidy.ipa"
-    },
-    {
       "bundleIdentifier": "com.jonny.glasslab",
       "developerName": "Jonny",
       "localizedDescription": "液态玻璃仿制测试软件：壁纸背景（图片/视频）上摆放可拖拽拉伸的玻璃小模块，模块内可加图标与文字；调试面板全部玻璃参数可调，参数可导出。",
