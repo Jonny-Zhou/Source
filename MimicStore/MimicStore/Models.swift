@@ -87,8 +87,9 @@ enum TestAppCatalog {
         TestApp(id: "appstore", name: "App Store", symbol: "a.square.fill", topHex: 0x3EC6F3, bottomHex: 0x0A5CFF),
     ]
 
-    /// 宿主模式注册表（0.3.39）：ZC 真实应用 + 设置/SideStore。
-    /// 非空时目录以宿主应用为准（演示目录仅独立模式用）。
+    /// 宿主模式注册表（0.3.39 引入，0.3.40 停用）：ZC 真实应用
+    /// + 设置/SideStore。独立桌面下恒空，目录以自有目录为准；
+    /// 0.3.39 存下的 host: 条目在加载消毒时丢弃并由目录补位。
     static var hostApps: [TestApp] = []
 
     static var effectiveAll: [TestApp] { hostApps.isEmpty ? all : hostApps }
@@ -453,7 +454,9 @@ final class DesktopStore: ObservableObject {
         if hostMode { scheduleHostSync() }
     }
 
-    // MARK: 宿主模式（0.3.39 真桌面）
+    // MARK: 宿主模式（0.3.39 真桌面，0.3.40 停用：独立桌面，
+    // 布局只存自有持久化，启动走 URL scheme；以下代码保留
+    // 但不再被调用，hostMode 恒 false）
 
     /// 是否已接上 ZC 宿主（真实应用/真实布局/真启动）
     @Published private(set) var hostMode = false

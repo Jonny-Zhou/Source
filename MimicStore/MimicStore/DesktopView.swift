@@ -1022,18 +1022,10 @@ struct DesktopView: View {
                     withTransaction(transaction) { currentPage = page }
                 }
             }
-            // 宿主快照（真桌面）：在 ZC 里时拉真实应用与布局
+            // 独立桌面（0.3.40）：不拉宿主快照，布局走自有持久化；
+            // 在 ZC 里运行时同样独立（启动走 URL scheme）
             .task {
-                guard HostBridge.inHost else {
-                    MimicDragLog.write("host bridge: standalone (no zeus group)")
-                    return
-                }
-                if let snapshot = await HostBridge.listApps() {
-                    store.adoptHostSnapshot(snapshot)
-                    currentPage = 0
-                } else {
-                    MimicDragLog.write("host bridge: listApps timeout, demo catalog")
-                }
+                MimicDragLog.write("standalone desktop: host bridge disabled=\(!HostBridge.enabled)")
             }
             .onChange(of: editing) { value in
                 MimicDragLog.write("editing changed=\(value) statusBarHidden=\(value)")
@@ -2892,9 +2884,9 @@ struct DesktopView: View {
 
     private func openApp(_ app: TestApp, frame: CGRect?) {
         guard openedApp == nil else { return }
-        // 真启动（0.3.39）：宿主模式走 zcontainer 链接启动
-        // ZC 内的真实应用（含安卓）；独立模式走 URL scheme
-        // 启动设备上的真实应用。都不可用时回退演示缩放窗口。
+        // 真启动（0.3.40 独立桌面）：走 URL scheme 启动设备上
+        // 的真实应用（ZC 内运行时同样）；scheme 不可用时回退
+        // 演示缩放窗口。
         if HostBridge.launch(app: app) {
             MimicDragLog.write("real launch app=\(app.id)")
             return

@@ -2,16 +2,15 @@ import Foundation
 import UIKit
 import Security
 
-// MARK: - zContainer 宿主桥（0.3.39 真桌面）
+// MARK: - zContainer 宿主桥（0.3.39 引入，0.3.40 停用）
 //
-// MimicStore 装进 ZC 当客体时，经 Zeus 应用组走宿主通用
-// 桌面接口（协议 v2，与 DeskTidy 同路）：listApps 查真实
-// 应用与布局，applyLayout 同步 Mimic 内的整理结果。
-// 启动走宿主链接 zcontainer://livecontainer-launch
-// ?bundle-name=<key>（宿主 AppLink.launch，key 即
-// listApps 的 key / relativeBundlePath）。
-// 不在 ZC 里（独立安装）时：真实应用按 URL scheme 启动
-// （canOpenURL 探活，失败回退演示缩放窗口）。
+// 0.3.40 起 Mimic 是独立真桌面，不再依赖 ZC 桌面接口
+// （Jonny 2026-12-21 16:49 CST「没这个必要」）：不拉宿主
+// 快照、不回写宿主布局，布局只存 Mimic 自有持久化；
+// 图标与 Dock 一律按 URL scheme 真启动设备上的应用
+// （canOpenURL 探活，失败回退演示缩放窗口），在 ZC 里
+// 运行时同样走 scheme。宿主通道代码保留但默认不走
+// （enabled=false），需要时改回 true 即可恢复。
 
 struct HostAppInfo: Codable, Identifiable {
     let key: String
@@ -79,11 +78,15 @@ enum HostBridge {
         let data: HostSnapshotInfo?
     }
 
-    /// 是否在 ZC 里（应用组可达且有 Apps.json）
-    static var inHost: Bool { zeusGroupRoot() != nil }
+    /// 宿主通道总开关（0.3.40 默认关：独立桌面，不走 ZC 接口）
+    static let enabled = false
+
+    /// 是否在 ZC 里（应用组可达且有 Apps.json）；通道关闭时恒 false
+    static var inHost: Bool { enabled && zeusGroupRoot() != nil }
 
     /// 查真实应用与当前布局（最多等 8 秒，超时回 nil 走演示目录）
     static func listApps() async -> HostSnapshotInfo? {
+        guard enabled else { return nil }
         let id = UUID().uuidString
         guard let result = await send(Request(id: id, op: "listApps", ts: Date().timeIntervalSince1970), id: id, timeoutSeconds: 8),
               result.ok else { return nil }
@@ -92,6 +95,7 @@ enum HostBridge {
 
     /// 同步布局到宿主（pages/folders；dock 按协议不变）
     static func applyLayout(pages: [[String]], folders: [String: HostFolderInfo]) async -> Bool {
+        guard enabled else { return false }
         let id = UUID().uuidString
         let req = ApplyRequest(id: id, op: "applyLayout",
                                layout: ApplyBody(pages: pages, folders: folders),
@@ -100,11 +104,13 @@ enum HostBridge {
         return result.ok
     }
 
-    /// 真启动：宿主模式走 zcontainer 链接；独立模式走 URL scheme。
-    /// 返回 true 表示已发出真实启动（调用方不再走演示缩放）。
+    /// 真启动：默认走 URL scheme 启动设备上的真实应用（0.3.40
+    /// 独立桌面，ZC 内运行时同样走 scheme）；宿主通道开启时
+    /// 才走 zcontainer 链接。返回 true 表示已发出真实启动
+    /// （调用方不再走演示缩放）。
     @MainActor
     static func launch(app: TestApp) -> Bool {
-        if let key = app.hostKey {
+        if enabled, let key = app.hostKey {
             let encoded = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
             if let url = URL(string: "zcontainer://livecontainer-launch?bundle-name=\(encoded)") {
                 UIApplication.shared.open(url)
@@ -114,15 +120,15 @@ enum HostBridge {
             return false
         }
         if app.id == "settings" {
-            // 宿主模式：回到 ZC 桌面（设置在宿主内）；独立模式走
-            // Mimic 自有设置页（缩放窗口），不跳系统设置
+            // 独立桌面：走 Mimic 自有设置页（缩放窗口），不跳系统
+            // 设置；宿主通道开启时才回 ZC 桌面
             if inHost, let url = URL(string: "zcontainer://livecontainer-launch?bundle-name=ui") {
                 UIApplication.shared.open(url)
                 return true
             }
             return false
         }
-        if app.id == "sidestore" {
+        if enabled, app.id == "sidestore" {
             if let url = URL(string: "zcontainer://livecontainer-launch?bundle-name=builtinSideStore") {
                 UIApplication.shared.open(url)
                 return true
