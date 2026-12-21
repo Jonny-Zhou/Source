@@ -255,13 +255,13 @@ struct SearchView: View {
     }
 }
 
-/// 滚动位置跟踪：iOS 17+ 用 onScrollGeometryChange；低系统默认视为在顶部
+/// 滚动位置跟踪：iOS 18+ 用 onScrollGeometryChange；低系统默认视为在顶部
 /// （上滑退出在低系统靠点空白兜底）。
 struct ScrollTopTracker: ViewModifier {
     @Binding var atTop: Bool
 
     func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
+        if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y <= 4
             } action: { _, isAtTop in
