@@ -60,6 +60,10 @@ struct GlassParams: Codable, Equatable {
     var radiusOverride: Bool = false
     /// 全局圆角值（pt）
     var radiusValue: Double = 24
+    /// 填充颜色（玻璃本体色，独立填充层；透明度为 0 时不生效）
+    var fillColorHex: String = "#FFFFFF"
+    /// 填充透明度（0=不填充，1=纯色玻璃）
+    var fillOpacity: Double = 0
 
     // MARK: 预设（液态/磨砂/纯透/控件）
 
@@ -140,6 +144,8 @@ struct GlassParams: Codable, Equatable {
         halo = try c.decodeIfPresent(Double.self, forKey: .halo) ?? d.halo
         radiusOverride = try c.decodeIfPresent(Bool.self, forKey: .radiusOverride) ?? d.radiusOverride
         radiusValue = try c.decodeIfPresent(Double.self, forKey: .radiusValue) ?? d.radiusValue
+        fillColorHex = try c.decodeIfPresent(String.self, forKey: .fillColorHex) ?? d.fillColorHex
+        fillOpacity = try c.decodeIfPresent(Double.self, forKey: .fillOpacity) ?? d.fillOpacity
     }
 
     // MARK: 预设识别（参数标签用）

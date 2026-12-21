@@ -170,13 +170,12 @@ final class AppState: ObservableObject {
         load()
         if modules.isEmpty {
             var demo = GlassModule(x: 24, y: 150, w: 220, h: 170, cornerRadius: 28)
+            // 文字不默认带：示例模块只放图标，文字由用户在编辑里自己添加
             demo.items = [
                 ModuleItem(kind: .icon, iconName: "wechat"),
                 ModuleItem(kind: .icon, iconName: "alipay"),
                 ModuleItem(kind: .icon, iconName: "douyin"),
                 ModuleItem(kind: .icon, iconName: "taobao"),
-                ModuleItem(kind: .text, text: "液态玻璃实验室", fontSize: 20),
-                ModuleItem(kind: .text, text: "拖我、拉我、调我", fontSize: 14),
             ]
             modules = [demo]
         }

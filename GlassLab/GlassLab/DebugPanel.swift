@@ -32,6 +32,9 @@ struct DebugPanel: View {
         return "模块\(idx)（\(sel)）· \(ep.presetName)"
     }
 
+    /// 复位目标：推荐起步值（单项复位与全部复位都回到这组）
+    private var defaults: GlassParams { .recommended }
+
     /// 参数绑定到目标模块的独立快照，实时作用于该模块
     private var p: Binding<GlassParams> {
         Binding(
@@ -93,7 +96,7 @@ struct DebugPanel: View {
                             Text("还没有模块，点左上角「添加」先建一个，再点选它调参。")
                                 .font(.system(size: 12)).foregroundColor(.secondary)
                         } else {
-                            Text("点哪个模块就调哪一个：当前参数只作用于\(targetLabel)，其它模块不受影响。")
+                            Text("点哪个模块就调哪一个：当前参数只作用于\(targetLabel)，其它模块不受影响。每个参数右侧的复位键只把该项恢复推荐起步值。")
                                 .font(.system(size: 11)).foregroundColor(.secondary)
                         }
                         presetSection
@@ -160,6 +163,20 @@ struct DebugPanel: View {
             }
             .buttonStyle(.plain)
             Button {
+                p.wrappedValue = .recommended
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.counterclockwise").font(.system(size: 11))
+                    Text("全部复位（所有参数恢复推荐起步值）")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .disabled(p.wrappedValue == .recommended)
+            Button {
                 state.applyParamsToAll(p.wrappedValue)
             } label: {
                 HStack(spacing: 4) {
@@ -195,7 +212,13 @@ struct DebugPanel: View {
         DisclosureGroup(isExpanded: $showCommon) {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("折射模式").font(.system(size: 14))
+                    HStack(spacing: 6) {
+                        Text("折射模式").font(.system(size: 14))
+                        Spacer()
+                        resetButton(isDefault: p.refractionMode.wrappedValue == defaults.refractionMode) {
+                            p.refractionMode.wrappedValue = defaults.refractionMode
+                        }
+                    }
                     Picker("折射模式", selection: p.refractionMode) {
                         ForEach(RefractionMode.allCases, id: \.self) { mode in
                             Text(mode.title).tag(mode)
@@ -205,17 +228,38 @@ struct DebugPanel: View {
                     Text("径向弯曲：背景向模块中心弯；边缘折射：只在边框一圈折，中间清；关闭：不弯，只剩磨砂染色。")
                         .font(.system(size: 11)).foregroundColor(.secondary)
                 }
-                slider("弯曲量", "调大背景弯得越狠、透镜感越强；调小接近平玻璃。", p.bend, 0...0.6, "%.2f")
-                slider("磨砂", "调大越糊、壁纸细节越看不清；0 是完全清晰。", p.frost, 0...5, "%.1f")
-                slider("饱和", "调大玻璃里的颜色越艳；调小发灰。", p.saturation, 0.5...2.0, "%.2f")
-                slider("染色", "调大玻璃越白（深色越灰）、越不透；调小壁纸透得越多。", p.tint, 0...0.9, "%.2f")
+                slider("弯曲量", "调大背景弯得越狠、透镜感越强；调小接近平玻璃。", p.bend, 0...0.6, "%.2f", def: defaults.bend)
+                slider("磨砂", "调大越糊、壁纸细节越看不清；0 是完全清晰。", p.frost, 0...5, "%.1f", def: defaults.frost)
+                slider("饱和", "调大玻璃里的颜色越艳；调小发灰。", p.saturation, 0.5...2.0, "%.2f", def: defaults.saturation)
+                slider("染色", "调大玻璃越白（深色越灰）、越不透；调小壁纸透得越多。", p.tint, 0...0.9, "%.2f", def: defaults.tint)
                 VStack(alignment: .leading, spacing: 4) {
-                    Toggle("本模块圆角覆盖", isOn: p.radiusOverride)
+                    HStack(spacing: 6) {
+                        ColorPicker("填充颜色", selection: Binding(
+                            get: { Color(hex: p.fillColorHex.wrappedValue) },
+                            set: { p.fillColorHex.wrappedValue = $0.hexString }
+                        ), supportsOpacity: false)
                         .font(.system(size: 14))
+                        resetButton(isDefault: p.fillColorHex.wrappedValue.uppercased() == defaults.fillColorHex.uppercased()) {
+                            p.fillColorHex.wrappedValue = defaults.fillColorHex
+                        }
+                    }
+                    Text("玻璃本体色，配合下面透明度用；透明度为 0 时不填充。")
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                }
+                slider("填充透明度", "调大玻璃越接近填充纯色；0 是不填充，1 是纯色玻璃。", p.fillOpacity, 0...1, "%.2f", def: defaults.fillOpacity)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Toggle("本模块圆角覆盖", isOn: p.radiusOverride)
+                            .font(.system(size: 14))
+                        resetButton(isDefault: !p.radiusOverride.wrappedValue && abs(p.radiusValue.wrappedValue - defaults.radiusValue) < 0.0005) {
+                            p.radiusOverride.wrappedValue = defaults.radiusOverride
+                            p.radiusValue.wrappedValue = defaults.radiusValue
+                        }
+                    }
                     Text("打开后本模块用下面这个圆角；关掉用模块自己的圆角（编辑里调）。")
                         .font(.system(size: 11)).foregroundColor(.secondary)
                     if p.radiusOverride.wrappedValue {
-                        slider("圆角", "调大边角越圆；0 是直角。", p.radiusValue, 0...80, "%.0f")
+                        slider("圆角", "调大边角越圆；0 是直角。", p.radiusValue, 0...80, "%.0f", def: defaults.radiusValue)
                     }
                 }
             }
@@ -230,13 +274,13 @@ struct DebugPanel: View {
     private var lightSection: some View {
         DisclosureGroup(isExpanded: $showLight) {
             VStack(alignment: .leading, spacing: 12) {
-                slider("衰减", "调大弯曲越贴边、中间越平；调小整块都在弯。", p.decay, 2...24, "%.0f")
-                slider("斜面宽", "边缘折射和内阴影的作用宽度，调大边框带越宽。", p.bevel, 4...60, "%.0f")
-                slider("边缘光", "边框那圈高光，调大边越亮越立体。", p.rim, 0...1.5, "%.2f")
-                slider("内阴影", "靠边压暗的影子，调大玻璃越显厚。", p.innerShadow, 0...1.0, "%.2f")
-                slider("顶部反射", "上半部的冷色反光，调大顶部越亮。", p.topRefl, 0...1.0, "%.2f")
-                slider("焦散", "底部暖色聚光，调大底部越暖亮。", p.caustic, 0...0.5, "%.2f")
-                slider("投影", "模块落在壁纸上的影子，调大浮得越高。", p.shadow, 0...0.6, "%.2f")
+                slider("衰减", "调大弯曲越贴边、中间越平；调小整块都在弯。", p.decay, 2...24, "%.0f", def: defaults.decay)
+                slider("斜面宽", "边缘折射和内阴影的作用宽度，调大边框带越宽。", p.bevel, 4...60, "%.0f", def: defaults.bevel)
+                slider("边缘光", "边框那圈高光，调大边越亮越立体。", p.rim, 0...1.5, "%.2f", def: defaults.rim)
+                slider("内阴影", "靠边压暗的影子，调大玻璃越显厚。", p.innerShadow, 0...1.0, "%.2f", def: defaults.innerShadow)
+                slider("顶部反射", "上半部的冷色反光，调大顶部越亮。", p.topRefl, 0...1.0, "%.2f", def: defaults.topRefl)
+                slider("焦散", "底部暖色聚光，调大底部越暖亮。", p.caustic, 0...0.5, "%.2f", def: defaults.caustic)
+                slider("投影", "模块落在壁纸上的影子，调大浮得越高。", p.shadow, 0...0.6, "%.2f", def: defaults.shadow)
             }
             .padding(.top, 8)
         } label: {
@@ -249,13 +293,13 @@ struct DebugPanel: View {
     private var advancedSection: some View {
         DisclosureGroup(isExpanded: $showAdvanced) {
             VStack(alignment: .leading, spacing: 12) {
-                slider("色散", "边缘彩虹色边，调大红蓝错位越明显。", p.dispersion, 0...2.0, "%.2f")
-                slider("镜面增益", "边缘反射周围环境色的强度，调大边越「活」。", p.mirrorGain, 0...3.0, "%.2f")
-                slider("反射距离", "镜面反射取多远的环境色，调大反射范围越广。", p.mirrorReach, 0...1.2, "%.2f")
-                slider("菲涅尔", "贴边增亮，调大边缘越透亮。", p.fresnel, 0...1.0, "%.2f")
-                slider("字色上阈值", "壁纸亮度高于它文字变深色，调高更难变深。", p.hiThresh, 0.3...0.8, "%.2f")
-                slider("字色下阈值", "壁纸亮度低于它文字变浅色，调低更难变浅。", p.loThresh, 0.2...0.7, "%.2f")
-                slider("文字光晕", "文字背后的光晕，调大字越清楚、越糊。", p.halo, 0...1.0, "%.2f")
+                slider("色散", "边缘彩虹色边，调大红蓝错位越明显。", p.dispersion, 0...2.0, "%.2f", def: defaults.dispersion)
+                slider("镜面增益", "边缘反射周围环境色的强度，调大边越「活」。", p.mirrorGain, 0...3.0, "%.2f", def: defaults.mirrorGain)
+                slider("反射距离", "镜面反射取多远的环境色，调大反射范围越广。", p.mirrorReach, 0...1.2, "%.2f", def: defaults.mirrorReach)
+                slider("菲涅尔", "贴边增亮，调大边缘越透亮。", p.fresnel, 0...1.0, "%.2f", def: defaults.fresnel)
+                slider("字色上阈值", "壁纸亮度高于它文字变深色，调高更难变深。", p.hiThresh, 0.3...0.8, "%.2f", def: defaults.hiThresh)
+                slider("字色下阈值", "壁纸亮度低于它文字变浅色，调低更难变浅。", p.loThresh, 0.2...0.7, "%.2f", def: defaults.loThresh)
+                slider("文字光晕", "文字背后的光晕，调大字越清楚、越糊。", p.halo, 0...1.0, "%.2f", def: defaults.halo)
             }
             .padding(.top, 8)
         } label: {
@@ -323,14 +367,30 @@ struct DebugPanel: View {
         }
     }
 
+    /// 单项复位键：点一下只把该参数恢复推荐起步值；已是默认值时变淡禁用
+    private func resetButton(isDefault: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "arrow.counterclockwise")
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 26, height: 26)
+                .background(Color.primary.opacity(isDefault ? 0.03 : 0.07), in: Circle())
+                .foregroundColor(isDefault ? Color.secondary.opacity(0.4) : Color.accentColor)
+        }
+        .buttonStyle(.plain)
+        .disabled(isDefault)
+    }
+
     private func slider(_ title: String, _ hint: String, _ value: Binding<Double>,
-                        _ range: ClosedRange<Double>, _ fmt: String) -> some View {
+                        _ range: ClosedRange<Double>, _ fmt: String, def: Double) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(title).font(.system(size: 14))
                 Spacer()
                 Text(String(format: fmt, value.wrappedValue))
                     .font(.system(size: 13)).monospacedDigit().foregroundColor(.secondary)
+                resetButton(isDefault: abs(value.wrappedValue - def) < 0.0005) {
+                    value.wrappedValue = def
+                }
             }
             Slider(value: value, in: range)
             Text(hint).font(.system(size: 11)).foregroundColor(.secondary)

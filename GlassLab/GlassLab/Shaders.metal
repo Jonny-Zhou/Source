@@ -37,6 +37,7 @@ struct ModuleUniform {
     float4 p2;      // topRefl, caustic, dispersion, mirrorGain
     float4 p3;      // mirrorReach, fresnel, shadow, bevel
     float4 p4;      // refractionMode, 0, 0, 0
+    float4 p5;      // fillR, fillG, fillB, fillOpacity（填充层）
 };
 
 struct VertexOut {
@@ -132,6 +133,9 @@ fragment float4 glassFragment(VertexOut in [[stage_in]],
 
         // 饱和
         glass = mix(float3(luma(glass)), glass, m.p1.x);
+
+        // 填充颜色：玻璃本体色（透明度 0 时不生效），镜面/染色/光照在其上叠加
+        glass = mix(glass, m.p5.rgb, clamp(m.p5.w, 0.0, 1.0));
 
         // 环境镜面反射：边缘反射周围环境（bilalgursen MIRROR）
         float reach = clamp(m.p3.x * height, 24.0, 96.0);

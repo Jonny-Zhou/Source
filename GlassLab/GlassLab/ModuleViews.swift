@@ -320,6 +320,8 @@ struct ModuleEditor: View {
     @State private var newTextSize: Double = 17
     @State private var newTextColor: Color = .white
     @State private var newTextAuto: Bool = true
+    /// 正在编辑的已有文字条目（点行展开编辑）
+    @State private var editingItemID: UUID? = nil
 
     private var module: GlassModule? { state.module(with: moduleID) }
 
@@ -433,36 +435,51 @@ struct ModuleEditor: View {
                     }
 
                     if !m.items.isEmpty {
-                        Section("已有内容（左滑删除）") {
+                        Section("已有内容（点文字可编辑，左滑删除）") {
                             ForEach(m.items) { item in
-                                HStack {
-                                    if item.kind == .icon, let name = item.iconName {
-                                        Image(name).resizable().scaledToFill()
-                                            .frame(width: 30, height: 30)
-                                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                        Text(presetIcons.first { $0.asset == name }?.name ?? name)
-                                    } else {
-                                        Text(item.text ?? "").lineLimit(1)
-                                        Spacer()
-                                        Text("\(Int(item.fontSize))pt").foregroundColor(.secondary)
-                                    }
-                                    if item.isFreePlaced {
-                                        Button("回到排列") {
-                                            var mm = m
-                                            if let i = mm.items.firstIndex(where: { $0.id == item.id }) {
-                                                mm.items[i].freeCenterX = nil
-                                                mm.items[i].freeCenterY = nil
-                                                state.updateModule(mm)
-                                            }
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack {
+                                        if item.kind == .icon, let name = item.iconName {
+                                            Image(name).resizable().scaledToFill()
+                                                .frame(width: 30, height: 30)
+                                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                            Text(presetIcons.first { $0.asset == name }?.name ?? name)
+                                        } else {
+                                            Text(item.text ?? "").lineLimit(1)
+                                            Spacer()
+                                            Text("\(Int(item.fontSize))pt").foregroundColor(.secondary)
+                                            Image(systemName: editingItemID == item.id ? "chevron.up" : "pencil")
+                                                .font(.system(size: 12)).foregroundColor(.secondary)
                                         }
-                                        .font(.system(size: 12))
-                                        .buttonStyle(.bordered)
+                                        if item.isFreePlaced {
+                                            Button("回到排列") {
+                                                var mm = m
+                                                if let i = mm.items.firstIndex(where: { $0.id == item.id }) {
+                                                    mm.items[i].freeCenterX = nil
+                                                    mm.items[i].freeCenterY = nil
+                                                    state.updateModule(mm)
+                                                }
+                                            }
+                                            .font(.system(size: 12))
+                                            .buttonStyle(.bordered)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        guard item.kind == .text else { return }
+                                        editingItemID = editingItemID == item.id ? nil : item.id
+                                    }
+                                    if item.kind == .text, editingItemID == item.id {
+                                        textEditor(item, in: m)
                                     }
                                 }
                             }
                             .onDelete { idx in
                                 var mm = m
                                 mm.items.remove(atOffsets: idx)
+                                if let eid = editingItemID, !mm.items.contains(where: { $0.id == eid }) {
+                                    editingItemID = nil
+                                }
                                 state.updateModule(mm)
                             }
                         }
@@ -485,5 +502,52 @@ struct ModuleEditor: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    // MARK: 已有文字编辑（内容/字号/颜色/删除，改动即时保存）
+
+    @ViewBuilder
+    private func textEditor(_ item: ModuleItem, in m: GlassModule) -> some View {
+        TextField("文字内容", text: Binding(
+            get: { currentItem(item.id, in: m)?.text ?? "" },
+            set: { v in updateItem(item.id, in: m) { $0.text = v } }
+        ))
+        HStack {
+            Text("字号")
+            Slider(value: Binding(
+                get: { currentItem(item.id, in: m)?.fontSize ?? item.fontSize },
+                set: { v in updateItem(item.id, in: m) { $0.fontSize = v } }
+            ), in: 10...40)
+            Text("\(Int(currentItem(item.id, in: m)?.fontSize ?? item.fontSize))")
+                .monospacedDigit().frame(width: 32)
+        }
+        Toggle("颜色自动（跟随壁纸亮度）", isOn: Binding(
+            get: { (currentItem(item.id, in: m)?.colorMode ?? item.colorMode) == .auto },
+            set: { auto in updateItem(item.id, in: m) { $0.colorMode = auto ? .auto : .custom; if auto { $0.colorHex = nil } } }
+        ))
+        if (currentItem(item.id, in: m)?.colorMode ?? item.colorMode) == .custom {
+            ColorPicker("文字颜色", selection: Binding(
+                get: { Color(hex: currentItem(item.id, in: m)?.colorHex ?? item.colorHex ?? "#FFFFFF") },
+                set: { c in updateItem(item.id, in: m) { $0.colorHex = c.hexString } }
+            ), supportsOpacity: false)
+        }
+        Button("删除这段文字", role: .destructive) {
+            var mm = state.module(with: m.id) ?? m
+            mm.items.removeAll { $0.id == item.id }
+            editingItemID = nil
+            state.updateModule(mm)
+        }
+        .font(.system(size: 13))
+    }
+
+    private func currentItem(_ id: UUID, in m: GlassModule) -> ModuleItem? {
+        (state.module(with: m.id) ?? m).items.first { $0.id == id }
+    }
+
+    private func updateItem(_ id: UUID, in m: GlassModule, _ mutate: (inout ModuleItem) -> Void) {
+        var mm = state.module(with: m.id) ?? m
+        guard let i = mm.items.firstIndex(where: { $0.id == id }) else { return }
+        mutate(&mm.items[i])
+        state.updateModule(mm)
     }
 }

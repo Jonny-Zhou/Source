@@ -38,6 +38,7 @@ struct ModuleUniform {
     var p2: SIMD4<Float> = .zero        // topRefl, caustic, dispersion, mirrorGain
     var p3: SIMD4<Float> = .zero        // mirrorReach, fresnel, shadow, bevel
     var p4: SIMD4<Float> = .zero        // refractionMode, 0, 0, 0
+    var p5: SIMD4<Float> = .zero        // fillR, fillG, fillB, fillOpacity（填充层）
 
     init(module m: GlassModule, params p: GlassParams, rect r: CGRect, radius: Double) {
         rect = SIMD4(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height))
@@ -46,6 +47,17 @@ struct ModuleUniform {
         p2 = SIMD4(Float(p.topRefl), Float(p.caustic), Float(p.dispersion), Float(p.mirrorGain))
         p3 = SIMD4(Float(p.mirrorReach), Float(p.fresnel), Float(p.shadow), Float(p.bevel))
         p4 = SIMD4(Float(p.refractionMode.rawValue), 0, 0, 0)
+        let rgb = Self.rgb(p.fillColorHex)
+        p5 = SIMD4(rgb.x, rgb.y, rgb.z, Float(p.fillOpacity))
+    }
+
+    /// #RRGGBB → RGB（0...1），解析失败回退白色
+    private static func rgb(_ hex: String) -> SIMD3<Float> {
+        var s = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        var v: UInt64 = 0
+        guard Scanner(string: s).scanHexInt64(&v), s.count == 6 else { return SIMD3(1, 1, 1) }
+        return SIMD3(Float((v >> 16) & 0xFF) / 255, Float((v >> 8) & 0xFF) / 255, Float(v & 0xFF) / 255)
     }
 
     init() {}
