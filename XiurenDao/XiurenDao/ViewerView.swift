@@ -24,6 +24,11 @@ struct ViewerView: View {
     @State private var shareItems: [Any]?
     @State private var showShare = false
     @State private var saving = false
+    @State private var pageDragOffset: CGFloat = 0
+    @State private var dragAxis: DragAxis?
+    @State private var currentZoomed = false
+
+    private enum DragAxis { case horizontal, vertical }
 
     private var count: Int { localURLs?.count ?? imagePaths.count }
     private var bgOpacity: Double { 1.0 - min(abs(dismissOffset) / 260.0, 0.65) }
@@ -35,8 +40,6 @@ struct ViewerView: View {
             Group {
                 if count == 0 {
                     Text("暂无图片").foregroundColor(XTheme.secondary)
-                } else if isSlideshow {
-                    slideshowContent
                 } else {
                     pagingContent
                 }
@@ -64,17 +67,18 @@ struct ViewerView: View {
         }
         .statusBarHidden(true)
         .onAppear { if startSlideshow { isSlideshow = true } }
-        .task(id: isSlideshow) {
-            guard isSlideshow else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(max(slideshowInterval, 1)) * 1_000_000_000)
-                if Task.isCancelled { break }
-                if !slideshowPaused && count > 0 {
-                    withAnimation(.easeInOut(duration: 0.6)) {
-                        selectedIndex = (selectedIndex + 1) % count
-                    }
-                }
+        .task(id: "\(isSlideshow)-\(selectedIndex)-\(slideshowPaused)") {
+            guard isSlideshow, !slideshowPaused, count > 0 else { return }
+            try? await Task.sleep(nanoseconds: UInt64(max(slideshowInterval, 1)) * 1_000_000_000)
+            if Task.isCancelled { return }
+            withAnimation(.easeInOut(duration: 0.45)) {
+                selectedIndex = (selectedIndex + 1) % count
             }
+        }
+        .onChange(of: selectedIndex) { _ in
+            currentZoomed = false
+            pageDragOffset = 0
+            dragAxis = nil
         }
         .sheet(isPresented: $showShare) {
             if let shareItems { ShareSheet(items: shareItems) }
@@ -83,20 +87,80 @@ struct ViewerView: View {
 
     // MARK: - 内容
 
+    /// 自研分页：1x 左右滑翻页 / 上下滑关闭，放大时只平移（手势在容器层统一仲裁）
     private var pagingContent: some View {
-        TabView(selection: $selectedIndex) {
-            ForEach(0..<count, id: \.self) { index in
-                pageView(index: index)
-                    .tag(index)
+        GeometryReader { geo in
+            let width = geo.size.width
+            ZStack {
+                ForEach(windowIndices, id: \.self) { index in
+                    pageView(index: index)
+                        .frame(width: width, height: geo.size.height)
+                        .offset(x: CGFloat(index - selectedIndex) * width + pageDragOffset)
+                }
             }
+            .frame(width: width, height: geo.size.height)
+            .clipped()
+            .contentShape(Rectangle())
+            .simultaneousGesture(pagerDrag(width: width))
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
     }
 
-    private var slideshowContent: some View {
-        pageView(index: selectedIndex)
-            .id(selectedIndex)
-            .transition(.opacity)
+    private var windowIndices: [Int] {
+        let lo = max(0, selectedIndex - 2)
+        let hi = min(count - 1, selectedIndex + 2)
+        guard lo <= hi else { return [] }
+        return Array(lo...hi)
+    }
+
+    private func pagerDrag(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard !currentZoomed else { return }
+                if dragAxis == nil {
+                    dragAxis = abs(value.translation.width) >= abs(value.translation.height)
+                        ? .horizontal : .vertical
+                }
+                switch dragAxis {
+                case .horizontal:
+                    var offset = value.translation.width
+                    // 首尾页橡皮筋
+                    if (selectedIndex == 0 && offset > 0) || (selectedIndex == count - 1 && offset < 0) {
+                        offset *= 0.35
+                    }
+                    pageDragOffset = offset
+                case .vertical:
+                    dismissOffset = value.translation.height
+                case .none:
+                    break
+                }
+            }
+            .onEnded { value in
+                defer { dragAxis = nil }
+                guard !currentZoomed else { return }
+                switch dragAxis {
+                case .horizontal:
+                    let threshold = width * 0.22
+                    let velocity = value.predictedEndTranslation.width - value.translation.width
+                    var target = selectedIndex
+                    if value.translation.width < -threshold || velocity < -width * 0.4 {
+                        target = min(selectedIndex + 1, count - 1)
+                    } else if value.translation.width > threshold || velocity > width * 0.4 {
+                        target = max(selectedIndex - 1, 0)
+                    }
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                        selectedIndex = target
+                        pageDragOffset = 0
+                    }
+                case .vertical:
+                    if value.translation.height > 120 {
+                        onClose()
+                    } else {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { dismissOffset = 0 }
+                    }
+                case .none:
+                    break
+                }
+            }
     }
 
     @ViewBuilder
@@ -104,13 +168,8 @@ struct ViewerView: View {
         ZoomablePage(
             isCurrent: index == selectedIndex,
             onSingleTap: { handleSingleTap() },
-            onDismissDrag: { offset in dismissOffset = offset },
-            onDismissEnd: { shouldClose in
-                if shouldClose {
-                    onClose()
-                } else {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { dismissOffset = 0 }
-                }
+            onZoomChange: { zoomed in
+                if index == selectedIndex { currentZoomed = zoomed }
             }
         ) {
             Group {
@@ -327,12 +386,11 @@ struct MatchedModifier: ViewModifier {
     }
 }
 
-/// 可缩放页：双击 2.5× 锚点缩放、捏合缩放、放大平移、未放大下滑关闭
+/// 可缩放页：双击 2.5× 锚点缩放、捏合缩放、放大平移；翻页/关闭由容器手势处理
 struct ZoomablePage<Content: View>: View {
     let isCurrent: Bool
     let onSingleTap: () -> Void
-    let onDismissDrag: (CGFloat) -> Void
-    let onDismissEnd: (Bool) -> Void
+    let onZoomChange: (Bool) -> Void
     @ViewBuilder let content: () -> Content
 
     @State private var scale: CGFloat = 1
@@ -354,6 +412,9 @@ struct ZoomablePage<Content: View>: View {
         .onChange(of: isCurrent) { current in
             if !current { resetZoom() }
         }
+        .onChange(of: scale) { newScale in
+            onZoomChange(newScale > 1.01)
+        }
     }
 
     private func resetZoom() {
@@ -361,6 +422,7 @@ struct ZoomablePage<Content: View>: View {
         lastScale = 1
         offset = .zero
         lastOffset = .zero
+        onZoomChange(false)
     }
 
     private func clampedOffset(_ o: CGSize, scale s: CGFloat, size: CGSize) -> CGSize {
@@ -417,21 +479,17 @@ struct ZoomablePage<Content: View>: View {
     }
 
     private func drag(size: CGSize) -> some Gesture {
+        // 只在放大时平移；1x 时不动作，翻页/关闭交给容器手势
         DragGesture(minimumDistance: 8)
             .onChanged { value in
-                if scale > 1.01 {
-                    let moved = CGSize(width: lastOffset.width + value.translation.width,
-                                       height: lastOffset.height + value.translation.height)
-                    offset = clampedOffset(moved, scale: scale, size: size)
-                } else if abs(value.translation.height) > abs(value.translation.width) {
-                    onDismissDrag(value.translation.height)
-                }
+                guard scale > 1.01 else { return }
+                let moved = CGSize(width: lastOffset.width + value.translation.width,
+                                   height: lastOffset.height + value.translation.height)
+                offset = clampedOffset(moved, scale: scale, size: size)
             }
-            .onEnded { value in
+            .onEnded { _ in
                 if scale > 1.01 {
                     lastOffset = offset
-                } else if abs(value.translation.height) > abs(value.translation.width) {
-                    onDismissEnd(value.translation.height > 120)
                 }
             }
     }

@@ -673,9 +673,14 @@ final class SiteClient: ObservableObject {
             }
         }
 
+        // 封面作为图集第一张（详情头图/网格/查看器都含封面）
+        if !item.coverPath.isEmpty, !paths.contains(item.coverPath) {
+            paths.insert(item.coverPath, at: 0)
+        }
+
         var result = item
         result.imagePaths = paths
-        result.imageCount = count ?? paths.count
+        result.imageCount = paths.count
         return result
     }
 
@@ -684,7 +689,7 @@ final class SiteClient: ObservableObject {
         if !directory.isEmpty && directory != "/" {
             return directory
         }
-        return "/f01/XiuRen/\(item.categorySlug)/\(item.number)"
+        return coverDirectory(forSlug: item.categorySlug, number: item.number)
     }
 
     // MARK: 分类
@@ -879,9 +884,10 @@ final class SiteClient: ObservableObject {
             let window = RX.window(html, around: match.range, radius: 700)
             let cover = findCover(in: window, number: number)
             var title: String? = nil
-            if let titleMatch = RX.firstMatch("title=\"([^\"]*No\\.[^\"]*)\"", in: window) {
+            // 标题必须带本套期号，防止窗口里抓到邻居标题串卡
+            if let titleMatch = RX.firstMatch("title=\"([^\"]*No\\.?\\s*\(number)\\b[^\"]*)\"", in: window) {
                 title = RX.group(titleMatch, 1, in: window)
-            } else if let altMatch = RX.firstMatch("alt=\"([^\"]*No\\.[^\"]*)\"", in: window) {
+            } else if let altMatch = RX.firstMatch("alt=\"([^\"]*No\\.?\\s*\(number)\\b[^\"]*)\"", in: window) {
                 title = RX.group(altMatch, 1, in: window)
             }
             upsert(detailPath: detailPath, slug: slug, number: number,
@@ -893,10 +899,10 @@ final class SiteClient: ObservableObject {
             guard let partial = partials[detailPath] else { continue }
             let fields = parseTitleFields(title: partial.title, fallbackNumber: partial.number, window: partial.window)
             let coverPath = relativePath(from: partial.coverPath ?? "")
-            let slug = resolveSlug(coverPath: coverPath, urlSlug: partial.slug)
+            let slug = resolveSlug(coverPath: coverPath, urlSlug: slugFromDetailPath(detailPath, number: partial.number))
             let catalog = CategoryCatalog.category(forSlug: slug)
             let categoryName = catalog?.name ?? fields.series ?? slug
-            let finalCover = coverPath ?? "/f01/XiuRen/\(slug)/\(fields.number)/cover.webp"
+            let finalCover = coverPath ?? coverDirectory(forSlug: slug, number: partial.number) + "/cover.webp"
             if coverPath == nil {
                 XRDLog.write("列表解析：\(detailPath) 未找到封面，使用推测路径 \(finalCover)")
             }
@@ -904,13 +910,13 @@ final class SiteClient: ObservableObject {
             if let title = partial.title, !title.isEmpty {
                 finalTitle = title
             } else {
-                finalTitle = "[\(categoryName)] \(fields.date) No.\(fields.number) \(fields.model)"
+                finalTitle = "[\(categoryName)] \(fields.date) No.\(partial.number) \(fields.model)"
                     .trimmingCharacters(in: .whitespaces)
             }
             items.append(GalleryItem(
                 categorySlug: slug,
                 categoryName: categoryName,
-                number: fields.number,
+                number: partial.number,
                 title: finalTitle,
                 model: fields.model,
                 date: fields.date,
@@ -957,16 +963,39 @@ final class SiteClient: ObservableObject {
     }
 
     private func findCover(in window: String, number: Int) -> String? {
-        if let match = RX.firstMatch("src=\"([^\"]*cover\\.webp)\"", in: window) {
+        // 只认带本套期号目录段的封面，窗口里邻居的封面一律不抓（串卡根源）
+        if let match = RX.firstMatch("src=\"([^\"]+/\(number)/cover\\.webp)\"", in: window) {
+            return RX.group(match, 1, in: window)
+        }
+        if let match = RX.firstMatch("data-src=\"([^\"]+/\(number)/cover\\.webp)\"", in: window) {
             return RX.group(match, 1, in: window)
         }
         if let match = RX.firstMatch("src=\"([^\"]+/\(number)/[^\"]+\\.webp)\"", in: window) {
             return RX.group(match, 1, in: window)
         }
-        if let match = RX.firstMatch("src=\"(/f01/[^\"]+\\.webp)\"", in: window) {
-            return RX.group(match, 1, in: window)
-        }
         return nil
+    }
+
+    /// 封面目录规律（实拉核实）：秀人系列 /f01/XiuRen/<slug>/<期号>，其余系列 /f01/<Series>/<期号>
+    private func coverDirectory(forSlug slug: String, number: Int) -> String {
+        switch slug.lowercased() {
+        case "rosi": return "/f01/ROSI/\(number)"
+        case "beautyleg": return "/f01/Beautyleg/\(number)"
+        case "yalayi": return "/f01/YaLaYi/\(number)"
+        case "girlt": return "/f01/GirlT/\(number)"
+        case "girlt-tg": return "/f01/GirlT-tg/\(number)"
+        case "girlt-xcjx": return "/f01/GirlT-xcjx/\(number)"
+        default: return "/f01/XiuRen/\(slug)/\(number)"
+        }
+    }
+
+    /// 从详情路径取完整 slug：/meitu/girlt-tg-6.html -> girlt-tg（正则组会截断成 tg）
+    private func slugFromDetailPath(_ detailPath: String, number: Int) -> String {
+        var name = (detailPath as NSString).lastPathComponent
+        if name.hasSuffix(".html") { name = String(name.dropLast(5)) }
+        let suffix = "-\(number)"
+        if name.hasSuffix(suffix) { name = String(name.dropLast(suffix.count)) }
+        return name
     }
 
     private func parseTitleFields(title: String?, fallbackNumber: Int, window: String)
@@ -1026,22 +1055,26 @@ final class SiteClient: ObservableObject {
     }
 
     private func resolveSlug(coverPath: String?, urlSlug: String) -> String {
-        func canonical(_ raw: String) -> String {
-            if let catalog = CategoryCatalog.category(forSlug: raw), let seed = catalog.seedSlug {
-                return seed
-            }
-            guard !raw.isEmpty else { return raw }
-            return String(raw.prefix(1)).uppercased() + String(raw.dropFirst())
+        // 详情路径 slug 为准（封面段可能来自邻居，不拿它定身份）
+        let raw = urlSlug.isEmpty ? slugFromCoverPath(coverPath) : urlSlug
+        // 与种子精确匹配时用种子大小写；子系列（girlt-tg 等）保留原 slug
+        if let exact = CategoryCatalog.all.first(where: { $0.seedSlug?.lowercased() == raw.lowercased() }),
+           let seed = exact.seedSlug {
+            return seed
         }
-        if let coverPath = coverPath {
-            let segments = coverPath.split(separator: "/").map { String($0) }
-            if segments.count >= 3, segments[0].lowercased() == "f01",
-               let numberIndex = segments.firstIndex(where: { !$0.isEmpty && $0.allSatisfy { $0.isNumber } }),
-               numberIndex >= 1 {
-                return canonical(segments[numberIndex - 1])
-            }
+        guard !raw.isEmpty else { return raw }
+        return String(raw.prefix(1)).uppercased() + String(raw.dropFirst())
+    }
+
+    private func slugFromCoverPath(_ coverPath: String?) -> String {
+        guard let coverPath = coverPath else { return "" }
+        let segments = coverPath.split(separator: "/").map { String($0) }
+        if segments.count >= 3, segments[0].lowercased() == "f01",
+           let numberIndex = segments.firstIndex(where: { !$0.isEmpty && $0.allSatisfy { $0.isNumber } }),
+           numberIndex >= 1 {
+            return segments[numberIndex - 1]
         }
-        return canonical(urlSlug)
+        return ""
     }
 
     private func parseTotalPages(html: String) -> Int {

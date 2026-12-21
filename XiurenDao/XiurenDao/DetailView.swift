@@ -53,7 +53,13 @@ struct DetailView: View {
             at: folder, includingPropertiesForKeys: nil)) ?? []
         return files
             .filter { ["jpg", "jpeg", "png", "webp", "heic"].contains($0.pathExtension.lowercased()) }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .sorted { lhs, rhs in
+                // 封面排第一，其余按文件名升序
+                let lCover = lhs.lastPathComponent.lowercased().hasPrefix("cover")
+                let rCover = rhs.lastPathComponent.lowercased().hasPrefix("cover")
+                if lCover != rCover { return lCover }
+                return lhs.lastPathComponent < rhs.lastPathComponent
+            }
     }
 
     var body: some View {
@@ -482,8 +488,7 @@ struct DetailView: View {
     }
 
     private func loadSameSeries() async {
-        let path = CategoryCatalog.category(forSlug: detailItem.categorySlug)?.listPath
-            ?? "/xiu-ren/\(detailItem.categorySlug)/"
+        guard let path = CategoryCatalog.category(forSlug: detailItem.categorySlug)?.listPath else { return }
         if let result = try? await site.fetchList(path: path, page: 1) {
             sameSeries = result.items
         }
@@ -497,8 +502,9 @@ struct DetailView: View {
         } else if let image = await ImagePipeline.shared.image(
             for: detailItem.coverPath, targetSize: CGSize(width: 900, height: 1200)),
                   let data = image.jpegData(compressionQuality: 0.9) {
+            let safeID = detailItem.id.replacingOccurrences(of: "/", with: "_")
             let file = FileManager.default.temporaryDirectory
-                .appendingPathComponent("\(detailItem.id)-cover.jpg")
+                .appendingPathComponent("\(safeID)-cover.jpg")
             try? data.write(to: file)
             items.append(file)
         }

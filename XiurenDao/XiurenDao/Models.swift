@@ -3,7 +3,8 @@ import Foundation
 
 /// 一套图集的元数据（索引本地化：只存相对路径，换域名只换前缀）
 struct GalleryItem: Identifiable, Codable, Hashable {
-    var id: String { "\(categorySlug)-\(number)" }
+    // 唯一键用详情路径：slug-期号会撞（同系列同号不同套，如 ROSI 写真/口罩系列同号），撞 id 会串卡
+    var id: String { detailPath }
     var categorySlug: String        // 站点分类 slug，如 XiuRen
     var categoryName: String        // 中文名，如 秀人网
     var number: Int                 // 期号

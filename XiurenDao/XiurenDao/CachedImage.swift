@@ -10,11 +10,12 @@ struct CachedImage: View {
     var placeholderColor: Color = XTheme.card
 
     @State private var image: UIImage?
+    @State private var loadedPath: String?
 
     var body: some View {
         ZStack {
             placeholderColor
-            if let image {
+            if let image, loadedPath == path {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
@@ -23,10 +24,15 @@ struct CachedImage: View {
         }
         .clipped()
         .task(id: path) {
-            let loaded = await ImagePipeline.shared.image(for: path, targetSize: targetSize)
-            if let loaded {
-                withAnimation(.easeIn(duration: 0.25)) { image = loaded }
+            // 路径变了先清旧图，格子复用时不许拿上一张的封面冒充（串卡）
+            if loadedPath != path {
+                image = nil
             }
+            let targetPath = path
+            let loaded = await ImagePipeline.shared.image(for: targetPath, targetSize: targetSize)
+            guard !Task.isCancelled, targetPath == path, let loaded else { return }
+            loadedPath = targetPath
+            withAnimation(.easeIn(duration: 0.25)) { image = loaded }
         }
     }
 }
