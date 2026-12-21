@@ -2740,6 +2740,21 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.5",
+          "buildVersion": "6",
+          "date": "2026-12-21T15:46:00Z",
+          "localizedDescription": "更新版本：1.0.5\n更新时间：2026-12-21 23:42\n文件大小：1.8 MB（较上版 +0.0 MB）\n修复：切回前台刷新改用 iOS 16 可用的 onChange 写法",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
+          "size": 1841311,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.0.4",
           "buildVersion": "5",
           "date": "2026-12-21T14:10:27Z",
@@ -2808,11 +2823,11 @@
         ],
         "privacy": {}
       },
-      "version": "1.0.4",
-      "versionDate": "2026-12-21T14:10:27Z",
-      "versionDescription": "更新版本：1.0.4\n更新时间：2026-12-21 22:03\n文件大小：1.7 MB（较上版 +0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+      "version": "1.0.5",
+      "versionDate": "2026-12-21T15:46:00Z",
+      "versionDescription": "更新版本：1.0.5\n更新时间：2026-12-21 23:42\n文件大小：1.8 MB（较上版 +0.0 MB）\n修复：切回前台刷新改用 iOS 16 可用的 onChange 写法",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
-      "size": 1802890,
+      "size": 1841311,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png"
     },
     {
