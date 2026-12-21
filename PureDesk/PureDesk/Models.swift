@@ -2,8 +2,9 @@
 //  Models.swift
 //  PureDesk
 //
-//  桌面只有四个应用：设置、AltStore、Muse、微信（都在 Dock）。
-//  网格初始为空；编辑模式下可把图标拖上桌面、合并成文件夹。
+//  Dock 四个应用：设置、AltStore、Muse、微信（真跳转）。
+//  桌面 20 个热门应用（官方图标），按名称排序；编辑模式下可拖动、
+//  合并成文件夹、删除后在搜索里加回。壁纸为 iOS 27 内置 Celosia 原图。
 //
 
 import Foundation
@@ -19,13 +20,50 @@ struct DeskApp: Identifiable, Equatable {
 }
 
 enum Catalog {
-    static let all: [DeskApp] = [
+    /// Dock 四应用（固定顺序：设置-AltStore-Muse-微信）。
+    static let dockApps: [DeskApp] = [
         DeskApp(id: "settings", name: "设置", iconFile: "stock-settings", darkIconFile: "stock-settings-dark"),
         DeskApp(id: "altstore", name: "AltStore", iconFile: "altstore", scheme: "altstore://"),
         DeskApp(id: "muse", name: "Muse", iconFile: "muse", scheme: "muse://"),
         DeskApp(id: "wechat", name: "微信", iconFile: "wechat", scheme: "weixin://"),
     ]
+
+    /// 桌面 20 个热门应用（官方商店图标，scheme 真跳转，不可达时提示）。
+    static let seedApps: [DeskApp] = [
+        DeskApp(id: "rail12306", name: "12306", iconFile: "rail12306", scheme: "cn.12306://"),
+        DeskApp(id: "qq", name: "QQ", iconFile: "qq", scheme: "mqq://"),
+        DeskApp(id: "qqmusic", name: "QQ音乐", iconFile: "qqmusic", scheme: "qqmusic://"),
+        DeskApp(id: "bilibili", name: "哔哩哔哩", iconFile: "bilibili", scheme: "bilibili://"),
+        DeskApp(id: "didi", name: "滴滴出行", iconFile: "didi", scheme: "diditaxi://"),
+        DeskApp(id: "douyin", name: "抖音", iconFile: "douyin", scheme: "snssdk1128://"),
+        DeskApp(id: "eleme", name: "饿了么", iconFile: "eleme", scheme: "eleme://"),
+        DeskApp(id: "amap", name: "高德地图", iconFile: "amap", scheme: "iosamap://"),
+        DeskApp(id: "jd", name: "京东", iconFile: "jd", scheme: "openjd://"),
+        DeskApp(id: "kuaishou", name: "快手", iconFile: "kuaishou", scheme: "kwai://"),
+        DeskApp(id: "meituan", name: "美团", iconFile: "meituan", scheme: "imeituan://"),
+        DeskApp(id: "pinduoduo", name: "拼多多", iconFile: "pinduoduo", scheme: "pinduoduo://"),
+        DeskApp(id: "taobao", name: "淘宝", iconFile: "taobao", scheme: "taobao://"),
+        DeskApp(id: "tencentvideo", name: "腾讯视频", iconFile: "tencentvideo", scheme: "tenvideo2://"),
+        DeskApp(id: "netease", name: "网易云音乐", iconFile: "netease", scheme: "orpheus://"),
+        DeskApp(id: "weibo", name: "微博", iconFile: "weibo", scheme: "sinaweibo://"),
+        DeskApp(id: "xianyu", name: "闲鱼", iconFile: "xianyu", scheme: "fleamarket://"),
+        DeskApp(id: "xiaohongshu", name: "小红书", iconFile: "xiaohongshu", scheme: "xhsdiscover://"),
+        DeskApp(id: "alipay", name: "支付宝", iconFile: "alipay", scheme: "alipay://"),
+        DeskApp(id: "iqiyi", name: "爱奇艺", iconFile: "iqiyi", scheme: "iqiyi://"),
+    ]
+
+    static let all: [DeskApp] = dockApps + seedApps
+
+    /// 搜索建议（iOS Siri 建议式 8 个）。
+    static let suggestionIDs = ["wechat", "alipay", "douyin", "taobao",
+                                "qq", "meituan", "bilibili", "amap"]
+
     static func app(_ id: String) -> DeskApp? { all.first { $0.id == id } }
+
+    /// 桌面种子应用按名称排序（中文按拼音序，数字在前）。
+    static var sortedSeedApps: [DeskApp] {
+        seedApps.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+    }
 }
 
 // MARK: - 桌面条目
@@ -67,8 +105,8 @@ struct DeskLayout: Codable, Equatable {
 
     static var initial: DeskLayout {
         DeskLayout(
-            pages: [[]],
-            dock: Catalog.all.map { .app($0.id) },
+            pages: [Catalog.sortedSeedApps.map { .app($0.id) }],
+            dock: Catalog.dockApps.map { .app($0.id) },
             removedApps: [])
     }
 }
@@ -94,67 +132,6 @@ enum Packer {
     }
 }
 
-// MARK: - 壁纸（iOS 27 内置风格，深浅自动）
-
-enum WallpaperStyle: String, CaseIterable, Codable {
-    case aurora, dusk, meadow, graphite
-
-    var title: String {
-        switch self {
-        case .aurora: return "极光"
-        case .dusk: return "暮色"
-        case .meadow: return "原野"
-        case .graphite: return "石墨"
-        }
-    }
-
-    /// 浅色/深色两套渐变（深色更沉、浅色更亮，自动切换）。
-    func colors(dark: Bool) -> [Color] {
-        switch (self, dark) {
-        case (.aurora, false):
-            return [Color(red: 0.62, green: 0.78, blue: 0.98),
-                    Color(red: 0.55, green: 0.72, blue: 0.95),
-                    Color(red: 0.72, green: 0.62, blue: 0.92)]
-        case (.aurora, true):
-            return [Color(red: 0.05, green: 0.10, blue: 0.28),
-                    Color(red: 0.08, green: 0.16, blue: 0.38),
-                    Color(red: 0.16, green: 0.10, blue: 0.34)]
-        case (.dusk, false):
-            return [Color(red: 0.99, green: 0.82, blue: 0.66),
-                    Color(red: 0.97, green: 0.62, blue: 0.55),
-                    Color(red: 0.62, green: 0.52, blue: 0.82)]
-        case (.dusk, true):
-            return [Color(red: 0.30, green: 0.14, blue: 0.16),
-                    Color(red: 0.28, green: 0.12, blue: 0.28),
-                    Color(red: 0.08, green: 0.08, blue: 0.24)]
-        case (.meadow, false):
-            return [Color(red: 0.70, green: 0.90, blue: 0.78),
-                    Color(red: 0.52, green: 0.82, blue: 0.72),
-                    Color(red: 0.60, green: 0.78, blue: 0.90)]
-        case (.meadow, true):
-            return [Color(red: 0.04, green: 0.16, blue: 0.12),
-                    Color(red: 0.05, green: 0.20, blue: 0.18),
-                    Color(red: 0.04, green: 0.12, blue: 0.22)]
-        case (.graphite, false):
-            return [Color(red: 0.86, green: 0.87, blue: 0.90),
-                    Color(red: 0.72, green: 0.74, blue: 0.80),
-                    Color(red: 0.60, green: 0.63, blue: 0.70)]
-        case (.graphite, true):
-            return [Color(red: 0.10, green: 0.10, blue: 0.12),
-                    Color(red: 0.06, green: 0.06, blue: 0.08),
-                    Color(red: 0.03, green: 0.03, blue: 0.04)]
-        }
-    }
-
-    /// 壁纸下半部（胶囊所在区域）的平均亮度，决定胶囊文字深浅。
-    func bottomBrightness(dark: Bool) -> Double {
-        let c = colors(dark: dark).last ?? .black
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
-        return Double(0.299 * r + 0.587 * g + 0.114 * b)
-    }
-}
-
 // MARK: - 状态
 
 @MainActor
@@ -162,31 +139,43 @@ final class DeskStore: ObservableObject {
     @Published var layout: DeskLayout {
         didSet { save() }
     }
-    @Published var wallpaper: WallpaperStyle {
-        didSet { UserDefaults.standard.set(wallpaper.rawValue, forKey: "pd.wallpaper") }
-    }
     @Published var isEditing = false
-    @Published var page: Int = 0
+    @Published var page: Int = 0 {
+        didSet { UserDefaults.standard.set(page, forKey: "pd.page") }
+    }
     @Published var openFolderID: String?
     @Published var searchOpen = false
     @Published var searchPresence: Double = 0
     @Published var settingsOpen = false
-    @Published var wallpaperPickerOpen = false
     @Published var alertMessage: String?
+    /// 分页滑动后短暂抑制图标点按（防滑完误开应用）。
+    var suppressTapsUntil: Date = .distantPast
 
     init() {
         if let data = try? Data(contentsOf: Self.layoutURL),
            let decoded = try? JSONDecoder().decode(DeskLayout.self, from: data) {
             layout = decoded
+        } else if let legacy = Self.loadLegacyLayout(),
+                  legacy.pages.contains(where: { !$0.isEmpty }) {
+            // 27.0.0.1 有实际排布才迁移；空桌面直接用新种子布局。
+            layout = legacy
         } else {
             layout = .initial
         }
-        wallpaper = WallpaperStyle(rawValue: UserDefaults.standard.string(forKey: "pd.wallpaper") ?? "") ?? .aurora
+        page = min(UserDefaults.standard.integer(forKey: "pd.page"),
+                   max(layout.pages.count - 1, 0))
     }
 
     private static var layoutURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("puredesk-layout-v2.json")
+    }
+
+    private static func loadLegacyLayout() -> DeskLayout? {
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("puredesk-layout.json")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(DeskLayout.self, from: data)
     }
 
     private func save() {

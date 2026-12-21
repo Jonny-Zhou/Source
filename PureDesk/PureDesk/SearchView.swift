@@ -3,6 +3,9 @@
 //  PureDesk
 //
 //  聚焦搜索：桌面缩小模糊压暗，Spotlight 版式（建议面板 + 结果行 + 底部搜索框）。
+//  布局在安全区内（建议区不压状态栏），搜索框走 safeAreaInset 停在键盘上方；
+//  退出：点空白、上滑（在顶部时）、点结果。27.0.0.1 的问题是安全区被清零
+//  导致顶部贴状态栏、搜索框压底边，且滚动层盖住退出点击。
 //
 
 import SwiftUI
@@ -11,6 +14,7 @@ struct SearchView: View {
     let metrics: PDMetrics
     @EnvironmentObject private var store: DeskStore
     @State private var query = ""
+    @State private var scrollAtTop = true
     @FocusState private var fieldFocused: Bool
 
     private var results: [DeskApp] {
@@ -19,44 +23,63 @@ struct SearchView: View {
         return Catalog.all.filter { $0.name.localizedCaseInsensitiveContains(q) }
     }
 
+    private var suggestions: [DeskApp] {
+        Catalog.suggestionIDs.compactMap { Catalog.app($0) }
+    }
+
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.black.opacity(PDDesign.searchDimming * store.searchPresence)
                 .frame(width: metrics.size.width, height: metrics.size.height)
                 .contentShape(.rect)
                 .onTapGesture { close() }
-                .gesture(
-                    DragGesture(minimumDistance: 30)
-                        .onEnded { value in
-                            if value.translation.height < -40 { close() }
-                        })
 
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                            suggestions
-                        } else {
-                            resultRows
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        suggestionSection
+                    } else {
+                        resultRows
                     }
-                    .padding(.horizontal, PDDesign.searchMargin)
-                    .padding(.top, metrics.safeAreaTop + 8)
-                    .padding(.bottom, 90)
+                    // 空白区点击退出（内容不满屏时也能点）。
+                    Color.clear
+                        .frame(height: 240)
+                        .contentShape(.rect)
+                        .onTapGesture { close() }
                 }
-                .scrollDismissesKeyboard(.interactively)
-
+                .padding(.horizontal, PDDesign.searchMargin)
+                .padding(.top, metrics.safeAreaTop + 8)
+                .padding(.bottom, 24)
+                .frame(minHeight: metrics.size.height - metrics.safeAreaTop - metrics.safeAreaBottom - 90,
+                       alignment: .topLeading)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .modifier(ScrollTopTracker(atTop: $scrollAtTop))
+            .safeAreaInset(edge: .bottom) {
                 searchField
             }
             .frame(width: metrics.size.width, height: metrics.size.height)
             .offset(y: (1 - store.searchPresence) * -PDDesign.searchPullOffset)
             .opacity(store.searchPresence)
+            .simultaneousGesture(exitSwipe)
         }
+        .ignoresSafeArea(.container, edges: .all)
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 fieldFocused = true
             }
         }
+    }
+
+    /// 上滑退出：内容在顶部时上滑关闭搜索（iOS Spotlight 同款）；
+    /// 内容已滚动时上滑只滚动，不退出。
+    private var exitSwipe: some Gesture {
+        DragGesture(minimumDistance: 50)
+            .onEnded { value in
+                if value.translation.height < -80, scrollAtTop {
+                    close()
+                }
+            }
     }
 
     private func close() {
@@ -70,7 +93,7 @@ struct SearchView: View {
 
     // MARK: 建议
 
-    private var suggestions: some View {
+    private var suggestionSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("建议")
                 .font(.system(size: PDDesign.searchHeaderFontSize, weight: .medium))
@@ -82,7 +105,7 @@ struct SearchView: View {
                                count: PDDesign.searchPanelColumns),
                 spacing: PDDesign.searchPanelRowSpacing
             ) {
-                ForEach(Catalog.all) { app in
+                ForEach(suggestions) { app in
                     suggestionCell(app)
                 }
             }
@@ -190,7 +213,7 @@ struct SearchView: View {
         }
     }
 
-    // MARK: 搜索框
+    // MARK: 搜索框（safeAreaInset：键盘起时停在键盘上方，收起时停在安全区底）
 
     private var searchField: some View {
         HStack(spacing: PDDesign.searchFieldIconSpacing) {
@@ -227,7 +250,25 @@ struct SearchView: View {
         .frame(height: PDDesign.searchFieldHeight)
         .pdGlass(isInteractive: true, isCapsule: true)
         .padding(.horizontal, fieldFocused ? PDDesign.searchFieldKeyboardMargin : PDDesign.searchFieldMargin)
-        .padding(.bottom, PDDesign.searchFieldBottomGap + metrics.safeAreaBottom)
+        .padding(.bottom, 8)
         .animation(PDDesign.modeChange, value: fieldFocused)
+    }
+}
+
+/// 滚动位置跟踪：iOS 17+ 用 onScrollGeometryChange；低系统默认视为在顶部
+/// （上滑退出在低系统靠点空白兜底）。
+struct ScrollTopTracker: ViewModifier {
+    @Binding var atTop: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y <= 4
+            } action: { _, isAtTop in
+                atTop = isAtTop
+            }
+        } else {
+            content
+        }
     }
 }

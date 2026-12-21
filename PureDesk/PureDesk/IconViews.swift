@@ -46,7 +46,7 @@ struct AppIconImage: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(.rect(cornerRadius: cornerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .pdIconRim(cornerRadius: cornerRadius)
     }
 }
@@ -77,12 +77,23 @@ struct MinusBadge: View {
                 .font(.system(size: PDDesign.minusBadgeSize * 0.5, weight: .bold))
                 .foregroundStyle(.black)
                 .frame(width: PDDesign.minusBadgeSize, height: PDDesign.minusBadgeSize)
-                .background(Color(white: 0.85), in: .circle)
+                .modifier(MinusBadgeGlass())
                 .frame(width: PDDesign.minimumTouchSize, height: PDDesign.minimumTouchSize)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("移除\(title)")
+    }
+}
+
+/// 删除钮玻璃：iOS 26+ 系统液态玻璃圆钮；低系统回退 iOS 经典浅色圆钮。
+struct MinusBadgeGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            content.background(Color(white: 0.85), in: .circle)
+        }
     }
 }
 
@@ -163,14 +174,18 @@ struct IconContent: View {
 struct Jiggle: ViewModifier {
     let isActive: Bool
     let seed: Int
+    /// 旋转锚点 Y（图标中心占格高比例）：绕图标中心抖，不绕格中心。
+    var anchorY: Double = 0.39
 
     func body(content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isActive)) { timeline in
+        // 全帧率直接变换：30fps 步进 + 逐帧动画是 27.0.0.1 抖动异常的来源。
+        TimelineView(.animation(paused: !isActive)) { timeline in
             let motion = isActive
                 ? JiggleMotion(time: timeline.date.timeIntervalSinceReferenceDate, seed: seed)
                 : .rest
             content
-                .rotationEffect(.radians(motion.tilt))
+                .rotationEffect(.radians(motion.tilt),
+                                anchor: UnitPoint(x: 0.5, y: anchorY))
                 .offset(x: motion.x, y: motion.y)
                 .animation(isActive ? nil : PDDesign.jiggleSettle, value: motion)
         }
@@ -210,11 +225,18 @@ struct JiggleMotion: Equatable {
         hash ^= hash >> 29
         return Double(hash % 100) / 100
     }
+
+    /// 稳定种子：按条目 ID 哈希，排版变化不跳相位（旧版用格位种子，让位即跳相）。
+    static func stableSeed(_ id: String) -> Int {
+        var hash: UInt64 = 5381
+        for byte in id.utf8 { hash = hash &* 33 &+ UInt64(byte) }
+        return Int(hash % 100000)
+    }
 }
 
 extension View {
-    func jiggle(isActive: Bool, seed: Int) -> some View {
-        modifier(Jiggle(isActive: isActive, seed: seed))
+    func jiggle(isActive: Bool, seed: Int, anchorY: Double = 0.39) -> some View {
+        modifier(Jiggle(isActive: isActive, seed: seed, anchorY: anchorY))
     }
 }
 

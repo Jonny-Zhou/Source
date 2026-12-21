@@ -8,13 +8,15 @@
 //
 
 import SwiftUI
+import UIKit
 
 enum PDDesign {
     // MARK: 图标
     /// 图标边长（参考机 68）。
     static let iconSize = 68.0
-    /// 图标圆角占边长比例，SBHIconImageInfo 的 0.26。
-    static let iconCornerFraction = 0.26
+    /// 图标圆角占边长比例：iOS 图标形状规范的 squircle 参数半径 22.37%
+    /// （连续圆角，系统遮罩同款）。
+    static let iconCornerFraction = 0.2237
     /// 图标边缘内侧光边：两层白 3.5%，宽 1 与 0.5，plusLighter。
     static let iconRimOpacity = 0.035
     static let iconRimWidth = 1.0
@@ -207,6 +209,16 @@ enum PDDesign {
     static let mergeHighlight = Animation.spring(duration: 0.3, bounce: 0.2)
     static let modeChange = Animation.spring(duration: 0.3)
     static let launchZoom = Animation.easeIn(duration: 0.26)
+    /// 分页吸附：iOS 分页滚动同款临界阻尼弹簧。
+    static let pageSnap = Animation.spring(response: 0.32, dampingFraction: 0.86)
+    /// 场景焦点切换（窗口服务器式焦点填充层过渡，0.11s）。
+    static let focusTransition = Animation.easeOut(duration: 0.11)
+    /// 非焦点场景的填充压暗（窗口服务器焦点模型）。
+    static let focusDimOpacity = 0.12
+    /// 拾起判定：按住 0.15s 且位移小于此值才拾起，快速滑动走分页。
+    static let pickupMoveThreshold = 12.0
+    /// 分页橡皮筋阻力（首/末页外拖）。
+    static let pageRubberBand = 0.35
 
     static let minimumTouchSize = 44.0
 }
@@ -232,7 +244,7 @@ struct PDPhoneLayout: Equatable {
     /// 与屏幕圆角取大者，再加机型修正，圆整到像素（_SBHDefaultDockMetrics）。
     func dockCornerRadius(displayCornerRadius: Double, scale: Double) -> Double {
         guard dockInset > 0 else { return 0 }
-        let aroundIcons = iconSize * 0.26 + sideInset - dockInset
+        let aroundIcons = iconSize * PDDesign.iconCornerFraction + sideInset - dockInset
         let aroundScreen = displayCornerRadius - dockInset
         let radius = max(aroundIcons, aroundScreen) + dockCornerAdjustment
         return scale > 0 ? (radius * scale).rounded() / scale : radius
@@ -383,6 +395,34 @@ struct PDMetrics: Equatable {
         guard screen.responds(to: NSSelectorFromString(key)) else { return nil }
         return (screen.value(forKey: key) as? NSNumber)?.doubleValue
     }()
+
+    /// 真实安全区：全屏 GeometryReader 的 safeAreaInsets 会被 ignoresSafeArea
+    /// 清零（27.0.0.1 胶囊压状态栏、搜索贴边的根源），改从窗口读。
+    static var windowInsets: EdgeInsets {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow }
+            ?? scenes.flatMap { $0.windows }.first
+        guard let insets = window?.safeAreaInsets else { return EdgeInsets() }
+        return EdgeInsets(top: insets.top, leading: insets.left,
+                          bottom: insets.bottom, trailing: insets.right)
+    }
+
+    /// 状态栏当前是否真的隐藏（容器宿主可能不理会客体的隐藏请求）。
+    static var statusBarHiddenActual: Bool {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.first?.statusBarManager?.isStatusBarHidden ?? false
+    }
+
+    /// 编辑胶囊中心 Y：状态栏真隐藏时对齐状态栏高 53%（iOS 原生位置）；
+    /// 状态栏还在（容器宿主未隐藏）时下移到状态栏底边，避开时间与首行图标。
+    func editControlsY(statusBarHidden: Bool) -> Double {
+        if isLandscape { return editControlsCenterY }
+        if statusBarHidden {
+            return max(safeAreaTop * PDDesign.editControlsCenterFraction,
+                       PDDesign.editCapsuleHeight / 2 + 4)
+        }
+        return max(safeAreaTop, PDDesign.editCapsuleHeight / 2 + 4)
+    }
 
     var iconsPerPage: Int { columns * rows }
 

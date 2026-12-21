@@ -257,7 +257,7 @@ jobs:
               app = {
                   "bundleIdentifier": "com.jonny.puredesk",
                   "developerName": "Jonny",
-                  "localizedDescription": "纯桌面：全调用 iOS 系统组件与特性——系统玻璃、Dock、分页桌面、文件夹、小组件、聚焦搜索、角标与通知演示、壁纸与图标外观档。",
+                  "localizedDescription": "",
                   "tintColor": "#0A84FF",
                   "screenshotURLs": [],
                   "category": "utilities",
@@ -268,7 +268,7 @@ jobs:
           src["apps"] = apps
           app["name"] = "PureDesk"
           app["subtitle"] = "纯桌面"
-          app["localizedDescription"] = "纯桌面：全调用 iOS 系统组件与特性——系统玻璃、Dock、分页桌面、文件夹、小组件、聚焦搜索、角标与通知演示、壁纸与图标外观档。"
+          app["localizedDescription"] = ""
           app["appPermissions"] = permissions
 
           versions = app.get("versions", [])

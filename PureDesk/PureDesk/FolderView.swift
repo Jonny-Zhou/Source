@@ -16,6 +16,7 @@ struct FolderView: View {
     @ObservedObject var engine: DragEngine
 
     @EnvironmentObject private var store: DeskStore
+    @StateObject private var pager = PagerState()
     @State private var appeared = false
     @State private var folderPage = 0
     @State private var renaming = false
@@ -124,14 +125,20 @@ struct FolderView: View {
                 .frame(width: folderMetrics.panel.width, height: folderMetrics.panel.height)
                 .pdFolderGlass(cornerRadius: folderMetrics.cornerRadius)
 
-            TabView(selection: $folderPage) {
+            // 自有分页（不用 TabView：分页手势会抢文件夹内图标拖动）。
+            // 面板缩放动画中内容尺寸冻结、只做 transform 拉伸（窗口服务器缩放冻结法）。
+            HStack(spacing: 0) {
                 ForEach(0..<pageCount, id: \.self) { page in
                     folderPageView(page: page)
-                        .tag(page)
+                        .frame(width: folderMetrics.panel.width,
+                               height: folderMetrics.panel.height)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(width: folderMetrics.panel.width, height: folderMetrics.panel.height)
+            .offset(x: -Double(folderPage) * folderMetrics.panel.width + pager.dragOffset)
+            .frame(width: folderMetrics.panel.width, height: folderMetrics.panel.height,
+                   alignment: .leading)
+            .clipped()
+            .simultaneousGesture(folderPageGesture)
 
             if pageCount > 1 {
                 PageDots(count: pageCount, current: folderPage,
@@ -147,6 +154,30 @@ struct FolderView: View {
         .scaleEffect(scale)
         .opacity(appeared ? 1 : 0.6)
         .position(center)
+    }
+
+    private var folderPageGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .named("PDDesktop"))
+            .onChanged { value in
+                let lifted = engine.session?.pickedUp == true
+                _ = pager.handleChanged(
+                    translation: value.translation, pageWidth: folderMetrics.panel.width,
+                    page: folderPage, pageCount: pageCount, iconLifted: lifted)
+                if abs(value.translation.width) > 12 {
+                    store.suppressTapsUntil = Date().addingTimeInterval(0.35)
+                }
+            }
+            .onEnded { value in
+                if let target = pager.handleEnded(
+                    translation: value.translation,
+                    predicted: value.predictedEndTranslation,
+                    pageWidth: folderMetrics.panel.width,
+                    pageCount: pageCount), target != folderPage {
+                    withAnimation(PDDesign.pageSnap) { folderPage = target }
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
+                pager.reset()
+            }
     }
 
     private func folderPageView(page: Int) -> some View {
@@ -175,28 +206,35 @@ struct FolderView: View {
     private func folderIcon(item: DeskItem, app: DeskApp) -> some View {
         let lifted = engine.session?.item.appID == app.id && engine.session?.pickedUp == true
         ZStack(alignment: .topLeading) {
-            IconContent(item: item, metrics: metrics, showsLabel: true)
-                .opacity(lifted ? 0 : 1)
-                .jiggle(isActive: store.isEditing && !lifted, seed: 300 + (members.firstIndex(of: app.id) ?? 0))
-                .modifier(IconInteraction(
-                    item: item, metrics: metrics, location: .folder(folder.id),
-                    store: store, engine: engine,
-                    onTap: { store.launch(app) },
-                    onRemove: {
+            // 图标与删除钮同属一个抖动体。
+            ZStack(alignment: .topLeading) {
+                IconContent(item: item, metrics: metrics, showsLabel: true)
+                if store.isEditing {
+                    MinusBadge(title: app.name) {
                         withAnimation(PDDesign.reflow) {
                             store.minusRemoveFromFolder(folderID: folder.id, appID: app.id)
                         }
-                    }))
-            if store.isEditing {
-                MinusBadge(title: app.name) {
+                    }
+                    .position(x: (metrics.cellWidth - metrics.iconSize) / 2 + PDDesign.minusBadgeInset,
+                              y: PDDesign.minusBadgeInset)
+                }
+            }
+            .opacity(lifted ? 0 : 1)
+            .jiggle(isActive: store.isEditing && !lifted,
+                    seed: JiggleMotion.stableSeed(app.id),
+                    anchorY: (metrics.iconSize / 2) / metrics.cellHeight)
+            .modifier(IconInteraction(
+                item: item, metrics: metrics, location: .folder(folder.id),
+                store: store, engine: engine,
+                onTap: {
+                    guard Date() >= store.suppressTapsUntil, !store.isEditing else { return }
+                    store.launch(app)
+                },
+                onRemove: {
                     withAnimation(PDDesign.reflow) {
                         store.minusRemoveFromFolder(folderID: folder.id, appID: app.id)
                     }
-                }
-                .position(x: (metrics.cellWidth - metrics.iconSize) / 2 + PDDesign.minusBadgeInset,
-                          y: PDDesign.minusBadgeInset)
-                .opacity(lifted ? 0 : 1)
-            }
+                }))
         }
         .frame(width: metrics.cellWidth, height: metrics.cellHeight)
     }

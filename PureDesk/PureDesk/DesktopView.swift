@@ -2,8 +2,11 @@
 //  DesktopView.swift
 //  PureDesk
 //
-//  iOS 27 主屏幕：壁纸、分页网格、Dock、搜索胶囊、编辑模式、拖动与文件夹。
-//  坐标全部来自 PDMetrics（SpringBoard 实测），玻璃与动画全走系统。
+//  iOS 27 主屏幕：按场景层组织（壁纸→分页→Dock→胶囊→文件夹→拖起→搜索），
+//  焦点场景（文件夹/搜索）激活时其余场景盖焦点填充层。
+//  分页走自有分页器（PagerState），不再用 TabView——TabView 分页手势会抢
+//  图标的长按拖动，是 27.0.0.1「图标无法移动、编辑卡住」的根源。
+//  安全区从窗口读（全屏 GeometryReader 的 insets 会被清零）。
 //
 
 import SwiftUI
@@ -14,13 +17,15 @@ struct DesktopView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @StateObject private var engine = DragEngine()
+    @StateObject private var pager = PagerState()
     @State private var showDots = false
     @State private var dotsTask: Task<Void, Never>?
     @State private var removalTarget: DeskItem?
+    @State private var statusBarHiddenActual = false
 
     var body: some View {
         GeometryReader { geo in
-            let metrics = PDMetrics(size: geo.size, safeArea: geo.safeAreaInsets)
+            let metrics = PDMetrics(size: geo.size, safeArea: PDMetrics.windowInsets)
             ZStack(alignment: .topLeading) {
                 wallpaper(metrics: metrics)
 
@@ -34,15 +39,15 @@ struct DesktopView: View {
                 pillRow(metrics: metrics)
                     .opacity(1 - store.searchPresence)
 
-                if store.isEditing {
-                    editControls(metrics: metrics)
-                        .transition(.opacity)
-                }
-
                 if let folder = store.openFolder() {
                     FolderView(folder: folder, metrics: metrics,
                                sourceCenter: folderSourceCenter(folder, metrics: metrics),
                                engine: engine)
+                        .transition(.opacity)
+                }
+
+                if store.isEditing {
+                    editControls(metrics: metrics)
                         .transition(.opacity)
                 }
 
@@ -53,17 +58,23 @@ struct DesktopView: View {
                 if store.searchOpen || store.searchPresence > 0 {
                     SearchView(metrics: metrics)
                 }
+
+                StatusBarBridge(hidden: store.isEditing)
+                    .frame(width: 0, height: 0)
             }
             .frame(width: metrics.size.width, height: metrics.size.height)
             .coordinateSpace(name: "PDDesktop")
             .statusBarHidden(store.isEditing)
+            .onChange(of: store.isEditing) { editing in
+                if !editing { engine.cancel(store: store) }
+                refreshStatusBarState()
+            }
+            .onAppear { refreshStatusBarState() }
         }
-        .ignoresSafeArea()
+        // 只忽略容器安全区，保留键盘安全区（搜索框靠它停在键盘上方）。
+        .ignoresSafeArea(.container, edges: .all)
         .fullScreenCover(isPresented: $store.settingsOpen) {
             SettingsView()
-        }
-        .fullScreenCover(isPresented: $store.wallpaperPickerOpen) {
-            WallpaperPickerView()
         }
         .confirmationDialog(
             removalTarget?.kind == .folder ? "解散文件夹？" : "移除App？",
@@ -93,6 +104,14 @@ struct DesktopView: View {
         }
     }
 
+    private func refreshStatusBarState() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            withAnimation(PDDesign.modeChange) {
+                statusBarHiddenActual = PDMetrics.statusBarHiddenActual
+            }
+        }
+    }
+
     private func folderSourceCenter(_ folder: DeskItem, metrics: PDMetrics) -> CGPoint {
         if let i = store.layout.dock.firstIndex(where: { $0.id == folder.id }) {
             return metrics.dockIconCenter(at: i, count: store.layout.dock.count)
@@ -105,49 +124,30 @@ struct DesktopView: View {
         return CGPoint(x: metrics.size.width / 2, y: metrics.size.height / 2)
     }
 
-    // MARK: 壁纸
+    // MARK: 壁纸（iOS 27 内置 Celosia 原图，深浅自动）
 
     private func wallpaper(metrics: PDMetrics) -> some View {
-        ZStack {
-            LinearGradient(colors: store.wallpaper.colors(dark: colorScheme == .dark),
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            RadialGradient(colors: [.white.opacity(colorScheme == .dark ? 0.10 : 0.28), .clear],
-                           center: UnitPoint(x: 0.72, y: 0.16),
-                           startRadius: 10, endRadius: metrics.size.width * 0.9)
-            if colorScheme == .dark {
-                Color.black.opacity(PDDesign.wallpaperDimming * 0.4)
-            }
-        }
-        .frame(width: metrics.size.width, height: metrics.size.height)
-        .contentShape(.rect)
-        .onTapGesture {
-            if store.openFolderID != nil {
-                withAnimation(PDDesign.folderZoom) { store.openFolderID = nil }
-            } else if store.isEditing {
-                store.endEditing()
-            }
-        }
-        .onLongPressGesture {
-            if store.openFolderID == nil {
-                store.beginEditing()
-            }
-        }
+        Image("Wallpaper")
+            .resizable()
+            .scaledToFill()
+            .frame(width: metrics.size.width, height: metrics.size.height)
+            .clipped()
     }
 
-    // MARK: 页面
+    // MARK: 分页场景
 
     private func pages(metrics: PDMetrics) -> some View {
-        TabView(selection: $store.page) {
+        let width = metrics.size.width
+        return HStack(spacing: 0) {
             ForEach(Array(store.layout.pages.enumerated()), id: \.offset) { pageIndex, items in
                 pageView(items: items, pageIndex: pageIndex, metrics: metrics)
-                    .tag(pageIndex)
+                    .frame(width: width, height: metrics.size.height)
             }
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .onChange(of: store.page) { _ in
-            showDotsBriefly()
-        }
-        .simultaneousGesture(pullDownSearch, including: store.isEditing ? .subviews : .all)
+        .offset(x: -Double(store.page) * width + pager.dragOffset)
+        .frame(width: width, height: metrics.size.height, alignment: .leading)
+        .clipped()
+        .simultaneousGesture(pageGesture(metrics: metrics))
     }
 
     private func pageView(items: [DeskItem], pageIndex: Int, metrics: PDMetrics) -> some View {
@@ -155,20 +155,83 @@ struct DesktopView: View {
             Color.clear
                 .contentShape(.rect)
                 .onTapGesture {
-                    if store.isEditing { store.endEditing() }
+                    if store.openFolderID != nil {
+                        withAnimation(PDDesign.folderZoom) { store.openFolderID = nil }
+                    } else if store.isEditing {
+                        store.endEditing()
+                    }
                 }
-                .onLongPressGesture { store.beginEditing() }
+                .onLongPressGesture {
+                    if store.openFolderID == nil { store.beginEditing() }
+                }
 
             ForEach(Packer.place(items)) { placed in
                 iconCell(item: placed.item, metrics: metrics, showsLabel: true,
-                         location: .page(pageIndex), seed: placed.slotIndex)
+                         location: .page(pageIndex))
                     .position(metrics.cellCenter(col: placed.col, row: placed.row))
             }
         }
         .frame(width: metrics.size.width, height: metrics.size.height)
     }
 
-    // MARK: Dock
+    /// 桌面统一手势：横滑翻页、竖滑下拉搜索（轴向锁定）。
+    /// 图标已拾起时分页器停手，翻页交给拖动引擎的边缘判定。
+    private func pageGesture(metrics: PDMetrics) -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .named("PDDesktop"))
+            .onChanged { value in
+                guard store.openFolderID == nil, !store.searchOpen else { return }
+                let lifted = engine.session?.pickedUp == true
+                let axis = pager.handleChanged(
+                    translation: value.translation, pageWidth: metrics.size.width,
+                    page: store.page, pageCount: store.layout.pages.count,
+                    iconLifted: lifted)
+                if axis == .vertical, !store.isEditing {
+                    let progress = Self.pullProgress(value.translation,
+                                                     isPulling: store.searchPresence > 0)
+                    if progress > 0 { store.searchPresence = progress }
+                }
+                if axis == .horizontal, abs(value.translation.width) > 12 {
+                    store.suppressTapsUntil = Date().addingTimeInterval(0.35)
+                }
+            }
+            .onEnded { value in
+                if let target = pager.handleEnded(
+                    translation: value.translation,
+                    predicted: value.predictedEndTranslation,
+                    pageWidth: metrics.size.width,
+                    pageCount: store.layout.pages.count) {
+                    if target != store.page {
+                        withAnimation(PDDesign.pageSnap) { store.page = target }
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    }
+                    showDotsBriefly()
+                } else if store.searchPresence > 0, !store.searchOpen {
+                    let opens = value.translation.height > PDDesign.pullToSearchDistance
+                        || value.predictedEndTranslation.height > PDDesign.searchPullRange
+                    if opens {
+                        openSearch()
+                    } else {
+                        withAnimation(PDDesign.modeChange) { store.searchPresence = 0 }
+                    }
+                }
+                pager.reset()
+            }
+    }
+
+    private static func pullProgress(_ translation: CGSize, isPulling: Bool) -> Double {
+        guard translation.height > 0,
+              isPulling || abs(translation.width) < translation.height * 0.6 else { return 0 }
+        return min(translation.height / PDDesign.searchPullRange, 1)
+    }
+
+    func openSearch() {
+        withAnimation(PDDesign.modeChange) {
+            store.searchOpen = true
+            store.searchPresence = 1
+        }
+    }
+
+    // MARK: Dock 场景
 
     private func dock(metrics: PDMetrics) -> some View {
         ZStack(alignment: .topLeading) {
@@ -184,7 +247,7 @@ struct DesktopView: View {
 
             ForEach(Array(store.layout.dock.enumerated()), id: \.element.id) { index, item in
                 iconCell(item: item, metrics: metrics, showsLabel: false,
-                         location: .dock, seed: 100 + index)
+                         location: .dock)
                     .position(metrics.dockIconCenter(at: index, count: store.layout.dock.count))
             }
         }
@@ -193,33 +256,32 @@ struct DesktopView: View {
     // MARK: 搜索胶囊与页点
 
     private func pillRow(metrics: PDMetrics) -> some View {
-        let bright = store.wallpaper.bottomBrightness(dark: colorScheme == .dark) > PDDesign.brightBackdrop
-        let dotsVisible = (showDots || store.isEditing) && store.layout.pages.count > 1
+        // Celosia 深色版下半部偏暗、浅色版偏亮：按外观定胶囊文字深浅。
+        let bright = colorScheme == .light
+        let dotsVisible = showDots || store.isEditing
         return Group {
-            Group {
-                Button {
-                    openSearch()
-                } label: {
-                    Group {
-                        if dotsVisible {
-                            PageDots(count: store.layout.pages.count, current: store.page,
-                                     dotSize: PDDesign.pageDotSize, spacing: PDDesign.pageDotSpacing,
-                                     otherOpacity: PDDesign.pageDotOtherOpacity,
-                                     color: bright ? PDDesign.pillDarkTextColor : .white)
-                        } else {
-                            searchLabel(bright: bright)
-                        }
+            Button {
+                if !store.isEditing { openSearch() }
+            } label: {
+                Group {
+                    if dotsVisible {
+                        PageDots(count: store.layout.pages.count, current: store.page,
+                                 dotSize: PDDesign.pageDotSize, spacing: PDDesign.pageDotSpacing,
+                                 otherOpacity: PDDesign.pageDotOtherOpacity,
+                                 color: bright ? PDDesign.pillDarkTextColor : .white)
+                    } else {
+                        searchLabel(bright: bright)
                     }
-                    .frame(height: PDDesign.pillHeight)
-                    .padding(.horizontal, dotsVisible ? PDDesign.pageDotsPadding : PDDesign.pillPadding)
-                    .pdGlass(isInteractive: true, style: .dock, isCapsule: true)
-                    .padding(.vertical, (PDDesign.minimumTouchSize - PDDesign.pillHeight) / 2)
-                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .animation(PDDesign.modeChange, value: dotsVisible)
-                .gesture(scrubGesture)
+                .frame(height: PDDesign.pillHeight)
+                .padding(.horizontal, dotsVisible ? PDDesign.pageDotsPadding : PDDesign.pillPadding)
+                .pdGlass(isInteractive: true, style: .dock, isCapsule: true)
+                .padding(.vertical, (PDDesign.minimumTouchSize - PDDesign.pillHeight) / 2)
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .animation(PDDesign.modeChange, value: dotsVisible)
+            .gesture(scrubGesture)
         }
         .position(metrics.pillCenter)
     }
@@ -247,7 +309,7 @@ struct DesktopView: View {
                 if scrubBasePage == nil { scrubBasePage = store.page }
                 let next = min(max(base + target, 0), store.layout.pages.count - 1)
                 if next != store.page {
-                    store.page = next
+                    withAnimation(PDDesign.pageSnap) { store.page = next }
                     UISelectionFeedbackGenerator().selectionChanged()
                 }
             }
@@ -272,15 +334,7 @@ struct DesktopView: View {
 
     private func editControls(metrics: PDMetrics) -> some View {
         HStack {
-            Menu {
-                Button {
-                    store.wallpaperPickerOpen = true
-                } label: {
-                    Label("编辑壁纸", systemImage: "photo.on.rectangle")
-                }
-            } label: {
-                editCapsule(title: "编辑")
-            }
+            editCapsule(title: "编辑")
             Spacer()
             Button {
                 store.endEditing()
@@ -291,7 +345,8 @@ struct DesktopView: View {
         }
         .padding(.horizontal, metrics.editControlsInset)
         .frame(width: metrics.size.width)
-        .position(x: metrics.size.width / 2, y: metrics.editControlsCenterY)
+        .position(x: metrics.size.width / 2,
+                  y: metrics.editControlsY(statusBarHidden: statusBarHiddenActual))
     }
 
     private func editCapsule(title: String) -> some View {
@@ -313,7 +368,7 @@ struct DesktopView: View {
 
     @ViewBuilder
     private func iconCell(item: DeskItem, metrics: PDMetrics, showsLabel: Bool,
-                          location: IconLocation, seed: Int) -> some View {
+                          location: IconLocation) -> some View {
         let isLifted = engine.session?.item.id == item.id && engine.session?.pickedUp == true
         let isMergeTarget = engine.session?.mergeTargetID == item.id && engine.session?.mergeReady == true
         ZStack(alignment: .topLeading) {
@@ -325,30 +380,35 @@ struct DesktopView: View {
                     .scaleEffect(PDDesign.mergeTileScale)
                     .position(x: metrics.cellWidth / 2, y: metrics.iconSize / 2)
             }
-            IconContent(item: item, metrics: metrics, showsLabel: showsLabel)
-                .scaleEffect(isMergeTarget
-                             ? (item.kind == .folder ? PDDesign.mergeFolderScale : PDDesign.mergeIconScale)
-                             : 1)
-                .animation(PDDesign.mergeHighlight, value: isMergeTarget)
-                .opacity(isLifted ? 0 : 1)
-                .jiggle(isActive: store.isEditing && !isLifted, seed: seed)
-                .modifier(IconInteraction(
-                    item: item, metrics: metrics, location: location,
-                    store: store, engine: engine,
-                    onTap: { tap(item) },
-                    onRemove: { removalTarget = item }))
-            if store.isEditing, location != .dock {
-                MinusBadge(title: item.title) { removalTarget = item }
-                    .position(x: (metrics.cellWidth - metrics.iconSize) / 2 + PDDesign.minusBadgeInset,
-                              y: PDDesign.minusBadgeInset)
-                    .opacity(isLifted ? 0 : 1)
-                    .transition(.scale.combined(with: .opacity))
+            // 图标与删除钮同属一个抖动体（iOS 删除钮随图标一起抖）。
+            ZStack(alignment: .topLeading) {
+                IconContent(item: item, metrics: metrics, showsLabel: showsLabel)
+                    .scaleEffect(isMergeTarget
+                                 ? (item.kind == .folder ? PDDesign.mergeFolderScale : PDDesign.mergeIconScale)
+                                 : 1)
+                    .animation(PDDesign.mergeHighlight, value: isMergeTarget)
+                if store.isEditing, location != .dock {
+                    MinusBadge(title: item.title) { removalTarget = item }
+                        .position(x: (metrics.cellWidth - metrics.iconSize) / 2 + PDDesign.minusBadgeInset,
+                                  y: PDDesign.minusBadgeInset)
+                        .transition(.scale.combined(with: .opacity))
+                }
             }
+            .opacity(isLifted ? 0 : 1)
+            .jiggle(isActive: store.isEditing && !isLifted,
+                    seed: JiggleMotion.stableSeed(item.id),
+                    anchorY: (metrics.iconSize / 2) / metrics.cellHeight)
+            .modifier(IconInteraction(
+                item: item, metrics: metrics, location: location,
+                store: store, engine: engine,
+                onTap: { tap(item) },
+                onRemove: { removalTarget = item }))
         }
         .frame(width: metrics.cellWidth, height: metrics.cellHeight)
     }
 
     private func tap(_ item: DeskItem) {
+        guard Date() >= store.suppressTapsUntil else { return }
         if store.isEditing {
             if item.kind == .folder {
                 withAnimation(PDDesign.folderZoom) { store.openFolderID = item.id }
@@ -365,7 +425,7 @@ struct DesktopView: View {
         }
     }
 
-    // MARK: 拖起的图标
+    // MARK: 拖起的图标（拖动场景，置顶）
 
     private func liftedIcon(session: DragSession, metrics: PDMetrics) -> some View {
         IconContent(item: session.item, metrics: metrics, showsLabel: false)
@@ -375,45 +435,6 @@ struct DesktopView: View {
                     radius: PDDesign.liftedShadowRadius, y: PDDesign.liftedShadowOffset)
             .position(session.location)
             .allowsHitTesting(false)
-    }
-
-    // MARK: 下拉搜索
-
-    @GestureState private var pull: Double = 0
-
-    private var pullDownSearch: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .global)
-            .updating($pull) { value, pull, _ in
-                pull = Self.pullProgress(value.translation, isPulling: pull > 0)
-            }
-            .onChanged { value in
-                let progress = Self.pullProgress(value.translation, isPulling: store.searchPresence > 0)
-                if progress > 0 {
-                    store.searchPresence = progress
-                }
-            }
-            .onEnded { value in
-                let opens = value.translation.height > PDDesign.pullToSearchDistance
-                    || value.predictedEndTranslation.height > PDDesign.searchPullRange
-                if opens {
-                    openSearch()
-                } else {
-                    withAnimation(PDDesign.modeChange) { store.searchPresence = 0 }
-                }
-            }
-    }
-
-    private static func pullProgress(_ translation: CGSize, isPulling: Bool) -> Double {
-        guard translation.height > 0,
-              isPulling || abs(translation.width) < translation.height * 0.6 else { return 0 }
-        return min(translation.height / PDDesign.searchPullRange, 1)
-    }
-
-    func openSearch() {
-        withAnimation(PDDesign.modeChange) {
-            store.searchOpen = true
-            store.searchPresence = 1
-        }
     }
 }
 

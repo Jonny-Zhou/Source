@@ -394,12 +394,12 @@ final class DragEngine: ObservableObject {
     private func turnPage(left: Bool, session: DragSession, store: DeskStore) {
         if left {
             guard store.page > 0 else { return }
-            withAnimation(PDDesign.modeChange) { store.page -= 1 }
+            withAnimation(PDDesign.pageSnap) { store.page -= 1 }
         } else {
             if store.page >= store.layout.pages.count - 1 {
                 store.layout.pages.append([])
             }
-            withAnimation(PDDesign.modeChange) { store.page += 1 }
+            withAnimation(PDDesign.pageSnap) { store.page += 1 }
         }
         UISelectionFeedbackGenerator().selectionChanged()
         hoverKey = ""
@@ -461,10 +461,14 @@ struct IconInteraction: ViewModifier {
     let onTap: () -> Void
     let onRemove: () -> Void
 
+    @State private var pickupTask: Task<Void, Never>?
+    @State private var touchMoved = false
+    @State private var touchStart: Date?
+
     func body(content: Content) -> some View {
         if store.isEditing {
             content
-                .gesture(editDrag)
+                .simultaneousGesture(editDrag)
                 .onTapGesture { onTap() }
         } else {
             Button(action: onTap) {
@@ -493,24 +497,39 @@ struct IconInteraction: ViewModifier {
         }
     }
 
+    /// 编辑拖动：按下后按住 0.15s 且位移小才拾起（拾起计时器保证静止按住
+    /// 也能拾起）；快速滑动不拾起，交给分页器翻页。松手必收尾，
+    /// 不留卡住的会话（27.0.0.1 长按序列被 TabView 抢走后会话悬空）。
     private var editDrag: some Gesture {
-        LongPressGesture(minimumDuration: PDDesign.pickUpDelay)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("PDDesktop")))
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("PDDesktop"))
             .onChanged { value in
-                switch value {
-                case .second(true, let drag):
-                    if engine.session == nil, let drag {
+                if engine.session?.item.id == item.id, engine.session?.pickedUp == true {
+                    engine.update(location: value.location, metrics: metrics, store: store)
+                    return
+                }
+                if touchStart == nil {
+                    touchStart = Date()
+                    touchMoved = false
+                    let startLocation = value.location
+                    pickupTask?.cancel()
+                    pickupTask = Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(PDDesign.pickUpDelay))
+                        guard !Task.isCancelled, !touchMoved, touchStart != nil else { return }
                         engine.begin(item: item, origin: origin,
-                                     location: drag.location, store: store)
-                    } else if let drag {
-                        engine.update(location: drag.location, metrics: metrics, store: store)
+                                     location: startLocation, store: store)
                     }
-                default:
-                    break
+                }
+                if hypot(value.translation.width, value.translation.height)
+                    > PDDesign.pickupMoveThreshold {
+                    touchMoved = true
+                    pickupTask?.cancel()
                 }
             }
-            .onEnded { value in
-                if case .second(true, _) = value, engine.session != nil {
+            .onEnded { _ in
+                pickupTask?.cancel()
+                pickupTask = nil
+                touchStart = nil
+                if engine.session?.item.id == item.id, engine.session?.pickedUp == true {
                     engine.end(metrics: metrics, store: store)
                 }
             }
