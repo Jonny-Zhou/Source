@@ -288,6 +288,17 @@ final class DownloadManager: ObservableObject {
                 self.tasks[i].errorMessage = error.localizedDescription
                 FluxLog.write("media resolve failed: \(error.localizedDescription)")
                 self.persist()
+                // Channels parsing needs the user's
+                // Yuanbao login: open it in the
+                // in-app browser so the login is one
+                // tap away; retry after logging in.
+                if let resolveError = error as? MediaResolveError,
+                   case .needsLogin = resolveError,
+                   MediaPlatform.detect(url) == .wechatChannels {
+                    let login = ParserRulesStore.shared.endpointURL(
+                        "wechatChannels", "login", fallback: "https://yuanbao.tencent.com/")
+                    self.openInBrowser(login)
+                }
             }
         }
     }
@@ -311,6 +322,9 @@ final class DownloadManager: ObservableObject {
         tasks[index].state = .waiting
         tasks[index].gifPending = option.kind == .gif ? true : nil
         tasks[index].gifFailed = nil
+        tasks[index].channelsDecodeKey = option.decodeKey.map(String.init)
+        tasks[index].channelsDecryptFailed = nil
+        tasks[index].singleStreamOnly = option.singleStream ? true : nil
         if let audio = option.audioURL { dashAudio[id] = audio }
         persist()
         start(id)
@@ -325,7 +339,7 @@ final class DownloadManager: ObservableObject {
             // be skipped.
             applyOption(media.options[0], media: media, fileName: "\(stem)-1.\(media.options[0].fileExtension)", to: id)
             for (offset, opt) in media.options.dropFirst().enumerated() {
-                add(url: opt.url, fileName: "\(stem)-\(offset + 2).\(opt.fileExtension)", headers: media.headers, gifPending: opt.kind == .gif, audioURL: opt.audioURL)
+                add(url: opt.url, fileName: "\(stem)-\(offset + 2).\(opt.fileExtension)", headers: media.headers, gifPending: opt.kind == .gif, audioURL: opt.audioURL, decodeKey: opt.decodeKey, singleStream: opt.singleStream)
             }
         } else {
             applyOption(option, media: media, fileName: "\(stem).\(option.fileExtension)", to: id)
@@ -379,7 +393,7 @@ final class DownloadManager: ObservableObject {
                 placeholderUsed = true
                 applyOption(option, media: media, fileName: name(for: option, position: position), to: id)
             } else {
-                add(url: option.url, fileName: name(for: option, position: position), headers: media.headers, gifPending: option.kind == .gif, audioURL: option.audioURL)
+                add(url: option.url, fileName: name(for: option, position: position), headers: media.headers, gifPending: option.kind == .gif, audioURL: option.audioURL, decodeKey: option.decodeKey, singleStream: option.singleStream)
             }
         }
         persist()
@@ -443,7 +457,7 @@ final class DownloadManager: ObservableObject {
         if media.multiItem || media.isAlbum {
             applyOption(first, media: media, fileName: "\(stem)-1.\(first.fileExtension)", to: id)
             for (offset, opt) in media.options.dropFirst().enumerated() {
-                add(url: opt.url, fileName: "\(stem)-\(offset + 2).\(opt.fileExtension)", headers: media.headers, gifPending: opt.kind == .gif, audioURL: opt.audioURL)
+                add(url: opt.url, fileName: "\(stem)-\(offset + 2).\(opt.fileExtension)", headers: media.headers, gifPending: opt.kind == .gif, audioURL: opt.audioURL, decodeKey: opt.decodeKey, singleStream: opt.singleStream)
             }
         } else if let picked = DefaultQuality.pick(from: media.options, quality: AppSettings.defaultQuality) {
             // Quality tiers: the default quality
@@ -524,15 +538,17 @@ final class DownloadManager: ObservableObject {
     }
 
     @discardableResult
-    func add(url: URL, fileName: String? = nil, headers: [String: String] = [:], gifPending: Bool = false, audioURL: URL? = nil) -> DownloadTask {
+    func add(url: URL, fileName: String? = nil, headers: [String: String] = [:], gifPending: Bool = false, audioURL: URL? = nil, decodeKey: UInt64? = nil, singleStream: Bool = false) -> DownloadTask {
         let name = uniqueFileName(fileName ?? LinkParser.suggestedFileName(for: url))
-        let task = DownloadTask(
+        var task = DownloadTask(
             id: UUID(), urlString: url.absoluteString, fileName: name,
             state: .waiting, bytesWritten: 0, totalBytes: -1,
             createdAt: Date(), finishedAt: nil, errorMessage: nil,
             headers: headers.isEmpty ? nil : headers,
             gifPending: gifPending ? true : nil
         )
+        task.channelsDecodeKey = decodeKey.map(String.init)
+        task.singleStreamOnly = singleStream ? true : nil
         tasks.insert(task, at: 0)
         if let audioURL { dashAudio[task.id] = audioURL }
         persist()
@@ -611,9 +627,10 @@ final class DownloadManager: ObservableObject {
         persist()
         let destination = fileURL(for: tasks[index])
         let headers = tasks[index].headers ?? [:]
+        let singleStream = tasks[index].singleStreamOnly == true
         running[id] = Task { [weak self] in
             do {
-                try await DownloadEngine.shared.download(from: url, to: destination, headers: headers) { progress in
+                try await DownloadEngine.shared.download(from: url, to: destination, headers: headers, forceSingleStream: singleStream) { progress in
                     self?.apply(progress, to: id)
                 }
                 self?.finish(id, error: nil)
@@ -660,6 +677,13 @@ final class DownloadManager: ObservableObject {
         if let task = tasks.first(where: { $0.id == id }),
            let url = task.url, DouyinLink.isDouyin(url) {
             resolveDouyin(id)
+            return
+        }
+        // A Channels file whose restore failed keeps
+        // its bytes and key: retry only the restore.
+        if let task = tasks.first(where: { $0.id == id }),
+           task.channelsDecryptFailed == true, task.needsChannelsDecrypt {
+            decryptChannels(id)
             return
         }
         if let task = tasks.first(where: { $0.id == id }), task.silentResolve == true {
@@ -845,6 +869,10 @@ final class DownloadManager: ObservableObject {
             convertGif(id)
             persist()
             return
+        } else if tasks[index].needsChannelsDecrypt {
+            decryptChannels(id)
+            persist()
+            return
         } else {
             tasks[index].state = .completed
             tasks[index].finishedAt = Date()
@@ -930,6 +958,58 @@ final class DownloadManager: ObservableObject {
                     self.tasks[i].errorMessage = "GIF 转换失败，已保留为 MP4 视频"
                 }
                 self?.finish(id, error: nil)
+            }
+        }
+    }
+
+    /// WeChat Channels second stage: some CDN files
+    /// arrive with an ISAAC64-encrypted head. A
+    /// valid ftyp head completes as-is; otherwise
+    /// the persisted decode key restores the head
+    /// and the MP4 structure is verified. Failure
+    /// keeps the original file and fails the task
+    /// honestly (retry re-runs only the restore).
+    private func decryptChannels(_ id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let task = tasks[index]
+        let file = fileURL(for: task)
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            finish(id, error: MediaResolveError.network("视频号文件不存在，请重新解析下载"))
+            return
+        }
+        if ChannelsDecrypt.isMP4(file) {
+            if let i = tasks.firstIndex(where: { $0.id == id }) {
+                tasks[i].channelsDecodeKey = nil
+                tasks[i].channelsDecryptFailed = nil
+                tasks[i].errorMessage = nil
+            }
+            finish(id, error: nil)
+            return
+        }
+        guard let keyText = task.channelsDecodeKey, let key = UInt64(keyText), key != 0 else {
+            if let i = tasks.firstIndex(where: { $0.id == id }) {
+                tasks[i].channelsDecryptFailed = true
+            }
+            finish(id, error: MediaResolveError.network("视频号文件已加密但未取得解密密钥，已保留原文件，请重新解析"))
+            return
+        }
+        tasks[index].errorMessage = "正在还原视频号文件…"
+        persist()
+        running[id] = Task { [weak self] in
+            let ok = await Task.detached(priority: .userInitiated) {
+                ChannelsDecrypt.restore(file, key: key)
+            }.value
+            guard let self, let i = self.tasks.firstIndex(where: { $0.id == id }) else { return }
+            if ok {
+                FluxLog.write("channels decrypted: \(task.fileName)")
+                self.tasks[i].channelsDecodeKey = nil
+                self.tasks[i].channelsDecryptFailed = nil
+                self.tasks[i].errorMessage = nil
+                self.finish(id, error: nil)
+            } else {
+                FluxLog.write("channels decrypt failed, keep original: \(task.fileName)")
+                self.tasks[i].channelsDecryptFailed = true
+                self.finish(id, error: MediaResolveError.network("视频号解密失败，已保留原文件，点重试可再次还原"))
             }
         }
     }

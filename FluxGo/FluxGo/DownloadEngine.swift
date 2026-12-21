@@ -132,6 +132,9 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         /// Extra request headers (browser downloads carry
         /// UA/Referer/Cookie); nil for plain downloads.
         var headers: [String: String]?
+        /// Server refuses Range requests (WeChat
+        /// Channels CDN): one plain stream only.
+        var singleStream: Bool?
     }
 
     private final class Job: @unchecked Sendable {
@@ -143,6 +146,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         var finalURL: URL?
         var finished = false
         var cancelled = false
+        var singleStreamOnly = false
         /// Request headers for every connection of this
         /// job; refreshed when download() re-requests.
         var headers: [String: String] = [:]
@@ -169,6 +173,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             self.total = record.total
             self.finalURL = record.finalURL.flatMap(URL.init(string:))
             self.finished = record.finished
+            self.singleStreamOnly = record.singleStream == true
         }
 
         var destination: URL { URL(fileURLWithPath: record.destination) }
@@ -193,6 +198,12 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             lock.lock()
             defer { lock.unlock() }
             guard total > 0 else { return false }
+            // Single-stream jobs hold the whole file
+            // in chunk 0, past one chunk range: the
+            // file total is the finish line.
+            if singleStreamOnly {
+                return (chunkBytes.first ?? 0) >= total
+            }
             return chunkBytes.enumerated().allSatisfy { index, bytes in
                 bytes >= chunkRange(index).end - chunkRange(index).start + 1
             }
@@ -283,9 +294,10 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         from url: URL,
         to destination: URL,
         headers: [String: String] = [:],
+        forceSingleStream: Bool = false,
         onProgress: (@MainActor (DownloadProgress) -> Void)? = nil
     ) async throws {
-        let job = try jobFor(url: url, destination: destination, headers: headers)
+        let job = try jobFor(url: url, destination: destination, headers: headers, forceSingleStream: forceSingleStream)
         job.onProgress = onProgress
         if job.finished {
             if FileManager.default.fileExists(atPath: destination.path) {
@@ -471,16 +483,17 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         }
     }
 
-    private func jobFor(url: URL, destination: URL, headers: [String: String] = [:]) throws -> Job {
+    private func jobFor(url: URL, destination: URL, headers: [String: String] = [:], forceSingleStream: Bool = false) throws -> Job {
         let key = "\(url.absoluteString)|\(destination.path)"
         let id = String(key.hashValue.magnitude, radix: 16) + "-" + UUID().uuidString.prefix(8)
         lock.lock()
         defer { lock.unlock() }
         // Resume: an unfinished job for this pair wins.
         for job in jobs.values where job.record.url == url.absoluteString && job.record.destination == destination.path {
-            if !headers.isEmpty {
+            if !headers.isEmpty || forceSingleStream {
                 job.lock.lock()
-                job.headers = headers
+                if !headers.isEmpty { job.headers = headers }
+                if forceSingleStream { job.singleStreamOnly = true }
                 job.lock.unlock()
                 persist(job)
             }
@@ -501,6 +514,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
                    record.url == url.absoluteString, record.destination == destination.path {
                     let job = Job(record: record, directory: dir)
                     job.headers = headers.isEmpty ? (record.headers ?? [:]) : headers
+                    if forceSingleStream { job.singleStreamOnly = true }
                     jobs[record.id] = job
                     ensureStorage(job)
                     reconcileChunkBytesFromDisk(job)
@@ -514,7 +528,8 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             id: id, url: url.absoluteString, finalURL: nil,
             destination: destination.path, total: -1,
             chunkSize: Self.chunkSize, chunkBytes: [], finished: false,
-            headers: headers.isEmpty ? nil : headers
+            headers: headers.isEmpty ? nil : headers,
+            singleStream: forceSingleStream ? true : nil
         )
         let job = Job(record: record, directory: directory)
         job.headers = headers
@@ -537,6 +552,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         record.chunkBytes = job.chunkBytes
         record.finished = job.finished
         record.headers = job.headers.isEmpty ? nil : job.headers
+        record.singleStream = job.singleStreamOnly ? true : nil
         job.lock.unlock()
         guard let data = try? JSONEncoder().encode(record) else { return }
         try? data.write(to: job.directory.appending(path: "job.json", directoryHint: .notDirectory), options: .atomic)
@@ -638,6 +654,21 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
                     if redownloadRounds > 3 { throw DownloadEngineError.chunkMissing(0) }
                     continue
                 }
+                if job.singleStreamOnly {
+                    // Range-refusing server: resume as
+                    // one plain stream, never chunked.
+                    guard let url = job.finalURL ?? URL(string: job.record.url) else {
+                        throw DownloadEngineError.badResponse
+                    }
+                    try await streamRemainder(job: job, url: url)
+                    if job.isComplete {
+                        if finishJob(job) { return }
+                        redownloadRounds += 1
+                        if redownloadRounds > 3 { throw DownloadEngineError.chunkMissing(0) }
+                        continue
+                    }
+                    throw DownloadEngineError.stalledOut
+                }
                 try await runWorkers(job)
                 if job.isComplete {
                     if finishJob(job) { return }
@@ -664,6 +695,10 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
     /// stream. No HEAD, no speed test, no wait.
     private func probeFirstChunk(_ job: Job) async throws {
         guard let url = URL(string: job.record.url) else { throw DownloadEngineError.badResponse }
+        if job.singleStreamOnly {
+            try await probeSingleStream(job, url: url)
+            return
+        }
         var attempt = 0
         var status = 0
         var finalURL = url
@@ -722,6 +757,43 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         job.lock.unlock()
         persist(job)
         Self.log("[DownloadEngine] chunked total=\(total) chunks=\(count)")
+    }
+
+    /// First contact for range-refusing servers
+    /// (Channels CDN): one plain GET streams the
+    /// whole body into chunk 0; an early end falls
+    /// into the remainder loop.
+    private func probeSingleStream(_ job: Job, url: URL) async throws {
+        ensureStorage(job)
+        job.lock.lock()
+        if job.chunkBytes.isEmpty { job.chunkBytes = [0] }
+        job.lock.unlock()
+        var attempt = 0
+        while true {
+            attempt += 1
+            do {
+                let have = job.downloadedBytes
+                if have == 0 { truncateChunk(job: job, chunk: 0, to: 0) }
+                let total = try await streamPlain(job: job, url: job.finalURL ?? url, skip: have)
+                let onDisk = (try? FileManager.default.attributesOfItem(atPath: job.chunkFile(0).path))?[.size] as? Int64 ?? 0
+                job.lock.lock()
+                job.total = total > 0 ? total : onDisk
+                job.chunkBytes = [onDisk]
+                job.lock.unlock()
+                persist(job)
+                Self.log("[DownloadEngine] single-stream total=\(job.total) bytes=\(onDisk)")
+                if job.total > 0, onDisk < job.total {
+                    try await streamRemainder(job: job, url: job.finalURL ?? url)
+                }
+                return
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                guard attempt < Self.chunkAttempts else { throw error }
+                Self.log("[DownloadEngine] single-stream retry \(attempt + 1): \(error.localizedDescription)")
+                try? await Task.sleep(for: .seconds(Double(min(attempt, 5))))
+            }
+        }
     }
 
     /// Single-stream remainder for range-ignoring servers:
@@ -907,7 +979,10 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
 
     /// Plain GET streaming for range-ignoring servers,
     /// skipping `skip` bytes already on disk.
-    private func streamPlain(job: Job, url: URL, skip: Int64) async throws {
+    /// Returns the response's total length (-1 when
+    /// the server did not declare one).
+    @discardableResult
+    private func streamPlain(job: Job, url: URL, skip: Int64) async throws -> Int64 {
         var request = URLRequest(url: url)
         applyHeaders(&request, job: job)
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
@@ -961,6 +1036,7 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         if (400...599).contains(state.status) {
             throw DownloadEngineError.http(state.status)
         }
+        return state.total
     }
 
     private func appendChunkData(job: Job, chunk: Int, data: Data, state: StreamState) {
@@ -977,8 +1053,16 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
         job.lock.lock()
         var slice = data
         if job.total > 0, chunk < job.chunkBytes.count {
-            let range = job.chunkRange(chunk)
-            let remaining = (range.end - range.start + 1) - job.chunkBytes[chunk]
+            // Single-stream chunk 0 holds the whole
+            // file: cap by the file total, not by
+            // one chunk range.
+            let remaining: Int64
+            if job.singleStreamOnly {
+                remaining = job.total - job.chunkBytes[chunk]
+            } else {
+                let range = job.chunkRange(chunk)
+                remaining = (range.end - range.start + 1) - job.chunkBytes[chunk]
+            }
             if remaining <= 0 {
                 job.lock.unlock()
                 return
@@ -1187,7 +1271,10 @@ public final class DownloadEngine: NSObject, @unchecked Sendable {
             job.lock.lock()
             let hasContinuation = !job.continuations.isEmpty
             job.lock.unlock()
-            guard hasContinuation, job.total > 0 else { continue }
+            // Single-stream jobs never hand off:
+            // background tasks speak Range, which
+            // these servers refuse.
+            guard hasContinuation, job.total > 0, !job.singleStreamOnly else { continue }
             persist(job)
             var handed = 0
             for index in 0..<job.chunkCount {

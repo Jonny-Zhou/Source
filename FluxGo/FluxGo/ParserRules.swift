@@ -56,7 +56,7 @@ final class ParserRulesStore: @unchecked Sendable {
     static let shared = ParserRulesStore()
 
     static let remoteURL = URL(string: "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/FluxGo/parser-rules.json")!
-    static let builtinVersion = 2
+    static let builtinVersion = 6
 
     private let lock = NSLock()
     private var rules: ParserRules
@@ -431,6 +431,48 @@ final class ParserRulesStore: @unchecked Sendable {
         "tweetDetailQueryId": "dQDdKtt882nl-Km98FJGSQ"
       }
     },
+    "wechatChannels": {
+      "authorKeys": [
+        "nickname",
+        "nickName",
+        "author"
+      ],
+      "cookieDomain": "tencent.com",
+      "enabled": true,
+      "endpoints": {
+        "feedInfo": "https://channels.weixin.qq.com/finder-preview/api/feed/get_feed_info?_rid={rid}&_pageUrl=https%3A%2F%2Fchannels.weixin.qq.com%2Ffinder-preview%2Fpages%2Ffeed",
+        "login": "https://yuanbao.tencent.com/",
+        "parseResult": "https://yuanbao.tencent.com/api/weixin/get_parse_result",
+        "shareURL": "https://weixin.qq.com/sph/{id}"
+      },
+      "headers": {
+        "Origin": "https://yuanbao.tencent.com",
+        "Referer": "https://yuanbao.tencent.com/chat/naQivTmsDa/",
+        "x-language": "zh-CN",
+        "x-platform": "mac",
+        "x-source": "web",
+        "x-webversion": "2.69.0"
+      },
+      "hosts": [
+        "channels.weixin.qq.com"
+      ],
+      "params": {
+        "decodeKeyNames": "decodeKey,decode_key,encKey",
+        "downloadReferer": "https://channels.weixin.qq.com/",
+        "feedReferer": "https://channels.weixin.qq.com/finder-preview/pages/feed?entry_card_type=48&comment_scene=39&appid=0&token={token}&entry_scene=0&eid={eid}",
+        "parseScene": "1",
+        "parseType": "video_channel_url"
+      },
+      "titleKeys": [
+        "description",
+        "title",
+        "desc"
+      ],
+      "videoKeys": [
+        "videoUrl",
+        "originVideoUrl"
+      ]
+    },
     "weibo": {
       "cookieDomain": "weibo.com",
       "enabled": true,
@@ -557,13 +599,13 @@ final class ParserRulesStore: @unchecked Sendable {
       ]
     }
   },
-  "updatedAt": "2026-12-20T15:47:00+08:00",
+  "updatedAt": "2026-12-21T16:47:00+08:00",
   "userAgents": {
     "desktop": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "douyin": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
     "mobile": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
   },
-  "version": 2
+  "version": 6
 }
 """#
 }

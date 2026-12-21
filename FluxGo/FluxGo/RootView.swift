@@ -361,11 +361,11 @@ struct DownloadsView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            // Two even rows of five, spread across the
+            // Two even rows of six, spread across the
             // card width; 32pt icons (preview was 40pt,
             // Jonny asked one size down).
             LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5),
+                columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6),
                 spacing: 10
             ) {
                 ForEach(Self.supportedPlatforms, id: \.name) { platform in
@@ -395,6 +395,7 @@ struct DownloadsView: View {
         .init(name: "Instagram", asset: "PlatformInstagram"),
         .init(name: "西瓜", asset: "PlatformXigua"),
         .init(name: "微视", asset: "PlatformWeishi"),
+        .init(name: "视频号", asset: "PlatformWechatChannels"),
         .init(name: "YouTube", asset: "PlatformYouTube"),
     ]
 

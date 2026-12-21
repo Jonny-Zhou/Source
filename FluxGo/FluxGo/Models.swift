@@ -288,8 +288,17 @@ struct DownloadTask: Identifiable, Codable, Equatable {
     /// 批量导入的任务：按默认画质直接下载，
     /// 不逐个弹画质选择页。
     var batchResolve: Bool?
+    /// 视频号 ISAAC64 解密种子（十进制字符串存，
+    /// 防 JSON 数值精度丢失）；下载完成校验
+    /// ftyp 失败时用它还原文件头。
+    var channelsDecodeKey: String?
+    /// 视频号解密失败（原文件保留）：重试只重解密。
+    var channelsDecryptFailed: Bool?
+    /// CDN 不支持 Range（视频号）：引擎单流下载。
+    var singleStreamOnly: Bool?
 
     var needsGifConversion: Bool { gifPending == true }
+    var needsChannelsDecrypt: Bool { channelsDecodeKey != nil }
     var url: URL? { URL(string: urlString) }
     var fraction: Double {
         totalBytes > 0 ? min(1, Double(bytesWritten) / Double(totalBytes)) : 0

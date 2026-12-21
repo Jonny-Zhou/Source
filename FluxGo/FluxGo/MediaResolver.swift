@@ -21,7 +21,7 @@ import UniformTypeIdentifiers
 // behaviour; code written independently.
 
 enum MediaPlatform: String, CaseIterable {
-    case douyin, kuaishou, xiaohongshu, bilibili, weibo, twitter, instagram, youtube, xigua, weishi
+    case douyin, kuaishou, xiaohongshu, bilibili, weibo, twitter, instagram, youtube, xigua, weishi, wechatChannels
 
     var label: String {
         switch self {
@@ -35,11 +35,20 @@ enum MediaPlatform: String, CaseIterable {
         case .youtube: return "YouTube"
         case .xigua: return "西瓜视频"
         case .weishi: return "微视"
+        case .wechatChannels: return "视频号"
         }
     }
 
     static func detect(_ url: URL) -> MediaPlatform? {
         let host = (url.host ?? "").lowercased()
+        // WeChat Channels: the share short link lives
+        // on weixin.qq.com/sph/<id> — match the path,
+        // not the whole host (weixin.qq.com serves
+        // plenty of non-Channels pages).
+        if host == "channels.weixin.qq.com"
+            || (host == "weixin.qq.com" && url.path.hasPrefix("/sph/")) {
+            return .wechatChannels
+        }
         // Remote rules win: a platform's host list in
         // parser-rules.json replaces the built-in list.
         for platform in MediaPlatform.allCases {
@@ -103,6 +112,12 @@ struct MediaOption: Identifiable, Sendable {
     /// Per-item filename stem (author works carry
     /// their own titles); nil uses the media title.
     var fileStem: String? = nil
+    /// WeChat Channels ISAAC64 seed for the encrypted
+    /// 128 KiB file head; nil/0 means plaintext.
+    var decodeKey: UInt64? = nil
+    /// The CDN refuses Range requests (Channels):
+    /// download as one plain stream, no chunking.
+    var singleStream: Bool = false
 }
 
 struct ResolvedMedia: Sendable {
@@ -445,6 +460,7 @@ enum MediaResolver {
         case .youtube: return try await resolveYouTube(url)
         case .xigua: return try await resolveXigua(url)
         case .weishi: return try await resolveWeishi(url)
+        case .wechatChannels: return try await resolveWechatChannels(url)
         }
     }
 
@@ -492,7 +508,7 @@ enum MediaResolver {
             return try await instagramAuthorMedia(target)
         case .youtube:
             return try await youtubeAuthorMedia(target)
-        case .xigua, .weishi:
+        case .xigua, .weishi, .wechatChannels:
             throw MediaResolveError.unsupported("\(platform.label)作者主页批量下载暂不支持，请粘贴单个作品链接")
         }
     }
@@ -537,7 +553,7 @@ enum MediaResolver {
         case .youtube:
             guard let first = parts.first else { return false }
             return first.hasPrefix("@") || first == "channel" || first == "c" || first == "user"
-        case .xigua, .weishi:
+        case .xigua, .weishi, .wechatChannels:
             return false
         }
     }
@@ -2599,6 +2615,380 @@ enum MediaResolver {
         let author = JSONWalk.str(JSONWalk.dict(feed["poster"])["nick"]) ?? ""
         return ResolvedMedia(platform: .weishi, title: title, author: author, options: options,
                              headers: ParserRulesStore.shared.headers("weishi", fallback: ["Referer": "https://h5.weishi.qq.com/"]))
+    }
+
+    // MARK: WeChat Channels （视频号）
+
+    /// Two-step local parse (study 2026-12-21):
+    /// Yuanbao `get_parse_result` (browser login
+    /// cookies) trades the sph share link for a
+    /// paired token+eid, then `get_feed_info`
+    /// returns the signed CDN URL and the ISAAC64
+    /// decode key. No third-party parse service;
+    /// the user's own Yuanbao login is the only
+    /// credential source. Endpoints, headers and
+    /// field names ride parser-rules.json.
+    private static func resolveWechatChannels(_ url: URL) async throws -> ResolvedMedia {
+        let store = ParserRulesStore.shared
+        var token = queryValue(url, "token")
+        var eid = queryValue(url, "eid")
+        if token == nil || eid == nil {
+            guard let share = channelsShareURL(url) else {
+                throw MediaResolveError.unsupported("无法识别的视频号链接：请在微信里点「… → 复制链接」后粘贴")
+            }
+            (token, eid) = try await channelsParseStep(share)
+        }
+        guard let token, let eid else {
+            throw MediaResolveError.notFound("视频号解析失败：未取得播放凭证")
+        }
+        return try await channelsFeedStep(token: token, eid: eid)
+    }
+
+    private static func queryValue(_ url: URL, _ name: String) -> String? {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == name })?.value
+    }
+
+    /// Canonical sph share URL from any Channels
+    /// link shape (short link, preview page, bare
+    /// id in the path).
+    private static func channelsShareURL(_ url: URL) -> URL? {
+        let store = ParserRulesStore.shared
+        var id = queryValue(url, "id")
+        if id == nil {
+            let parts = url.pathComponents.filter { $0 != "/" }
+            if let sph = parts.firstIndex(of: "sph"), sph + 1 < parts.count {
+                id = parts[sph + 1]
+            }
+        }
+        guard let id, !id.isEmpty else { return nil }
+        return store.endpointURL("wechatChannels", "shareURL",
+                                 fallback: "https://weixin.qq.com/sph/{id}",
+                                 replacing: ["id": id])
+    }
+
+    /// Step 1: Yuanbao trades the share link for
+    /// playable credentials. Tries the browser's
+    /// cookies as-is first (a visitor session may
+    /// pass); an auth refusal becomes needsLogin so
+    /// the UI can open Yuanbao for a real login.
+    private static func channelsParseStep(_ share: URL) async throws -> (String, String) {
+        let store = ParserRulesStore.shared
+        let cookies = await MediaHTTP.browserCookies(
+            for: store.cookieDomain("wechatChannels", fallback: "tencent.com"))
+        var headers = store.headers("wechatChannels", fallback: [
+            "Origin": "https://yuanbao.tencent.com",
+            "Referer": "https://yuanbao.tencent.com/chat/naQivTmsDa/",
+            "x-language": "zh-CN",
+            "x-platform": "mac",
+            "x-source": "web",
+            "x-webversion": "2.69.0",
+        ])
+        if !cookies.isEmpty {
+            headers["Cookie"] = MediaHTTP.cookieHeader(cookies)
+        }
+        let body: [String: Any] = [
+            "type": store.param("wechatChannels", "parseType", fallback: "video_channel_url"),
+            "url": share.absoluteString,
+            "scene": Int(store.param("wechatChannels", "parseScene", fallback: "1")) ?? 1,
+        ]
+        let endpoint = store.endpointURL("wechatChannels", "parseResult",
+                                         fallback: "https://yuanbao.tencent.com/api/weixin/get_parse_result")
+        let json: Any
+        do {
+            json = try await MediaHTTP.postJSON(endpoint, body: body, headers: headers)
+        } catch let error as MediaResolveError {
+            if case .network(let message) = error,
+               message.contains("401") || message.contains("403") {
+                throw MediaResolveError.needsLogin("视频号解析需元宝登录：已打开浏览器，登录元宝后回来点重试（建议用小号）")
+            }
+            throw error
+        }
+        let data = JSONWalk.dict(JSONWalk.dict(json)["data"])
+        let playable = JSONWalk.str(data["playable_url"]) ?? JSONWalk.str(data["playableUrl"])
+            ?? JSONWalk.deepFind(json, keys: ["playable_url", "playableUrl"])
+        if let playable, let playableURL = URL(string: playable),
+           let token = queryValue(playableURL, "token"),
+           let eid = queryValue(playableURL, "eid") {
+            return (token, eid)
+        }
+        if cookies["hy_token"] == nil {
+            throw MediaResolveError.needsLogin("视频号解析需元宝登录：已打开浏览器，登录元宝后回来点重试（建议用小号）")
+        }
+        throw MediaResolveError.notFound("视频号解析失败：元宝未返回播放凭证（内容可能已删除、不可见或作者关闭了外链分享）")
+    }
+
+    /// Step 2: feed info carries the signed CDN
+    /// URL(s), metadata and the decode key. The
+    /// URL's signature parameters must ride along
+    /// untouched or the CDN answers 400.
+    private static func channelsFeedStep(token: String, eid: String) async throws -> ResolvedMedia {
+        let store = ParserRulesStore.shared
+        let rid = "\(String(Int64(Date().timeIntervalSince1970 * 1000), radix: 16))-\(String(UInt64.random(in: 0...UInt64.max), radix: 16))"
+        let endpoint = store.endpointURL(
+            "wechatChannels", "feedInfo",
+            fallback: "https://channels.weixin.qq.com/finder-preview/api/feed/get_feed_info?_rid={rid}&_pageUrl=https%3A%2F%2Fchannels.weixin.qq.com%2Ffinder-preview%2Fpages%2Ffeed",
+            replacing: ["rid": rid])
+        let referer = store.param("wechatChannels", "feedReferer",
+                                  fallback: "https://channels.weixin.qq.com/finder-preview/pages/feed?entry_card_type=48&comment_scene=39&appid=0&token={token}&entry_scene=0&eid={eid}")
+            .replacingOccurrences(of: "{token}", with: token)
+            .replacingOccurrences(of: "{eid}", with: eid)
+        let headers = [
+            "Origin": "https://channels.weixin.qq.com",
+            "Referer": referer,
+        ]
+        let body: [String: Any] = [
+            "baseReq": ["generalToken": token],
+            "exportId": eid,
+        ]
+        let json = try await MediaHTTP.postJSON(endpoint, body: body, headers: headers)
+        let root = JSONWalk.dict(json)
+        let data = JSONWalk.dict(root["data"])
+        var feed = JSONWalk.dict(data["feedInfo"])
+        if feed.isEmpty {
+            feed = JSONWalk.deepCollect(json, key: "feedInfo").first.map { JSONWalk.dict($0["feedInfo"]) } ?? [:]
+        }
+        guard !feed.isEmpty else {
+            throw MediaResolveError.notFound("视频号解析失败：内容不可见（可能已删除、私密、需付费或凭证已过期，请重试）")
+        }
+        let decodeKey = channelsDecodeKey(in: feed, data: data)
+        let cover = JSONWalk.str(feed["coverUrl"]).flatMap(URL.init(string:))
+        var options: [MediaOption] = []
+        func addOption(_ info: [String: Any], codec: String) {
+            guard let s = JSONWalk.str(info["videoUrl"]) ?? JSONWalk.str(info["url"]),
+                  let u = URL(string: s) else { return }
+            let h = JSONWalk.int(info["height"]) ?? JSONWalk.int(info["videoHeight"]) ?? 0
+            options.append(MediaOption(
+                label: h > 0 ? "\(h)P · MP4（\(codec)）" : "MP4（\(codec)）",
+                kind: .video, url: u, audioURL: nil, fileExtension: "mp4",
+                sizeHint: JSONWalk.int(info["fileSize"]) ?? JSONWalk.int(info["videoSize"]),
+                previewURL: cover, decodeKey: decodeKey, singleStream: true))
+        }
+        addOption(JSONWalk.dict(feed["h264VideoInfo"]), codec: "H.264")
+        addOption(JSONWalk.dict(feed["h265VideoInfo"]), codec: "H.265")
+        if options.isEmpty {
+            addOption(feed, codec: "H.264")
+        }
+        guard !options.isEmpty else {
+            throw MediaResolveError.notFound("视频号解析失败：未返回播放地址（直播/付费/会员内容不支持）")
+        }
+        let titleKeys = store.rule(for: "wechatChannels")?.titleKeys ?? ["description", "title", "desc"]
+        let title = titleKeys.lazy.compactMap { JSONWalk.str(feed[$0]) }.first ?? "视频号作品"
+        let authorInfo = JSONWalk.dict(data["authorInfo"])
+        let authorKeys = store.rule(for: "wechatChannels")?.authorKeys ?? ["nickname", "nickName", "author"]
+        let author = authorKeys.lazy.compactMap { JSONWalk.str(authorInfo[$0]) ?? JSONWalk.str(feed[$0]) }.first ?? ""
+        FluxLog.write("wechatChannels resolved: options=\(options.count) decodeKey=\(decodeKey != nil && decodeKey != 0)")
+        return ResolvedMedia(
+            platform: .wechatChannels, title: title, author: author, options: options,
+            headers: [
+                "Referer": store.param("wechatChannels", "downloadReferer", fallback: "https://channels.weixin.qq.com/"),
+                "User-Agent": MediaHTTP.desktopUA,
+            ])
+    }
+
+    /// The ISAAC64 seed rides the feed payload
+    /// (field name varies by surface; the rule
+    /// table lists candidates). Values may arrive
+    /// as JSON numbers or decimal strings.
+    private static func channelsDecodeKey(in feed: [String: Any], data: [String: Any]) -> UInt64? {
+        let names = ParserRulesStore.shared
+            .param("wechatChannels", "decodeKeyNames", fallback: "decodeKey,decode_key,encKey")
+            .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        for container in [feed, data] {
+            for name in names {
+                if let key = uint64Value(container[name]) { return key }
+            }
+        }
+        // Nested media dicts carry it on some surfaces.
+        for dict in JSONWalk.deepCollect(feed, key: names.first ?? "decodeKey") {
+            for name in names {
+                if let key = uint64Value(dict[name]) { return key }
+            }
+        }
+        return nil
+    }
+
+    private static func uint64Value(_ value: Any?) -> UInt64? {
+        if let s = value as? String {
+            let trimmed = s.trimmingCharacters(in: .whitespaces)
+            if let v = UInt64(trimmed) { return v }
+            if trimmed.hasPrefix("0x"), let v = UInt64(trimmed.dropFirst(2), radix: 16) { return v }
+            return nil
+        }
+        if let n = value as? NSNumber { return n.uint64Value }
+        return nil
+    }
+}
+
+// MARK: - WeChat Channels file restore (ISAAC64)
+
+/// Channels encrypts the first 128 KiB of some
+/// MP4s with an ISAAC64 keystream seeded by the
+/// per-video decodeKey; the rest is plaintext.
+/// Restore = XOR the head with the keystream,
+/// then prove the result is a well-formed MP4
+/// (ftyp head + top-level atom sizes summing to
+/// the file size). A failed proof keeps the
+/// original file and reports failure — never a
+/// fake success. Algorithm ported from the
+/// public wx_channels_download Go reference.
+enum ChannelsDecrypt {
+    static let encryptedLimit = 131072
+
+    static func isMP4(_ file: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 12), head.count == 12 else { return false }
+        return head[4..<8] == Data("ftyp".utf8)
+    }
+
+    /// Top-level MP4 atoms must tile the file
+    /// exactly (a size-0 atom runs to EOF).
+    static func atomsTileFile(_ file: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        guard size >= 8 else { return false }
+        var offset: UInt64 = 0
+        while offset < size {
+            guard size - offset >= 8 else { return false }
+            do { try handle.seek(toOffset: offset) } catch { return false }
+            guard let head = try? handle.read(upToCount: 8), head.count == 8 else { return false }
+            var atomSize = UInt64(head[0]) << 24 | UInt64(head[1]) << 16 | UInt64(head[2]) << 8 | UInt64(head[3])
+            if atomSize == 1 {
+                guard size - offset >= 16,
+                      let ext = try? handle.read(upToCount: 8), ext.count == 8 else { return false }
+                atomSize = ext.reduce(0) { ($0 << 8) | UInt64($1) }
+                guard atomSize >= 16 else { return false }
+            } else if atomSize == 0 {
+                return true // extends to EOF
+            } else if atomSize < 8 {
+                return false
+            }
+            offset += atomSize
+        }
+        return offset == size
+    }
+
+    /// XORs the encrypted head back to plaintext
+    /// in place and verifies the MP4 structure.
+    /// Returns false (file restored untouched is
+    /// NOT guaranteed — the head is rewritten only
+    /// after the keystream is fully generated, and
+    /// a failed verify re-XORs it back) so callers
+    /// can keep the original bytes.
+    static func restore(_ file: URL, key: UInt64) -> Bool {
+        guard key != 0, let handle = try? FileHandle(forUpdating: file) else { return false }
+        defer { try? handle.close() }
+        let fileSize = (try? handle.seekToEnd()) ?? 0
+        let count = Int(min(UInt64(encryptedLimit), fileSize))
+        guard count > 0 else { return false }
+        do { try handle.seek(toOffset: 0) } catch { return false }
+        guard var head = try? handle.read(upToCount: count), head.count == count else { return false }
+        let original = head
+        let keystream = Isaac64.keystream(key: key, count: count)
+        for i in 0..<count { head[i] ^= keystream[i] }
+        do {
+            try handle.seek(toOffset: 0)
+            try handle.write(contentsOf: head)
+            try handle.synchronize()
+        } catch { return false }
+        if isMP4(file) && atomsTileFile(file) { return true }
+        // Proof failed: put the original bytes back
+        // so the kept file is exactly what arrived.
+        do {
+            try handle.seek(toOffset: 0)
+            try handle.write(contentsOf: original)
+            try handle.synchronize()
+        } catch {}
+        return false
+    }
+}
+
+/// ISAAC64 (Jenkins) seeded the Channels way:
+/// seed[0] = decodeKey, rest zero; output words
+/// taken big-endian, result block consumed from
+/// index 255 down.
+struct Isaac64 {
+    private var randCnt = 255
+    private var seed = [UInt64](repeating: 0, count: 256)
+    private var mm = [UInt64](repeating: 0, count: 256)
+    private var aa: UInt64 = 0
+    private var bb: UInt64 = 0
+    private var cc: UInt64 = 0
+
+    init(key: UInt64) {
+        let golden: UInt64 = 0x9e3779b97f4a7c13
+        var s = [UInt64](repeating: golden, count: 8)
+        seed[0] = key
+        for _ in 0..<4 { s = Self.mix(s) }
+        func fill(_ src: [UInt64]) {
+            for i in stride(from: 0, to: 256, by: 8) {
+                for j in 0..<8 { s[j] = s[j] &+ src[i + j] }
+                s = Self.mix(s)
+                for j in 0..<8 { mm[i + j] = s[j] }
+            }
+        }
+        fill(seed)
+        fill(mm)
+        isaac()
+    }
+
+    private static func mix(_ s: [UInt64]) -> [UInt64] {
+        var a = s[0], b = s[1], c = s[2], d = s[3], e = s[4], f = s[5], g = s[6], h = s[7]
+        a = a &- e; f ^= h >> 9; h = h &+ a
+        b = b &- f; g ^= a << 9; a = a &+ b
+        c = c &- g; h ^= b >> 23; b = b &+ c
+        d = d &- h; a ^= c << 15; c = c &+ d
+        e = e &- a; b ^= d >> 14; d = d &+ e
+        f = f &- b; c ^= e << 20; e = e &+ f
+        g = g &- c; d ^= f >> 17; f = f &+ g
+        h = h &- d; e ^= g << 14; g = g &+ h
+        return [a, b, c, d, e, f, g, h]
+    }
+
+    private mutating func isaac() {
+        cc = cc &+ 1
+        bb = bb &+ cc
+        for i in 0..<256 {
+            switch i % 4 {
+            case 0: aa = ~(aa ^ (aa << 21))
+            case 1: aa ^= aa >> 5
+            case 2: aa ^= aa << 12
+            default: aa ^= aa >> 33
+            }
+            aa = aa &+ mm[(i + 128) % 256]
+            let x = mm[i]
+            let y = mm[Int((x >> 3) % 256)] &+ aa &+ bb
+            mm[i] = y
+            bb = mm[Int((y >> 11) % 256)] &+ x
+            seed[i] = bb
+        }
+    }
+
+    mutating func next() -> UInt64 {
+        let result = seed[randCnt]
+        if randCnt == 0 {
+            isaac()
+            randCnt = 255
+        } else {
+            randCnt -= 1
+        }
+        return result
+    }
+
+    static func keystream(key: UInt64, count: Int) -> [UInt8] {
+        var generator = Isaac64(key: key)
+        var out = [UInt8]()
+        out.reserveCapacity(count)
+        while out.count < count {
+            let word = generator.next()
+            for shift in stride(from: 56, through: 0, by: -8) {
+                if out.count >= count { break }
+                out.append(UInt8((word >> shift) & 0xff))
+            }
+        }
+        return out
     }
 }
 
