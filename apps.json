@@ -142,6 +142,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.67",
+          "buildVersion": "73",
+          "date": "2026-12-21T02:16:04Z",
+          "localizedDescription": "更新版本：1.0.67\n更新时间：2026-12-21 10:14\n文件大小：2.0 MB（较上版 +22.9 KB）\n\n更新：\n- 设置壁纸支持选择 Live Photo 与视频\n- Live Photo 长按播放，视频循环静音播放\n- 切后台或低电量时视频壁纸自动暂停",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1993707,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.66",
           "buildVersion": "72",
           "date": "2026-12-20T23:49:07Z",
@@ -1332,11 +1350,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.66",
-      "versionDate": "2026-12-20T23:49:07Z",
-      "versionDescription": "更新版本：1.0.66\n更新时间：2026-12-21 07:47\n文件大小：2.0 MB（较上版 +251 B）\n\n更新\n- 软件页「多选」文字按钮改为圆圈符号，移到「软件」标题同一行最右边，图标底边与标题底部平齐\n- 未选中为空心圆圈（常规描边、无玻璃底无边框）；多选开启后变为实心圆加对勾，再点退出多选\n- 排序与列表按钮位置不变",
+      "version": "1.0.67",
+      "versionDate": "2026-12-21T02:16:04Z",
+      "versionDescription": "更新版本：1.0.67\n更新时间：2026-12-21 10:14\n文件大小：2.0 MB（较上版 +22.9 KB）\n\n更新：\n- 设置壁纸支持选择 Live Photo 与视频\n- Live Photo 长按播放，视频循环静音播放\n- 切后台或低电量时视频壁纸自动暂停",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1970791,
+      "size": 1993707,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
