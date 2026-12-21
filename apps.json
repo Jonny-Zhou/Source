@@ -2936,6 +2936,41 @@
           "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
         }
       }
+    },
+    {
+      "bundleIdentifier": "com.jonny.glasslab",
+      "developerName": "Jonny",
+      "localizedDescription": "液态玻璃仿制测试软件：壁纸背景（图片/视频）上摆放可拖拽拉伸的玻璃小模块，模块内可加图标与文字；调试面板全部玻璃参数可调，参数可导出。",
+      "tintColor": "#0A84FF",
+      "screenshotURLs": [],
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-21T04:15:33Z",
+          "localizedDescription": "更新版本：1.0.0\n更新时间：2026-12-21 12:16\n文件大小：5.6 MB\n更新：\n- 新增 GlassLab 玻璃实验室：壁纸背景（图片/视频，自动裁切）上摆放玻璃小模块\n- 模块可拖动、拉伸、调圆角，内可添加图标与文字，布局自动保存\n优化：\n- 液态玻璃仿制：径向弯曲、磨砂、边缘光、色散与镜面反射；静态壁纸只在变化时重绘，更省电\n- 调试面板：全部玻璃参数可调，四组预设，参数可导出复制",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
+          "size": 5868465,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        }
+      ],
+      "name": "GlassLab",
+      "subtitle": "玻璃实验室",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "version": "1.0.0",
+      "versionDate": "2026-12-21T04:15:33Z",
+      "versionDescription": "更新版本：1.0.0\n更新时间：2026-12-21 12:16\n文件大小：5.6 MB\n更新：\n- 新增 GlassLab 玻璃实验室：壁纸背景（图片/视频，自动裁切）上摆放玻璃小模块\n- 模块可拖动、拉伸、调圆角，内可添加图标与文字，布局自动保存\n优化：\n- 液态玻璃仿制：径向弯曲、磨砂、边缘光、色散与镜面反射；静态壁纸只在变化时重绘，更省电\n- 调试面板：全部玻璃参数可调，四组预设，参数可导出复制",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
+      "size": 5868465,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/glasslab-icon.png"
     }
   ],
   "news": []
