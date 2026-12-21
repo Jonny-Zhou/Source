@@ -25,6 +25,14 @@ struct DesktopView: View {
     @State private var dotsTask: Task<Void, Never>?
     @State private var removalTarget: DeskItem?
     @State private var statusBarHiddenActual = false
+    @Environment(\.scenePhase) private var scenePhase
+
+    // 启动缩放（照 MimicStore 演示缩放：图标帧→全屏卡片弹簧，
+    // 桌面压暗微缩；落定后真跳转，假应用停留片刻缩放回）。
+    @State private var zoomApp: DeskApp?
+    @State private var zoomSource: CGRect = .zero
+    @State private var zoomProgress: Double = 0
+    @State private var zoomWork: Task<Void, Never>?
 
     var body: some View {
         GeometryReader { geo in
@@ -36,12 +44,14 @@ struct DesktopView: View {
                 touchLayer(metrics: metrics)
 
                 pages(metrics: metrics)
-                    .scaleEffect(1 - (1 - PDDesign.searchScale) * store.searchPresence)
+                    .scaleEffect((1 - (1 - PDDesign.searchScale) * store.searchPresence)
+                                 * (1 - 0.04 * zoomProgress))
                     .blur(radius: PDDesign.searchBlur * store.searchPresence)
                     .allowsHitTesting(false)
 
                 dock(metrics: metrics)
                     .opacity(1 - store.searchPresence)
+                    .scaleEffect(1 - 0.04 * zoomProgress)
                     .allowsHitTesting(false)
 
                 pillRow(metrics: metrics)
@@ -70,6 +80,15 @@ struct DesktopView: View {
                     SearchView(metrics: metrics)
                 }
 
+                if zoomProgress > 0 {
+                    Color.black.opacity(0.28 * zoomProgress)
+                        .allowsHitTesting(false)
+                }
+
+                if let zoomApp {
+                    launchCard(app: zoomApp, metrics: metrics)
+                }
+
                 StatusBarBridge(hidden: store.isEditing)
                     .frame(width: 0, height: 0)
             }
@@ -92,6 +111,27 @@ struct DesktopView: View {
                 touch.onRemove = { removalTarget = $0 }
                 touch.onOpenSearch = { openSearch() }
                 touch.onShowDots = { showDotsBriefly() }
+                touch.onLaunch = { app, rect in startLaunchZoom(app: app, source: rect) }
+                store.onLaunchRequest = { app in
+                    // 搜索层等无图标帧场景：从屏幕中心缩放。
+                    let bounds = UIScreen.main.bounds
+                    let center = CGRect(x: bounds.width / 2 - 34,
+                                        y: bounds.height / 2 - 34,
+                                        width: 68, height: 68)
+                    startLaunchZoom(app: app, source: center)
+                }
+            }
+            .onChange(of: scenePhase) { phase in
+                // 切出/切回：触摸状态必复位；从真应用回来时缩放回桌面。
+                touch.resetAll(store: store, engine: engine, pager: pager)
+                if phase == .active, zoomApp != nil, !store.settingsOpen {
+                    endLaunchZoom()
+                }
+            }
+            .onChange(of: store.settingsOpen) { open in
+                if !open, zoomApp?.id == "settings" {
+                    endLaunchZoom()
+                }
             }
         }
         // 只忽略容器安全区，保留键盘安全区（搜索框靠它停在键盘上方）。
@@ -150,20 +190,99 @@ struct DesktopView: View {
     // MARK: 触摸层（唯一手势入口）
 
     private func touchLayer(metrics: PDMetrics) -> some View {
-        Color.clear
-            .contentShape(.rect)
+        TouchSurface(controller: touch, metrics: metrics,
+                     store: store, engine: engine, pager: pager)
             .frame(width: metrics.size.width, height: metrics.size.height)
-            .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .named("PDDesktop"))
-                    .onChanged { value in
-                        touch.changed(value, metrics: metrics,
-                                      store: store, engine: engine, pager: pager)
-                    }
-                    .onEnded { value in
-                        touch.ended(value, metrics: metrics,
-                                    store: store, engine: engine, pager: pager)
-                    }
-            )
+    }
+
+    // MARK: 启动缩放
+
+    private func startLaunchZoom(app: DeskApp, source: CGRect) {
+        guard zoomApp == nil else { return }
+        if store.openFolderID != nil {
+            withAnimation(PDDesign.folderZoom) { store.openFolderID = nil }
+        }
+        zoomWork?.cancel()
+        zoomApp = app
+        zoomSource = source
+        zoomProgress = 0
+        let isDockApp = Catalog.dockApps.contains(where: { $0.id == app.id })
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+            zoomProgress = 1
+        }
+        zoomWork = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.34))
+            guard !Task.isCancelled, zoomApp?.id == app.id else { return }
+            if isDockApp {
+                store.performLaunch(app)
+                // 设置走应用内页面：覆盖层呈现后收起缩放卡。
+                if app.id == "settings" {
+                    try? await Task.sleep(for: .seconds(0.25))
+                    guard !Task.isCancelled else { return }
+                    zoomApp = nil
+                    zoomProgress = 0
+                }
+                // 真跳转：卡片保持全屏，回桌面（scenePhase active）时缩放回。
+            } else {
+                // 假应用：演示缩放，停留片刻后缩放回桌面。
+                try? await Task.sleep(for: .seconds(0.45))
+                guard !Task.isCancelled, zoomApp?.id == app.id else { return }
+                endLaunchZoom()
+            }
+        }
+    }
+
+    private func endLaunchZoom() {
+        zoomWork?.cancel()
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+            zoomProgress = 0
+        }
+        zoomWork = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.4))
+            guard !Task.isCancelled else { return }
+            zoomApp = nil
+        }
+    }
+
+    /// 设备屏幕圆角（读 UIScreen 实际值，读不到回退 55）。
+    private static let screenCornerRadius: Double = {
+        let screen = UIScreen.main
+        let key = "_displayCornerRadius"
+        if screen.responds(to: NSSelectorFromString(key)),
+           let value = screen.value(forKey: key) as? CGFloat, value > 0 {
+            return Double(value)
+        }
+        return 55
+    }()
+
+    private func launchCard(app: DeskApp, metrics: PDMetrics) -> some View {
+        let p = zoomProgress
+        let eased = 1 - pow(1 - min(max(p, 0), 1), 6)
+        let e = CGFloat(eased)
+        let target = CGRect(x: 0, y: 0, width: metrics.size.width, height: metrics.size.height)
+        let frame = CGRect(
+            x: zoomSource.minX + (target.minX - zoomSource.minX) * e,
+            y: zoomSource.minY + (target.minY - zoomSource.minY) * e,
+            width: zoomSource.width + (target.width - zoomSource.width) * e,
+            height: zoomSource.height + (target.height - zoomSource.height) * e)
+        let radius = metrics.iconCornerRadius * (1 - eased)
+            + Self.screenCornerRadius * eased
+        return ZStack {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Color(uiColor: .systemBackground))
+            VStack(spacing: 14) {
+                AppIconImage(app: app, size: 68 + 52 * eased,
+                             cornerRadius: (68 + 52 * eased) * PDDesign.iconCornerFraction)
+                Text(app.name)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .opacity(eased)
+            }
+            .opacity(min(eased * 2, 1))
+        }
+        .frame(width: frame.width, height: frame.height)
+        .position(x: frame.midX, y: frame.midY)
+        .allowsHitTesting(false)
     }
 
     // MARK: 壁纸（iOS 27 内置 Celosia 原图，深浅自动）

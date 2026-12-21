@@ -199,17 +199,52 @@ final class DeskStore: ObservableObject {
 
     // MARK: 打开应用
 
+    /// 启动请求路由：桌面层接管做缩放动画后回调用 performLaunch；
+    /// 未接管时（搜索层等无图标帧场景）直接 performLaunch。
+    var onLaunchRequest: ((DeskApp) -> Void)?
+
+    private var launching = false
+    private var launchGeneration = 0
+
     func launch(_ app: DeskApp) {
-        // 只有 Dock 四个做真链接跳转；桌面假应用点按无动作。
+        if let onLaunchRequest {
+            onLaunchRequest(app)
+        } else {
+            performLaunch(app)
+        }
+    }
+
+    /// 真跳转：只有 Dock 四个；假应用不进这里（桌面层走演示缩放）。
+    /// 防连点、防回调不归：open 回调 2 秒不归且场景仍活跃即报失败，
+    /// 启动标记必释放，永不卡死。
+    func performLaunch(_ app: DeskApp) {
         guard Catalog.dockApps.contains(where: { $0.id == app.id }) else { return }
+        guard !launching else { return }
         if app.id == "settings" {
             settingsOpen = true
             return
         }
         guard let scheme = app.scheme, let url = URL(string: scheme) else { return }
-        UIApplication.shared.open(url) { [weak self] ok in
-            if !ok {
-                Task { @MainActor in self?.alertMessage = "未能打开\(app.name)" }
+        launching = true
+        launchGeneration += 1
+        let generation = launchGeneration
+        UIApplication.shared.open(url, options: [:]) { [weak self] ok in
+            Task { @MainActor in
+                guard let self, launchGeneration == generation else { return }
+                launchGeneration += 1
+                launching = false
+                if !ok {
+                    alertMessage = "未能打开\(app.name)"
+                }
+            }
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, launchGeneration == generation else { return }
+            launchGeneration += 1
+            launching = false
+            if UIApplication.shared.applicationState == .active {
+                alertMessage = "未能打开\(app.name)"
             }
         }
     }

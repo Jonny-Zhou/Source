@@ -23,7 +23,22 @@ enum IconImage {
                 return image
             }
         }
+        // 深色变体缺失时回退浅色原图（与 iOS 无深色图标应用同理）。
+        if file.hasSuffix("-dark") {
+            return image(file: String(file.dropLast("-dark".count)))
+        }
         return nil
+    }
+
+    /// 图标跟随浅色/深色：深色优先「<file>-dark」变体（MimicStore 同款）。
+    static func image(app: DeskApp, dark: Bool) -> UIImage? {
+        if dark {
+            if let darkFile = app.darkIconFile {
+                return image(file: darkFile)
+            }
+            return image(file: app.iconFile + "-dark")
+        }
+        return image(file: app.iconFile)
     }
 }
 
@@ -35,9 +50,8 @@ struct AppIconImage: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let file = (colorScheme == .dark ? app.darkIconFile : nil) ?? app.iconFile
         Group {
-            if let image = IconImage.image(file: file) {
+            if let image = IconImage.image(app: app, dark: colorScheme == .dark) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
