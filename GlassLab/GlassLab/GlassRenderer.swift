@@ -279,7 +279,7 @@ struct GlassMetalView: UIViewRepresentable {
         private func ensureWallpaperTexture(width: Int, height: Int) {
             if let t = wallpaperTexture, t.width == width, t.height == height, t.mipmapLevelCount > 1 { return }
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: true)
-            desc.usage = [.shaderRead, .blitDestination]
+            desc.usage = [.shaderRead, .shaderWrite]
             desc.storageMode = .private
             wallpaperTexture = device.makeTexture(descriptor: desc)
         }
@@ -352,8 +352,12 @@ struct GlassMetalView: UIViewRepresentable {
                 }
                 result[m.id] = Double(sum / max(n, 1))
             }
-            if result != state.moduleLuminance {
-                state.moduleLuminance = result
+            let lum = result
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if lum != self.state.moduleLuminance {
+                    self.state.moduleLuminance = lum
+                }
             }
         }
 

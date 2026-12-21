@@ -145,12 +145,12 @@ final class AppState: ObservableObject {
             .appendingPathComponent("glasslab-state.json")
     }
 
-    var wallpaperImageURL: URL {
+    nonisolated var wallpaperImageURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("wallpaper.jpg")
     }
 
-    var wallpaperVideoURL: URL {
+    nonisolated var wallpaperVideoURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("wallpaper.mp4")
     }
