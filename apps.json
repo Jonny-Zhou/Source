@@ -3924,6 +3924,41 @@
           "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
         }
       }
+    },
+    {
+      "bundleIdentifier": "com.jonny.puredesk",
+      "developerName": "Jonny",
+      "localizedDescription": "纯桌面：全调用 iOS 系统组件与特性——系统玻璃、Dock、分页桌面、文件夹、小组件、聚焦搜索、App 资源库、角标与通知演示、壁纸与图标外观档。",
+      "tintColor": "#0A84FF",
+      "screenshotURLs": [],
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.1",
+          "buildVersion": "2",
+          "date": "2026-12-21T10:03:44Z",
+          "localizedDescription": "更新版本：1.0.1\n更新时间：2026-12-21 18:03\n文件大小：2.2 MB\n更新：应用图标定版（iOS 27 分层玻璃质感，一套图）\n修复：小组件时钟/日历编译问题（首版构建修复）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+          "size": 2257752,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        }
+      ],
+      "name": "PureDesk",
+      "subtitle": "纯桌面",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "version": "1.0.1",
+      "versionDate": "2026-12-21T10:03:44Z",
+      "versionDescription": "更新版本：1.0.1\n更新时间：2026-12-21 18:03\n文件大小：2.2 MB\n更新：应用图标定版（iOS 27 分层玻璃质感，一套图）\n修复：小组件时钟/日历编译问题（首版构建修复）",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+      "size": 2257752,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png"
     }
   ],
   "news": []
