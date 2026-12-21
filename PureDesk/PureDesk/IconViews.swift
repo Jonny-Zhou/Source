@@ -169,11 +169,10 @@ struct Jiggle: ViewModifier {
             let motion = isActive
                 ? JiggleMotion(time: timeline.date.timeIntervalSinceReferenceDate, seed: seed)
                 : .rest
-            content.animation(isActive ? nil : PDDesign.jiggleSettle) { icon in
-                icon
-                    .rotationEffect(.radians(motion.tilt))
-                    .offset(x: motion.x, y: motion.y)
-            }
+            content
+                .rotationEffect(.radians(motion.tilt))
+                .offset(x: motion.x, y: motion.y)
+                .animation(isActive ? nil : PDDesign.jiggleSettle, value: motion)
         }
     }
 }

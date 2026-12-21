@@ -34,7 +34,7 @@ struct PDGlass: ViewModifier {
             content.background {
                 shapeView
                     .fill(PDDesign.fallbackGlassFill)
-                    .overlay { shapeView.strokeBorder(PDDesign.fallbackGlassRim, lineWidth: 1) }
+                    .overlay { shapeView.stroke(PDDesign.fallbackGlassRim, lineWidth: 1) }
             }
         }
     }
