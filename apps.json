@@ -2874,16 +2874,69 @@
       "bundleIdentifier": "app.reiko.zcontainer",
       "developerName": "Jonny",
       "subtitle": "桌面式容器应用",
-      "version": "2.0.0.66",
-      "versionDate": "2026-12-21T07:12:44Z",
-      "versionDescription": "更新版本：2.0.0.66\n更新时间：2026-12-21 15:12\n文件大小：12.2 MB（较上版 +0.0 MB）\n\n修复：\n- ZCDroid 核心检查一直失败：核心版本文件是扁平格式，宿主按旧格式解析必然失败；现两种格式都认，检查恢复正常\n- 核心检查失败时显示具体原因（网络/服务器/解析），日志同步记录，不再只报「检查失败」\n- 核心版本拉取自动重试，raw 拉不到时改走 GitHub API 备选\n- 核心建议更新 ZC 时明确提示「建议先更新 ZC」，不再误报检查失败",
+      "version": "2.0.0.67",
+      "versionDate": "2026-12-21T07:49:10Z",
+      "versionDescription": "更新版本：2.0.0.67\n更新时间：2026-12-21 15:49\n文件大小：12.2 MB（较上版 -0.0 MB）\n\n修复：\n- 签名小组件看不到自签应用：宿主读取 SideStore 签名数据库时用错了文件名，一直读到空。现行与旧两个库名都认，小组件和 Widget 应用能正常显示自签应用与剩余天数\n- 签名数据读取增加诊断日志：查了哪些路径、读到几条、跳过原因都记进日志，方便排查",
       "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-      "localizedDescription": "更新版本：2.0.0.66\n更新时间：2026-12-21 15:12\n文件大小：12.2 MB（较上版 +0.0 MB）\n\n修复：\n- ZCDroid 核心检查一直失败：核心版本文件是扁平格式，宿主按旧格式解析必然失败；现两种格式都认，检查恢复正常\n- 核心检查失败时显示具体原因（网络/服务器/解析），日志同步记录，不再只报「检查失败」\n- 核心版本拉取自动重试，raw 拉不到时改走 GitHub API 备选\n- 核心建议更新 ZC 时明确提示「建议先更新 ZC」，不再误报检查失败",
+      "localizedDescription": "更新版本：2.0.0.67\n更新时间：2026-12-21 15:49\n文件大小：12.2 MB（较上版 -0.0 MB）\n\n修复：\n- 签名小组件看不到自签应用：宿主读取 SideStore 签名数据库时用错了文件名，一直读到空。现行与旧两个库名都认，小组件和 Widget 应用能正常显示自签应用与剩余天数\n- 签名数据读取增加诊断日志：查了哪些路径、读到几条、跳过原因都记进日志，方便排查",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
       "category": "utilities",
-      "size": 12168578,
+      "size": 12166227,
       "versions": [
+        {
+          "version": "2.0.0.67",
+          "date": "2026-12-21T07:49:10Z",
+          "localizedDescription": "更新版本：2.0.0.67\n更新时间：2026-12-21 15:49\n文件大小：12.2 MB（较上版 -0.0 MB）\n\n修复：\n- 签名小组件看不到自签应用：宿主读取 SideStore 签名数据库时用错了文件名，一直读到空。现行与旧两个库名都认，小组件和 Widget 应用能正常显示自签应用与剩余天数\n- 签名数据读取增加诊断日志：查了哪些路径、读到几条、跳过原因都记进日志，方便排查",
+          "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
+          "size": 12166227,
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.developer.healthkit",
+              "com.apple.developer.healthkit.access",
+              "com.apple.developer.healthkit.background-delivery",
+              "com.apple.developer.kernel.increased-memory-limit",
+              "com.apple.security.application-groups",
+              "get-task-allow",
+              "keychain-access-groups"
+            ],
+            "privacy": {
+              "NFCReaderUsageDescription": "The guest app is requesting for this permission.",
+              "NSAlarmKitUsageDescription": "The guest app is requesting for this permission.",
+              "NSAppleMusicUsageDescription": "The guest app is requesting for this permission.",
+              "NSBluetoothAlwaysUsageDescription": "The guest app is requesting for this permission.",
+              "NSBluetoothPeripheralUsageDescription": "The guest app is requesting for this permission.",
+              "NSCalendarsFullAccessUsageDescription": "The guest app is requesting for this permission.",
+              "NSCalendarsWriteOnlyAccessUsageDescription": "The guest app is requesting for this permission.",
+              "NSCameraUsageDescription": "The guest app is requesting for this permission.",
+              "NSContactsUsageDescription": "The guest app is requesting for this permission.",
+              "NSFaceIDUsageDescription": "The guest app is requesting for this permission.",
+              "NSFallDetectionUsageDescription": "The guest app is requesting for this permission.",
+              "NSGKFriendListUsageDescription": "The guest app is requesting for this permission.",
+              "NSHealthClinicalHealthRecordsShareUsageDescription": "The guest app is requesting for this permission.",
+              "NSHealthShareUsageDescription": "The guest app is requesting for this permission.",
+              "NSHealthUpdateUsageDescription": "The guest app is requesting for this permission.",
+              "NSHomeKitUsageDescription": "The guest app is requesting for this permission.",
+              "NSIdentityUsageDescription": "The guest app is requesting for this permission.",
+              "NSLocalNetworkUsageDescription": "客体应用正在请求本地网络权限，用于发现配对与设备服务。",
+              "NSLocationAlwaysAndWhenInUseUsageDescription": "The guest app is requesting for this permission.",
+              "NSLocationTemporaryUsageDescriptionDictionary": "The guest app is requesting for this permission.",
+              "NSLocationUsageDescription": "The guest app is requesting for this permission.",
+              "NSLocationWhenInUseUsageDescription": "The guest app is requesting for this permission.",
+              "NSMicrophoneUsageDescription": "The guest app is requesting for this permission.",
+              "NSMotionUsageDescription": "The guest app is requesting for this permission.",
+              "NSNearbyInteractionAllowOnceUsageDescription": "The guest app is requesting for this permission.",
+              "NSNearbyInteractionUsageDescription": "The guest app is requesting for this permission.",
+              "NSPhotoLibraryAddUsageDescription": "The guest app is requesting for this permission.",
+              "NSPhotoLibraryUsageDescription": "The guest app is requesting for this permission.",
+              "NSRemindersFullAccessUsageDescription": "The guest app is requesting for this permission.",
+              "NSSensorKitUsageDescription": "The guest app is requesting for this permission.",
+              "NSSiriUsageDescription": "The guest app is requesting for this permission.",
+              "NSSpeechRecognitionUsageDescription": "The guest app is requesting for this permission.",
+              "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
+            }
+          }
+        },
         {
           "version": "2.0.0.66",
           "date": "2026-12-21T07:12:44Z",
@@ -3261,6 +3314,13 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "2.0.0.67",
+              "date": "2026-12-21T07:49:10Z",
+              "localizedDescription": "更新版本：2.0.0.67\n更新时间：2026-12-21 15:49\n文件大小：12.2 MB（较上版 -0.0 MB）\n\n修复：\n- 签名小组件看不到自签应用：宿主读取 SideStore 签名数据库时用错了文件名，一直读到空。现行与旧两个库名都认，小组件和 Widget 应用能正常显示自签应用与剩余天数\n- 签名数据读取增加诊断日志：查了哪些路径、读到几条、跳过原因都记进日志，方便排查",
+              "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
+              "size": 12166227
+            },
             {
               "version": "2.0.0.66",
               "date": "2026-12-21T07:12:44Z",
