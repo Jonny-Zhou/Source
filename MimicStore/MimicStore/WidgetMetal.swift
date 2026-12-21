@@ -290,6 +290,8 @@ struct WidgetPageMetalView: UIViewRepresentable {
 
     func updateUIView(_ view: MTKView, context: Context) {
         let c = context.coordinator
+        // 视图复用时也要在实时重绘注册表里（拖动同帧重绘通道）
+        WidgetGlassEngine.shared.register(view)
         c.modules = modules
         c.globalParams = globalParams
         c.dark = dark
