@@ -4302,9 +4302,9 @@ private struct SimulatedGlassBackdropKey: EnvironmentKey {
 struct SurfaceGlassContext {
     var wallpaper: UIImage? = nil
     var viewSize: CGSize = .zero
-    var folderParams: WidgetGlassParams = .tunedCard
-    var editPanelParams: WidgetGlassParams = .tunedCard
-    var menuParams: WidgetGlassParams = .tunedCard
+    var folderParams: WidgetGlassParams = .liquidGlass9
+    var editPanelParams: WidgetGlassParams = .liquidGlass9
+    var menuParams: WidgetGlassParams = .liquidGlass9
     var liveSurface: GlassSurface? = nil
 }
 

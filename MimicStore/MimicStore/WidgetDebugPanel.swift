@@ -66,14 +66,8 @@ struct WidgetDebugPanel: View {
         }
     }
 
-    /// 复位目标：该目标的微调组（单项复位与全部复位都回到这组）
-    private var defaults: WidgetGlassParams {
-        switch target {
-        case .surface(let surface): return surface.tunedDefault
-        case .dock: return .tunedDock
-        case .module, .none: return .tunedWidget
-        }
-    }
+    /// 复位目标：液态玻璃9号（单项复位与全部复位都回到这档）
+    private var defaults: WidgetGlassParams { .liquidGlass9 }
 
     /// 参数绑定到当前目标（表面参数 / Dock 参数 / 模块独立快照），实时生效
     private var p: Binding<WidgetGlassParams> {
@@ -157,7 +151,7 @@ struct WidgetDebugPanel: View {
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("点哪个调哪一个：点模块调模块、点 Dock/文件夹/胶囊调对应表面，也可在下面直接选目标。滑杆一动立刻变；每个参数右侧的复位键只把该项恢复该目标的微调组。")
+                        Text("点哪个调哪一个：点模块调模块、点 Dock/文件夹/胶囊调对应表面，也可在下面直接选目标。滑杆一动立刻变；每个参数右侧的复位键只把该项恢复液态玻璃9号。")
                             .font(.system(size: 11)).foregroundColor(.secondary)
                         targetSection
                         presetSection
@@ -245,15 +239,17 @@ struct WidgetDebugPanel: View {
         .buttonStyle(.plain)
     }
 
-    /// 面板背景可读参数：编辑面板参数打底，磨砂与染色抬到
-    /// 可读档位（磨砂 3.0 / 染色 0.42，约系统 regularMaterial
-    /// 强度），壁纸细节糊掉、文字压得住。只影响调试面板
-    /// 背景渲染，编辑胶囊等其它编辑面板表面仍走原参数，
-    /// 调参预览在胶囊上看。
+    /// 面板背景可读参数：编辑面板参数打底，染色罩与宽模糊
+    /// 抬到可读档位（浅罩 0.52 / 深罩 0.41 / 锐利路不高于
+    /// 0.29，约系统 regularMaterial 强度），壁纸细节糊掉、
+    /// 文字压得住。只影响调试面板背景渲染，编辑胶囊等其它
+    /// 编辑面板表面仍走原参数，调参预览在胶囊上看。
     private var readablePanelParams: WidgetGlassParams {
         var p = store.params(for: .editPanel)
-        p.frost = max(p.frost, 3.0)
-        p.tint = max(p.tint, 0.42)
+        p.veilLight = max(p.veilLight, 0.52)
+        p.veilDark = max(p.veilDark, 0.41)
+        p.sharpFrac = min(p.sharpFrac, 0.29)
+        p.wideFrost = max(p.wideFrost, 5.2)
         p.saturation = min(p.saturation, 1.08)
         return p
     }
@@ -287,38 +283,23 @@ struct WidgetDebugPanel: View {
 
     private var presetSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("预设（点一下直接套用）").font(.system(size: 13, weight: .semibold))
-            HStack(spacing: 8) {
-                presetButton("微调Dock", "bevel14") { p.wrappedValue = .tunedDock }
-                presetButton("微调小组件", "bevel20") { p.wrappedValue = .tunedWidget }
-                presetButton("微调大卡", "bevel26") { p.wrappedValue = .tunedCard }
-            }
-            HStack(spacing: 8) {
-                presetButton("Jonny", "原调定组") { p.wrappedValue = .jonny }
-                presetButton("液态", "折射最强") { p.wrappedValue = .liquid }
-                presetButton("磨砂", "安静模糊") { p.wrappedValue = .frosted }
-                presetButton("纯透", "壁纸全透") { p.wrappedValue = .clear }
-                presetButton("控件", "按钮感") { p.wrappedValue = .control }
-            }
-            Button {
-                p.wrappedValue = .card
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "star.fill").font(.system(size: 11))
-                    Text("卡片配方（径向弯曲+磨砂，不知道调什么先用这个）")
-                        .font(.system(size: 13, weight: .medium))
+            Text("预设（液态玻璃1–9号，点一下直接套用）").font(.system(size: 13, weight: .semibold))
+            ForEach(0..<3, id: \.self) { row in
+                HStack(spacing: 8) {
+                    ForEach(0..<3, id: \.self) { col in
+                        let preset = WidgetGlassParams.liquidGlassPresets[row * 3 + col]
+                        presetButton(preset.name, preset.sub) { p.wrappedValue = preset.params }
+                    }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
             }
-            .buttonStyle(.plain)
+            Text("三组投影：1–3 无投影、4–6 轻投影、7–9 小组件档；每组内透度 100% / 50% / 0%（最透→最不透）。")
+                .font(.system(size: 11)).foregroundColor(.secondary)
             Button {
                 p.wrappedValue = defaults
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.counterclockwise").font(.system(size: 11))
-                    Text("全部复位（恢复该目标的微调组）")
+                    Text("全部复位（恢复液态玻璃9号）")
                         .font(.system(size: 13, weight: .medium))
                 }
                 .frame(maxWidth: .infinity)
@@ -357,6 +338,37 @@ struct WidgetDebugPanel: View {
         .buttonStyle(.plain)
     }
 
+    /// 深度滑杆（仿 iOS 27 液态玻璃设置：左「透明」更通透、右「色调」更不透明）
+    /// 联动染色罩/锐利路/宽模糊：透明端 veil 0.30/0.28、sharpFrac 0.38、wideFrost 4.6；
+    /// 色调端 veil 0.52/0.41、sharpFrac 0.29、wideFrost 5.2（9号基准）。
+    private var depthBinding: Binding<Double> {
+        Binding(
+            get: { min(1, max(0, (p.veilLight.wrappedValue - 0.30) / 0.22)) },
+            set: { t in
+                p.veilLight.wrappedValue = 0.30 + 0.22 * t
+                p.veilDark.wrappedValue = 0.28 + 0.13 * t
+                p.sharpFrac.wrappedValue = 0.38 - 0.09 * t
+                p.wideFrost.wrappedValue = 4.6 + 0.6 * t
+            })
+    }
+
+    private var depthSlider: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text("深度").font(.system(size: 14))
+                Spacer()
+                Text(depthBinding.wrappedValue < 0.5 ? "偏透明" : "偏色调")
+                    .font(.system(size: 13)).foregroundColor(.secondary)
+                resetButton(isDefault: depthBinding.wrappedValue > 0.999) {
+                    depthBinding.wrappedValue = 1
+                }
+            }
+            Slider(value: depthBinding, in: 0...1)
+            Text("左「透明」更通透，右「色调」更不透明、对比更强。")
+                .font(.system(size: 11)).foregroundColor(.secondary)
+        }
+    }
+
     // MARK: 常用组（默认展开）
 
     private var commonSection: some View {
@@ -379,6 +391,7 @@ struct WidgetDebugPanel: View {
                     Text("径向弯曲：背景向模块中心弯；边缘折射：只在边框一圈折，中间清；关闭：不弯，只剩磨砂染色。")
                         .font(.system(size: 11)).foregroundColor(.secondary)
                 }
+                depthSlider
                 slider("弯曲量", "调大背景弯得越狠、透镜感越强；调小接近平玻璃。", p.bend, 0...0.6, "%.2f", def: defaults.bend)
                 slider("磨砂", "调大越糊、壁纸细节越看不清；0 是完全清晰。", p.frost, 0...5, "%.1f", def: defaults.frost)
                 slider("饱和", "调大玻璃里的颜色越艳；调小发灰。", p.saturation, 0.5...2.0, "%.2f", def: defaults.saturation)
@@ -432,6 +445,10 @@ struct WidgetDebugPanel: View {
             VStack(alignment: .leading, spacing: 12) {
                 slider("衰减", "调大弯曲越贴边、中间越平；调小整块都在弯。", p.decay, 2...24, "%.0f", def: defaults.decay)
                 slider("斜面宽", "边缘折射和内阴影的作用宽度，调大边框带越宽。", p.bevel, 4...60, "%.0f", def: defaults.bevel)
+                slider("峰值位移", "边缘折射最大偏移 pt；0=由弯曲推导。iOS27 约 14–16。", p.peakDisp, 0...24, "%.1f", def: defaults.peakDisp)
+                slider("曲线指数", "位移衰减曲线，iOS27 实测约 2.2；调大折叠越明显。", p.profileP, 1.2...4.0, "%.2f", def: defaults.profileP)
+                slider("锐利路占比", "双路磨砂中不模糊那路的比例，iOS27 约 0.29。", p.sharpFrac, 0...1.0, "%.2f", def: defaults.sharpFrac)
+                slider("宽模糊", "宽模糊路的 mip 层级，调大背景糊得越开。", p.wideFrost, 0...8.0, "%.1f", def: defaults.wideFrost)
                 slider("边缘光", "边框那圈高光，调大边越亮越立体。", p.rim, 0...1.5, "%.2f", def: defaults.rim)
                 slider("内阴影", "靠边压暗的影子，调大玻璃越显厚。", p.innerShadow, 0...1.0, "%.2f", def: defaults.innerShadow)
                 slider("顶部反射", "上半部的冷色反光，调大顶部越亮。", p.topRefl, 0...1.0, "%.2f", def: defaults.topRefl)
@@ -453,6 +470,9 @@ struct WidgetDebugPanel: View {
                 slider("镜面增益", "边缘反射周围环境色的强度，调大边越「活」。", p.mirrorGain, 0...3.0, "%.2f", def: defaults.mirrorGain)
                 slider("反射距离", "镜面反射取多远的环境色，调大反射范围越广。", p.mirrorReach, 0...1.2, "%.2f", def: defaults.mirrorReach)
                 slider("菲涅尔", "贴边增亮，调大边缘越透亮。", p.fresnel, 0...1.0, "%.2f", def: defaults.fresnel)
+                slider("浅色染色罩", "浅色外观的中性罩强度，iOS27 约 0.52；0=不用。", p.veilLight, 0...0.9, "%.2f", def: defaults.veilLight)
+                slider("深色染色罩", "深色外观的中性罩强度，iOS27 约 0.41。", p.veilDark, 0...0.9, "%.2f", def: defaults.veilDark)
+                slider("外侧暗线", "轮廓外侧的深色边，iOS27 侧边最强；1=实测值。", p.contour, 0...2.0, "%.2f", def: defaults.contour)
                 slider("字色上阈值", "壁纸亮度高于它文字变深色，调高更难变深。", p.hiThresh, 0.3...0.8, "%.2f", def: defaults.hiThresh)
                 slider("字色下阈值", "壁纸亮度低于它文字变浅色，调低更难变浅。", p.loThresh, 0.2...0.7, "%.2f", def: defaults.loThresh)
                 slider("文字光晕", "文字背后的光晕，调大字越清楚、越糊。", p.halo, 0...1.0, "%.2f", def: defaults.halo)
@@ -523,7 +543,7 @@ struct WidgetDebugPanel: View {
         }
     }
 
-    /// 单项复位键：点一下只把该参数恢复 Jonny 调定值；已是默认值时变淡禁用
+    /// 单项复位键：点一下只把该参数恢复液态玻璃9号值；已是默认值时变淡禁用
     private func resetButton(isDefault: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: "arrow.counterclockwise")

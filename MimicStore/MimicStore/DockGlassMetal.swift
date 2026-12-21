@@ -2,12 +2,12 @@ import SwiftUI
 import MetalKit
 import CoreImage
 
-// MARK: - Dock 自研玻璃（0.3.37）
+// MARK: - Dock 自研玻璃（0.3.37，0.3.45 换 v2 模型）
 //
-// GlassLab 同款 Metal 着色器（Shaders.metal，手法源自
-// bilalgursen/liquid-glass，MIT）移植到 Dock：参数为 Jonny
-// 2026-12-21 在 GlassLab 调定的一组（边缘折射、无磨砂、
-// 无染色、强边缘光、高镜面增益）。Dock 尺寸与圆角不走
+// GlassLab 同款 Metal 着色器 v2（Shaders.metal，iOS 27
+// 真机实测模型）移植到 Dock：静态帧参数为液态玻璃9号
+// （色调端实测基准）；编辑调参走 WidgetGlassParams
+// 实时层。Dock 尺寸与圆角不走
 // 参数里的 radiusValue，继续用 HomeLayout 的 iOS 实测表
 // （15 Pro Max 430×932：边距 14pt、高 106pt、连续圆角 41pt）。
 //
@@ -16,31 +16,38 @@ import CoreImage
 // 贴用；日常翻页/抖动只变换静态纹理，零逐帧 GPU 开销。
 // Metal 不可用或渲染失败时回退 0.3.34 模拟玻璃。
 
-/// Dock 玻璃参数（Jonny 在 GlassLab 调定，2026-12-21）。
+/// Dock 玻璃参数（液态玻璃9号，iOS 27 实测基准，2026-12-22 定版）。
 /// halo/hiThresh/loThresh 是 GlassLab 的字色迟滞参数，
 /// Dock 无文字，不参与渲染，仅随参数组一并记录。
 struct DockGlassParams {
-    var refractionMode: Double = 1      // 边缘折射
-    var bend: Double = 0.5923280239105224
-    var decay: Double = 24
+    var refractionMode: Double = 1      // 边缘折射（v2）
+    var bend: Double = 16.0 / 60.0
+    var decay: Double = 12
     var frost: Double = 0
-    var saturation: Double = 1.1838624477386475
+    var saturation: Double = 1.09
     var tint: Double = 0
-    var rim: Double = 0.8330688178539276
-    var innerShadow: Double = 0.44197532534599304
-    var topRefl: Double = 0.2512345612049103
+    var rim: Double = 0.52
+    var innerShadow: Double = 0.16
+    var topRefl: Double = 0.10
     var caustic: Double = 0
-    var dispersion: Double = 0.4336860477924347
-    var mirrorGain: Double = 2.1550265550613403
-    var mirrorReach: Double = 0
-    var fresnel: Double = 0.28929403424263
-    var shadow: Double = 0.1470899552106857
-    var bevel: Double = 4
-    var hiThresh: Double = 0.47001764476299285
-    var loThresh: Double = 0.428881299495697
-    var halo: Double = 0.9342297911643982
+    var dispersion: Double = 0
+    var mirrorGain: Double = 0
+    var mirrorReach: Double = 0.55
+    var fresnel: Double = 0.35
+    var shadow: Double = 0.30
+    var bevel: Double = 30
+    var hiThresh: Double = 0.52
+    var loThresh: Double = 0.42
+    var halo: Double = 0.35
+    var peakDisp: Double = 16
+    var profileP: Double = 2.2
+    var sharpFrac: Double = 0.29
+    var wideFrost: Double = 5.2
+    var veilLight: Double = 0.52
+    var veilDark: Double = 0.41
+    var contour: Double = 1.0
 
-    static let jonny = DockGlassParams()
+    static let liquidGlass9 = DockGlassParams()
 }
 
 // MARK: - 与着色器对齐的结构体（与 GlassLab 同布局）
@@ -77,6 +84,8 @@ private struct DockModuleUniform {
     var p3: SIMD4<Float> = .zero        // mirrorReach, fresnel, shadow, bevel
     var p4: SIMD4<Float> = .zero        // refractionMode, 0, 0, 0
     var p5: SIMD4<Float> = .zero        // fillR, fillG, fillB, fillOpacity（填充层，本参数组不用）
+    var p6: SIMD4<Float> = .zero        // peakDisp, profileP, sharpFrac, wideFrost（v2）
+    var p7: SIMD4<Float> = .zero        // veilLight, veilDark, contour, 0（v2）
 }
 
 // MARK: - 离屏静态渲染
@@ -88,7 +97,7 @@ enum DockGlassMetalRenderer {
     /// 返回图与屏幕同尺寸（pt），scale 2。失败返回 nil（走回退）。
     static func render(wallpaper: UIImage, size: CGSize, dockFrame: CGRect,
                        cornerRadius: Double, dark: Bool,
-                       params: DockGlassParams = .jonny) -> UIImage? {
+                       params: DockGlassParams = .liquidGlass9) -> UIImage? {
         guard size.width > 0, size.height > 0,
               let device = MTLCreateSystemDefaultDevice(),
               let queue = device.makeCommandQueue(),
@@ -172,6 +181,8 @@ enum DockGlassMetalRenderer {
         mod.p3 = SIMD4(Float(params.mirrorReach), Float(params.fresnel), Float(params.shadow), Float(params.bevel))
         mod.p4 = SIMD4(Float(params.refractionMode), 0, 0, 0)
         mod.p5 = SIMD4(1, 1, 1, 0)
+        mod.p6 = SIMD4(Float(params.peakDisp), Float(params.profileP), Float(params.sharpFrac), Float(params.wideFrost))
+        mod.p7 = SIMD4(Float(params.veilLight), Float(params.veilDark), Float(params.contour), 0)
 
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = target

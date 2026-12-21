@@ -118,8 +118,8 @@ struct WidgetModule: Identifiable, Codable, Equatable {
     }
 }
 
-/// 可调玻璃的桌面表面（0.3.39：能换的玻璃面全换自研，
-/// 默认深研 §9.4 微调组；Jonny 原组保留为预设）
+/// 可调玻璃的桌面表面（0.3.39：能换的玻璃面全换自研；
+/// 0.3.45 默认液态玻璃9号，预设只留九档）
 enum GlassSurface: String, Codable, CaseIterable {
     case dock
     case folder
@@ -137,14 +137,8 @@ enum GlassSurface: String, Codable, CaseIterable {
         }
     }
 
-    /// 该表面的微调默认组（复位目标）
-    var tunedDefault: WidgetGlassParams {
-        switch self {
-        case .dock: return .tunedDock
-        case .pill: return .tunedWidget
-        case .folder, .editPanel, .menu: return .tunedCard
-        }
-    }
+    /// 该表面的默认组（复位目标）：液态玻璃9号
+    var defaultParams: WidgetGlassParams { .liquidGlass9 }
 
     /// 参数码标识
     var exportID: String { rawValue }
@@ -152,10 +146,10 @@ enum GlassSurface: String, Codable, CaseIterable {
 
 struct WidgetPersistedState: Codable {
     var modules: [WidgetModule] = []
-    var params: WidgetGlassParams = .tunedWidget
+    var params: WidgetGlassParams = .liquidGlass9
     /// Dock 玻璃参数（尺寸圆角不走参数，走 HomeLayout 实测表）
-    var dockParams: WidgetGlassParams = .tunedDock
-    /// 各表面玻璃参数（0.3.39）；旧数据缺键时取微调默认
+    var dockParams: WidgetGlassParams = .liquidGlass9
+    /// 各表面玻璃参数（0.3.39）；旧数据缺键时取9号默认
     var surfaceParams: [String: WidgetGlassParams] = [:]
 
     init() {}
@@ -163,8 +157,8 @@ struct WidgetPersistedState: Codable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         modules = try c.decodeIfPresent([WidgetModule].self, forKey: .modules) ?? []
-        params = try c.decodeIfPresent(WidgetGlassParams.self, forKey: .params) ?? .tunedWidget
-        dockParams = try c.decodeIfPresent(WidgetGlassParams.self, forKey: .dockParams) ?? .tunedDock
+        params = try c.decodeIfPresent(WidgetGlassParams.self, forKey: .params) ?? .liquidGlass9
+        dockParams = try c.decodeIfPresent(WidgetGlassParams.self, forKey: .dockParams) ?? .liquidGlass9
         surfaceParams = try c.decodeIfPresent([String: WidgetGlassParams].self, forKey: .surfaceParams) ?? [:]
     }
 }
@@ -279,9 +273,9 @@ enum WidgetSnapEngine {
 final class WidgetStore: ObservableObject {
     @Published var modules: [WidgetModule] = []
     /// 全局参数模板（新模块与旧数据回退用；0.3.39 默认微调·小组件）
-    @Published var params: WidgetGlassParams = .tunedWidget
+    @Published var params: WidgetGlassParams = .liquidGlass9
     /// Dock 玻璃参数（编辑器可调；尺寸圆角不动；默认微调·Dock）
-    @Published var dockParams: WidgetGlassParams = .tunedDock
+    @Published var dockParams: WidgetGlassParams = .liquidGlass9
     /// 各表面玻璃参数（文件夹/搜索胶囊/编辑面板/弹窗）
     @Published var surfaceParams: [GlassSurface: WidgetGlassParams] = [:]
     @Published var selectedID: UUID? = nil
@@ -292,7 +286,7 @@ final class WidgetStore: ObservableObject {
 
     func params(for surface: GlassSurface) -> WidgetGlassParams {
         if surface == .dock { return dockParams }
-        return surfaceParams[surface] ?? surface.tunedDefault
+        return surfaceParams[surface] ?? surface.defaultParams
     }
 
     func setParams(_ p: WidgetGlassParams, for surface: GlassSurface) {
@@ -533,14 +527,20 @@ final class WidgetStore: ObservableObject {
         surfaceParams = Dictionary(uniqueKeysWithValues: decoded.surfaceParams.compactMap { k, v in
             GlassSurface(rawValue: k).map { ($0, v) }
         })
-        // 0.3.39 默认迁移：仍是 Jonny 原组的默认位切到微调组
-        // （用户手调过的组不动；Jonny 原组保留为预设可切回）
+        // 0.3.45 迁移：命中旧预设签名的存档切到液态玻璃9号
+        // （旧预设已全删；用户手调过的参数不命中，原样保留，
+        // v2 新键已在解码时取9号基准）
         var migrated = false
-        if params == .jonny { params = .tunedWidget; migrated = true }
-        if dockParams == .jonny { dockParams = .tunedDock; migrated = true }
+        if params.isLegacyPreset { params = .liquidGlass9; migrated = true }
+        if dockParams.isLegacyPreset { dockParams = .liquidGlass9; migrated = true }
+        for surface in GlassSurface.allCases {
+            if let sp = surfaceParams[surface], sp.isLegacyPreset {
+                surfaceParams[surface] = .liquidGlass9; migrated = true
+            }
+        }
         modules = modules.map { m in
             var m = m
-            if m.params == .jonny { m.params = .tunedWidget; migrated = true }
+            if let mp = m.params, mp.isLegacyPreset { m.params = .liquidGlass9; migrated = true }
             return m
         }
         if migrated { save() }

@@ -46,6 +46,8 @@ private struct WidgetModuleUniform {
     var p3: SIMD4<Float> = .zero        // mirrorReach, fresnel, shadow, bevel
     var p4: SIMD4<Float> = .zero        // refractionMode, 0, 0, 0
     var p5: SIMD4<Float> = .zero        // fillR, fillG, fillB, fillOpacity（填充层）
+    var p6: SIMD4<Float> = .zero        // peakDisp, profileP, sharpFrac, wideFrost（v2）
+    var p7: SIMD4<Float> = .zero        // veilLight, veilDark, contour, 0（v2）
 
     init(params p: WidgetGlassParams, rect r: CGRect, radius: Double) {
         rect = SIMD4(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height))
@@ -56,6 +58,8 @@ private struct WidgetModuleUniform {
         p4 = SIMD4(Float(p.refractionMode.rawValue), 0, 0, 0)
         let rgb = Self.rgb(p.fillColorHex)
         p5 = SIMD4(rgb.x, rgb.y, rgb.z, Float(p.fillOpacity))
+        p6 = SIMD4(Float(p.peakDisp), Float(p.profileP), Float(p.sharpFrac), Float(p.wideFrost))
+        p7 = SIMD4(Float(p.veilLight), Float(p.veilDark), Float(p.contour), 0)
     }
 
     /// #RRGGBB → RGB（0...1），解析失败回退白色
@@ -217,7 +221,7 @@ final class WidgetGlassEngine {
         let size = view.bounds.size
         guard size.width > 0, size.height > 0 else { return }
         let (scale, offset) = fillTransform(viewSize: size)
-        let g = modules.first?.params ?? .jonny
+        let g = modules.first?.params ?? .liquidGlass9
         var u = WidgetGlassUniforms()
         u.resolution = SIMD2(Float(size.width), Float(size.height))
         u.uvScale = SIMD2(Float(scale.x), Float(scale.y))
@@ -299,7 +303,7 @@ final class WidgetGlassEngine {
         guard let cmd = queue.makeCommandBuffer(),
               let enc = cmd.makeRenderCommandEncoder(descriptor: rpd) else { return nil }
         let (uvScale, uvOffset) = fillTransform(viewSize: size)
-        let g = modules.first?.params ?? .tunedWidget
+        let g = modules.first?.params ?? .liquidGlass9
         var u = WidgetGlassUniforms()
         u.resolution = SIMD2(Float(size.width), Float(size.height))
         u.uvScale = SIMD2(Float(uvScale.x), Float(uvScale.y))
@@ -401,7 +405,7 @@ struct WidgetPageMetalView: UIViewRepresentable {
     final class Coordinator: NSObject, MTKViewDelegate {
         weak var view: MTKView?
         var modules: [WidgetModule] = []
-        var globalParams: WidgetGlassParams = .jonny
+        var globalParams: WidgetGlassParams = .liquidGlass9
         var dark = false
         var liveRectBox: WidgetLiveRectBox?
         var radiusFor: (WidgetModule) -> Double = { $0.cornerRadius }
@@ -556,7 +560,7 @@ struct DockLiveMetalView: UIViewRepresentable {
     final class Coordinator: NSObject, MTKViewDelegate {
         var dockFrame: CGRect = .zero
         var cornerRadius: Double = 41
-        var params: WidgetGlassParams = .jonny
+        var params: WidgetGlassParams = .liquidGlass9
         var dark = false
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {

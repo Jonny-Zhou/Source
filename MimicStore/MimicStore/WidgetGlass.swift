@@ -1,15 +1,24 @@
 import Foundation
 import SwiftUI
 
-// MARK: - 小组件玻璃参数（0.3.38 超级编辑器）
+// MARK: - 小组件玻璃参数（0.3.45 液态玻璃九档）
 //
-// 从 GlassLab（玻璃实验室）原样移植：参数组、预设、参数码
-// 导出/导入与 GlassLab 完全同构，参数码可在两边互导。
-// 默认参数为 Jonny 2026-12-21 在 GlassLab 调定的一组
-// （S 仓 GlassLab/params/jonny-20261221.json）：边缘折射、
-// 无磨砂、无染色、强边缘光、高镜面增益。复位键回到这组。
+// 与 GlassLab（玻璃实验室）同构：参数组、参数码导出/导入
+// 完全互通。着色器已换 v2 模型（iOS 27 真机实测对齐，
+// 深研二轮）：内向采样幂曲线折叠、双路磨砂、上下双瓣
+// 边缘光、轮廓外侧暗线、染色罩。预设只留液态玻璃
+// 1–9 号九档（2026-12-22 定版），旧预设全删：
+// 三组投影（1/2/3 无投影、4/5/6 轻投影 0.10、
+// 7/8/9 小组件档投影 0.3）× 三档透度
+// （1/4/7 透度 100% 最透、2/5/8 透度 50%、
+// 3/6/9 透度 0% 最不透）。透度按深度滑杆公式落档：
+// 透度 100%→染色罩浅 0.30/深 0.28、锐利路 0.38、
+// 宽模糊 4.6；透度 0%→浅 0.52/深 0.41、锐利路
+// 0.29、宽模糊 5.2（与 S 仓 LiquidGlass/params
+// 九档 JSON 的基准值一致）；50% 取中点。
+// 默认与复位目标为液态玻璃9号（色调端实测基准）。
 
-/// 折射模式：径向弯曲（卡片向中心拉）、边缘折射（斜面带内沿法线折）、关闭（只磨砂染色）
+/// 折射模式：径向弯曲（旧，卡片向中心拉）、边缘折射（v2 模型）、关闭（只磨砂染色）
 enum WidgetRefractionMode: Int, Codable, CaseIterable {
     case radial = 0
     case edge = 1
@@ -25,45 +34,46 @@ enum WidgetRefractionMode: Int, Codable, CaseIterable {
 }
 
 /// 玻璃全部可调参数（与 GlassLab GlassParams 同构，JSON 互通）。
+/// 默认值即液态玻璃9号（iOS 27 真机实测模型，色调端基准）。
 struct WidgetGlassParams: Codable, Equatable {
     /// 折射模式（径向弯曲/边缘折射/关闭）
     var refractionMode: WidgetRefractionMode = .edge
-    /// 弯曲量（边缘向中心拉力，0...0.6）
-    var bend: Double = 0.5923280239105224
-    /// 弯曲衰减指数（越大越贴边）
-    var decay: Double = 24
-    /// 磨砂（mip 层级，0=清晰）
+    /// 弯曲量（边缘向中心拉力，0...0.6；v2 边缘模式下仅峰值位移为 0 时推导用）
+    var bend: Double = 16.0 / 60.0
+    /// 弯曲衰减指数（径向模式用）
+    var decay: Double = 12
+    /// 磨砂（锐利路 mip 层级，0=清晰）
     var frost: Double = 0
     /// 饱和度
-    var saturation: Double = 1.1838624477386475
-    /// 染色覆盖（浅色混白、深色混深灰）
+    var saturation: Double = 1.09
+    /// 染色覆盖（旧染色，染色罩兜底）
     var tint: Double = 0
     /// 边缘光线强度
-    var rim: Double = 0.8330688178539276
+    var rim: Double = 0.52
     /// 内阴影强度
-    var innerShadow: Double = 0.44197532534599304
+    var innerShadow: Double = 0.16
     /// 顶部反射强度
-    var topRefl: Double = 0.2512345612049103
+    var topRefl: Double = 0.10
     /// 底部暖焦散强度
     var caustic: Double = 0
-    /// 色散强度（通道错位倍率）
-    var dispersion: Double = 0.4336860477924347
-    /// 环境镜面反射增益
-    var mirrorGain: Double = 2.1550265550613403
+    /// 色散强度（iOS 27 实测为零，参数保留）
+    var dispersion: Double = 0
+    /// 环境镜面反射增益（折叠已给出镜像带，默认关）
+    var mirrorGain: Double = 0
     /// 镜面反射取景距离（×模块高）
-    var mirrorReach: Double = 0
+    var mirrorReach: Double = 0.55
     /// 菲涅尔边缘增亮
-    var fresnel: Double = 0.28929403424263
+    var fresnel: Double = 0.35
     /// 投影强度
-    var shadow: Double = 0.1470899552106857
-    /// 斜面带宽（pt，内阴影/边缘带基准）
-    var bevel: Double = 4
+    var shadow: Double = 0.30
+    /// 折射带宽（pt，v2 斜面带宽）
+    var bevel: Double = 30
     /// 字色迟滞上阈值（亮度高于此用深字）
-    var hiThresh: Double = 0.47001764476299285
+    var hiThresh: Double = 0.52
     /// 字色迟滞下阈值（亮度低于此用浅字）
-    var loThresh: Double = 0.428881299495697
+    var loThresh: Double = 0.42
     /// 文字光晕强度
-    var halo: Double = 0.9342297911643982
+    var halo: Double = 0.35
     /// 本模块圆角覆盖开关（Dock 不用：圆角走 iOS 实测表）
     var radiusOverride: Bool = false
     /// 本模块圆角覆盖值（pt）
@@ -72,110 +82,124 @@ struct WidgetGlassParams: Codable, Equatable {
     var fillColorHex: String = "#FFFFFF"
     /// 填充透明度（0=不填充，1=纯色玻璃）
     var fillOpacity: Double = 0
+    /// 峰值位移（pt，边缘折射 v2；0=由弯曲×带宽推导）
+    var peakDisp: Double = 16
+    /// 位移曲线指数（|D|=M(1−深度/带宽)^p，iOS 27 实测约 2.2）
+    var profileP: Double = 2.2
+    /// 双路磨砂锐利路占比（iOS 27 实测约 0.29，深色自动 +0.05）
+    var sharpFrac: Double = 0.29
+    /// 宽模糊路 mip 层级（σ≈15pt 对应约 5.2）
+    var wideFrost: Double = 5.2
+    /// 浅色染色罩（中性 245，iOS 27 实测约 0.52；0=不用，走旧染色）
+    var veilLight: Double = 0.52
+    /// 深色染色罩（中性 77，iOS 27 实测约 0.41）
+    var veilDark: Double = 0.41
+    /// 轮廓外侧暗线强度（iOS 27 深色边，1=实测值）
+    var contour: Double = 1.0
 
-    // MARK: 预设
+    // MARK: 预设（液态玻璃1–9号，2026-12-22 定版；旧预设全删）
 
-    /// Jonny 调定组（原参数组，保留为预设「Jonny」；0.3.39 起
-    /// 默认改走深研 §9.4 微调表，复位目标按目标面取微调组）
-    static var jonny: WidgetGlassParams { WidgetGlassParams() }
+    /// 推荐起步与复位目标：液态玻璃9号（色调端实测基准）
+    static var recommended: WidgetGlassParams { liquidGlass9 }
 
-    // MARK: 深研 §9.4 微调组（0.3.39 默认）
-    //
-    // 按表面尺寸分档：Dock bevel 14/bend 0.32、小组件
-    // bevel 20/bend 0.25、大卡 bevel 26/bend 0.21；曲线
-    // p=2（着色器）；dispersion 0.05；rim 三档
-    // 0.55/0.50/0.45；frost 0.5–1.2。源：
-    // mimic-glass-params-tuned-20261221.json。
-
-    /// Dock 微调组
-    static var tunedDock: WidgetGlassParams {
+    /// 九档同源基底（iOS 27 真机实测模型，深研二轮小组件档），
+    /// 仅投影强度与透度不同。透度 t：0=透度 100%（最透）、
+    /// 0.5=透度 50%、1=透度 0%（最不透，色调端基准，
+    /// 与 LiquidGlass/params 九档 JSON 一致）。
+    private static func liquidGlassBase(shadow: Double, depth t: Double) -> WidgetGlassParams {
         var p = WidgetGlassParams()
         p.refractionMode = .edge
-        p.bend = 0.32; p.decay = 24; p.frost = 0.5; p.saturation = 1.12; p.tint = 0
-        p.rim = 0.55; p.innerShadow = 0.22; p.topRefl = 0.25; p.caustic = 0
-        p.dispersion = 0.05; p.mirrorGain = 1.0; p.mirrorReach = 0.55; p.fresnel = 0.25; p.shadow = 0.15
-        p.bevel = 14; p.hiThresh = 0.52; p.loThresh = 0.42; p.halo = 0.9342297911643982
-        p.radiusOverride = false; p.radiusValue = 41
+        p.bevel = 30
+        p.peakDisp = 16
+        p.bend = 16.0 / 60.0
+        p.profileP = 2.2
+        p.decay = 12
+        p.frost = 0
+        p.sharpFrac = 0.38 - 0.09 * t
+        p.wideFrost = 4.6 + 0.6 * t
+        p.saturation = 1.09
+        p.tint = 0
+        p.veilLight = 0.30 + 0.22 * t
+        p.veilDark = 0.28 + 0.13 * t
+        p.rim = 0.52
+        p.innerShadow = 0.16
+        p.topRefl = 0.10
+        p.caustic = 0
+        p.dispersion = 0
+        p.mirrorGain = 0
+        p.mirrorReach = 0.55
+        p.fresnel = 0.35
+        p.shadow = shadow
+        p.contour = 1.0
+        p.hiThresh = 0.52
+        p.loThresh = 0.42
+        p.halo = 0.35
+        p.radiusOverride = false
+        p.radiusValue = 24
         return p
     }
 
-    /// 小组件微调组（新模块默认）
-    static var tunedWidget: WidgetGlassParams {
-        var p = WidgetGlassParams()
-        p.refractionMode = .edge
-        p.bend = 0.25; p.decay = 24; p.frost = 0.8; p.saturation = 1.12; p.tint = 0.04
-        p.rim = 0.50; p.innerShadow = 0.20; p.topRefl = 0.25; p.caustic = 0
-        p.dispersion = 0.05; p.mirrorGain = 0.9; p.mirrorReach = 0.55; p.fresnel = 0.25; p.shadow = 0.15
-        p.bevel = 20; p.hiThresh = 0.52; p.loThresh = 0.42; p.halo = 0.9342297911643982
-        p.radiusOverride = false; p.radiusValue = 24
-        return p
+    /// 液态玻璃1号（无投影 · 透度100%）
+    static var liquidGlass1: WidgetGlassParams { liquidGlassBase(shadow: 0, depth: 0) }
+    /// 液态玻璃2号（无投影 · 透度50%）
+    static var liquidGlass2: WidgetGlassParams { liquidGlassBase(shadow: 0, depth: 0.5) }
+    /// 液态玻璃3号（无投影 · 透度0%）
+    static var liquidGlass3: WidgetGlassParams { liquidGlassBase(shadow: 0, depth: 1) }
+    /// 液态玻璃4号（轻投影 · 透度100%）
+    static var liquidGlass4: WidgetGlassParams { liquidGlassBase(shadow: 0.10, depth: 0) }
+    /// 液态玻璃5号（轻投影 · 透度50%）
+    static var liquidGlass5: WidgetGlassParams { liquidGlassBase(shadow: 0.10, depth: 0.5) }
+    /// 液态玻璃6号（轻投影 · 透度0%）
+    static var liquidGlass6: WidgetGlassParams { liquidGlassBase(shadow: 0.10, depth: 1) }
+    /// 液态玻璃7号（小组件档 · 透度100%）
+    static var liquidGlass7: WidgetGlassParams { liquidGlassBase(shadow: 0.3, depth: 0) }
+    /// 液态玻璃8号（小组件档 · 透度50%）
+    static var liquidGlass8: WidgetGlassParams { liquidGlassBase(shadow: 0.3, depth: 0.5) }
+    /// 液态玻璃9号（小组件档 · 透度0%，色调端基准）
+    static var liquidGlass9: WidgetGlassParams { liquidGlassBase(shadow: 0.3, depth: 1) }
+
+    /// 九档列表（调试面板预设行用）：名、副标、参数
+    static var liquidGlassPresets: [(name: String, sub: String, params: WidgetGlassParams)] {
+        [
+            ("液态玻璃1号", "无投影·透100%", .liquidGlass1),
+            ("液态玻璃2号", "无投影·透50%", .liquidGlass2),
+            ("液态玻璃3号", "无投影·透0%", .liquidGlass3),
+            ("液态玻璃4号", "轻投影·透100%", .liquidGlass4),
+            ("液态玻璃5号", "轻投影·透50%", .liquidGlass5),
+            ("液态玻璃6号", "轻投影·透0%", .liquidGlass6),
+            ("液态玻璃7号", "小组件·透100%", .liquidGlass7),
+            ("液态玻璃8号", "小组件·透50%", .liquidGlass8),
+            ("液态玻璃9号", "小组件·透0%", .liquidGlass9),
+        ]
     }
 
-    /// 大卡微调组（文件夹面板/弹窗/搜索卡默认）
-    static var tunedCard: WidgetGlassParams {
-        var p = WidgetGlassParams()
-        p.refractionMode = .edge
-        p.bend = 0.21; p.decay = 24; p.frost = 1.2; p.saturation = 1.10; p.tint = 0.08
-        p.rim = 0.45; p.innerShadow = 0.18; p.topRefl = 0.22; p.caustic = 0
-        p.dispersion = 0.04; p.mirrorGain = 0.8; p.mirrorReach = 0.55; p.fresnel = 0.22; p.shadow = 0.18
-        p.bevel = 26; p.hiThresh = 0.52; p.loThresh = 0.42; p.halo = 0.9342297911643982
-        p.radiusOverride = false; p.radiusValue = 28
-        return p
+    // MARK: 旧预设迁移识别（0.3.45 前的预设存档切到9号）
+
+    /// 是否命中 0.3.45 前的旧预设签名（Jonny/微调三档/液态/磨砂/纯透/控件/卡片）。
+    /// 旧存档缺 v2 新键，解码时新键取默认值，故只比旧字段签名；
+    /// 用户手调过的参数不命中，原样保留（新键取9号基准）。
+    var isLegacyPreset: Bool {
+        // (模式, bend, bevel, dispersion, mirrorGain, tint, frost)
+        let signatures: [(Int, Double, Double, Double, Double, Double, Double)] = [
+            (1, 0.5923280239105224, 4, 0.4336860477924347, 2.1550265550613403, 0, 0),
+            (1, 0.32, 14, 0.05, 1.0, 0, 0.5),
+            (1, 0.25, 20, 0.05, 0.9, 0.04, 0.8),
+            (1, 0.21, 26, 0.04, 0.8, 0.08, 1.2),
+            (1, 0.35, 24, 0.7, 2.2, 0.12, 0.3),
+            (0, 0.06, 24, 0.15, 0.4, 0.5, 2.6),
+            (0, 0.15, 24, 0.3, 1.2, 0.05, 0),
+            (1, 0.3, 24, 0.5, 1.8, 0.25, 0.6),
+            (0, 0.22, 24, 0.4, 0.8, 0.4, 1.2),
+        ]
+        return signatures.contains { s in
+            refractionMode.rawValue == s.0
+                && abs(bend - s.1) < 1e-9 && abs(bevel - s.2) < 1e-9
+                && abs(dispersion - s.3) < 1e-9 && abs(mirrorGain - s.4) < 1e-9
+                && abs(tint - s.5) < 1e-9 && abs(frost - s.6) < 1e-9
+        }
     }
 
-    /// 推荐起步：卡片配方（径向弯曲+磨砂+饱和1.2+染色0.4）
-    static var card: WidgetGlassParams {
-        var p = WidgetGlassParams()
-        p.refractionMode = .radial
-        p.bend = 0.22; p.decay = 12; p.frost = 1.2; p.saturation = 1.2; p.tint = 0.4
-        p.rim = 0.25; p.innerShadow = 0.2; p.topRefl = 0.1; p.caustic = 0.04
-        p.dispersion = 0.4; p.mirrorGain = 0.8; p.mirrorReach = 0.55; p.fresnel = 0.15; p.shadow = 0.25
-        p.bevel = 24; p.hiThresh = 0.50; p.loThresh = 0.42; p.halo = 0.35
-        return p
-    }
-
-    static var control: WidgetGlassParams {
-        var p = WidgetGlassParams()
-        p.refractionMode = .edge
-        p.bend = 0.3; p.decay = 8; p.frost = 0.6; p.saturation = 1.15; p.tint = 0.25
-        p.rim = 0.55; p.innerShadow = 0.35; p.topRefl = 0.3; p.caustic = 0.08
-        p.dispersion = 0.5; p.mirrorGain = 1.8; p.mirrorReach = 0.55; p.fresnel = 0.3; p.shadow = 0.2
-        p.bevel = 24; p.hiThresh = 0.50; p.loThresh = 0.42; p.halo = 0.35
-        return p
-    }
-
-    static var liquid: WidgetGlassParams {
-        var p = WidgetGlassParams()
-        p.refractionMode = .edge
-        p.bend = 0.35; p.decay = 6; p.frost = 0.3; p.saturation = 1.25; p.tint = 0.12
-        p.rim = 0.8; p.innerShadow = 0.3; p.topRefl = 0.35; p.caustic = 0.1
-        p.dispersion = 0.7; p.mirrorGain = 2.2; p.mirrorReach = 0.55; p.fresnel = 0.45; p.shadow = 0.2
-        p.bevel = 24; p.hiThresh = 0.50; p.loThresh = 0.42; p.halo = 0.35
-        return p
-    }
-
-    static var frosted: WidgetGlassParams {
-        var p = WidgetGlassParams()
-        p.refractionMode = .radial
-        p.bend = 0.06; p.decay = 12; p.frost = 2.6; p.saturation = 1.1; p.tint = 0.5
-        p.rim = 0.2; p.innerShadow = 0.15; p.topRefl = 0.08; p.caustic = 0.03
-        p.dispersion = 0.15; p.mirrorGain = 0.4; p.mirrorReach = 0.55; p.fresnel = 0.1; p.shadow = 0.25
-        p.bevel = 24; p.hiThresh = 0.50; p.loThresh = 0.42; p.halo = 0.35
-        return p
-    }
-
-    /// 纯透：不磨砂、极淡染色，只留边缘光与轻折射，壁纸细节全透
-    static var clear: WidgetGlassParams {
-        var p = WidgetGlassParams()
-        p.refractionMode = .radial
-        p.bend = 0.15; p.decay = 12; p.frost = 0; p.saturation = 1.1; p.tint = 0.05
-        p.rim = 0.5; p.innerShadow = 0.2; p.topRefl = 0.25; p.caustic = 0.05
-        p.dispersion = 0.3; p.mirrorGain = 1.2; p.mirrorReach = 0.55; p.fresnel = 0.3; p.shadow = 0.2
-        p.bevel = 24; p.hiThresh = 0.50; p.loThresh = 0.42; p.halo = 0.35
-        return p
-    }
-
-    // MARK: 兼容旧版 JSON（缺新键时用 Jonny 默认组）
+    // MARK: 兼容旧版 JSON（缺新键时用9号基准）
 
     init() {}
 
@@ -205,27 +229,28 @@ struct WidgetGlassParams: Codable, Equatable {
         radiusValue = try c.decodeIfPresent(Double.self, forKey: .radiusValue) ?? d.radiusValue
         fillColorHex = try c.decodeIfPresent(String.self, forKey: .fillColorHex) ?? d.fillColorHex
         fillOpacity = try c.decodeIfPresent(Double.self, forKey: .fillOpacity) ?? d.fillOpacity
+        peakDisp = try c.decodeIfPresent(Double.self, forKey: .peakDisp) ?? d.peakDisp
+        profileP = try c.decodeIfPresent(Double.self, forKey: .profileP) ?? d.profileP
+        sharpFrac = try c.decodeIfPresent(Double.self, forKey: .sharpFrac) ?? d.sharpFrac
+        wideFrost = try c.decodeIfPresent(Double.self, forKey: .wideFrost) ?? d.wideFrost
+        veilLight = try c.decodeIfPresent(Double.self, forKey: .veilLight) ?? d.veilLight
+        veilDark = try c.decodeIfPresent(Double.self, forKey: .veilDark) ?? d.veilDark
+        contour = try c.decodeIfPresent(Double.self, forKey: .contour) ?? d.contour
     }
 
     // MARK: 预设识别（参数标签用）
 
-    /// 与预设完全一致时返回预设名，否则「自定义」
+    /// 与九档之一完全一致时返回档名，否则「自定义」
     var presetName: String {
-        if self == .tunedDock { return "微调·Dock" }
-        if self == .tunedWidget { return "微调·小组件" }
-        if self == .tunedCard { return "微调·大卡" }
-        if self == .jonny { return "Jonny" }
-        if self == .liquid { return "液态" }
-        if self == .frosted { return "磨砂" }
-        if self == .clear { return "纯透" }
-        if self == .control { return "控件" }
-        if self == .card { return "卡片" }
+        for preset in Self.liquidGlassPresets where self == preset.params {
+            return preset.name
+        }
         return "自定义"
     }
 
     /// 关键参数一行摘要（选中标签用）
     var keySummary: String {
-        String(format: "%@ 弯曲%.2f 磨砂%.1f 染色%.2f", refractionMode.title, bend, frost, tint)
+        String(format: "%@ 位移%.0f 带宽%.0f 罩%.2f", refractionMode.title, peakDisp, bevel, veilLight)
     }
 
     // MARK: JSON 导出/导入
