@@ -62,7 +62,7 @@ struct ViewerView: View {
                 .transition(.opacity)
             }
         }
-        .statusBarHidden(!showChrome)
+        .statusBarHidden(true)
         .onAppear { if startSlideshow { isSlideshow = true } }
         .task(id: isSlideshow) {
             guard isSlideshow else { return }
@@ -151,26 +151,28 @@ struct ViewerView: View {
     // MARK: - Chrome（玻璃控件）
 
     private var chrome: some View {
-        VStack {
-            HStack(spacing: 10) {
-                Button { onClose() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 40, height: 40)
+        // 背景全屏忽略安全区会把 ZStack 撑满，控件必须按安全区内边距排布（原生相册查看器口径）
+        GeometryReader { geo in
+            VStack {
+                HStack(spacing: 10) {
+                    Button { onClose() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 40, height: 40)
+                    }
+                    .glassCapsule(radius: 20)
+
+                    Spacer()
+
+                    downloadAllButton
                 }
-                .glassCapsule(radius: 20)
+                .padding(.horizontal, 14)
+                .padding(.top, max(geo.safeAreaInsets.top, 12) + 4)
 
                 Spacer()
 
-                downloadAllButton
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 8)
-
-            Spacer()
-
-            HStack(spacing: 6) {
+                HStack(spacing: 6) {
                 Text("\(selectedIndex + 1) / \(count)")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.white)
@@ -198,11 +200,26 @@ struct ViewerView: View {
                     }
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .glassBar(radius: 24)
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .glassBar(radius: 24)
+                .padding(.horizontal, 14)
+                .padding(.bottom, max(geo.safeAreaInsets.bottom, 12) + 6)
+            }
+            .background(alignment: .top) {
+                LinearGradient(colors: [.black.opacity(0.45), .clear],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: geo.safeAreaInsets.top + 110)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+            }
+            .background(alignment: .bottom) {
+                LinearGradient(colors: [.clear, .black.opacity(0.45)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: geo.safeAreaInsets.bottom + 120)
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+            }
         }
     }
 

@@ -36,6 +36,7 @@ struct CategoryDef: Identifiable, Codable, Hashable {
     var name: String            // 中文名
     var group: String           // 秀人系列 / 丝袜美腿 / 知名机构
     var seedSlug: String?       // 种子 slug（运行时导航解析可覆盖）
+    var seedPath: String?       // 种子列表路径（不在 /xiu-ren/ 下的分类写死，2026-12-22 实拉站点核实）
     var resolvedPath: String?   // 运行时解析到的列表路径，如 /xiu-ren/XiuRen/
     var totalSets: Int?         // 套数（运行时回填）
     var latestCoverPath: String?
@@ -43,6 +44,7 @@ struct CategoryDef: Identifiable, Codable, Hashable {
 
     var listPath: String? {
         if let p = resolvedPath { return p }
+        if let p = seedPath { return p }
         if let s = seedSlug { return "/xiu-ren/\(s)/" }
         return nil
     }
@@ -77,15 +79,23 @@ enum CategoryCatalog {
         .init(name: "优星馆", group: "秀人系列", seedSlug: "UXing"),
         .init(name: "影私荟", group: "秀人系列", seedSlug: "WingS"),
         .init(name: "尤物馆", group: "秀人系列", seedSlug: "YouWu"),
-        // 丝袜美腿（路径运行时导航解析）
-        .init(name: "ROSI写真", group: "丝袜美腿", seedSlug: nil),
-        .init(name: "Beautyleg", group: "丝袜美腿", seedSlug: nil),
-        // 知名机构（路径运行时导航解析）
-        .init(name: "雅拉伊", group: "知名机构", seedSlug: nil),
-        .init(name: "果团网", group: "知名机构", seedSlug: nil),
+        // 丝袜美腿（种子路径 2026-12-22 实拉站点核实，运行时解析可覆盖）
+        .init(name: "ROSI写真", group: "丝袜美腿", seedSlug: "ROSI", seedPath: "/mei-tui/rosi/"),
+        .init(name: "Beautyleg", group: "丝袜美腿", seedSlug: "Beautyleg", seedPath: "/mei-tui/beautyleg/"),
+        // 知名机构（种子路径同上）
+        .init(name: "雅拉伊", group: "知名机构", seedSlug: "YaLaYi", seedPath: "/zhi-ming/yalayi/"),
+        .init(name: "果团网", group: "知名机构", seedSlug: "GirlT", seedPath: "/zhi-ming/girlt/"),
     ]
     static func category(forSlug slug: String) -> CategoryDef? {
-        all.first { $0.seedSlug?.lowercased() == slug.lowercased() }
+        if let exact = all.first(where: { $0.seedSlug?.lowercased() == slug.lowercased() }) {
+            return exact
+        }
+        // 子系列 slug（如 GirlT-xcjx / GirlT-tg）归到主分类
+        let lowered = slug.lowercased()
+        return all.first { def in
+            guard let seed = def.seedSlug?.lowercased() else { return false }
+            return lowered.hasPrefix(seed + "-") || lowered.hasPrefix(seed + "_")
+        }
     }
 }
 

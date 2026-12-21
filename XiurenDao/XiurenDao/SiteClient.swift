@@ -707,24 +707,33 @@ final class SiteClient: ObservableObject {
             applyResolvedPaths(targetStore.resolvedCategories())
         }
 
-        let html: String
-        do {
-            html = try await fetchHTML(path: "/")
-        } catch {
-            XRDLog.write("分类解析：首页抓取失败 \(error.localizedDescription)")
+        // 首页导航只挂秀人系列；丝袜美腿/知名机构的分类锚点在各自板块页，逐页兜底抓取
+        var anchors: [(path: String, text: String)] = []
+        var seenAnchors = Set<String>()
+        let anchorPattern = "<a\\b[^>]*?href=\"(/[^\"#]+?/)\"[^>]*?>(.*?)</a>"
+        for pagePath in ["/", "/xiu-ren/", "/mei-tui/", "/zhi-ming/"] {
+            let html: String
+            do {
+                html = try await fetchHTML(path: pagePath)
+            } catch {
+                XRDLog.write("分类解析：\(pagePath) 抓取失败 \(error.localizedDescription)")
+                continue
+            }
+            for match in RX.matches(anchorPattern, in: html, options: [.caseInsensitive, .dotMatchesLineSeparators]) {
+                guard let path = RX.group(match, 1, in: html),
+                      let inner = RX.group(match, 2, in: html) else { continue }
+                if path == "/" || path.contains("/meitu/") || path.hasSuffix(".html") { continue }
+                let text = RX.normalizeText(RX.stripTags(inner))
+                if text.isEmpty { continue }
+                if seenAnchors.insert(path + "|" + text).inserted {
+                    anchors.append((path: path, text: text))
+                }
+            }
+        }
+        if anchors.isEmpty {
+            XRDLog.write("分类解析：全部页面抓取失败，保留种子路径")
             publishState()
             return
-        }
-
-        var anchors: [(path: String, text: String)] = []
-        let anchorPattern = "<a\\b[^>]*?href=\"(/[^\"#]+?/)\"[^>]*?>(.*?)</a>"
-        for match in RX.matches(anchorPattern, in: html, options: [.caseInsensitive, .dotMatchesLineSeparators]) {
-            guard let path = RX.group(match, 1, in: html),
-                  let inner = RX.group(match, 2, in: html) else { continue }
-            if path == "/" || path.contains("/meitu/") || path.hasSuffix(".html") { continue }
-            let text = RX.normalizeText(RX.stripTags(inner))
-            if text.isEmpty { continue }
-            anchors.append((path: path, text: text))
         }
 
         var found: [String: String] = [:]

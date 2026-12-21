@@ -1,4 +1,4 @@
-// 秀人岛 — 分类页（三组标签行，点进分类流）
+// 秀人岛 — 分类页（三组大图卡片，点进分类流）
 import SwiftUI
 
 struct CategoryView: View {
@@ -9,6 +9,11 @@ struct CategoryView: View {
     @State private var loadingNames: Set<String> = []
     @State private var retryTick = 0
 
+    private let columns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
+    ]
+
     var body: some View {
         ZStack {
             XTheme.bg.ignoresSafeArea()
@@ -16,10 +21,12 @@ struct CategoryView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(CategoryCatalog.groups, id: \.self) { group in
                         groupHeader(group)
-                        ForEach(site.categories.filter { $0.group == group }) { cat in
-                            categoryRow(cat)
-                            Divider().background(XTheme.hairline).padding(.leading, 82)
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(site.categories.filter { $0.group == group }) { cat in
+                                categoryCard(cat)
+                            }
                         }
+                        .padding(.horizontal, 16)
                     }
                 }
                 .padding(.bottom, 24)
@@ -33,96 +40,107 @@ struct CategoryView: View {
 
     private func groupHeader(_ group: String) -> some View {
         Text(group)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundColor(XTheme.accent)
+            .font(.system(size: 15, weight: .bold))
+            .foregroundColor(XTheme.text)
             .padding(.horizontal, 16)
-            .padding(.top, 22)
-            .padding(.bottom, 8)
+            .padding(.top, 24)
+            .padding(.bottom, 10)
     }
 
     @ViewBuilder
-    private func categoryRow(_ cat: CategoryDef) -> some View {
+    private func categoryCard(_ cat: CategoryDef) -> some View {
         if let path = cat.listPath {
             NavigationLink {
                 FeedView(feedKey: "cat-\(cat.name)", listPath: path, title: cat.name)
             } label: {
-                rowContent(cat, resolved: true)
+                cardContent(cat, resolved: true)
             }
             .buttonStyle(.plain)
             .onAppear { loadLatest(cat) }
         } else {
-            rowContent(cat, resolved: false)
+            cardContent(cat, resolved: false)
         }
     }
 
-    private func rowContent(_ cat: CategoryDef, resolved: Bool) -> some View {
-        HStack(spacing: 12) {
-            coverThumb(cat)
-            VStack(alignment: .leading, spacing: 4) {
+    private func cardContent(_ cat: CategoryDef, resolved: Bool) -> some View {
+        coverImage(cat)
+        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+        .overlay(alignment: .bottom) {
+            LinearGradient(colors: [.clear, .black.opacity(0.55), .black.opacity(0.82)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 110)
+        }
+        .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(cat.name)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(XTheme.text)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
                 Text(subtitle(cat, resolved: resolved))
-                    .font(.system(size: 12))
-                    .foregroundColor(XTheme.secondary)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.white.opacity(0.8))
+                    .lineLimit(1)
             }
-            Spacer()
-            if resolved {
-                if loadingNames.contains(cat.name) {
-                    ProgressView().scaleEffect(0.75).tint(XTheme.secondary)
-                } else {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(XTheme.secondary)
-                }
-            } else {
+            .padding(12)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(XTheme.hairline, lineWidth: 1)
+        )
+        .overlay(alignment: .topTrailing) {
+            if resolved && loadingNames.contains(cat.name) {
+                ProgressView().scaleEffect(0.8).tint(.white)
+                    .padding(8)
+                    .background(.black.opacity(0.35))
+                    .clipShape(Circle())
+                    .padding(8)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if !resolved {
                 Button("重试") {
                     retryTick += 1
                     Task { await site.bootstrap(store: store) }
                 }
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(XTheme.accent)
+                .foregroundColor(.white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(XTheme.elevated)
+                .background(XTheme.accent)
                 .clipShape(Capsule())
+                .padding(8)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-        .contentShape(Rectangle())
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     @ViewBuilder
-    private func coverThumb(_ cat: CategoryDef) -> some View {
+    private func coverImage(_ cat: CategoryDef) -> some View {
         if let info = latestInfo[cat.name] {
-            CachedImage(path: info.cover, targetSize: CGSize(width: 120, height: 160))
-                .frame(width: 54, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+            CachedImage(path: info.cover, targetSize: CGSize(width: 600, height: 800))
         } else if let cover = cat.latestCoverPath {
-            CachedImage(path: cover, targetSize: CGSize(width: 120, height: 160))
-                .frame(width: 54, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+            CachedImage(path: cover, targetSize: CGSize(width: 600, height: 800))
         } else {
             ZStack {
-                RoundedRectangle(cornerRadius: 8).fill(XTheme.card)
+                LinearGradient(colors: [XTheme.elevated, XTheme.card],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
                 Text(String(cat.name.prefix(1)))
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 56, weight: .bold))
                     .foregroundColor(XTheme.secondary)
             }
-            .frame(width: 54, height: 72)
         }
     }
 
     private func subtitle(_ cat: CategoryDef, resolved: Bool) -> String {
         if !resolved { return "解析中…" }
         var parts: [String] = []
-        if let total = cat.totalSets { parts.append("\(total) 套") }
         if let info = latestInfo[cat.name] {
             parts.append("最新 No.\(info.number)")
         } else if let n = cat.latestNumber {
             parts.append("最新 No.\(n)")
         }
+        if let total = cat.totalSets { parts.append("\(total) 套") }
         return parts.isEmpty ? "点开查看" : parts.joined(separator: " · ")
     }
 
