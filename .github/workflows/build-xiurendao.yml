@@ -199,22 +199,25 @@ jobs:
           url = base + "/XiurenDao.ipa"
           icon = base + "/xiurendao-icon.png"
 
-          if os.path.exists("apps.json"):
-              with open("apps.json", encoding="utf-8") as f:
+          # XiurenDao ships only via its own source (Jonny, 2026-12-22
+          # 03:00 CST: keep it off the merged Apps source).
+          if os.path.exists("xiurendao.json"):
+              with open("xiurendao.json", encoding="utf-8") as f:
                   src = json.load(f)
           else:
               src = {
-                  "name": "Jonny's Apps",
-                  "identifier": "com.jonny.appidmanager.source",
+                  "name": "秀人岛",
+                  "identifier": "com.jonny.xiurendao.source",
                   "website": "https://github.com/Jonny-Zhou/Source",
-                  "subtitle": "Jonny 的自有 App 源",
-                  "description": "Jonny 自有 App 的构建源：GitHub Actions 自动构建发布。",
-                  "tintColor": "#7A5CFF",
+                  "subtitle": "图集相册",
+                  "description": "图集相册。",
+                  "tintColor": "#0A84FF",
+                  "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
                   "apps": [],
                   "news": [],
               }
-          src["name"] = "Jonny's Apps"
-          src["identifier"] = "com.jonny.appidmanager.source"
+          src["name"] = "秀人岛"
+          src["identifier"] = "com.jonny.xiurendao.source"
 
           permissions = {
               "entitlements": [],
@@ -285,10 +288,10 @@ jobs:
           app["size"] = size
           app["iconURL"] = icon
 
-          with open("apps.json", "w", encoding="utf-8") as f:
+          with open("xiurendao.json", "w", encoding="utf-8") as f:
               json.dump(src, f, ensure_ascii=False, indent=2)
               f.write("\n")
-          print(f"apps.json updated: XiurenDao {version} ({build}), size {size}, date {now}")
+          print(f"xiurendao.json updated: XiurenDao {version} ({build}), size {size}, date {now}")
           PY
 
       - name: Commit and push
@@ -297,6 +300,6 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           BUILD: ${{ needs.build.outputs.build }}
         run: |
-          git add XiurenDao.ipa apps.json xiurendao-icon.png
+          git add XiurenDao.ipa xiurendao.json xiurendao-icon.png
           git commit -m "秀人岛 $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
           git push origin release
