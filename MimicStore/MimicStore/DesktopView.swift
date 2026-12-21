@@ -1480,7 +1480,7 @@ struct DesktopView: View {
     }
 
     private func pill(_ layout: HomeLayout, layoutOrigin: CGPoint) -> some View {
-        let showSearch = (currentPage ?? 0) == 0 && !editing && openedApp == nil
+        let showSearchPill = (currentPage ?? 0) == 0 && !editing && openedApp == nil
         let rect = pillRect(layout)
         return ZStack {
             // 表面玻璃（0.3.39）：自研玻璃，编辑器可调；
@@ -1501,7 +1501,7 @@ struct DesktopView: View {
                     .position(x: rect.midX, y: rect.midY)
             }
             Group {
-                if showSearch {
+                if showSearchPill {
                     Button {
                         searchText = ""
                         withAnimation(.easeOut(duration: 0.22)) { showSearch = true }
@@ -1548,7 +1548,7 @@ struct DesktopView: View {
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .animation(.easeInOut(duration: 0.25), value: currentPage)
-        .animation(.easeInOut(duration: 0.25), value: showSearch)
+        .animation(.easeInOut(duration: 0.25), value: showSearchPill)
     }
 
     /// 搜索胶囊在 rootSpace 中的帧（缩放动画起点，须与图标帧同系）。
@@ -4178,10 +4178,13 @@ struct SurfaceGlassLocalBackground: View {
             let rect = geo.frame(in: .named(DesktopView.rootSpace))
             let radius = capsule ? min(geo.size.width, geo.size.height) / 2 : cornerRadius
             let wallpaper = backdropImage ?? context.wallpaper
-            let engine = WidgetGlassEngine.shared
-            engine.syncWallpaper(image: wallpaper, dark: colorScheme == .dark)
+            let engineReady: Bool = {
+                let engine = WidgetGlassEngine.shared
+                engine.syncWallpaper(image: wallpaper, dark: colorScheme == .dark)
+                return engine.available
+            }()
             Group {
-                if context.viewSize != .zero && engine.available {
+                if context.viewSize != .zero && engineReady {
                     SurfaceGlassCropView(
                         rect: rect,
                         cornerRadius: radius,
