@@ -371,8 +371,11 @@ struct DetailView: View {
                     openViewer(at: index, slideshow: false)
                 } label: {
                     ZStack(alignment: .bottomLeading) {
-                        cell(index)
+                        // 固定正方形格：图 aspectFill 裁切进格，横竖图都不溢出
+                        Color.clear
                             .aspectRatio(1, contentMode: .fit)
+                            .overlay { cell(index) }
+                            .clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                             .matchedGeometryEffect(id: "viewer-\(index)", in: viewerNS)
                         Text("\(index + 1)")
