@@ -1,12 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// 签名小组件应用（1.0.5）：界面与桌面小组件同款——
-/// SideStore AltWidget 的面（青绿渐变、倒计时环、分页箭头），
+/// 签名小组件应用（1.0.6）：界面与桌面小组件同款——
+/// SideStore AltWidget 的面（倒计时环、分页箭头），卡面换系统液态玻璃
+/// （iOS 26+ glassEffect，低系统回退青绿渐变），
 /// 数据打开即向宿主现读、前台轮询跟上，见 SigningChannel。
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
 
     @State private var appsFile: SignedAppsFile?
     @State private var loading = true
@@ -31,17 +31,8 @@ struct ContentView: View {
 
     private var busy: Bool { refreshing || addingWide != nil }
 
-    /// SideStore 小组件的青绿渐变（AltWidget altGradient，display P3）。
-    private var gradient: LinearGradient {
-        LinearGradient(
-            colors: colorScheme == .dark
-                ? [Color(.displayP3, red: 0.0 / 255.0, green: 128.0 / 255.0, blue: 132.0 / 255.0),
-                   Color(.displayP3, red: 2.0 / 255.0, green: 82.0 / 255.0, blue: 103.0 / 255.0)]
-                : [Color(.displayP3, red: 123.0 / 255.0, green: 200.0 / 255.0, blue: 176.0 / 255.0),
-                   Color(.displayP3, red: 0.0 / 255.0, green: 128.0 / 255.0, blue: 132.0 / 255.0)],
-            startPoint: .top,
-            endPoint: .bottom)
-    }
+    /// 卡面：iOS 26+ 系统液态玻璃，低系统回退 SideStore 青绿渐变。
+    private var cardGlass: WidgetGlass { WidgetGlass(cornerRadius: 24) }
 
     var body: some View {
         NavigationStack {
@@ -158,7 +149,7 @@ struct ContentView: View {
             Spacer()
         }
         .padding(16)
-        .background(gradient, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .modifier(cardGlass)
     }
 
     private func failureCard(message: String) -> some View {
@@ -175,7 +166,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(20)
-        .background(gradient, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .modifier(cardGlass)
     }
 
     private func appsCard(file: SignedAppsFile) -> some View {
@@ -256,7 +247,7 @@ struct ContentView: View {
             Color.clear.frame(height: 8)
         }
         .foregroundStyle(.white)
-        .background(gradient, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .modifier(cardGlass)
     }
 
     private func pageArrow(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -324,7 +315,7 @@ struct ContentView: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .frame(height: 52)
-            .background(gradient, in: Capsule(style: .continuous))
+            .modifier(WidgetGlass(isCapsule: true, isInteractive: true))
         }
         .buttonStyle(.plain)
         .disabled(busy)
@@ -364,7 +355,7 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
-                .background(gradient, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .modifier(WidgetGlass(cornerRadius: 20, isInteractive: true))
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
             .buttonStyle(.plain)
@@ -554,6 +545,50 @@ struct ContentView: View {
                 statusIsError = true
             }
         }
+    }
+}
+
+/// 系统液态玻璃面（1.0.6）：iOS 26+ 用 SwiftUI glassEffect——
+/// 青绿 tint 保白字可读，按钮面 interactive 带按压形变；
+/// iOS 16–25 回退 SideStore 小组件的青绿渐变（AltWidget altGradient，
+/// display P3），与 1.0.5 的样子一致。布局与内容不随材质变。
+private struct WidgetGlass: ViewModifier {
+    var cornerRadius: CGFloat = 24
+    var isCapsule = false
+    var isInteractive = false
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            if isCapsule {
+                content.glassEffect(glass, in: Capsule(style: .continuous))
+            } else {
+                content.glassEffect(glass, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            }
+        } else if isCapsule {
+            content.background(gradient, in: Capsule(style: .continuous))
+        } else {
+            content.background(gradient, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private var glass: Glass {
+        let tinted = Glass.regular.tint(
+            Color(.displayP3, red: 0.0 / 255.0, green: 128.0 / 255.0, blue: 132.0 / 255.0))
+        return isInteractive ? tinted.interactive() : tinted
+    }
+
+    private var gradient: LinearGradient {
+        LinearGradient(
+            colors: colorScheme == .dark
+                ? [Color(.displayP3, red: 0.0 / 255.0, green: 128.0 / 255.0, blue: 132.0 / 255.0),
+                   Color(.displayP3, red: 2.0 / 255.0, green: 82.0 / 255.0, blue: 103.0 / 255.0)]
+                : [Color(.displayP3, red: 123.0 / 255.0, green: 200.0 / 255.0, blue: 176.0 / 255.0),
+                   Color(.displayP3, red: 0.0 / 255.0, green: 128.0 / 255.0, blue: 132.0 / 255.0)],
+            startPoint: .top,
+            endPoint: .bottom)
     }
 }
 
