@@ -7,7 +7,6 @@ struct PureDeskApp: App {
         WindowGroup {
             DesktopView()
                 .environmentObject(store)
-                .preferredColorScheme(store.colorSchemeOverride)
         }
     }
 }
