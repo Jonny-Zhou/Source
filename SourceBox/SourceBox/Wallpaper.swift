@@ -393,10 +393,17 @@ private struct VideoWallpaperView: UIViewRepresentable {
     func makeUIView(context: Context) -> VideoWallpaperUIView {
         let view = VideoWallpaperUIView()
         context.coordinator.attach(to: view, url: url)
+        context.coordinator.setSceneActive(playing)
         return view
     }
 
     func updateUIView(_ view: VideoWallpaperUIView, context: Context) {
+        // A new pick reuses this view identity: re-attach
+        // when the file changes, or the old player would
+        // keep looping the previous video.
+        if context.coordinator.currentURL != url {
+            context.coordinator.attach(to: view, url: url)
+        }
         context.coordinator.setSceneActive(playing)
     }
 
@@ -407,29 +414,43 @@ private struct VideoWallpaperView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     final class Coordinator: NSObject {
+        private(set) var currentURL: URL?
         private var player: AVQueuePlayer?
         private var looper: AVPlayerLooper?
-        private var statusObservation: NSKeyValueObservation?
+        private var readyObservation: NSKeyValueObservation?
+        private var itemObservation: NSKeyValueObservation?
         private weak var playerLayer: AVPlayerLayer?
         private var sceneActive = true
+        private var appActive = true
         private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        private var ready = false
+        private var observingLifecycle = false
 
         func attach(to view: VideoWallpaperUIView, url: URL) {
+            teardownPlayer()
+            currentURL = url
             let item = AVPlayerItem(url: url)
             let queue = AVQueuePlayer()
             queue.isMuted = true
             queue.actionAtItemEnd = .advance
+            queue.automaticallyWaitsToMinimizeStalling = false
             looper = AVPlayerLooper(player: queue, templateItem: item)
             player = queue
             view.playerLayer.player = queue
             view.playerLayer.opacity = 0
             playerLayer = view.playerLayer
-            statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-                guard item.status == .readyToPlay else { return }
+            // 1.0.68 (Jonny 10:21 CST: picked video never
+            // played): readiness must come from the layer,
+            // not the looper's template item. AVPlayerLooper
+            // plays COPIES of the template; the template's
+            // own status stays .unknown forever, so the
+            // 1.0.67 ready gate never opened — play() was
+            // never called and the layer stayed invisible
+            // over the cover. isReadyForDisplay flips when
+            // the first frame can actually show.
+            readyObservation = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+                guard layer.isReadyForDisplay else { return }
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    self.ready = true
                     CATransaction.begin()
                     CATransaction.setAnimationDuration(0.3)
                     self.playerLayer?.opacity = 1
@@ -437,9 +458,26 @@ private struct VideoWallpaperView: UIViewRepresentable {
                     self.applyPlayback()
                 }
             }
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(powerStateChanged),
-                name: .NSProcessInfoPowerStateDidChange, object: nil)
+            // A failed item keeps the cover (no black flash,
+            // no crash); nothing else to do.
+            itemObservation = queue.observe(\.currentItem?.status, options: [.initial, .new]) { [weak self] queue, _ in
+                guard queue.currentItem?.status == .readyToPlay else { return }
+                DispatchQueue.main.async { self?.applyPlayback() }
+            }
+            if !observingLifecycle {
+                observingLifecycle = true
+                let center = NotificationCenter.default
+                center.addObserver(self, selector: #selector(powerStateChanged),
+                                   name: .NSProcessInfoPowerStateDidChange, object: nil)
+                // Backup resume/pause next to scenePhase:
+                // inside a container window the scene phase
+                // can lag the real foreground state.
+                center.addObserver(self, selector: #selector(appBecameActive),
+                                   name: UIApplication.didBecomeActiveNotification, object: nil)
+                center.addObserver(self, selector: #selector(appResignedActive),
+                                   name: UIApplication.willResignActiveNotification, object: nil)
+            }
+            applyPlayback()
         }
 
         func setSceneActive(_ active: Bool) {
@@ -452,22 +490,42 @@ private struct VideoWallpaperView: UIViewRepresentable {
             applyPlayback()
         }
 
+        @objc private func appBecameActive() {
+            appActive = true
+            applyPlayback()
+        }
+
+        @objc private func appResignedActive() {
+            appActive = false
+            applyPlayback()
+        }
+
         private func applyPlayback() {
-            guard ready else { return }
-            if sceneActive && !lowPower {
+            // No readiness gate: play() before the item is
+            // ready simply starts as soon as frames arrive.
+            if sceneActive && appActive && !lowPower {
                 player?.play()
             } else {
                 player?.pause()
             }
         }
 
-        func teardown() {
-            NotificationCenter.default.removeObserver(self)
-            statusObservation?.invalidate()
+        private func teardownPlayer() {
+            readyObservation?.invalidate()
+            readyObservation = nil
+            itemObservation?.invalidate()
+            itemObservation = nil
             player?.pause()
             playerLayer?.player = nil
             looper = nil
             player = nil
+        }
+
+        func teardown() {
+            NotificationCenter.default.removeObserver(self)
+            observingLifecycle = false
+            teardownPlayer()
+            currentURL = nil
         }
     }
 }
