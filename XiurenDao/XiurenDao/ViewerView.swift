@@ -321,6 +321,14 @@ struct ViewerView: View {
         }
     }
 
+    /// 真实状态栏高度（容器客体内 safeArea 可能报 0，取状态栏帧高兜底）
+    private var statusBarHeight: CGFloat {
+        let sceneHeight = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first?.statusBarManager?.statusBarFrame.height ?? 0
+        return max(sceneHeight, 47)
+    }
+
     // MARK: - Chrome（玻璃控件）
 
     private var chrome: some View {
@@ -341,7 +349,7 @@ struct ViewerView: View {
                     downloadAllButton
                 }
                 .padding(.horizontal, 14)
-                .padding(.top, max(geo.safeAreaInsets.top, 12) + 4)
+                .padding(.top, max(geo.safeAreaInsets.top, statusBarHeight) + 4)
 
                 Spacer()
 
@@ -377,12 +385,12 @@ struct ViewerView: View {
                 .padding(.vertical, 6)
                 .glassBar(radius: 24)
                 .padding(.horizontal, 14)
-                .padding(.bottom, max(geo.safeAreaInsets.bottom, 12) + 6)
+                .padding(.bottom, max(geo.safeAreaInsets.bottom, 20) + 6)
             }
             .background(alignment: .top) {
                 LinearGradient(colors: [.black.opacity(0.45), .clear],
                                startPoint: .top, endPoint: .bottom)
-                    .frame(height: geo.safeAreaInsets.top + 110)
+                    .frame(height: max(geo.safeAreaInsets.top, statusBarHeight) + 110)
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)
             }
