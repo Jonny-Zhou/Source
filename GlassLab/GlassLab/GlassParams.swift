@@ -88,7 +88,7 @@ struct GlassParams: Codable, Equatable {
     // 透度：1/4/7 号 100%（最透：veil 0.30/0.28、sharpFrac 0.38、wideFrost 4.6）、
     //       2/5/8 号 50%（中点）、3/6/9 号 0%（色调端：veil 0.52/0.41、sharpFrac 0.29、wideFrost 5.2）。
     // 其余同源：带宽 30、峰值位移 16、曲线 p=2.2、色散 0、镜面 0（折叠替代）。
-    // 折射模式：径向弯曲（2026-12-22 Jonny 定版，九档全切）；径向模式透度由 tint 读出（= veilLight 同值），veil 字段保留供深度滑杆与切回边缘折射。
+    // 折射模式：径向弯曲（2026-12-22 Jonny 定版，九档全切）；径向分支已接双路磨砂+染色罩，深度滑杆与透度档（veil/sharpFrac/wideFrost）在径向模式照常生效。
     // 参数文件：GlassLab/params/liquid-glass-{1..9}.json 与 LiquidGlass/params/ 同名文件逐字节一致
 
     private static func liquidGlassBase(shadow: Double, tintT: Double) -> GlassParams {
@@ -102,7 +102,7 @@ struct GlassParams: Codable, Equatable {
         p.sharpFrac = 0.38 - 0.09 * tintT
         p.wideFrost = 4.6 + 0.6 * tintT
         p.saturation = 1.09
-        p.tint = 0.30 + 0.22 * tintT
+        p.tint = 0
         p.veilLight = 0.30 + 0.22 * tintT
         p.veilDark = 0.28 + 0.13 * tintT
         p.rim = 0.52
