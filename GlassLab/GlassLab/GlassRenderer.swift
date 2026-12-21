@@ -39,6 +39,8 @@ struct ModuleUniform {
     var p3: SIMD4<Float> = .zero        // mirrorReach, fresnel, shadow, bevel
     var p4: SIMD4<Float> = .zero        // refractionMode, 0, 0, 0
     var p5: SIMD4<Float> = .zero        // fillR, fillG, fillB, fillOpacity（填充层）
+    var p6: SIMD4<Float> = .zero        // peakDisp, profileP, sharpFrac, wideFrost
+    var p7: SIMD4<Float> = .zero        // veilLight, veilDark, contour, 0
 
     init(module m: GlassModule, params p: GlassParams, rect r: CGRect, radius: Double) {
         rect = SIMD4(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height))
@@ -49,6 +51,8 @@ struct ModuleUniform {
         p4 = SIMD4(Float(p.refractionMode.rawValue), 0, 0, 0)
         let rgb = Self.rgb(p.fillColorHex)
         p5 = SIMD4(rgb.x, rgb.y, rgb.z, Float(p.fillOpacity))
+        p6 = SIMD4(Float(p.peakDisp), Float(p.profileP), Float(p.sharpFrac), Float(p.wideFrost))
+        p7 = SIMD4(Float(p.veilLight), Float(p.veilDark), Float(p.contour), 0)
     }
 
     /// #RRGGBB → RGB（0...1），解析失败回退白色

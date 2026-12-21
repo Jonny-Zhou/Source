@@ -64,6 +64,20 @@ struct GlassParams: Codable, Equatable {
     var fillColorHex: String = "#FFFFFF"
     /// 填充透明度（0=不填充，1=纯色玻璃）
     var fillOpacity: Double = 0
+    /// 峰值位移（pt，边缘折射 v2；0=由弯曲×斜面宽推导）
+    var peakDisp: Double = 0
+    /// 位移曲线指数（|D|=M(1−深度/带宽)^p，iOS 27 实测约 2.2）
+    var profileP: Double = 2.2
+    /// 双路磨砂锐利路占比（iOS 27 实测约 0.29，深色自动 +0.05）
+    var sharpFrac: Double = 0.29
+    /// 宽模糊路 mip 层级（σ≈15pt 对应约 5.2）
+    var wideFrost: Double = 5.2
+    /// 浅色染色罩（中性 245，iOS 27 实测约 0.52；0=不用，走旧染色）
+    var veilLight: Double = 0
+    /// 深色染色罩（中性 77，iOS 27 实测约 0.41）
+    var veilDark: Double = 0
+    /// 轮廓外侧暗线强度（iOS 27 深色边，1=实测值）
+    var contour: Double = 1.0
 
     // MARK: 预设（液态/磨砂/纯透/控件）
 
@@ -103,6 +117,53 @@ struct GlassParams: Codable, Equatable {
         p.bend = 0.06; p.decay = 12; p.frost = 2.6; p.saturation = 1.1; p.tint = 0.5
         p.rim = 0.2; p.innerShadow = 0.15; p.topRefl = 0.08; p.caustic = 0.03
         p.dispersion = 0.15; p.mirrorGain = 0.4; p.fresnel = 0.1; p.shadow = 0.25
+        return p
+    }
+
+    // MARK: iOS 27 实测预设（2026-12-22 深研二轮）
+    // 依据 iOS 27 真机标定靶直测：带宽≈0.25×短边（钳 10–30）、峰值位移≈0.29×短边（钳 8–16）、
+    // 曲线 p=2.2、锐利路 0.29、宽路 mip 5.2、染色罩浅 0.52/深 0.41、色散 0、镜面 0（折叠替代）。
+
+    private static func ios27Base(band: Double, peak: Double) -> GlassParams {
+        var p = GlassParams()
+        p.refractionMode = .edge
+        p.bevel = band
+        p.peakDisp = peak
+        p.bend = peak / (2 * band)
+        p.profileP = 2.2
+        p.frost = 0
+        p.sharpFrac = 0.29
+        p.wideFrost = 5.2
+        p.saturation = 1.09
+        p.tint = 0
+        p.veilLight = 0.52
+        p.veilDark = 0.41
+        p.rim = 0.52
+        p.innerShadow = 0.16
+        p.topRefl = 0.10
+        p.caustic = 0
+        p.dispersion = 0
+        p.mirrorGain = 0
+        p.mirrorReach = 0.55
+        p.fresnel = 0.35
+        p.shadow = 0.30
+        p.contour = 1.0
+        p.hiThresh = 0.52
+        p.loThresh = 0.42
+        return p
+    }
+
+    /// iOS 27 控件档（48pt 按钮/胶囊：带宽 12、位移 14，折叠深约 6.5pt 与实测一致）
+    static var ios27Control: GlassParams { ios27Base(band: 12, peak: 14) }
+    /// iOS 27 Dock 档（高 106：带宽 26、位移 16）
+    static var ios27Dock: GlassParams { ios27Base(band: 26, peak: 16) }
+    /// iOS 27 小组件档（160：带宽 30、位移 16）
+    static var ios27Widget: GlassParams { ios27Base(band: 30, peak: 16) }
+    /// iOS 27 大卡档（320：带宽 30、位移 16，染色罩略升保可读）
+    static var ios27Card: GlassParams {
+        var p = ios27Base(band: 30, peak: 16)
+        p.veilLight = 0.56
+        p.shadow = 0.36
         return p
     }
 
@@ -146,12 +207,23 @@ struct GlassParams: Codable, Equatable {
         radiusValue = try c.decodeIfPresent(Double.self, forKey: .radiusValue) ?? d.radiusValue
         fillColorHex = try c.decodeIfPresent(String.self, forKey: .fillColorHex) ?? d.fillColorHex
         fillOpacity = try c.decodeIfPresent(Double.self, forKey: .fillOpacity) ?? d.fillOpacity
+        peakDisp = try c.decodeIfPresent(Double.self, forKey: .peakDisp) ?? d.peakDisp
+        profileP = try c.decodeIfPresent(Double.self, forKey: .profileP) ?? d.profileP
+        sharpFrac = try c.decodeIfPresent(Double.self, forKey: .sharpFrac) ?? d.sharpFrac
+        wideFrost = try c.decodeIfPresent(Double.self, forKey: .wideFrost) ?? d.wideFrost
+        veilLight = try c.decodeIfPresent(Double.self, forKey: .veilLight) ?? d.veilLight
+        veilDark = try c.decodeIfPresent(Double.self, forKey: .veilDark) ?? d.veilDark
+        contour = try c.decodeIfPresent(Double.self, forKey: .contour) ?? d.contour
     }
 
     // MARK: 预设识别（参数标签用）
 
     /// 与预设完全一致时返回预设名，否则「自定义」
     var presetName: String {
+        if self == .ios27Control { return "iOS27控件" }
+        if self == .ios27Dock { return "iOS27Dock" }
+        if self == .ios27Widget { return "iOS27小组件" }
+        if self == .ios27Card { return "iOS27大卡" }
         if self == .liquid { return "液态" }
         if self == .frosted { return "磨砂" }
         if self == .clear { return "纯透" }
