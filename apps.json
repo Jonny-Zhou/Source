@@ -2670,6 +2670,21 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.3",
+          "buildVersion": "4",
+          "date": "2026-12-21T07:34:01Z",
+          "localizedDescription": "更新版本：1.0.3\n更新时间：2026-12-21 15:30\n文件大小：1.7 MB（较上版 +0.0 MB）\n更新：小组件背景换成自研 Metal 玻璃（边缘折射、无磨砂无染色、圆角 24），iOS 16 可用\n优化：玻璃只在尺寸或深浅变化时重绘，不常驻渲染",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
+          "size": 1790481,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.0.2",
           "buildVersion": "3",
           "date": "2026-12-20T20:42:18Z",
@@ -2708,11 +2723,11 @@
         ],
         "privacy": {}
       },
-      "version": "1.0.2",
-      "versionDate": "2026-12-20T20:42:18Z",
-      "versionDescription": "更新版本：1.0.2\n更新时间：2026-12-21 04:40\n文件大小：1.7 MB（较上版 -0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装",
+      "version": "1.0.3",
+      "versionDate": "2026-12-21T07:34:01Z",
+      "versionDescription": "更新版本：1.0.3\n更新时间：2026-12-21 15:30\n文件大小：1.7 MB（较上版 +0.0 MB）\n更新：小组件背景换成自研 Metal 玻璃（边缘折射、无磨砂无染色、圆角 24），iOS 16 可用\n优化：玻璃只在尺寸或深浅变化时重绘，不常驻渲染",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
-      "size": 1766174,
+      "size": 1790481,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png"
     },
     {
