@@ -15,6 +15,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.70",
+          "buildVersion": "76",
+          "date": "2026-12-21T14:06:18Z",
+          "localizedDescription": "更新版本：1.0.70\n更新时间：2026-12-21 22:03\n文件大小：2.0 MB（较上版 -4.1 KB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1993689,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.69",
           "buildVersion": "75",
           "date": "2026-12-21T12:50:39Z",
@@ -1259,11 +1277,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.69",
-      "versionDate": "2026-12-21T12:50:39Z",
-      "versionDescription": "更新版本：1.0.69\n更新时间：2026-12-21 20:41\n文件大小：2.0 MB（较上版 +2.1 KB）\n\n更新\n- 下载页卡片改横版：图标加名称大小一行，进度条整行，暂停取消等宽胶囊；已完成卡片分享宽胶囊加圆形删除钮\n- 全应用按钮胶囊统一尺寸（高 30、横边距 14），状态胶囊网格与横幅同宽\n- 同时下载由 2 个提到 5 个，单任务默认最大连接数 24\n- 已安装行按识别到的宿主显示（zContainer / LiveContainer），无宿主显示容器未识别\n\n优化\n- 连接停滞判死回收：停滞连接切断作废，段立即重分派到新连接\n- 下载缓存被清理时自动重建并重新下载，不再静默丢字节",
+      "version": "1.0.70",
+      "versionDate": "2026-12-21T14:06:18Z",
+      "versionDescription": "更新版本：1.0.70\n更新时间：2026-12-21 22:03\n文件大小：2.0 MB（较上版 -4.1 KB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1997810,
+      "size": 1993689,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
