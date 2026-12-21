@@ -230,21 +230,21 @@ final class DeskStore: ObservableObject {
         let generation = launchGeneration
         UIApplication.shared.open(url, options: [:]) { [weak self] ok in
             Task { @MainActor in
-                guard let self, launchGeneration == generation else { return }
-                launchGeneration += 1
-                launching = false
+                guard let self, self.launchGeneration == generation else { return }
+                self.launchGeneration += 1
+                self.launching = false
                 if !ok {
-                    alertMessage = "未能打开\(app.name)"
+                    self.alertMessage = "未能打开\(app.name)"
                 }
             }
         }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(2))
-            guard let self, launchGeneration == generation else { return }
-            launchGeneration += 1
-            launching = false
+            guard let self, self.launchGeneration == generation else { return }
+            self.launchGeneration += 1
+            self.launching = false
             if UIApplication.shared.applicationState == .active {
-                alertMessage = "未能打开\(app.name)"
+                self.alertMessage = "未能打开\(app.name)"
             }
         }
     }
