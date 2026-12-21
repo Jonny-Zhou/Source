@@ -32,6 +32,9 @@ struct TestApp: Identifiable, Equatable {
     var bundleId: String? = nil
     /// 宿主模式：安卓应用（图标角标绿点）
     var isAndroid = false
+    /// 演示角标数（0.3.41 iOS 桌面特性）：种子应用的红色角标，
+    /// 打开应用后清零（清零记录持久化，重置布局恢复）。
+    var badge = 0
 }
 
 extension Color {
@@ -48,32 +51,32 @@ enum TestAppCatalog {
     /// 顺序即补位顺序：真实应用在前（Dock 优先微信/QQ/抖音/支付宝，Muse 进第一页），系统仿制应用在后。
     static let all: [TestApp] = [
         // 中国区真实应用（图标取自 App Store artwork）
-        TestApp(id: "wechat", name: "微信", symbol: "message.fill", topHex: 0x5BE584, bottomHex: 0x12B76A, iconFile: "wechat"),
-        TestApp(id: "qq", name: "QQ", symbol: "message.fill", topHex: 0x5E9BFF, bottomHex: 0x0A5CFF, iconFile: "qq"),
-        TestApp(id: "douyin", name: "抖音", symbol: "music.note", topHex: 0x2C2C2E, bottomHex: 0x000000, iconFile: "douyin"),
-        TestApp(id: "alipay", name: "支付宝", symbol: "creditcard.fill", topHex: 0x3EC6F3, bottomHex: 0x0A84FF, iconFile: "alipay"),
+        TestApp(id: "wechat", name: "微信", symbol: "message.fill", topHex: 0x5BE584, bottomHex: 0x12B76A, iconFile: "wechat", badge: 5),
+        TestApp(id: "qq", name: "QQ", symbol: "message.fill", topHex: 0x5E9BFF, bottomHex: 0x0A5CFF, iconFile: "qq", badge: 12),
+        TestApp(id: "douyin", name: "抖音", symbol: "music.note", topHex: 0x2C2C2E, bottomHex: 0x000000, iconFile: "douyin", badge: 3),
+        TestApp(id: "alipay", name: "支付宝", symbol: "creditcard.fill", topHex: 0x3EC6F3, bottomHex: 0x0A84FF, iconFile: "alipay", badge: 1),
         TestApp(id: "muse", name: "Muse", symbol: "sparkles", topHex: 0x7D5CFF, bottomHex: 0x3D2BD8, iconFile: "muse"),
-        TestApp(id: "taobao", name: "淘宝", symbol: "bag.fill", topHex: 0xFF9500, bottomHex: 0xFF5E3A, iconFile: "taobao"),
-        TestApp(id: "pinduoduo", name: "拼多多", symbol: "bag.fill", topHex: 0xFF3B30, bottomHex: 0xD70015, iconFile: "pinduoduo"),
-        TestApp(id: "jd", name: "京东", symbol: "cart.fill", topHex: 0xFF3B30, bottomHex: 0xC40000, iconFile: "jd"),
-        TestApp(id: "meituan", name: "美团", symbol: "takeoutbag.and.cup.and.straw.fill", topHex: 0xFFCC00, bottomHex: 0xFF9500, iconFile: "meituan"),
+        TestApp(id: "taobao", name: "淘宝", symbol: "bag.fill", topHex: 0xFF9500, bottomHex: 0xFF5E3A, iconFile: "taobao", badge: 8),
+        TestApp(id: "pinduoduo", name: "拼多多", symbol: "bag.fill", topHex: 0xFF3B30, bottomHex: 0xD70015, iconFile: "pinduoduo", badge: 7),
+        TestApp(id: "jd", name: "京东", symbol: "cart.fill", topHex: 0xFF3B30, bottomHex: 0xC40000, iconFile: "jd", badge: 2),
+        TestApp(id: "meituan", name: "美团", symbol: "takeoutbag.and.cup.and.straw.fill", topHex: 0xFFCC00, bottomHex: 0xFF9500, iconFile: "meituan", badge: 4),
         TestApp(id: "eleme", name: "饿了么", symbol: "takeoutbag.and.cup.and.straw.fill", topHex: 0x3EC6F3, bottomHex: 0x0A84FF, iconFile: "eleme"),
-        TestApp(id: "xiaohongshu", name: "小红书", symbol: "heart.fill", topHex: 0xFF2D55, bottomHex: 0xD70015, iconFile: "xiaohongshu"),
-        TestApp(id: "bilibili", name: "哔哩哔哩", symbol: "play.tv.fill", topHex: 0x64D2FF, bottomHex: 0x0A84FF, iconFile: "bilibili"),
-        TestApp(id: "weibo", name: "微博", symbol: "eye.fill", topHex: 0xFFCC00, bottomHex: 0xFF9500, iconFile: "weibo"),
-        TestApp(id: "kuaishou", name: "快手", symbol: "play.circle.fill", topHex: 0xFF9500, bottomHex: 0xFF5E3A, iconFile: "kuaishou"),
+        TestApp(id: "xiaohongshu", name: "小红书", symbol: "heart.fill", topHex: 0xFF2D55, bottomHex: 0xD70015, iconFile: "xiaohongshu", badge: 6),
+        TestApp(id: "bilibili", name: "哔哩哔哩", symbol: "play.tv.fill", topHex: 0x64D2FF, bottomHex: 0x0A84FF, iconFile: "bilibili", badge: 9),
+        TestApp(id: "weibo", name: "微博", symbol: "eye.fill", topHex: 0xFFCC00, bottomHex: 0xFF9500, iconFile: "weibo", badge: 4),
+        TestApp(id: "kuaishou", name: "快手", symbol: "play.circle.fill", topHex: 0xFF9500, bottomHex: 0xFF5E3A, iconFile: "kuaishou", badge: 2),
         TestApp(id: "amap", name: "高德地图", symbol: "map.fill", topHex: 0x7ED957, bottomHex: 0x2E9E5B, iconFile: "amap"),
         TestApp(id: "didi", name: "滴滴出行", symbol: "car.fill", topHex: 0xFF9500, bottomHex: 0xFF6B00, iconFile: "didi"),
-        TestApp(id: "netease", name: "网易云音乐", symbol: "music.note", topHex: 0xFF3B30, bottomHex: 0xC40000, iconFile: "netease"),
+        TestApp(id: "netease", name: "网易云音乐", symbol: "music.note", topHex: 0xFF3B30, bottomHex: 0xC40000, iconFile: "netease", badge: 3),
         TestApp(id: "qqmusic", name: "QQ音乐", symbol: "music.note", topHex: 0x5BE584, bottomHex: 0x12B76A, iconFile: "qqmusic"),
         TestApp(id: "iqiyi", name: "爱奇艺", symbol: "play.tv.fill", topHex: 0x5BE584, bottomHex: 0x0DBE4B, iconFile: "iqiyi"),
         TestApp(id: "tencentvideo", name: "腾讯视频", symbol: "play.tv.fill", topHex: 0x3EC6F3, bottomHex: 0x0A5CFF, iconFile: "tencentvideo"),
         TestApp(id: "rail12306", name: "铁路12306", symbol: "tram.fill", topHex: 0x5E9BFF, bottomHex: 0x0A5CFF, iconFile: "rail12306"),
-        TestApp(id: "xianyu", name: "闲鱼", symbol: "fish.fill", topHex: 0xFFCC00, bottomHex: 0xFF9500, iconFile: "xianyu"),
+        TestApp(id: "xianyu", name: "闲鱼", symbol: "fish.fill", topHex: 0xFFCC00, bottomHex: 0xFF9500, iconFile: "xianyu", badge: 2),
         TestApp(id: "doubao", name: "豆包", symbol: "sparkles", topHex: 0x5E9BFF, bottomHex: 0x7D5CFF, iconFile: "doubao"),
         TestApp(id: "dewu", name: "得物", symbol: "bag.fill", topHex: 0x2C2C2E, bottomHex: 0x000000, iconFile: "dewu"),
         // iOS 系统应用（SF Symbols + 官方配色仿制，见 StockIconView）
-        TestApp(id: "settings", name: "设置", symbol: "gearshape.fill", topHex: 0xE9E9EE, bottomHex: 0xC7C7CC, glyphHex: 0x636366),
+        TestApp(id: "settings", name: "设置", symbol: "gearshape.fill", topHex: 0xE9E9EE, bottomHex: 0xC7C7CC, glyphHex: 0x636366, badge: 1),
         TestApp(id: "photos", name: "照片", symbol: "photo.fill", topHex: 0xFFFFFF, bottomHex: 0xF2F2F7, glyphHex: 0xFF9500, multicolor: true),
         TestApp(id: "camera", name: "相机", symbol: "camera.fill", topHex: 0xE8E8ED, bottomHex: 0xAEAEB2, glyphHex: 0x3A3A3C),
         TestApp(id: "clock", name: "时钟", symbol: "clock.fill", topHex: 0x2C2C2E, bottomHex: 0x000000),
@@ -84,7 +87,7 @@ enum TestAppCatalog {
         TestApp(id: "reminders", name: "提醒事项", symbol: "list.bullet", topHex: 0xFFFFFF, bottomHex: 0xF2F2F7, glyphHex: 0xFF9500),
         TestApp(id: "files", name: "文件", symbol: "folder.fill", topHex: 0xFFFFFF, bottomHex: 0xE8E8ED, glyphHex: 0x0A84FF),
         TestApp(id: "music", name: "音乐", symbol: "music.note", topHex: 0xFFFFFF, bottomHex: 0xF2F2F7, glyphHex: 0xFA2D48),
-        TestApp(id: "appstore", name: "App Store", symbol: "a.square.fill", topHex: 0x3EC6F3, bottomHex: 0x0A5CFF),
+        TestApp(id: "appstore", name: "App Store", symbol: "a.square.fill", topHex: 0x3EC6F3, bottomHex: 0x0A5CFF, badge: 7),
     ]
 
     /// 宿主模式注册表（0.3.39 引入，0.3.40 停用）：ZC 真实应用
@@ -215,6 +218,29 @@ final class DesktopStore: ObservableObject {
     }
     var removedApps: [TestApp] { TestAppCatalog.all.filter { removedAppIDs.contains($0.id) } }
 
+    /// 角标清零记录（0.3.41）：打开过的应用角标清零，持久化；
+    /// 重置布局时恢复（与已移除应用同一重置语义）。
+    @Published private(set) var clearedBadgeIDs: Set<String> = [] {
+        didSet { UserDefaults.standard.set(Array(clearedBadgeIDs), forKey: Self.clearedBadgesKey) }
+    }
+
+    /// 应用当前角标数（清零后为 0）。
+    func badgeCount(appID: String) -> Int {
+        guard !clearedBadgeIDs.contains(appID) else { return 0 }
+        return TestAppCatalog.app(appID)?.badge ?? 0
+    }
+
+    /// 条目角标数：文件夹为成员角标之和（iOS 同款）。
+    func badgeCount(item: DesktopItem) -> Int {
+        item.memberAppIDs.reduce(0) { $0 + badgeCount(appID: $1) }
+    }
+
+    /// 打开应用清零其角标（iOS 同款）。
+    func clearBadge(appID: String) {
+        guard badgeCount(appID: appID) > 0 else { return }
+        clearedBadgeIDs.insert(appID)
+    }
+
     private var wallpaperURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("wallpaper.jpg")
@@ -226,6 +252,7 @@ final class DesktopStore: ObservableObject {
     private static let appearanceKey = "appearanceMode.v1"
     private static let zoomKey = "zoomAnimationEnabled.v1"
     private static let removedKey = "removedApps.v1"
+    private static let clearedBadgesKey = "clearedBadges.v1"
 
     private struct SavedLayoutV2: Codable {
         var dock: [DesktopItem?]
@@ -254,6 +281,7 @@ final class DesktopStore: ObservableObject {
             zoomAnimationEnabled = defaults.bool(forKey: Self.zoomKey)
         }
         removedAppIDs = Set(defaults.stringArray(forKey: Self.removedKey) ?? [])
+        clearedBadgeIDs = Set(defaults.stringArray(forKey: Self.clearedBadgesKey) ?? [])
         loadLayout()
     }
 
@@ -430,6 +458,7 @@ final class DesktopStore: ObservableObject {
     /// 每页只排几个的稀疏分布。已移除应用照旧恢复（重置语义不变）。
     func resetLayout() {
         removedAppIDs = []
+        clearedBadgeIDs = []
         dock = Self.normalizedDock(TestAppCatalog.seedDock.map { DesktopItem.app($0) })
         let ordered = TestAppCatalog.resetDesktopOrder
         let perPage = DesktopMetrics.slotsPerPage

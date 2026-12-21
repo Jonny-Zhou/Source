@@ -427,6 +427,12 @@ enum EditDesign {
     /// 柔和阴影）。直径按图标边长比例缩放。
     static let minusBadgeDiameterRatio = 0.41
     static let minimumTouchSize = 44.0
+    /// 红色角标（iOS 主屏幕同款，0.3.41）：高度按图标边长
+    /// 比例（68pt 图标上约 20pt），白字 semibold，圆心压在
+    /// 图标右上角外侧；文件夹角标为成员之和。
+    static let badgeHeightRatio = 0.29
+    static let badgeFontRatio = 0.65
+    static let badgeOffsetRatio = 0.10
     // 抖动（SpringBoard 参数）
     static let jiggleTilt = 0.03
     static let jiggleShift = 0.4
@@ -601,7 +607,12 @@ struct HomeLayout {
             dockPitch = layout.dockPitch
             pillCenter = CGPoint(x: size.width / 2, y: dockFrame.minY - layout.pillAboveDock)
             editCapsuleSize = CGSize(width: 66, height: 28)
-            editControlsCenterY = max(safeArea.top * 0.53, editCapsuleSize.height / 2 + 4)
+            // 独立运行：编辑时真藏状态栏，胶囊占状态栏位置（iOS
+            // 同款）；ZC 客体运行时状态栏归宿主藏不掉，胶囊下移
+            // 到安全区下方不重叠（0.3.41 真机截图修复）
+            editControlsCenterY = HostBridge.isGuestInZC
+                ? safeArea.top + editCapsuleSize.height / 2 + 6
+                : max(safeArea.top * 0.53, editCapsuleSize.height / 2 + 4)
             editControlsInset = max(size.width * (39.0 / 402.0), 16)
         } else {
             // 公式布局（横屏/平板/窄窗口）：全部按当前窗口尺寸算
@@ -623,7 +634,8 @@ struct HomeLayout {
             dockPitch = min(98.67, max(iconSize + 8, (dockFrame.width - iconSize - 24) / 3))
             firstIconCenter = CGPoint(x: left + pitchW / 2, y: top + (pitchH - iconSize - 19.3) / 2 + iconSize / 2)
             editCapsuleSize = CGSize(width: 59.5, height: 25.5)
-            editControlsCenterY = 16 + editCapsuleSize.height / 2
+            editControlsCenterY = (HostBridge.isGuestInZC ? max(safeArea.top, 16) + 6 : 16)
+                + editCapsuleSize.height / 2
             editControlsInset = max(safeArea.leading, safeArea.trailing) + 16
         }
     }
@@ -1028,7 +1040,14 @@ struct DesktopView: View {
                 MimicDragLog.write("standalone desktop: host bridge disabled=\(!HostBridge.enabled)")
             }
             .onChange(of: editing) { value in
-                MimicDragLog.write("editing changed=\(value) statusBarHidden=\(value)")
+                // 独立运行真藏状态栏：SwiftUI statusBarHidden 之外
+                // 再驱动根控制器重查外观（0.3.41 双保险）；ZC 客体
+                // 时状态栏归宿主，胶囊已按安全区下移避让
+                let root = UIApplication.shared.connectedScenes
+                    .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+                    .first
+                root?.setNeedsStatusBarAppearanceUpdate()
+                MimicDragLog.write("editing changed=\(value) statusBarHidden=\(value) guest=\(HostBridge.isGuestInZC) safeTop=\(windowSafeArea?.top ?? -1)")
             }
         }
         .ignoresSafeArea()
@@ -1686,6 +1705,7 @@ struct DesktopView: View {
         let isDragged = drag?.items.contains(where: { $0.id == item.id }) == true
         return VStack(spacing: 5) {
             cellIcon(item, layout: layout)
+                .brightness(pressItemID == item.id && pressActive && !editing ? -0.12 : 0)
                 .background(frameReporter(item.id))
                 .overlay(alignment: .topLeading) {
                     if editing, isRemovable(item) {
@@ -1693,6 +1713,14 @@ struct DesktopView: View {
                             // 圆心正压图标左上角点（iOS 同款，纵向实测低约 2pt）。
                             .offset(x: -EditDesign.minimumTouchSize / 2,
                                     y: -EditDesign.minimumTouchSize / 2 + 2)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    // 红色角标（0.3.41）：编辑抖动时照常显示（iOS 同款）
+                    if store.badgeCount(item: item) > 0 {
+                        AppBadge(count: store.badgeCount(item: item), iconSize: layout.iconSize)
+                            .offset(x: layout.iconSize * EditDesign.badgeOffsetRatio,
+                                    y: -layout.iconSize * EditDesign.badgeOffsetRatio)
                     }
                 }
             Text(item.displayName)
@@ -1716,12 +1744,20 @@ struct DesktopView: View {
     private func dockCell(_ item: DesktopItem, layout: HomeLayout) -> some View {
         let isDragged = drag?.items.contains(where: { $0.id == item.id }) == true
         return cellIcon(item, layout: layout)
+            .brightness(pressItemID == item.id && pressActive && !editing ? -0.12 : 0)
             .background(frameReporter(item.id))
             .overlay(alignment: .topLeading) {
                 if editing, isRemovable(item) {
                     MinusBadge(title: item.displayName, diameter: layout.iconSize * EditDesign.minusBadgeDiameterRatio) { pendingRemoval = item }
                         .offset(x: -EditDesign.minimumTouchSize / 2,
                                 y: -EditDesign.minimumTouchSize / 2 + 2)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if store.badgeCount(item: item) > 0 {
+                    AppBadge(count: store.badgeCount(item: item), iconSize: layout.iconSize)
+                        .offset(x: layout.iconSize * EditDesign.badgeOffsetRatio,
+                                y: -layout.iconSize * EditDesign.badgeOffsetRatio)
                 }
             }
             .opacity(isDragged ? 0 : cellOpacity(item))
@@ -2884,9 +2920,10 @@ struct DesktopView: View {
 
     private func openApp(_ app: TestApp, frame: CGRect?) {
         guard openedApp == nil else { return }
-        // 真启动（0.3.40 独立桌面）：走 URL scheme 启动设备上
-        // 的真实应用（ZC 内运行时同样）；scheme 不可用时回退
-        // 演示缩放窗口。
+        // 打开清零角标（iOS 同款，0.3.41）
+        store.clearBadge(appID: app.id)
+        // 种子桌面（0.3.41）：不真启动，点按走演示缩放窗口；
+        // HostBridge.launch 保留但默认关（realLaunchEnabled）
         if HostBridge.launch(app: app) {
             MimicDragLog.write("real launch app=\(app.id)")
             return
@@ -3681,7 +3718,15 @@ struct DesktopView: View {
                     TestAppIcon(app: app, size: metrics.iconSize, shadow: false, folderStyle: true, live: openedApp == nil)
                 }
             }
+            .brightness(pressItemID == "folderapp:\(appID)" && pressActive && !editing ? -0.12 : 0)
             .background(frameReporter("folderapp:\(appID)"))
+            .overlay(alignment: .topTrailing) {
+                if store.badgeCount(appID: appID) > 0 {
+                    AppBadge(count: store.badgeCount(appID: appID), iconSize: metrics.iconSize)
+                        .offset(x: metrics.iconSize * EditDesign.badgeOffsetRatio,
+                                y: -metrics.iconSize * EditDesign.badgeOffsetRatio)
+                }
+            }
             Text(app?.name ?? "")
                 .font(.system(size: EditDesign.folderLabelFontSize, weight: .medium))
                 .foregroundStyle(.white)
@@ -4490,6 +4535,24 @@ struct FolderMinusBadge: View {
     }
 }
 
+/// 红色角标（iOS 主屏幕同款，0.3.41）：系统红胶囊 + 白字，
+/// 高度随图标边长缩放，数字多时横向撑开。
+struct AppBadge: View {
+    let count: Int
+    let iconSize: Double
+
+    var body: some View {
+        let height = max(18.0, iconSize * EditDesign.badgeHeightRatio)
+        Text(count > 99 ? "99+" : "\(count)")
+            .font(.system(size: height * EditDesign.badgeFontRatio, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, height * 0.3)
+            .frame(minWidth: height, minHeight: height)
+            .background(Color(red: 1, green: 0.23, blue: 0.19), in: Capsule())
+            .allowsHitTesting(false)
+    }
+}
+
 struct MinusBadge: View {
     let title: String
     let diameter: Double
@@ -4681,6 +4744,7 @@ struct DefaultWallpaperView: View {
 
 enum SeedIconCache {
     private static var cache: [String: UIImage] = [:]
+    private static var missLogged: Set<String> = []
     static func image(_ name: String) -> UIImage? {
         if let cached = cache[name] { return cached }
         // 0.3.24 起种子图标为 HEIC（iOS 原生解码）；png 回退
@@ -4691,6 +4755,11 @@ enum SeedIconCache {
                 cache[name] = image
                 return image
             }
+        }
+        // 种子图缺失留痕（真机出现占位图标时日志可定位，0.3.41）
+        if !missLogged.contains(name) {
+            missLogged.insert(name)
+            MimicDragLog.write("seed icon miss name=\(name)")
         }
         return nil
     }

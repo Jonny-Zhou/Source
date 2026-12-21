@@ -81,6 +81,10 @@ enum HostBridge {
     /// 宿主通道总开关（0.3.40 默认关：独立桌面，不走 ZC 接口）
     static let enabled = false
 
+    /// 真启动开关（0.3.41 默认关：种子图标桌面，点按走演示
+    /// 缩放窗口，重点是 iOS 桌面手感与玻璃测试）
+    static let realLaunchEnabled = false
+
     /// 是否在 ZC 里（应用组可达且有 Apps.json）；通道关闭时恒 false
     static var inHost: Bool { enabled && zeusGroupRoot() != nil }
 
@@ -104,12 +108,22 @@ enum HostBridge {
         return result.ok
     }
 
-    /// 真启动：默认走 URL scheme 启动设备上的真实应用（0.3.40
-    /// 独立桌面，ZC 内运行时同样走 scheme）；宿主通道开启时
-    /// 才走 zcontainer 链接。返回 true 表示已发出真实启动
-    /// （调用方不再走演示缩放）。
+    /// 是否在 ZC 里当客体运行（Zeus 应用组可达且有 Apps.json）。
+    /// 与 enabled 无关：0.3.41 起仅用于编辑胶囊避让宿主状态栏。
+    static let isGuestInZC: Bool = {
+        guard let root = zeusGroupRoot() else { return false }
+        let manifest = root
+            .appendingPathComponent("zContainer", isDirectory: true)
+            .appendingPathComponent("Apps.json")
+        return FileManager.default.fileExists(atPath: manifest.path)
+    }()
+
+    /// 真启动（0.3.41 停用）：种子桌面不真启动，点按一律走
+    /// 演示缩放窗口；scheme/宿主启动代码保留，改回下方守卫
+    /// 即可恢复。返回 true 表示已发出真实启动。
     @MainActor
     static func launch(app: TestApp) -> Bool {
+        guard realLaunchEnabled else { return false }
         if enabled, let key = app.hostKey {
             let encoded = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
             if let url = URL(string: "zcontainer://livecontainer-launch?bundle-name=\(encoded)") {
