@@ -76,40 +76,44 @@ struct AppIconView: View {
     }
 }
 
+// 角标（规格：高 = 图标×0.29，字 13pt 等比，中心偏移 ±0.41×边长，红 #FF3B30）
 struct BadgeView: View {
     var count: Int
     var iconSize: CGFloat
     var body: some View {
         if count > 0 {
             Text(count > 99 ? "99+" : "\(count)")
-                .font(.system(size: iconSize * 0.19, weight: .semibold))
+                .font(.system(size: iconSize * 0.191, weight: .semibold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, iconSize * 0.09)
-                .frame(minWidth: iconSize * 0.29, minHeight: iconSize * 0.29)
-                .background(Color.red, in: Capsule())
-                .offset(x: iconSize * 0.36, y: -iconSize * 0.36)
+                .padding(.horizontal, iconSize * 0.088)
+                .frame(minWidth: iconSize * 0.294, minHeight: iconSize * 0.294)
+                .background(Color(red: 1, green: 0.231, blue: 0.188), in: Capsule())
+                .offset(x: iconSize * 0.41, y: -iconSize * 0.41)
         }
     }
 }
 
+// 文件夹图标（规格：系统玻璃底，3×3 小图标 16pt，间距 4pt，内边距 6pt）
 struct FolderIconView: View {
     var members: [String]
     var size: CGFloat
     var body: some View {
         let radius = size * 0.2237
+        let mini = size * (16.0 / 68.0)
+        let gap = size * (4.0 / 68.0)
         ZStack {
-            Color.primary.opacity(0.18)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: size * 0.04), count: 3),
-                      spacing: size * 0.04) {
+            Color.clear
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(mini), spacing: gap), count: 3),
+                      spacing: gap) {
                 ForEach(Array(members.prefix(9)), id: \.self) { id in
                     if let app = Catalog.app(id) {
-                        AppIconView(app: app, size: size * 0.26)
+                        AppIconView(app: app, size: mini)
                     }
                 }
             }
-            .padding(size * 0.1)
+            .padding(size * (6.0 / 68.0))
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .systemGlass(cornerRadius: radius)
     }
 }

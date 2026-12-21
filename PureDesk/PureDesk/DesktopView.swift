@@ -1,19 +1,19 @@
 import SwiftUI
 import UIKit
 
-// PureDesk 纯桌面：全系统组件拼装（系统玻璃/材质、系统菜单弹窗、系统动画曲线）。
-// 桌面必需的拖动排序为拼装层，参数照 iOS 官方桌面规格（15 Pro Max 实测表缩放）。
+// PureDesk 纯桌面（重建版）：逐项照官方规格量测表实现（见 SPEC.md）。
+// 全系统组件：系统玻璃 glassEffect / 系统材质、系统菜单弹窗、系统动画曲线。
+// 自研仅桌面必需拼装层（拖动排序/边缘翻页/文件夹合并），参数照表。
 struct DesktopView: View {
     @EnvironmentObject var store: DeskStore
     @Environment(\.openURL) var openURL
-    @Environment(\.colorScheme) var scheme
 
     @State private var page: Int = 1 // 0=今日视图，1..N 主屏，N+1=App 资源库
     @State private var pageDrag: CGFloat = 0
+    @State private var lastPanEnd: Date = .distantPast
     @State private var editing = false
     @State private var draggingID: String? = nil
     @State private var dragOffset: CGSize = .zero
-    @State private var dragPoint: CGPoint = .zero
     @State private var mergeTargetID: String? = nil
     @State private var hoverSince: Date? = nil
     @State private var hoverID: String? = nil
@@ -36,16 +36,17 @@ struct DesktopView: View {
             let W = geo.size.width
             let H = geo.size.height
             let scale = W / 430
+            let safeTop = geo.safeAreaInsets.top
             ZStack {
                 WallpaperView()
                     .ignoresSafeArea()
 
                 // 分页桌面（今日视图 + 主屏页 + App 资源库）
                 HStack(spacing: 0) {
-                    TodayView(open: openApp)
+                    TodayView(scale: scale, open: openApp)
                         .frame(width: W)
-                    ForEach(Array(homePages.enumerated()), id: \.offset) { idx, placed in
-                        HomePageView(placed: placed, W: W, H: H, scale: scale,
+                    ForEach(Array(homePages.enumerated()), id: \.offset) { _, placed in
+                        HomePageView(placed: placed, W: W, H: H, scale: scale, safeTop: safeTop,
                                      editing: editing,
                                      draggingID: draggingID,
                                      dragOffset: dragOffset,
@@ -55,31 +56,36 @@ struct DesktopView: View {
                                      onLongMenuEdit: { editing = true },
                                      onDeleteTap: { deleteTarget = $0 },
                                      onOpenFolder: { openFolderID = $0 },
-                                     onDragChanged: { item, value in dragChanged(item: item, value: value, W: W, H: H, scale: scale) },
+                                     onDragChanged: { item, value in dragChanged(item: item, value: value, W: W, scale: scale, safeTop: safeTop) },
                                      onDragEnded: { item in dragEnded(item: item) })
                             .frame(width: W)
                     }
-                    AppLibraryView(open: openApp, onAddHome: { store.addToHome(appID: $0) })
+                    AppLibraryView(scale: scale, open: openApp, onAddHome: { store.addToHome(appID: $0) })
                         .frame(width: W)
                 }
                 .frame(width: W, alignment: .leading)
-                .offset(x: -CGFloat(page) * W + pageDrag)
+                .offset(x: -CGFloat(page) * W + rubberBanded(pageDrag, W: W))
                 .simultaneousGesture(pagePan(W: W))
 
+                // 底部：页点 + 搜索胶囊 + Dock（规格：Dock 底距屏底 21pt）
                 VStack(spacing: 0) {
-                    if editing {
-                        editBar
-                            .padding(.top, geo.safeAreaInsets.top + 6)
-                    }
                     Spacer()
-                    pageDots
+                    pageDotsAndSearch(scale: scale)
                     DockView(scale: scale, editing: editing, onTap: tapDockApp, onRemove: { store.moveFromDock(appID: $0) })
-                        .padding(.bottom, max(geo.safeAreaInsets.bottom, 10))
+                        .padding(.top, 8 * scale)
+                        .padding(.bottom, 21 * scale)
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+
+                if editing {
+                    editBar(scale: scale)
+                        .padding(.top, safeTop + 6)
+                        .frame(maxHeight: .infinity, alignment: .top)
                 }
 
                 if let folderID = openFolderID,
                    let folder = store.items.first(where: { $0.id == folderID }) {
-                    FolderPanel(folder: folder, ns: ns,
+                    FolderPanel(folder: folder, W: W, scale: scale, ns: ns,
                                 onClose: { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { openFolderID = nil } },
                                 onOpen: { app in openFolderID = nil; openApp(app) },
                                 onRemoveMember: { store.removeFromFolder(folderID: folderID, appID: $0) },
@@ -87,22 +93,27 @@ struct DesktopView: View {
                         .transition(.scale(scale: 0.7).combined(with: .opacity))
                 }
 
+                if showSpotlight {
+                    SpotlightOverlay(scale: scale, safeTop: safeTop,
+                                     open: { app in showSpotlight = false; openApp(app) },
+                                     onAddHome: { store.addToHome(appID: $0) },
+                                     onClose: { showSpotlight = false })
+                        .transition(.opacity)
+                }
+
                 if let banner {
                     BannerView(app: banner) { openApp(banner); self.banner = nil }
-                        .padding(.top, geo.safeAreaInsets.top + 8)
+                        .padding(.top, safeTop + 8)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
             .coordinateSpace(name: "desktop")
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: page)
+            .animation(.spring(response: 0.38, dampingFraction: 0.86), value: page)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: editing)
+            .animation(.spring(response: 0.3, dampingFraction: 0.9), value: showSpotlight)
         }
-        .statusBarHidden(false)
-        .sheet(isPresented: $showSpotlight) {
-            SpotlightView(open: { app in showSpotlight = false; openApp(app) },
-                          onAddHome: { store.addToHome(appID: $0) })
-        }
+        .statusBarHidden(editing)
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showAddWidget) { AddWidgetSheet(page: max(0, page - 1)) }
         .sheet(isPresented: $showAppearance) { AppearanceSheet() }
@@ -135,14 +146,14 @@ struct DesktopView: View {
         .onChange(of: page) { _ in pageDrag = 0 }
     }
 
-    // MARK: - 顶栏（编辑模式）
+    // MARK: - 编辑顶栏（规格：高 36，左右边距 16，顶 = 安全区顶 + 6）
 
-    private var editBar: some View {
-        HStack {
+    private func editBar(scale: CGFloat) -> some View {
+        HStack(spacing: 10 * scale) {
             GlassCapsuleButton(title: "编辑", systemImage: "pencil") { showAppearance = true }
             Spacer()
             Button { showAddWidget = true } label: {
-                Image(systemName: "plus").font(.headline)
+                Image(systemName: "plus").font(.system(size: 16, weight: .semibold))
                     .frame(width: 36, height: 36)
             }
             .buttonStyle(.plain)
@@ -152,28 +163,31 @@ struct DesktopView: View {
         .padding(.horizontal, 16)
     }
 
-    private var pageDots: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
+    // MARK: - 页点 + 搜索胶囊（规格：点 Ø7 间距 8；搜索胶囊高 26，页点下 6pt）
+
+    private func pageDotsAndSearch(scale: CGFloat) -> some View {
+        VStack(spacing: 6 * scale) {
+            HStack(spacing: 8 * scale) {
                 ForEach(0..<totalPages, id: \.self) { i in
                     Circle()
-                        .fill(i == page ? Color.primary : Color.primary.opacity(0.35))
-                        .frame(width: 7, height: 7)
+                        .fill(Color.primary.opacity(i == page ? 1 : 0.35))
+                        .frame(width: 7 * scale, height: 7 * scale)
                 }
             }
             Button { showSpotlight = true } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "magnifyingglass").font(.caption2)
-                    Text("搜索").font(.caption2)
+                HStack(spacing: 4 * scale) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 11 * scale, weight: .semibold))
+                    Text("搜索").font(.system(size: 12 * scale))
                 }
-                .padding(.horizontal, 8).padding(.vertical, 3)
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 10 * scale)
+                .frame(height: 26 * scale)
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .systemGlass(cornerRadius: 10, interactive: true)
+            .systemGlass(cornerRadius: 13 * scale, interactive: true)
         }
-        .padding(.bottom, 10)
         .contentShape(Rectangle())
-        .onTapGesture { }
         .simultaneousGesture(DragGesture(minimumDistance: 10).onEnded { v in
             if v.translation.height < -30 { showSpotlight = true }
         })
@@ -183,6 +197,7 @@ struct DesktopView: View {
 
     func tapItem(_ item: DeskItem) {
         guard !editing else { return }
+        guard Date().timeIntervalSince(lastPanEnd) > 0.25 else { return } // 滑动收尾防误开
         switch item.kind {
         case .app:
             if let app = Catalog.app(item.appID ?? "") { openApp(app) }
@@ -212,8 +227,15 @@ struct DesktopView: View {
         }
     }
 
+    func rubberBanded(_ drag: CGFloat, W: CGFloat) -> CGFloat {
+        // 边缘橡皮筋：越界位移 ×0.35
+        if page == 0 && drag > 0 { return drag * 0.35 }
+        if page == totalPages - 1 && drag < 0 { return drag * 0.35 }
+        return drag
+    }
+
     func pagePan(W: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 14)
+        DragGesture(minimumDistance: 12)
             .onChanged { v in
                 guard draggingID == nil else { return }
                 if abs(v.translation.width) >= abs(v.translation.height) * 1.15 {
@@ -223,31 +245,33 @@ struct DesktopView: View {
                 }
             }
             .onEnded { v in
+                lastPanEnd = Date()
                 guard draggingID == nil else { pageDrag = 0; return }
-                let threshold = W * 0.18
                 var next = page
-                if v.translation.width < -threshold { next = min(page + 1, totalPages - 1) }
-                else if v.translation.width > threshold { next = max(page - 1, 0) }
+                if v.translation.width < -W * 0.2 || v.predictedEndTranslation.width < -W * 0.35 {
+                    next = min(page + 1, totalPages - 1)
+                } else if v.translation.width > W * 0.2 || v.predictedEndTranslation.width > W * 0.35 {
+                    next = max(page - 1, 0)
+                }
                 withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { page = next; pageDrag = 0 }
             }
     }
 
-    // MARK: - 拖动排序（拼装层，参数照 iOS 规格）
+    // MARK: - 拖动排序（拼装层，参数照规格表）
 
-    func dragChanged(item: DeskItem, value: DragGesture.Value, W: CGFloat, H: CGFloat, scale: CGFloat) {
+    func dragChanged(item: DeskItem, value: DragGesture.Value, W: CGFloat, scale: CGFloat, safeTop: CGFloat) {
         if draggingID == nil {
             draggingID = item.id
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         }
         dragOffset = value.translation
-        dragPoint = value.location
         let pages = homePages
         let homeIdx = page - 1
         guard homeIdx >= 0, homeIdx < pages.count else { return }
         let placed = pages[homeIdx]
-        let m = Metrics(W: W, scale: scale, large: store.settings.largeIcons)
+        let m = Metrics(W: W, scale: scale, safeTop: safeTop, large: store.settings.largeIcons)
         let cell = m.cell(at: value.location)
-        // 边缘翻页（停留 0.55s）
+        // 边缘翻页（28pt 边缘区，停留 0.55s）
         if value.location.x < 28 || value.location.x > W - 28 {
             if edgeSince == nil { edgeSince = Date() }
             if let since = edgeSince, Date().timeIntervalSince(since) > 0.55 {
@@ -255,17 +279,13 @@ struct DesktopView: View {
                 let next = page + dir
                 if next >= 1, next <= homePages.count {
                     withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { page = next }
-                    // 把条目挪到目标页边界
-                    if let idx = store.items.firstIndex(where: { $0.id == item.id }) {
-                        let targetPage = pages[next - 1]
-                        if dir > 0, let first = targetPage.first,
-                           let fi = store.items.firstIndex(where: { $0.id == first.item.id }) {
-                            store.moveItem(id: item.id, toIndex: fi)
-                        } else if dir < 0, let last = targetPage.last,
-                                  let li = store.items.firstIndex(where: { $0.id == last.item.id }) {
-                            store.moveItem(id: item.id, toIndex: li)
-                        }
-                        _ = idx
+                    let targetPage = pages[next - 1]
+                    if dir > 0, let first = targetPage.first,
+                       let fi = store.items.firstIndex(where: { $0.id == first.item.id }) {
+                        store.moveItem(id: item.id, toIndex: fi)
+                    } else if dir < 0, let last = targetPage.last,
+                              let li = store.items.firstIndex(where: { $0.id == last.item.id }) {
+                        store.moveItem(id: item.id, toIndex: li)
                     }
                 }
                 edgeSince = nil
@@ -275,7 +295,6 @@ struct DesktopView: View {
         }
         edgeSince = nil
         guard let cell else { return }
-        // 命中条目
         let hit = placed.first { p in
             let (sc, sr) = p.item.span
             return cell.col >= p.col && cell.col < p.col + sc && cell.row >= p.row && cell.row < p.row + sr
@@ -284,10 +303,10 @@ struct DesktopView: View {
             hoverID = nil; hoverSince = nil; mergeTargetID = nil
             return
         }
-        // 合并候选：停在图标中心区 0.55s
-        let frame = m.frame(col: hit.col, row: hit.row)
+        // 合并候选：停在图标中心区（半径 0.3×格宽）0.55s
+        let frame = m.iconFrame(col: hit.col, row: hit.row)
         let centerDist = hypot(value.location.x - frame.midX, value.location.y - frame.midY)
-        if hit.item.kind != .widget, item.kind != .widget, centerDist < frame.width * 0.3 {
+        if hit.item.kind != .widget, item.kind != .widget, centerDist < m.cellW * 0.3 {
             if hoverID != hit.item.id { hoverID = hit.item.id; hoverSince = Date() }
             if let since = hoverSince, Date().timeIntervalSince(since) > 0.55 {
                 mergeTargetID = hit.item.id
@@ -296,7 +315,6 @@ struct DesktopView: View {
         }
         mergeTargetID = nil
         hoverID = nil; hoverSince = nil
-        // 实时重排
         if let targetIdx = store.items.firstIndex(where: { $0.id == hit.item.id }) {
             withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                 store.moveItem(id: item.id, toIndex: targetIdx)
@@ -329,23 +347,35 @@ struct DesktopView: View {
     }
 }
 
-// MARK: - 网格参数（iOS 官方桌面规格，430pt 宽基准缩放）
+// MARK: - 网格参数（照规格表：430pt 基准）
 
 struct Metrics {
     var W: CGFloat
     var scale: CGFloat
+    var safeTop: CGFloat
     var large: Bool
     var marginX: CGFloat { 27 * scale }
-    var cellW: CGFloat { (W - marginX * 2) / 4 }
+    var cellW: CGFloat { 94 * scale }
+    var colGap: CGFloat { 26 * scale }
     var icon: CGFloat { (large ? 76 : 68) * scale }
-    var cellH: CGFloat { cellW * 1.32 }
-    var topY: CGFloat { 70 * scale }
-    func frame(col: Int, row: Int) -> CGRect {
-        CGRect(x: marginX + CGFloat(col) * cellW, y: topY + CGFloat(row) * cellH, width: cellW, height: cellH)
+    var rowPitch: CGFloat { 108 * scale }
+    var topY: CGFloat { safeTop + 41 * scale } // 首行图标顶
+    var labelH: CGFloat { 15 * scale }
+    var labelGap: CGFloat { 5 * scale }
+
+    func iconFrame(col: Int, row: Int) -> CGRect {
+        let x = marginX + CGFloat(col) * cellW + (cellW - icon) / 2
+        let y = topY + CGFloat(row) * rowPitch
+        return CGRect(x: x, y: y, width: icon, height: icon)
+    }
+    func widgetFrame(col: Int, row: Int, span: (cols: Int, rows: Int)) -> CGRect {
+        let f = iconFrame(col: col, row: row)
+        let w = CGFloat(span.cols) * icon + CGFloat(span.cols - 1) * colGap
+        return CGRect(x: f.minX, y: f.minY, width: w, height: 170 * scale)
     }
     func cell(at p: CGPoint) -> (col: Int, row: Int)? {
         let c = Int((p.x - marginX) / cellW)
-        let r = Int((p.y - topY) / cellH)
+        let r = Int((p.y - topY) / rowPitch)
         guard c >= 0, c < 4, r >= 0, r < 6 else { return nil }
         return (c, r)
     }
@@ -358,6 +388,7 @@ struct HomePageView: View {
     var W: CGFloat
     var H: CGFloat
     var scale: CGFloat
+    var safeTop: CGFloat
     var editing: Bool
     var draggingID: String?
     var dragOffset: CGSize
@@ -372,30 +403,36 @@ struct HomePageView: View {
     @EnvironmentObject var store: DeskStore
 
     var body: some View {
-        let m = Metrics(W: W, scale: scale, large: store.settings.largeIcons)
+        let m = Metrics(W: W, scale: scale, safeTop: safeTop, large: store.settings.largeIcons)
         ZStack(alignment: .topLeading) {
             Color.clear
             ForEach(placed) { p in
-                let f = m.frame(col: p.col, row: p.row)
-                let (sc, sr) = p.item.span
-                itemView(p.item, m: m, w: f.width * CGFloat(sc), h: f.height * CGFloat(sr))
-                    .frame(width: f.width * CGFloat(sc), height: f.height * CGFloat(sr))
-                    .offset(x: f.minX, y: f.minY)
+                itemView(p.item, m: m)
+                    .offset(x: itemOrigin(p, m: m).x, y: itemOrigin(p, m: m).y)
                     .zIndex(draggingID == p.item.id ? 10 : 1)
             }
         }
         .frame(width: W, height: H, alignment: .topLeading)
     }
 
+    func itemOrigin(_ p: Placed, m: Metrics) -> CGPoint {
+        if p.item.kind == .widget {
+            let f = m.widgetFrame(col: p.col, row: p.row, span: p.item.span)
+            return CGPoint(x: f.minX, y: f.minY)
+        }
+        let f = m.iconFrame(col: p.col, row: p.row)
+        return CGPoint(x: f.minX - (m.cellW - m.icon) / 2, y: f.minY)
+    }
+
     @ViewBuilder
-    func itemView(_ item: DeskItem, m: Metrics, w: CGFloat, h: CGFloat) -> some View {
+    func itemView(_ item: DeskItem, m: Metrics) -> some View {
         let isDragging = draggingID == item.id
-        ZStack(alignment: .top) {
+        Group {
             if item.kind == .widget {
-                WidgetView(item: item, width: w - 8, height: h - 26)
-                    .padding(.top, 2)
+                let f = m.widgetFrame(col: 0, row: 0, span: item.span)
+                WidgetView(item: item, width: f.width, height: f.height)
             } else {
-                VStack(spacing: 4) {
+                VStack(spacing: m.labelGap) {
                     ZStack {
                         if item.kind == .folder {
                             FolderIconView(members: item.members ?? [], size: m.icon)
@@ -407,12 +444,13 @@ struct HomePageView: View {
                         if editing {
                             Button { onDeleteTap(item) } label: {
                                 Image(systemName: "minus.circle.fill")
-                                    .font(.system(size: 22))
+                                    .font(.system(size: 24 * scale))
                                     .symbolRenderingMode(.palette)
                                     .foregroundStyle(.black, .white)
+                                    .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
                             }
                             .buttonStyle(.plain)
-                            .offset(x: -m.icon * 0.42, y: -m.icon * 0.42)
+                            .offset(x: -m.icon * 0.44, y: -m.icon * 0.44)
                         }
                     }
                     .scaleEffect(mergeTargetID == item.id ? 1.18 : 1)
@@ -422,10 +460,13 @@ struct HomePageView: View {
                             .foregroundStyle(.primary)
                             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
                             .lineLimit(1)
+                            .frame(width: m.cellW, height: m.labelH)
                     }
                 }
+                .frame(width: m.cellW)
             }
         }
+        .modifier(PressDim(active: !editing))
         .scaleEffect(isDragging ? 1.12 : 1)
         .offset(isDragging ? dragOffset : .zero)
         .modifier(Jiggle(active: editing && !isDragging, seed: item.id.hashValue))
@@ -464,20 +505,35 @@ struct HomePageView: View {
     }
 }
 
+// 按压变暗（规格：点按变暗约 12%）
+struct PressDim: ViewModifier {
+    var active: Bool
+    @State private var pressed = false
+    func body(content: Content) -> some View {
+        content
+            .brightness(active && pressed ? -0.12 : 0)
+            .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 30) {
+            } onPressingChanged: { p in
+                pressed = p
+            }
+    }
+}
+
+// 抖动（规格：±1.3°，周期 0.28s，相位错开）
 struct Jiggle: ViewModifier {
     var active: Bool
     var seed: Int
     @State private var on = false
     func body(content: Content) -> some View {
         content
-            .rotationEffect(.degrees(active ? (on ? 1.1 : -1.1) : 0))
-            .animation(active ? .easeInOut(duration: 0.13).repeatForever(autoreverses: true).delay(Double(abs(seed % 7)) * 0.015) : .default, value: on)
+            .rotationEffect(.degrees(active ? (on ? 1.3 : -1.3) : 0))
+            .animation(active ? .easeInOut(duration: 0.14).repeatForever(autoreverses: true).delay(Double(abs(seed % 7)) * 0.02) : .default, value: on)
             .onAppear { on = true }
             .onChange(of: active) { v in if v { on = true } }
     }
 }
 
-// MARK: - Dock
+// MARK: - Dock（规格：402×106，圆角 41，图标等距）
 
 struct DockView: View {
     var scale: CGFloat
@@ -487,13 +543,17 @@ struct DockView: View {
     @EnvironmentObject var store: DeskStore
     var body: some View {
         let icon = 68 * scale
-        HStack(spacing: 22 * scale) {
+        let dockW = 402 * scale
+        let n = max(store.dock.count, 1)
+        let spacing = (dockW - CGFloat(n) * icon) / CGFloat(n + 1)
+        HStack(spacing: spacing) {
             ForEach(store.dock, id: \.self) { id in
                 if let app = Catalog.app(id) {
                     ZStack {
                         AppIconView(app: app, size: icon)
                         BadgeView(count: store.badge(for: id), iconSize: icon)
                     }
+                    .modifier(PressDim(active: !editing))
                     .modifier(Jiggle(active: editing, seed: id.hashValue))
                     .onTapGesture { onTap(app) }
                     .contextMenu {
@@ -503,8 +563,8 @@ struct DockView: View {
                 }
             }
         }
-        .padding(.horizontal, 20 * scale)
-        .frame(height: 106 * scale)
+        .padding(.horizontal, spacing)
+        .frame(width: dockW, height: 106 * scale)
         .systemGlass(cornerRadius: 41 * scale)
     }
 }

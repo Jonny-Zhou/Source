@@ -1,10 +1,12 @@
 import SwiftUI
 import PhotosUI
 
-// MARK: - 文件夹面板（系统玻璃 + 系统弹窗改名）
+// MARK: - 文件夹面板（规格：宽 min(屏宽−56,374)，圆角 36，标题 20pt，3 列 64pt 图标，9 个一页）
 
 struct FolderPanel: View {
     var folder: DeskItem
+    var W: CGFloat
+    var scale: CGFloat
     var ns: Namespace.ID
     var onClose: () -> Void
     var onOpen: (DeskApp) -> Void
@@ -12,33 +14,48 @@ struct FolderPanel: View {
     var onRename: (String) -> Void
     @State private var showRename = false
     @State private var newName = ""
+    @State private var folderPage = 0
+
+    private var chunks: [[String]] {
+        let m = folder.members ?? []
+        return stride(from: 0, to: max(m.count, 1), by: 9).map { Array(m[$0..<min($0 + 9, m.count)]) }
+    }
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.25).ignoresSafeArea()
                 .onTapGesture { onClose() }
-            VStack(spacing: 16) {
+            VStack(spacing: 16 * scale) {
                 Text(folder.folderName ?? "文件夹")
-                    .font(.title3.weight(.semibold))
+                    .font(.system(size: 20 * scale, weight: .semibold))
                     .onTapGesture { newName = folder.folderName ?? ""; showRename = true }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18), count: 3), spacing: 18) {
-                    ForEach(folder.members ?? [], id: \.self) { id in
-                        if let app = Catalog.app(id) {
-                            VStack(spacing: 4) {
-                                AppIconView(app: app, size: 60)
-                                Text(app.name).font(.caption2).lineLimit(1)
-                            }
-                            .onTapGesture { onOpen(app) }
-                            .contextMenu {
-                                Button { onOpen(app) } label: { Label("打开", systemImage: "arrow.up.forward.app") }
-                                Button { onRemoveMember(id) } label: { Label("移出文件夹", systemImage: "folder.badge.minus") }
+                TabView(selection: $folderPage) {
+                    ForEach(Array(chunks.enumerated()), id: \.offset) { idx, chunk in
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 22 * scale), count: 3),
+                                  spacing: 20 * scale) {
+                            ForEach(chunk, id: \.self) { id in
+                                if let app = Catalog.app(id) {
+                                    VStack(spacing: 5 * scale) {
+                                        AppIconView(app: app, size: 64 * scale)
+                                        Text(app.name).font(.system(size: 12 * scale)).lineLimit(1)
+                                    }
+                                    .onTapGesture { onOpen(app) }
+                                    .contextMenu {
+                                        Button { onOpen(app) } label: { Label("打开", systemImage: "arrow.up.forward.app") }
+                                        Button { onRemoveMember(id) } label: { Label("移出文件夹", systemImage: "folder.badge.minus") }
+                                    }
+                                }
                             }
                         }
+                        .tag(idx)
                     }
                 }
+                .tabViewStyle(.page(indexDisplayMode: chunks.count > 1 ? .always : .never))
+                .frame(height: 3 * (64 * scale + 17 * scale) + 2 * 20 * scale)
             }
-            .padding(24)
-            .frame(width: 320)
-            .systemGlass(cornerRadius: 32)
+            .padding(24 * scale)
+            .frame(width: min(W - 56 * scale, 374 * scale))
+            .systemGlass(cornerRadius: 36 * scale)
             .matchedGeometryEffect(id: "folder-\(folder.id)", in: ns)
         }
         .alert("文件夹名称", isPresented: $showRename) {
@@ -52,22 +69,23 @@ struct FolderPanel: View {
 // MARK: - 今日视图（最左页）
 
 struct TodayView: View {
+    var scale: CGFloat
     var open: (DeskApp) -> Void
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 16 * scale) {
                 Text("今日").font(.largeTitle.weight(.bold)).frame(maxWidth: .infinity, alignment: .leading)
-                WidgetView(item: DeskItem(kind: .widget, widgetKind: "clock", widgetSize: "4x2"), width: 340, height: 150)
-                WidgetView(item: DeskItem(kind: .widget, widgetKind: "weather", widgetSize: "4x2"), width: 340, height: 150)
-                HStack(spacing: 16) {
-                    WidgetView(item: DeskItem(kind: .widget, widgetKind: "calendar", widgetSize: "2x2"), width: 162, height: 150)
-                    WidgetView(item: DeskItem(kind: .widget, widgetKind: "battery", widgetSize: "2x2"), width: 162, height: 150)
+                WidgetView(item: DeskItem(kind: .widget, widgetKind: "clock", widgetSize: "4x2"), width: 350 * scale, height: 170 * scale)
+                WidgetView(item: DeskItem(kind: .widget, widgetKind: "weather", widgetSize: "4x2"), width: 350 * scale, height: 170 * scale)
+                HStack(spacing: 16 * scale) {
+                    WidgetView(item: DeskItem(kind: .widget, widgetKind: "calendar", widgetSize: "2x2"), width: 162 * scale, height: 170 * scale)
+                    WidgetView(item: DeskItem(kind: .widget, widgetKind: "battery", widgetSize: "2x2"), width: 162 * scale, height: 170 * scale)
                 }
-                WidgetView(item: DeskItem(kind: .widget, widgetKind: "notes", widgetSize: "4x2"), width: 340, height: 150)
+                WidgetView(item: DeskItem(kind: .widget, widgetKind: "notes", widgetSize: "4x2"), width: 350 * scale, height: 170 * scale)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 70)
-            .padding(.bottom, 140)
+            .padding(.horizontal, 24 * scale)
+            .padding(.top, 70 * scale)
+            .padding(.bottom, 160 * scale)
         }
     }
 }
@@ -76,22 +94,23 @@ struct TodayView: View {
 
 struct AppLibraryView: View {
     @EnvironmentObject var store: DeskStore
+    var scale: CGFloat
     var open: (DeskApp) -> Void
     var onAddHome: (String) -> Void
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 20 * scale) {
                 Text("App 资源库").font(.largeTitle.weight(.bold))
                 ForEach(Catalog.categories, id: \.self) { cat in
                     let apps = Catalog.all.filter { $0.category == cat }
                     if !apps.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 10 * scale) {
                             Text(cat).font(.headline)
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 4), spacing: 16) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16 * scale), count: 4), spacing: 16 * scale) {
                                 ForEach(apps) { app in
-                                    VStack(spacing: 4) {
-                                        AppIconView(app: app, size: 56)
-                                        Text(app.name).font(.caption2).lineLimit(1)
+                                    VStack(spacing: 5 * scale) {
+                                        AppIconView(app: app, size: 60 * scale)
+                                        Text(app.name).font(.system(size: 12 * scale)).lineLimit(1)
                                     }
                                     .onTapGesture { open(app) }
                                     .contextMenu {
@@ -102,63 +121,109 @@ struct AppLibraryView: View {
                                     }
                                 }
                             }
-                            .padding(14)
-                            .systemGlass(cornerRadius: 24)
+                            .padding(14 * scale)
+                            .systemGlass(cornerRadius: 24 * scale)
                         }
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 70)
-            .padding(.bottom, 140)
+            .padding(.horizontal, 20 * scale)
+            .padding(.top, 70 * scale)
+            .padding(.bottom, 160 * scale)
         }
     }
 }
 
-// MARK: - 聚焦搜索（系统搜索栏 + 系统列表）
+// MARK: - 聚焦搜索（规格：全屏系统材质层，搜索胶囊高 36，Siri 建议 4×2）
 
-struct SpotlightView: View {
+struct SpotlightOverlay: View {
     @EnvironmentObject var store: DeskStore
+    var scale: CGFloat
+    var safeTop: CGFloat
     var open: (DeskApp) -> Void
     var onAddHome: (String) -> Void
+    var onClose: () -> Void
     @State private var query = ""
+    @FocusState private var focused: Bool
+
     var results: [DeskApp] {
         if query.isEmpty { return store.settings.searchSuggestions ? Array(Catalog.all.prefix(8)) : [] }
         return Catalog.all.filter { $0.name.localizedCaseInsensitiveContains(query) || $0.id.contains(query.lowercased()) }
     }
+
     var body: some View {
-        NavigationStack {
-            List {
-                if query.isEmpty && store.settings.searchSuggestions {
-                    Section("Siri 建议") { rows(results) }
-                } else {
-                    rows(results)
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+                .onTapGesture { onClose() }
+            VStack(spacing: 16 * scale) {
+                HStack(spacing: 10 * scale) {
+                    HStack(spacing: 6 * scale) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("搜索", text: $query)
+                            .focused($focused)
+                            .submitLabel(.search)
+                        if !query.isEmpty {
+                            Button { query = "" } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 12 * scale)
+                    .frame(height: 36 * scale)
+                    .systemGlass(cornerRadius: 18 * scale, interactive: true)
+                    Button("取消") { onClose() }
                 }
-            }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索")
-            .navigationTitle("搜索")
-            .navigationBarTitleDisplayMode(.inline)
-        }
-    }
-    @ViewBuilder
-    func rows(_ apps: [DeskApp]) -> some View {
-        ForEach(apps) { app in
-            Button { open(app) } label: {
-                HStack(spacing: 12) {
-                    AppIconView(app: app, size: 40)
-                    Text(app.name).foregroundStyle(.primary)
-                    Spacer()
-                    if store.badge(for: app.id) > 0 {
-                        Text("\(store.badge(for: app.id))").font(.caption).foregroundStyle(.secondary)
+                .padding(.top, safeTop + 8)
+
+                ScrollView {
+                    if query.isEmpty && store.settings.searchSuggestions {
+                        VStack(alignment: .leading, spacing: 12 * scale) {
+                            Text("Siri 建议").font(.system(size: 15 * scale, weight: .semibold))
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16 * scale), count: 4), spacing: 18 * scale) {
+                                ForEach(results) { app in
+                                    VStack(spacing: 5 * scale) {
+                                        AppIconView(app: app, size: 60 * scale)
+                                        Text(app.name).font(.system(size: 12 * scale)).lineLimit(1)
+                                    }
+                                    .onTapGesture { open(app) }
+                                    .contextMenu {
+                                        if !store.isOnHome(app.id) {
+                                            Button { onAddHome(app.id) } label: { Label("添加到主屏幕", systemImage: "plus.app") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(results) { app in
+                                Button { open(app) } label: {
+                                    HStack(spacing: 12 * scale) {
+                                        AppIconView(app: app, size: 40 * scale)
+                                        Text(app.name).foregroundStyle(.primary)
+                                        Spacer()
+                                        if store.badge(for: app.id) > 0 {
+                                            Text("\(store.badge(for: app.id))").font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .padding(.vertical, 8 * scale)
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    if !store.isOnHome(app.id) {
+                                        Button { onAddHome(app.id) } label: { Label("添加到主屏幕", systemImage: "plus.app") }
+                                    }
+                                }
+                                Divider()
+                            }
+                        }
                     }
                 }
+                Spacer()
             }
-            .contextMenu {
-                if !store.isOnHome(app.id) {
-                    Button { onAddHome(app.id) } label: { Label("添加到主屏幕", systemImage: "plus.app") }
-                }
-            }
+            .padding(.horizontal, 16 * scale)
         }
+        .onAppear { focused = true }
     }
 }
 
@@ -282,7 +347,7 @@ struct SettingsView: View {
                 }
 
                 Section("关于") {
-                    LabeledContent("版本", value: "1.0.0")
+                    LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                     LabeledContent("桌面", value: "PureDesk 纯桌面")
                     Text("全调用 iOS 系统组件与特性：系统玻璃、系统材质、系统菜单与弹窗、系统动画。")
                         .font(.footnote).foregroundStyle(.secondary)
