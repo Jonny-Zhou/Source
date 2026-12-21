@@ -3500,6 +3500,41 @@
           "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
         }
       }
+    },
+    {
+      "bundleIdentifier": "com.jonny.puredesk",
+      "developerName": "Jonny",
+      "localizedDescription": "纯桌面：全调用 iOS 系统组件与特性——系统玻璃、Dock、分页桌面、文件夹、小组件、聚焦搜索、App 资源库、角标与通知演示、壁纸与图标外观档。",
+      "tintColor": "#0A84FF",
+      "screenshotURLs": [],
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-21T10:01:54Z",
+          "localizedDescription": "更新版本：1.0.0\n更新时间：2026-12-21 18:00\n文件大小：0.9 MB\n更新：纯桌面首版——全系统组件桌面：Dock（设置/AltStore/Muse/微信真跳转）、分页桌面、文件夹、小组件 2×2/4×2、聚焦搜索、App 资源库、今日视图\n更新：抖动编辑（拖动移位、建文件夹、移出、卸载演示）、长按系统菜单、通知角标与横幅演示\n更新：壁纸（系统色/照片）、图标外观档（自动/浅色/深色/染色）、大图标、iOS 27 样式设置页\n优化：iOS 26+ 系统玻璃、低系统系统材质；浅色/深色自动跟随系统；应用图标 iOS 27 分层玻璃质感（浅/深/染色三外观）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+          "size": 925562,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        }
+      ],
+      "name": "PureDesk",
+      "subtitle": "纯桌面",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "version": "1.0.0",
+      "versionDate": "2026-12-21T10:01:54Z",
+      "versionDescription": "更新版本：1.0.0\n更新时间：2026-12-21 18:00\n文件大小：0.9 MB\n更新：纯桌面首版——全系统组件桌面：Dock（设置/AltStore/Muse/微信真跳转）、分页桌面、文件夹、小组件 2×2/4×2、聚焦搜索、App 资源库、今日视图\n更新：抖动编辑（拖动移位、建文件夹、移出、卸载演示）、长按系统菜单、通知角标与横幅演示\n更新：壁纸（系统色/照片）、图标外观档（自动/浅色/深色/染色）、大图标、iOS 27 样式设置页\n优化：iOS 26+ 系统玻璃、低系统系统材质；浅色/深色自动跟随系统；应用图标 iOS 27 分层玻璃质感（浅/深/染色三外观）",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+      "size": 925562,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png"
     }
   ],
   "news": []
