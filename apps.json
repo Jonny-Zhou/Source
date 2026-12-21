@@ -142,6 +142,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.68",
+          "buildVersion": "74",
+          "date": "2026-12-21T02:24:20Z",
+          "localizedDescription": "更新版本：1.0.68\n更新时间：2026-12-21 10:22\n文件大小：2.0 MB（较上版 +2.0 KB）\n\n修复\n- 视频壁纸选完不播放：播放就绪判断改看播放层首帧，选完即循环播放\n- 换一个视频壁纸时旧视频不再残留播放\n- 容器窗口回到前台时视频壁纸可靠续播",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "size": 1995734,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.67",
           "buildVersion": "73",
           "date": "2026-12-21T02:16:04Z",
@@ -1350,11 +1368,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.67",
-      "versionDate": "2026-12-21T02:16:04Z",
-      "versionDescription": "更新版本：1.0.67\n更新时间：2026-12-21 10:14\n文件大小：2.0 MB（较上版 +22.9 KB）\n\n更新：\n- 设置壁纸支持选择 Live Photo 与视频\n- Live Photo 长按播放，视频循环静音播放\n- 切后台或低电量时视频壁纸自动暂停",
+      "version": "1.0.68",
+      "versionDate": "2026-12-21T02:24:20Z",
+      "versionDescription": "更新版本：1.0.68\n更新时间：2026-12-21 10:22\n文件大小：2.0 MB（较上版 +2.0 KB）\n\n修复\n- 视频壁纸选完不播放：播放就绪判断改看播放层首帧，选完即循环播放\n- 换一个视频壁纸时旧视频不再残留播放\n- 容器窗口回到前台时视频壁纸可靠续播",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1993707,
+      "size": 1995734,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
