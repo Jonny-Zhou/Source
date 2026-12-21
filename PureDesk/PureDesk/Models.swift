@@ -7,7 +7,6 @@ struct DeskApp: Identifiable, Equatable {
     let id: String
     let name: String
     let iconFile: String?
-    let category: String
     var badge: Int = 0
     /// 真跳转 scheme（Dock 应用）：微信 weixin://、AltStore altstore://、Muse muse://。
     var scheme: String? = nil
@@ -17,44 +16,43 @@ struct DeskApp: Identifiable, Equatable {
 
 enum Catalog {
     static let all: [DeskApp] = [
-        DeskApp(id: "wechat", name: "微信", iconFile: "wechat", category: "社交", badge: 5, scheme: "weixin://"),
-        DeskApp(id: "qq", name: "QQ", iconFile: "qq", category: "社交", badge: 12),
-        DeskApp(id: "douyin", name: "抖音", iconFile: "douyin", category: "娱乐", badge: 3),
-        DeskApp(id: "alipay", name: "支付宝", iconFile: "alipay", category: "工具", badge: 1),
-        DeskApp(id: "muse", name: "Muse", iconFile: "muse", category: "工具", scheme: "muse://"),
-        DeskApp(id: "altstore", name: "AltStore", iconFile: "altstore", category: "工具", scheme: "altstore://"),
-        DeskApp(id: "taobao", name: "淘宝", iconFile: "taobao", category: "购物", badge: 8),
-        DeskApp(id: "pinduoduo", name: "拼多多", iconFile: "pinduoduo", category: "购物", badge: 7),
-        DeskApp(id: "jd", name: "京东", iconFile: "jd", category: "购物", badge: 2),
-        DeskApp(id: "meituan", name: "美团", iconFile: "meituan", category: "生活", badge: 4),
-        DeskApp(id: "eleme", name: "饿了么", iconFile: "eleme", category: "生活"),
-        DeskApp(id: "xiaohongshu", name: "小红书", iconFile: "xiaohongshu", category: "社交", badge: 6),
-        DeskApp(id: "bilibili", name: "哔哩哔哩", iconFile: "bilibili", category: "娱乐", badge: 9),
-        DeskApp(id: "weibo", name: "微博", iconFile: "weibo", category: "社交", badge: 4),
-        DeskApp(id: "kuaishou", name: "快手", iconFile: "kuaishou", category: "娱乐", badge: 2),
-        DeskApp(id: "amap", name: "高德地图", iconFile: "amap", category: "出行"),
-        DeskApp(id: "didi", name: "滴滴出行", iconFile: "didi", category: "出行"),
-        DeskApp(id: "netease", name: "网易云音乐", iconFile: "netease", category: "娱乐", badge: 3),
-        DeskApp(id: "qqmusic", name: "QQ音乐", iconFile: "qqmusic", category: "娱乐"),
-        DeskApp(id: "iqiyi", name: "爱奇艺", iconFile: "iqiyi", category: "娱乐"),
-        DeskApp(id: "tencentvideo", name: "腾讯视频", iconFile: "tencentvideo", category: "娱乐"),
-        DeskApp(id: "rail12306", name: "铁路12306", iconFile: "rail12306", category: "出行"),
-        DeskApp(id: "xianyu", name: "闲鱼", iconFile: "xianyu", category: "购物", badge: 2),
-        DeskApp(id: "doubao", name: "豆包", iconFile: "doubao", category: "工具"),
-        DeskApp(id: "dewu", name: "得物", iconFile: "dewu", category: "购物"),
-        DeskApp(id: "settings", name: "设置", iconFile: "stock-settings", category: "系统", badge: 1),
-        DeskApp(id: "photos", name: "照片", iconFile: "stock-photos", category: "系统"),
-        DeskApp(id: "camera", name: "相机", iconFile: "stock-camera", category: "系统"),
-        DeskApp(id: "weather", name: "天气", iconFile: "stock-weather", category: "系统"),
-        DeskApp(id: "maps", name: "地图", iconFile: "stock-maps", category: "系统"),
-        DeskApp(id: "notes", name: "备忘录", iconFile: "stock-notes", category: "系统"),
-        DeskApp(id: "reminders", name: "提醒事项", iconFile: "stock-reminders", category: "系统"),
-        DeskApp(id: "files", name: "文件", iconFile: "stock-files", category: "系统"),
-        DeskApp(id: "music", name: "音乐", iconFile: "stock-music", category: "娱乐"),
-        DeskApp(id: "appstore", name: "App Store", iconFile: "stock-appstore", category: "系统", badge: 7),
+        DeskApp(id: "wechat", name: "微信", iconFile: "wechat", badge: 5, scheme: "weixin://"),
+        DeskApp(id: "qq", name: "QQ", iconFile: "qq", badge: 12),
+        DeskApp(id: "douyin", name: "抖音", iconFile: "douyin", badge: 3),
+        DeskApp(id: "alipay", name: "支付宝", iconFile: "alipay", badge: 1),
+        DeskApp(id: "muse", name: "Muse", iconFile: "muse", scheme: "muse://"),
+        DeskApp(id: "altstore", name: "AltStore", iconFile: "altstore", scheme: "altstore://"),
+        DeskApp(id: "taobao", name: "淘宝", iconFile: "taobao", badge: 8),
+        DeskApp(id: "pinduoduo", name: "拼多多", iconFile: "pinduoduo", badge: 7),
+        DeskApp(id: "jd", name: "京东", iconFile: "jd", badge: 2),
+        DeskApp(id: "meituan", name: "美团", iconFile: "meituan", badge: 4),
+        DeskApp(id: "eleme", name: "饿了么", iconFile: "eleme"),
+        DeskApp(id: "xiaohongshu", name: "小红书", iconFile: "xiaohongshu", badge: 6),
+        DeskApp(id: "bilibili", name: "哔哩哔哩", iconFile: "bilibili", badge: 9),
+        DeskApp(id: "weibo", name: "微博", iconFile: "weibo", badge: 4),
+        DeskApp(id: "kuaishou", name: "快手", iconFile: "kuaishou", badge: 2),
+        DeskApp(id: "amap", name: "高德地图", iconFile: "amap"),
+        DeskApp(id: "didi", name: "滴滴出行", iconFile: "didi"),
+        DeskApp(id: "netease", name: "网易云音乐", iconFile: "netease", badge: 3),
+        DeskApp(id: "qqmusic", name: "QQ音乐", iconFile: "qqmusic"),
+        DeskApp(id: "iqiyi", name: "爱奇艺", iconFile: "iqiyi"),
+        DeskApp(id: "tencentvideo", name: "腾讯视频", iconFile: "tencentvideo"),
+        DeskApp(id: "rail12306", name: "铁路12306", iconFile: "rail12306"),
+        DeskApp(id: "xianyu", name: "闲鱼", iconFile: "xianyu", badge: 2),
+        DeskApp(id: "doubao", name: "豆包", iconFile: "doubao"),
+        DeskApp(id: "dewu", name: "得物", iconFile: "dewu"),
+        DeskApp(id: "settings", name: "设置", iconFile: "stock-settings", badge: 1),
+        DeskApp(id: "photos", name: "照片", iconFile: "stock-photos"),
+        DeskApp(id: "camera", name: "相机", iconFile: "stock-camera"),
+        DeskApp(id: "weather", name: "天气", iconFile: "stock-weather"),
+        DeskApp(id: "maps", name: "地图", iconFile: "stock-maps"),
+        DeskApp(id: "notes", name: "备忘录", iconFile: "stock-notes"),
+        DeskApp(id: "reminders", name: "提醒事项", iconFile: "stock-reminders"),
+        DeskApp(id: "files", name: "文件", iconFile: "stock-files"),
+        DeskApp(id: "music", name: "音乐", iconFile: "stock-music"),
+        DeskApp(id: "appstore", name: "App Store", iconFile: "stock-appstore", badge: 7),
     ]
     static func app(_ id: String) -> DeskApp? { all.first { $0.id == id } }
-    static let categories = ["社交", "娱乐", "购物", "生活", "出行", "工具", "系统"]
 }
 
 // MARK: - 桌面条目
@@ -187,7 +185,7 @@ struct DeskSettings: Codable {
 final class DeskStore: ObservableObject {
     @Published var items: [DeskItem] = []
     @Published var dock: [String] = []
-    @Published var hiddenApps: [String] = []      // 已卸载（演示），资源库可恢复
+    @Published var hiddenApps: [String] = []      // 已卸载（演示）：桌面与搜索均不再出现，重置布局可恢复
     @Published var clearedBadges: [String] = []
     @Published var settings = DeskSettings()
     @Published var wallpaperImageData: Data? = nil

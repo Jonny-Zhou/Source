@@ -8,7 +8,7 @@ struct DesktopView: View {
     @EnvironmentObject var store: DeskStore
     @Environment(\.openURL) var openURL
 
-    @State private var page: Int = 1 // 0=今日视图，1..N 主屏，N+1=App 资源库
+    @State private var page: Int = 1 // 0=今日视图，1..N 主屏（无 App 资源库）
     @State private var pageDrag: CGFloat = 0
     @State private var lastPanEnd: Date = .distantPast
     @State private var editing = false
@@ -29,7 +29,7 @@ struct DesktopView: View {
     @Namespace private var ns
 
     private var homePages: [[Placed]] { store.visiblePages }
-    private var totalPages: Int { homePages.count + 2 }
+    private var totalPages: Int { homePages.count + 1 }
 
     var body: some View {
         GeometryReader { geo in
@@ -41,7 +41,7 @@ struct DesktopView: View {
                 WallpaperView()
                     .ignoresSafeArea()
 
-                // 分页桌面（今日视图 + 主屏页 + App 资源库）
+                // 分页桌面（今日视图 + 主屏页）
                 HStack(spacing: 0) {
                     TodayView(scale: scale, open: openApp)
                         .frame(width: W)
@@ -60,8 +60,6 @@ struct DesktopView: View {
                                      onDragEnded: { item in dragEnded(item: item) })
                             .frame(width: W)
                     }
-                    AppLibraryView(scale: scale, open: openApp, onAddHome: { store.addToHome(appID: $0) })
-                        .frame(width: W)
                 }
                 .frame(width: W, alignment: .leading)
                 .offset(x: -CGFloat(page) * W + rubberBanded(pageDrag, W: W))
@@ -144,6 +142,9 @@ struct DesktopView: View {
             maybeShowBanner()
         }
         .onChange(of: page) { _ in pageDrag = 0 }
+        .onChange(of: homePages.count) { _ in
+            if page > totalPages - 1 { page = totalPages - 1 }
+        }
     }
 
     // MARK: - 编辑顶栏（规格：高 36，左右边距 16，顶 = 安全区顶 + 6）
@@ -338,7 +339,7 @@ struct DesktopView: View {
 
     func maybeShowBanner() {
         guard banner == nil, demoApp == nil, !editing else { return }
-        let candidates = Catalog.all.filter { store.badge(for: $0.id) > 0 }
+        let candidates = Catalog.all.filter { store.badge(for: $0.id) > 0 && !store.hiddenApps.contains($0.id) }
         guard let app = candidates.randomElement() else { return }
         withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { banner = app }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {

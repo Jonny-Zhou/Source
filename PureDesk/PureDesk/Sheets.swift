@@ -90,50 +90,6 @@ struct TodayView: View {
     }
 }
 
-// MARK: - App 资源库（最右页）
-
-struct AppLibraryView: View {
-    @EnvironmentObject var store: DeskStore
-    var scale: CGFloat
-    var open: (DeskApp) -> Void
-    var onAddHome: (String) -> Void
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20 * scale) {
-                Text("App 资源库").font(.largeTitle.weight(.bold))
-                ForEach(Catalog.categories, id: \.self) { cat in
-                    let apps = Catalog.all.filter { $0.category == cat }
-                    if !apps.isEmpty {
-                        VStack(alignment: .leading, spacing: 10 * scale) {
-                            Text(cat).font(.headline)
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16 * scale), count: 4), spacing: 16 * scale) {
-                                ForEach(apps) { app in
-                                    VStack(spacing: 5 * scale) {
-                                        AppIconView(app: app, size: 60 * scale)
-                                        Text(app.name).font(.system(size: 12 * scale)).lineLimit(1)
-                                    }
-                                    .onTapGesture { open(app) }
-                                    .contextMenu {
-                                        Button { open(app) } label: { Label("打开", systemImage: "arrow.up.forward.app") }
-                                        if !store.isOnHome(app.id) {
-                                            Button { onAddHome(app.id) } label: { Label("添加到主屏幕", systemImage: "plus.app") }
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(14 * scale)
-                            .systemGlass(cornerRadius: 24 * scale)
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 20 * scale)
-            .padding(.top, 70 * scale)
-            .padding(.bottom, 160 * scale)
-        }
-    }
-}
-
 // MARK: - 聚焦搜索（规格：全屏系统材质层，搜索胶囊高 36，Siri 建议 4×2）
 
 struct SpotlightOverlay: View {
@@ -146,9 +102,12 @@ struct SpotlightOverlay: View {
     @State private var query = ""
     @FocusState private var focused: Bool
 
+    // 无 App 资源库：搜索是已移除应用的找回路径；已卸载（hiddenApps）不再出现
+    var installed: [DeskApp] { Catalog.all.filter { !store.hiddenApps.contains($0.id) } }
+
     var results: [DeskApp] {
-        if query.isEmpty { return store.settings.searchSuggestions ? Array(Catalog.all.prefix(8)) : [] }
-        return Catalog.all.filter { $0.name.localizedCaseInsensitiveContains(query) || $0.id.contains(query.lowercased()) }
+        if query.isEmpty { return store.settings.searchSuggestions ? Array(installed.prefix(8)) : [] }
+        return installed.filter { $0.name.localizedCaseInsensitiveContains(query) || $0.id.contains(query.lowercased()) }
     }
 
     var body: some View {
