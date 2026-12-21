@@ -183,3 +183,5 @@ jobs:
           gh release view zcdroid-1.0.40 --json url,assets
 
 # 1.0.40 rebuild
+
+# rebuild 2
