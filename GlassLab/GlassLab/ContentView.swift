@@ -9,71 +9,74 @@ struct ContentView: View {
     @State private var editingID: UUID? = nil
     @State private var pickerItem: PhotosPickerItem? = nil
     @State private var showPicker = false
+    @State private var canvasSize: CGSize = UIScreen.main.bounds.size
 
     var body: some View {
-        // 全屏坐标系：GeometryReader 忽略安全区，模块坐标与玻璃着色器（全屏 MTKView）严格一致
-        GeometryReader { geo in
-            ZStack(alignment: .topLeading) {
-                GlassMetalView()
-                    .ignoresSafeArea()
+        // 画布全屏坐标系（与玻璃着色器严格一致）；顶栏在安全区内，
+        // 不随画布忽略安全区（1.0.1 顶栏读 geo.safeAreaInsets 为 0，顶到状态栏上）
+        ZStack(alignment: .top) {
+            GeometryReader { geo in
+                ZStack(alignment: .topLeading) {
+                    GlassMetalView()
+                        .ignoresSafeArea()
 
-                ForEach(state.modules) { m in
-                    ModuleOverlay(module: m, screenSize: geo.size,
-                                  onEdit: { editingID = m.id })
-                }
-
-                VStack {
-                    HStack(spacing: 10) {
-                        capsuleButton(title: "添加", icon: "plus") {
-                            state.addModule(screenSize: geo.size)
-                        }
-                        Spacer()
-                        Menu {
-                            Button("选择图片或视频", systemImage: "photo.on.rectangle") { showPicker = true }
-                            Button("恢复系统背景", systemImage: "circle.lefthalf.filled") {
-                                state.wallpaperKind = .system
-                                state.wallpaperVersion += 1
-                                state.save()
-                            }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "photo")
-                                Text("壁纸")
-                            }
-                            .font(.system(size: 15, weight: .semibold))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 9)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
-                        }
-                        capsuleButton(title: "调试", icon: "slider.horizontal.3") {
-                            showDebug.toggle()
-                        }
+                    ForEach(state.modules) { m in
+                        ModuleOverlay(module: m, screenSize: geo.size,
+                                      onEdit: { editingID = m.id })
                     }
+
+                    // 调试面板：底部半透明浮层，模块保持可见，参数实时生效
+                    if showDebug {
+                        VStack {
+                            Spacer()
+                            DebugPanel(isPresented: $showDebug, maxHeight: geo.size.height * 0.78)
+                                .environmentObject(state)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { state.selectedID = nil }
+                .onAppear {
+                    canvasSize = geo.size
+                    state.migrateCoordinates(topInset: Self.windowTopInset())
+                }
+                .onChange(of: geo.size) { canvasSize = $0 }
+            }
+            .ignoresSafeArea()
+
+            // 顶栏：安全区下方，状态栏下留间距
+            HStack(spacing: 10) {
+                capsuleButton(title: "添加", icon: "plus") {
+                    state.addModule(screenSize: canvasSize)
+                }
+                Spacer()
+                Menu {
+                    Button("选择图片或视频", systemImage: "photo.on.rectangle") { showPicker = true }
+                    Button("恢复系统背景", systemImage: "circle.lefthalf.filled") {
+                        state.wallpaperKind = .system
+                        state.wallpaperVersion += 1
+                        state.save()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "photo")
+                        Text("壁纸")
+                    }
+                    .font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 16)
-                    .padding(.top, geo.safeAreaInsets.top + 8)
-                    Spacer()
+                    .padding(.vertical, 9)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-                // 调试面板：底部半透明浮层，模块保持可见，参数实时生效
-                if showDebug {
-                    VStack {
-                        Spacer()
-                        DebugPanel(isPresented: $showDebug, maxHeight: geo.size.height * 0.78)
-                            .environmentObject(state)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                capsuleButton(title: "调试", icon: "slider.horizontal.3") {
+                    showDebug.toggle()
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { state.selectedID = nil }
-            .onAppear {
-                state.migrateCoordinates(topInset: Double(geo.safeAreaInsets.top))
-            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
         }
-        .ignoresSafeArea()
         .photosPicker(isPresented: $showPicker, selection: $pickerItem,
                       matching: .any(of: [.images, .videos]))
         .onChange(of: pickerItem) { item in
@@ -87,6 +90,14 @@ struct ContentView: View {
                     .environmentObject(state)
             }
         }
+    }
+
+    /// 窗口安全区顶高：全屏 GeometryReader 的 geo.safeAreaInsets 真机读 0，迁移改读窗口
+    private static func windowTopInset() -> Double {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first
+        return Double(window?.safeAreaInsets.top ?? 0)
     }
 
     private func capsuleButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
