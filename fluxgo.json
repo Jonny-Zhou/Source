@@ -15,6 +15,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.32",
+          "buildVersion": "40",
+          "date": "2026-12-21T09:12:05Z",
+          "localizedDescription": "更新版本：1.4.32\n更新时间：2026-12-21 17:10\n文件大小：1.4 MB（较上版 +0.0 MB）\n更新：新增 TikTok 解析——视频无水印多档、图文帖原图加配乐，规则远程可调（v7）。\n修复：平台格抖音、视频号、TikTok 换官方真图标；内置浏览器登录修复——弹窗真窗口、JS 窗口放行、外跳走系统打开、QQ/微信 SDK 唤醒拦下回退网页登录。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 1411948,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.4.31",
           "buildVersion": "39",
           "date": "2026-12-21T08:57:37Z",
@@ -688,11 +706,11 @@
           "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
         }
       },
-      "version": "1.4.31",
-      "versionDate": "2026-12-21T08:57:37Z",
-      "versionDescription": "更新版本：1.4.31\n更新时间：2026-12-21 16:47\n文件大小：1.4 MB（较上版 +0.0 MB）\n更新：新增视频号解析，粘贴视频号分享链接即可解析下载；首次使用需在内置浏览器登录元宝（建议用小号），登录后回来点重试即可\n更新：视频号加密文件下载后自动还原并校验，还原失败保留原文件可重试\n优化：视频号直链走单流下载，避免服务器拒绝分段请求\n更新：支持平台列表加入视频号",
+      "version": "1.4.32",
+      "versionDate": "2026-12-21T09:12:05Z",
+      "versionDescription": "更新版本：1.4.32\n更新时间：2026-12-21 17:10\n文件大小：1.4 MB（较上版 +0.0 MB）\n更新：新增 TikTok 解析——视频无水印多档、图文帖原图加配乐，规则远程可调（v7）。\n修复：平台格抖音、视频号、TikTok 换官方真图标；内置浏览器登录修复——弹窗真窗口、JS 窗口放行、外跳走系统打开、QQ/微信 SDK 唤醒拦下回退网页登录。",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 1371665,
+      "size": 1411948,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     }
   ],
