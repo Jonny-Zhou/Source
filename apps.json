@@ -3113,6 +3113,44 @@
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png"
     },
     {
+      "bundleIdentifier": "com.jonny.xiurendao",
+      "developerName": "Jonny",
+      "localizedDescription": "图集相册。",
+      "tintColor": "#0A84FF",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-21T18:59:29Z",
+          "localizedDescription": "更新版本：1.0.0\n更新时间：2026-12-22 03:01\n文件大小：0.5 MB",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao.ipa",
+          "size": 541805,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "FaceID": "应用锁解锁"
+            }
+          }
+        }
+      ],
+      "name": "秀人岛",
+      "subtitle": "图集相册",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "FaceID": "应用锁解锁"
+        }
+      },
+      "version": "1.0.0",
+      "versionDate": "2026-12-21T18:59:29Z",
+      "versionDescription": "更新版本：1.0.0\n更新时间：2026-12-22 03:01\n文件大小：0.5 MB",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao.ipa",
+      "size": 541805,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/xiurendao-icon.png"
+    },
+    {
       "beta": false,
       "name": "zContainer（Jonny）",
       "bundleIdentifier": "app.reiko.zcontainer",
@@ -3285,45 +3323,6 @@
           "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
         }
       }
-    },
-    {
-      "bundleIdentifier": "com.jonny.xiurendao",
-      "developerName": "Jonny",
-      "localizedDescription": "图集相册。",
-      "tintColor": "#0A84FF",
-      "screenshotURLs": [],
-      "category": "utilities",
-      "versions": [
-        {
-          "version": "1.0.0",
-          "buildVersion": "1",
-          "date": "2026-12-21T18:59:29Z",
-          "localizedDescription": "更新版本：1.0.0\n更新时间：2026-12-22 03:01\n文件大小：0.5 MB",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao.ipa",
-          "size": 541805,
-          "minOSVersion": "16.0",
-          "appPermissions": {
-            "entitlements": [],
-            "privacy": {
-              "FaceID": "应用锁解锁"
-            }
-          }
-        }
-      ],
-      "name": "秀人岛",
-      "subtitle": "图集相册",
-      "appPermissions": {
-        "entitlements": [],
-        "privacy": {
-          "FaceID": "应用锁解锁"
-        }
-      },
-      "version": "1.0.0",
-      "versionDate": "2026-12-21T18:59:29Z",
-      "versionDescription": "更新版本：1.0.0\n更新时间：2026-12-22 03:01\n文件大小：0.5 MB",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao.ipa",
-      "size": 541805,
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/xiurendao-icon.png"
     }
   ],
   "news": []
