@@ -2853,6 +2853,19 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.6",
+          "buildVersion": "7",
+          "date": "2026-12-21T16:33:28Z",
+          "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-22 00:26\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：预设按钮换成 iOS27 控件/Dock/小组件/大卡四档，推荐起步与复位默认同步为 iOS27 小组件档\n更新：iOS27 四档参数同步存入 LiquidGlass 库 params 目录\n删除：旧调参文件 jonny-20261221.json",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
+          "size": 5985302,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.0.5",
           "buildVersion": "6",
           "date": "2026-12-21T16:19:55Z",
@@ -2937,11 +2950,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.0.5",
-      "versionDate": "2026-12-21T16:19:55Z",
-      "versionDescription": "更新版本：1.0.5\n更新时间：2026-12-22 00:40\n文件大小：5.7 MB（较上版 +0.0 MB）\n文件大小：以发布资产为准\n\n更新：玻璃模型对齐 iOS 27 实测——双路磨砂、上下边缘光、折叠折射、外侧暗线；新增 iOS27 四档预设与参数文件\n优化：超椭圆连续圆角、宽 ε 法线、紧贴投影\n修复：边缘光方向与真机相反、色散多余彩边",
+      "version": "1.0.6",
+      "versionDate": "2026-12-21T16:33:28Z",
+      "versionDescription": "更新版本：1.0.6\n更新时间：2026-12-22 00:26\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：预设按钮换成 iOS27 控件/Dock/小组件/大卡四档，推荐起步与复位默认同步为 iOS27 小组件档\n更新：iOS27 四档参数同步存入 LiquidGlass 库 params 目录\n删除：旧调参文件 jonny-20261221.json",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
-      "size": 5985247,
+      "size": 5985302,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/glasslab-icon.png"
     },
     {
