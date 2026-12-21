@@ -1385,10 +1385,25 @@
     {
       "bundleIdentifier": "com.jonny.mimicstore",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：0.3.42\n更新时间：2026-12-21 17:00\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：桌面按 iOS 主屏幕手感打磨——图标加红色角标（文件夹角标为成员之和，打开应用清零），点按图标有按压变暗反馈；抖动编辑、文件夹、分页、Dock、搜索、拖动排序与页点沿用 iOS 官方桌面规格。桌面为种子图标演示，点按打开演示窗口，不再启动真实应用。\n修复：编辑模式状态栏未藏住、编辑与完成胶囊和状态栏重叠——独立运行时真藏状态栏，在 ZC 里运行时胶囊下移到安全区下方。",
+      "localizedDescription": "更新版本：0.3.43\n更新时间：2026-12-21 17:20\n文件大小：2.1 MB（较上版 -0.0 MB）\n修复：手指从图标上起手滑不动桌面——桌面与文件夹分页改为自定义手势，水平滑动优先翻页，点按与长按图标不受影响，滑动后松手不会误打开应用。编辑模式拖图标到屏幕边缘不能翻页——边缘翻页优先于文件夹合并判定，拖到边缘停留即自动翻页，可连续翻到目标页再松手落点。",
       "tintColor": "#5AC8FA",
       "category": "utilities",
       "versions": [
+        {
+          "version": "0.3.43",
+          "date": "2026-12-21T09:27:17Z",
+          "localizedDescription": "更新版本：0.3.43\n更新时间：2026-12-21 17:20\n文件大小：2.1 MB（较上版 -0.0 MB）\n修复：手指从图标上起手滑不动桌面——桌面与文件夹分页改为自定义手势，水平滑动优先翻页，点按与长按图标不受影响，滑动后松手不会误打开应用。编辑模式拖图标到屏幕边缘不能翻页——边缘翻页优先于文件夹合并判定，拖到边缘停留即自动翻页，可连续翻到目标页再松手落点。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
+          "size": 2104958,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups",
+              "keychain-access-groups"
+            ],
+            "privacy": {}
+          }
+        },
         {
           "version": "0.3.42",
           "date": "2026-12-21T09:06:27Z",
@@ -1917,11 +1932,11 @@
       ],
       "name": "MimicStore",
       "subtitle": "拟态商店 · 桌面骨架",
-      "version": "0.3.42",
-      "versionDate": "2026-12-21T09:06:27Z",
-      "versionDescription": "更新版本：0.3.42\n更新时间：2026-12-21 17:00\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：桌面按 iOS 主屏幕手感打磨——图标加红色角标（文件夹角标为成员之和，打开应用清零），点按图标有按压变暗反馈；抖动编辑、文件夹、分页、Dock、搜索、拖动排序与页点沿用 iOS 官方桌面规格。桌面为种子图标演示，点按打开演示窗口，不再启动真实应用。\n修复：编辑模式状态栏未藏住、编辑与完成胶囊和状态栏重叠——独立运行时真藏状态栏，在 ZC 里运行时胶囊下移到安全区下方。",
+      "version": "0.3.43",
+      "versionDate": "2026-12-21T09:27:17Z",
+      "versionDescription": "更新版本：0.3.43\n更新时间：2026-12-21 17:20\n文件大小：2.1 MB（较上版 -0.0 MB）\n修复：手指从图标上起手滑不动桌面——桌面与文件夹分页改为自定义手势，水平滑动优先翻页，点按与长按图标不受影响，滑动后松手不会误打开应用。编辑模式拖图标到屏幕边缘不能翻页——边缘翻页优先于文件夹合并判定，拖到边缘停留即自动翻页，可连续翻到目标页再松手落点。",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
-      "size": 2114122,
+      "size": 2104958,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
       "appPermissions": {
         "entitlements": [
