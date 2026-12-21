@@ -1862,6 +1862,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.33",
+          "buildVersion": "41",
+          "date": "2026-12-21T14:04:11Z",
+          "localizedDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:01\n文件大小：1.4 MB（较上版 -0.0 MB）\n更新：移除 APK 处理——APK 链接不再走安装分流，按普通文件下载或在浏览器打开；已下载的 APK 不再显示「安装」，也不再解析其图标。\n优化：IPA 识别、安装派发与图标保持不变。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "size": 1393314,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.4.32",
           "buildVersion": "40",
           "date": "2026-12-21T10:30:05Z",
@@ -2553,11 +2571,11 @@
           "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
         }
       },
-      "version": "1.4.32",
-      "versionDate": "2026-12-21T10:30:05Z",
-      "versionDescription": "更新版本：1.4.32\n更新时间：2026-12-21 18:25\n文件大小：1.4 MB（较上版 +0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
+      "version": "1.4.33",
+      "versionDate": "2026-12-21T14:04:11Z",
+      "versionDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:01\n文件大小：1.4 MB（较上版 -0.0 MB）\n更新：移除 APK 处理——APK 链接不再走安装分流，按普通文件下载或在浏览器打开；已下载的 APK 不再显示「安装」，也不再解析其图标。\n优化：IPA 识别、安装派发与图标保持不变。",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
-      "size": 1411948,
+      "size": 1393314,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
     {
