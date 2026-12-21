@@ -15,7 +15,7 @@ StikJIT 保留在 ZC 内继续使用（2026-12-21 定案：安卓兼容层停开
 
 ## 同步基准（2026-12-21）
 
-- ZC 源码树：2.0.0.69（`zc-2069-work`）。
+- ZC 源码树：2.0.0.71（安卓线拆除后；附着状态改按最近一次 JIT 客体，本地化键 zc.jit.*）。
 - ZCJIT 模块钉：LCTweaks 提交 `e348fa93883fcf83f731eeda572bcecbd1e72fa6`（见 `zc-host/Scripts/zc/zcjit-pin.txt`）。
   - `ZCJIT.swift` SHA-256：`88a7855cb19562e87f70393724a5dd2440edaab7097701dfd394a409f9d3a546`
   - `ZCJIT-Bridging-Header.h` SHA-256：`b0d870930426f52a970ef5e6d1be5911b596061632087803c0a1f64f5f004cef`
