@@ -1385,14 +1385,14 @@
     {
       "bundleIdentifier": "com.jonny.mimicstore",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：0.3.43\n更新时间：2026-12-21 17:20\n文件大小：2.1 MB（较上版 -0.0 MB）\n修复：手指从图标上起手滑不动桌面——桌面与文件夹分页改为自定义手势，水平滑动优先翻页，点按与长按图标不受影响，滑动后松手不会误打开应用。编辑模式拖图标到屏幕边缘不能翻页——边缘翻页优先于文件夹合并判定，拖到边缘停留即自动翻页，可连续翻到目标页再松手落点。",
+      "localizedDescription": "更新版本：0.3.43\n更新时间：2026-12-21 18:25\n文件大小：2.1 MB（较上版 -0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
       "tintColor": "#5AC8FA",
       "category": "utilities",
       "versions": [
         {
           "version": "0.3.43",
-          "date": "2026-12-21T09:27:17Z",
-          "localizedDescription": "更新版本：0.3.43\n更新时间：2026-12-21 17:20\n文件大小：2.1 MB（较上版 -0.0 MB）\n修复：手指从图标上起手滑不动桌面——桌面与文件夹分页改为自定义手势，水平滑动优先翻页，点按与长按图标不受影响，滑动后松手不会误打开应用。编辑模式拖图标到屏幕边缘不能翻页——边缘翻页优先于文件夹合并判定，拖到边缘停留即自动翻页，可连续翻到目标页再松手落点。",
+          "date": "2026-12-21T10:30:36Z",
+          "localizedDescription": "更新版本：0.3.43\n更新时间：2026-12-21 18:25\n文件大小：2.1 MB（较上版 -0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
           "size": 2104958,
           "minOSVersion": "16.0",
@@ -1933,8 +1933,8 @@
       "name": "MimicStore",
       "subtitle": "拟态商店 · 桌面骨架",
       "version": "0.3.43",
-      "versionDate": "2026-12-21T09:27:17Z",
-      "versionDescription": "更新版本：0.3.43\n更新时间：2026-12-21 17:20\n文件大小：2.1 MB（较上版 -0.0 MB）\n修复：手指从图标上起手滑不动桌面——桌面与文件夹分页改为自定义手势，水平滑动优先翻页，点按与长按图标不受影响，滑动后松手不会误打开应用。编辑模式拖图标到屏幕边缘不能翻页——边缘翻页优先于文件夹合并判定，拖到边缘停留即自动翻页，可连续翻到目标页再松手落点。",
+      "versionDate": "2026-12-21T10:30:36Z",
+      "versionDescription": "更新版本：0.3.43\n更新时间：2026-12-21 18:25\n文件大小：2.1 MB（较上版 -0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
       "size": 2104958,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
