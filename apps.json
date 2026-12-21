@@ -2933,8 +2933,8 @@
         {
           "version": "1.0.4",
           "buildVersion": "5",
-          "date": "2026-12-21T07:22:46Z",
-          "localizedDescription": "更新版本：1.0.4\n更新时间：2026-12-21 15:21\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：调试面板每个参数加复位键，点一下只把该项恢复推荐起步值；新增全部复位。\n更新：新模块不再预置文字；编辑里可添加文字，已有文字可改内容、字号、颜色，也可删除。\n更新：模块可填充颜色，系统取色器选色，填充透明度滑杆调浓淡。",
+          "date": "2026-12-21T10:29:00Z",
+          "localizedDescription": "更新版本：1.0.3\n更新时间：2026-12-21 18:25\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
           "size": 5972841,
           "minOSVersion": "16.0",
@@ -3003,8 +3003,8 @@
         "privacy": {}
       },
       "version": "1.0.4",
-      "versionDate": "2026-12-21T07:22:46Z",
-      "versionDescription": "更新版本：1.0.4\n更新时间：2026-12-21 15:21\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：调试面板每个参数加复位键，点一下只把该项恢复推荐起步值；新增全部复位。\n更新：新模块不再预置文字；编辑里可添加文字，已有文字可改内容、字号、颜色，也可删除。\n更新：模块可填充颜色，系统取色器选色，填充透明度滑杆调浓淡。",
+      "versionDate": "2026-12-21T10:29:00Z",
+      "versionDescription": "更新版本：1.0.3\n更新时间：2026-12-21 18:25\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
       "size": 5972841,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/glasslab-icon.png"
