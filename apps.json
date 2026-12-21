@@ -2662,8 +2662,8 @@
         {
           "version": "1.0.6",
           "buildVersion": "7",
-          "date": "2026-12-20T20:48:20Z",
-          "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-21 04:48\n文件大小：17.6 MB（较上版 +0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装\n- iOS 16 上智能点选与主体保护走显著性回退，消除功能不变",
+          "date": "2026-12-21T10:27:48Z",
+          "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-21 18:25\n文件大小：17.6 MB（较上版 +0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
           "size": 17562124,
           "minOSVersion": "16.0",
@@ -2782,8 +2782,8 @@
         }
       },
       "version": "1.0.6",
-      "versionDate": "2026-12-20T20:48:20Z",
-      "versionDescription": "更新版本：1.0.6\n更新时间：2026-12-21 04:48\n文件大小：17.6 MB（较上版 +0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装\n- iOS 16 上智能点选与主体保护走显著性回退，消除功能不变",
+      "versionDate": "2026-12-21T10:27:48Z",
+      "versionDescription": "更新版本：1.0.6\n更新时间：2026-12-21 18:25\n文件大小：17.6 MB（较上版 +0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
       "size": 17562124,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png"
