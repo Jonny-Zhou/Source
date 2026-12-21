@@ -280,14 +280,14 @@ enum SnapEngine {
         var r = rect
         var result = Result(rect: rect)
         // X 轴：锚点（左/中/右）对目标线（其它模块左/中/右 + 屏幕中心）
-        let xTargets = others.flatMap { [$0.minX, $0.midX, $0.maxX] } + [screen.width / 2]
-        if let (delta, guide) = bestDelta(anchors: [r.minX, r.midX, r.maxX], targets: xTargets, threshold: threshold) {
-            r.origin.x += delta
+        let xTargets = others.flatMap { [Double($0.minX), Double($0.midX), Double($0.maxX)] } + [Double(screen.width) / 2]
+        if let (delta, guide) = bestDelta(anchors: [Double(r.minX), Double(r.midX), Double(r.maxX)], targets: xTargets, threshold: threshold) {
+            r.origin.x = CGFloat(Double(r.origin.x) + delta)
             result.vertical = [guide]
         }
-        let yTargets = others.flatMap { [$0.minY, $0.midY, $0.maxY] } + [screen.height / 2]
-        if let (delta, guide) = bestDelta(anchors: [r.minY, r.midY, r.maxY], targets: yTargets, threshold: threshold) {
-            r.origin.y += delta
+        let yTargets = others.flatMap { [Double($0.minY), Double($0.midY), Double($0.maxY)] } + [Double(screen.height) / 2]
+        if let (delta, guide) = bestDelta(anchors: [Double(r.minY), Double(r.midY), Double(r.maxY)], targets: yTargets, threshold: threshold) {
+            r.origin.y = CGFloat(Double(r.origin.y) + delta)
             result.horizontal = [guide]
         }
         result.rect = r
