@@ -2743,7 +2743,7 @@
           "version": "1.0.5",
           "buildVersion": "6",
           "date": "2026-12-21T15:46:00Z",
-          "localizedDescription": "更新版本：1.0.5\n更新时间：2026-12-21 23:42\n文件大小：1.8 MB（较上版 +0.0 MB）\n修复：切回前台刷新改用 iOS 16 可用的 onChange 写法",
+          "localizedDescription": "更新版本：1.0.5\n更新时间：2026-12-21 23:42\n文件大小：1.8 MB（较上版 +0.0 MB）\n更新：界面与桌面小组件同款（青绿渐变、倒计时环、分页箭头），添加到桌面改为真实预览卡\n更新：打开即向宿主现读签名数据，切回前台自动刷新，前台轮询跟上宿主快照，续签后自动刷新\n更新：真实应用图标（宿主快照带图标文件），天数按 SideStore 日历算法现算\n修复：数据不刷新——请求重试补漏、宿主未响应时明说显示最近数据，不再停在旧数上",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
           "size": 1841311,
           "minOSVersion": "16.0",
@@ -2825,7 +2825,7 @@
       },
       "version": "1.0.5",
       "versionDate": "2026-12-21T15:46:00Z",
-      "versionDescription": "更新版本：1.0.5\n更新时间：2026-12-21 23:42\n文件大小：1.8 MB（较上版 +0.0 MB）\n修复：切回前台刷新改用 iOS 16 可用的 onChange 写法",
+      "versionDescription": "更新版本：1.0.5\n更新时间：2026-12-21 23:42\n文件大小：1.8 MB（较上版 +0.0 MB）\n更新：界面与桌面小组件同款（青绿渐变、倒计时环、分页箭头），添加到桌面改为真实预览卡\n更新：打开即向宿主现读签名数据，切回前台自动刷新，前台轮询跟上宿主快照，续签后自动刷新\n更新：真实应用图标（宿主快照带图标文件），天数按 SideStore 日历算法现算\n修复：数据不刷新——请求重试补漏、宿主未响应时明说显示最近数据，不再停在旧数上",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
       "size": 1841311,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png"
