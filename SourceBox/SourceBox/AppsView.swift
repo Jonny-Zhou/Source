@@ -234,11 +234,7 @@ struct AppsView: View {
                 showBatchToast(queued > 0 ? "已加入批量队列 \(queued) 个，下载页看进度" : "所选应用已在队列中")
             } label: {
                 Text("批量安装")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .background(selectedIDs.isEmpty ? Color.gray : Color(red: 0.0, green: 0.45, blue: 0.95), in: Capsule())
+                    .actionCapsule(foreground: .white, background: selectedIDs.isEmpty ? Color.gray : Color(red: 0.0, green: 0.45, blue: 0.95))
             }
             .buttonStyle(.plain)
             .disabled(selectedIDs.isEmpty)
@@ -314,10 +310,11 @@ struct AppsView: View {
     private func chip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 15, weight: selected ? .semibold : .regular))
+                .font(.system(size: CapsuleMetrics.actionFontSize, weight: selected ? .semibold : .regular))
                 .foregroundStyle(selected ? Color.primary : Color.secondary)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .lineLimit(1)
+                .padding(.horizontal, CapsuleMetrics.actionHorizontalPadding)
+                .frame(minHeight: CapsuleMetrics.actionHeight, maxHeight: CapsuleMetrics.actionHeight)
                 .background(selected ? Color.gray.opacity(0.16) : Color.clear, in: Capsule())
         }
         .buttonStyle(.plain)
@@ -953,19 +950,11 @@ struct AppDetailView: View {
                 Button("下载") {
                     downloads.enqueue(app: selected, version: version)
                 }
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .background(Color(red: 0.88, green: 0.93, blue: 1.0), in: Capsule())
+                .actionCapsule(foreground: Color(red: 0.0, green: 0.45, blue: 0.95), background: Color(red: 0.88, green: 0.93, blue: 1.0))
                 .buttonStyle(.plain)
             } else {
                 Text("需解锁")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(Color.orange.opacity(0.14), in: Capsule())
+                    .actionCapsule(foreground: .orange, background: Color.orange.opacity(0.14))
             }
         }
         .padding(12)

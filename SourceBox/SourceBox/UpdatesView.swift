@@ -22,8 +22,8 @@ struct GitHubUpdateToggle: View {
                     .font(.system(size: 14, weight: .semibold))
             }
             .foregroundStyle(store.githubUpdatesEnabled ? Color.white : Color.secondary)
-            .padding(.horizontal, 14)
-            .frame(height: 34)
+            .padding(.horizontal, CapsuleMetrics.actionHorizontalPadding)
+            .frame(height: CapsuleMetrics.actionHeight)
             .background(
                 store.githubUpdatesEnabled ? Color.green : Color.primary.opacity(0.08),
                 in: Capsule()
@@ -309,11 +309,7 @@ struct UpdatesView: View {
             Button("恢复") {
                 store.unignoreApp(entry)
             }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .background(Color(red: 0.88, green: 0.93, blue: 1.0), in: Capsule())
+            .actionCapsule(foreground: Color(red: 0.0, green: 0.45, blue: 0.95), background: Color(red: 0.88, green: 0.93, blue: 1.0))
             .buttonStyle(.plain)
         }
         .padding(10)
@@ -352,14 +348,10 @@ struct UpdatesView: View {
                 Button("恢复") {
                     store.unignoreApp(entry)
                 }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
-                .padding(.horizontal, 17)
-                .padding(.vertical, 5)
-                .frame(minWidth: 80)
-                .background(Color(red: 0.88, green: 0.93, blue: 1.0), in: Capsule())
+                .actionCapsule(foreground: Color(red: 0.0, green: 0.45, blue: 0.95), background: Color(red: 0.88, green: 0.93, blue: 1.0))
+                .frame(width: CapsuleMetrics.actionWidth)
                 .buttonStyle(.plain)
-                .frame(height: 30, alignment: .leading)
+                .frame(height: CapsuleMetrics.actionHeight, alignment: .leading)
             }
             .frame(maxHeight: .infinity)
         }

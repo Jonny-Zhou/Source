@@ -172,8 +172,8 @@ struct SourcesView: View {
                     toggleEditMode()
                 }
                 .font(.system(size: 16, weight: .medium))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 16)
+                .frame(height: CapsuleMetrics.toolbarHeight)
                 .compatGlass(in: Capsule())
                 .buttonStyle(.plain)
                 Menu {
@@ -763,18 +763,12 @@ struct SourceAppsView: View {
                             }
                             Spacer()
                             Button("详情") { showErrorDetail = true }
-                                .font(.system(size: 14, weight: .semibold))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Color.orange.opacity(0.14), in: Capsule())
+                                .actionCapsule(foreground: .orange, background: Color.orange.opacity(0.14))
                                 .buttonStyle(.plain)
                             Button("重试") {
                                 Task { await store.refreshSource(sourceID, force: true) }
                             }
-                            .font(.system(size: 14, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Color.orange.opacity(0.14), in: Capsule())
+                            .actionCapsule(foreground: .orange, background: Color.orange.opacity(0.14))
                             .buttonStyle(.plain)
                         }
                         .padding(12)
@@ -797,11 +791,7 @@ struct SourceAppsView: View {
                                 }
                                 Spacer()
                                 Button("去解锁") { showUnlock = true }
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.orange)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 6)
-                                    .background(Color.orange.opacity(0.14), in: Capsule())
+                                    .actionCapsule(foreground: .orange, background: Color.orange.opacity(0.14))
                                     .buttonStyle(.plain)
                             }
                             .padding(12)
@@ -915,17 +905,11 @@ struct SourceAppsView: View {
                             Button("重新刷新") {
                                 Task { await store.refreshSource(sourceID, force: true) }
                             }
-                            .font(.system(size: 15, weight: .semibold))
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 9)
-                            .background(Color.accentColor.opacity(0.16), in: Capsule())
+                            .actionCapsule(foreground: .accentColor, background: Color.accentColor.opacity(0.16))
                             .buttonStyle(.plain)
                             if record?.lastError != nil {
                                 Button("查看错误详情") { showErrorDetail = true }
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .padding(.horizontal, 18)
-                                    .padding(.vertical, 9)
-                                    .background(Color.orange.opacity(0.16), in: Capsule())
+                                    .actionCapsule(foreground: .orange, background: Color.orange.opacity(0.16))
                                     .buttonStyle(.plain)
                             }
                         }
@@ -1061,10 +1045,7 @@ struct RefreshErrorSheet: View {
                             copied = true
                         } label: {
                             Label(copied ? "已复制" : "复制详情", systemImage: copied ? "checkmark" : "doc.on.doc")
-                                .font(.system(size: 15, weight: .semibold))
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 9)
-                                .background(Color.accentColor.opacity(0.16), in: Capsule())
+                                .actionCapsule(foreground: .accentColor, background: Color.accentColor.opacity(0.16))
                         }
                         .buttonStyle(.plain)
                         Button {
@@ -1072,10 +1053,7 @@ struct RefreshErrorSheet: View {
                             dismiss()
                         } label: {
                             Label("重新刷新", systemImage: "arrow.clockwise")
-                                .font(.system(size: 15, weight: .semibold))
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 9)
-                                .background(Color.orange.opacity(0.16), in: Capsule())
+                                .actionCapsule(foreground: .orange, background: Color.orange.opacity(0.16))
                         }
                         .buttonStyle(.plain)
                     }

@@ -71,11 +71,7 @@ struct DownloadsView: View {
                             showImporter = true
                         } label: {
                             Label("导入安装", systemImage: "square.and.arrow.down")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 9)
-                                .background(Color(red: 0.0, green: 0.45, blue: 0.95), in: Capsule())
+                                .actionCapsule(foreground: .white, background: Color(red: 0.0, green: 0.45, blue: 0.95))
                         }
                         .buttonStyle(.plain)
                         Button {
@@ -83,11 +79,7 @@ struct DownloadsView: View {
                             showLinkSheet = true
                         } label: {
                             Label("链接下载", systemImage: "link")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 9)
-                                .background(Color(red: 0.0, green: 0.45, blue: 0.95), in: Capsule())
+                                .actionCapsule(foreground: .white, background: Color(red: 0.0, green: 0.45, blue: 0.95))
                         }
                         .buttonStyle(.plain)
                         Spacer()
@@ -133,19 +125,19 @@ struct DownloadsView: View {
                     } else {
                         if !active.isEmpty {
                             sectionTitle("进行中")
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                                 ForEach(active) { job in activeCell(job) }
                             }
                         }
                         if !failed.isEmpty {
                             sectionTitle("失败")
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                                 ForEach(failed) { job in failedCell(job) }
                             }
                         }
                         if !completed.isEmpty {
                             sectionTitle("已完成")
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                                 ForEach(completed) { job in completedCell(job) }
                             }
                         }
@@ -199,11 +191,7 @@ struct DownloadsView: View {
             }
             Spacer()
             Button("查看") { openClipboardLink() }
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .background(Color(red: 0.88, green: 0.93, blue: 1.0), in: Capsule())
+                .actionCapsule(foreground: Color(red: 0.0, green: 0.45, blue: 0.95), background: Color(red: 0.88, green: 0.93, blue: 1.0))
                 .buttonStyle(.plain)
             Button {
                 clipboardPromptedChange = UIPasteboard.general.changeCount
@@ -252,7 +240,7 @@ struct DownloadsView: View {
     /// label stays readable across the fill boundary in both
     /// appearances; while the engine probes routes the capsule
     /// reads 连接中… instead of a bare 0%.
-    private func progressCapsule(_ progress: Double, speed: Double = 0, height: CGFloat = 22, preparing: Bool = false) -> some View {
+    private func progressCapsule(_ progress: Double, speed: Double = 0, height: CGFloat = CapsuleMetrics.progressHeight, preparing: Bool = false) -> some View {
         let clamped = min(max(progress, 0), 1)
         let speedText = Format.speed(speed)
         let text: String
@@ -264,22 +252,20 @@ struct DownloadsView: View {
         return ProgressCapsuleView(progress: clamped, text: text, height: height)
     }
 
-    /// Labeled download controls: pause keeps resume state, cancel cleans up.
+    /// Labeled download controls: pause keeps resume state, cancel
+    /// cleans up. Both capsules stretch to equal halves of the
+    /// card (preview 20:31 CST), at the unified action height.
     private func downloadControls(_ job: DownloadJob) -> some View {
         HStack(spacing: 10) {
             if job.state == .downloading {
-                smallButton("暂停") { downloads.pause(job) }
+                smallButton("暂停", flexible: true) { downloads.pause(job) }
             } else if job.state == .paused || job.state == .queued {
-                smallButton(job.state == .paused ? "继续" : "暂停") {
+                smallButton(job.state == .paused ? "继续" : "暂停", flexible: true) {
                     if job.state == .paused { downloads.resume(job) } else { downloads.pause(job) }
                 }
             }
             Button("取消") { downloads.cancel(job) }
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.red)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .background(Color.red.opacity(0.10), in: Capsule())
+                .actionCapsule(foreground: .red, background: Color.red.opacity(0.10), flexible: true)
                 .buttonStyle(.plain)
         }
     }
@@ -288,17 +274,27 @@ struct DownloadsView: View {
         AppIconView(iconURL: job.iconURL, name: job.appName, tint: nil, size: size, cornerRadius: size * 0.24)
     }
 
+    /// Horizontal grid card (1.0.69, preview approved 20:35 CST):
+    /// icon + name/size on one row, full-width progress, then
+    /// the pause/cancel capsules — the 软件 grid card's shape
+    /// instead of the old centered vertical stack.
     private func activeCell(_ job: DownloadJob) -> some View {
         let progress = downloads.progress[job.id] ?? 0
-        return VStack(spacing: 8) {
-            jobIcon(job)
-            Text(job.appName)
-                .font(.system(size: 15, weight: .semibold))
-                .lineLimit(1)
-            Text("\(Format.downloadedBytes(downloads.downloadedBytes(job))) / \(Format.bytes(job.totalBytes > 0 ? job.totalBytes : nil))")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                jobIcon(job)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(job.appName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Text("\(Format.downloadedBytes(downloads.downloadedBytes(job))) / \(Format.bytes(job.totalBytes > 0 ? job.totalBytes : nil))")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
             progressCapsule(progress, speed: downloads.speeds[job.id] ?? 0, preparing: downloads.preparingJobIDs.contains(job.id))
             if let note = downloads.statusNotes[job.id] {
                 HStack(spacing: 4) {
@@ -307,73 +303,108 @@ struct DownloadsView: View {
                     Text(note)
                         .font(.system(size: 12))
                         .lineLimit(2)
-                        .multilineTextAlignment(.center)
                 }
                 .foregroundStyle(.orange)
             }
             downloadControls(job)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .appCardStyle()
     }
 
     private func failedCell(_ job: DownloadJob) -> some View {
-        VStack(spacing: 8) {
-            jobIcon(job)
-            Text(job.appName)
-                .font(.system(size: 15, weight: .semibold))
-                .lineLimit(1)
-            HStack(alignment: .top, spacing: 5) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-                Text(job.errorMessage ?? "下载失败")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                jobIcon(job)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(job.appName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    HStack(alignment: .top, spacing: 5) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.red)
+                        Text(job.errorMessage ?? "下载失败")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.red)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 0)
             }
             HStack(spacing: 10) {
-                smallButton("重试") { downloads.resume(job) }
+                smallButton("重试", flexible: true) { downloads.resume(job) }
                 iconButton("trash") { downloads.cancel(job) }
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .appCardStyle()
     }
 
+    /// Horizontal completed card: icon + name/version/badge,
+    /// the host result line full-width, then 分享 (and
+    /// 发送安装 while pending) as a wide capsule beside the
+    /// circular trash button.
     private func completedCell(_ job: DownloadJob) -> some View {
-        VStack(spacing: 8) {
-            jobIcon(job)
-            Text(job.appName)
-                .font(.system(size: 15, weight: .semibold))
-                .lineLimit(1)
-            Text("\(job.version) · \(Format.bytes(job.totalBytes))")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-            dispatchBadge(job)
-            if let message = job.dispatchMessage {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                jobIcon(job)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(job.appName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Text("\(job.version) · \(Format.bytes(job.totalBytes))")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    dispatchBadge(job)
+                }
+                Spacer(minLength: 0)
+            }
+            if let message = dispatchLine(job) {
                 Text(message)
-                    .font(.system(size: 11))
+                    .font(.system(size: 11.5))
                     .foregroundStyle(job.dispatchState == .failed ? .red : .secondary)
                     .lineLimit(2)
-                    .multilineTextAlignment(.center)
             }
+            completedButtons(job, stacked: job.dispatchState != .succeeded)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .appCardStyle()
+    }
+
+    /// Completed-card actions. Succeeded: 分享 wide + trash.
+    /// Pending in the narrow grid card the two capsules stack
+    /// (two wide capsules + trash cannot share ~170pt); the
+    /// full-width banner row keeps them on one line.
+    @ViewBuilder
+    private func completedButtons(_ job: DownloadJob, stacked: Bool) -> some View {
+        if stacked {
+            VStack(spacing: 8) {
+                smallButton(job.selfUpdate ? "交给宿主更新" : "发送安装", flexible: true) {
+                    Task { await DispatchCoordinator.shared.dispatch(job: job, store: store, downloads: downloads) }
+                }
+                HStack(spacing: 10) {
+                    smallButton("分享", flexible: true) { shareJob = job }
+                    iconButton("trash") { downloads.deleteCompleted(job) }
+                }
+            }
+        } else {
             HStack(spacing: 10) {
                 if job.dispatchState != .succeeded {
-                    smallButton(job.selfUpdate ? "交给宿主更新" : "发送安装") {
+                    smallButton(job.selfUpdate ? "交给宿主更新" : "发送安装", flexible: true) {
                         Task { await DispatchCoordinator.shared.dispatch(job: job, store: store, downloads: downloads) }
                     }
                 }
-                smallButton("分享") { shareJob = job }
+                smallButton("分享", flexible: true) { shareJob = job }
                 iconButton("trash") { downloads.deleteCompleted(job) }
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(12)
-        .appCardStyle()
     }
 
     private func sectionTitle(_ title: String) -> some View {
@@ -388,19 +419,18 @@ struct DownloadsView: View {
         let written = downloads.downloadedBytes(job)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                jobIcon(job, size: 48)
+                jobIcon(job)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(job.appName)
                         .font(.system(size: 16, weight: .semibold))
                         .lineLimit(1)
-                    Text("\(Format.downloadedBytes(written)) / \(Format.bytes(job.totalBytes > 0 ? job.totalBytes : nil))\(speedText(job))")
+                    Text("\(Format.downloadedBytes(written)) / \(Format.bytes(job.totalBytes > 0 ? job.totalBytes : nil))")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
-                Spacer()
-                downloadControls(job)
+                Spacer(minLength: 0)
             }
-            progressCapsule(progress, speed: downloads.speeds[job.id] ?? 0, height: 24, preparing: downloads.preparingJobIDs.contains(job.id))
+            progressCapsule(progress, speed: downloads.speeds[job.id] ?? 0, preparing: downloads.preparingJobIDs.contains(job.id))
             if let note = downloads.statusNotes[job.id] {
                 HStack(spacing: 4) {
                     Image(systemName: "exclamationmark.circle.fill")
@@ -419,6 +449,7 @@ struct DownloadsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            downloadControls(job)
         }
         .padding(12)
         .appCardStyle()
@@ -427,10 +458,11 @@ struct DownloadsView: View {
     private func failedRow(_ job: DownloadJob) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                jobIcon(job, size: 48)
+                jobIcon(job)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(job.appName)
                         .font(.system(size: 16, weight: .semibold))
+                        .lineLimit(1)
                     HStack(alignment: .top, spacing: 5) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 12))
@@ -441,14 +473,10 @@ struct DownloadsView: View {
                             .lineLimit(2)
                     }
                 }
-                Spacer()
-                Button("重试") { downloads.resume(job) }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(Color(red: 0.88, green: 0.93, blue: 1.0), in: Capsule())
-                    .buttonStyle(.plain)
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 10) {
+                smallButton("重试", flexible: true) { downloads.resume(job) }
                 iconButton("trash") { downloads.cancel(job) }
             }
         }
@@ -459,7 +487,7 @@ struct DownloadsView: View {
     private func completedRow(_ job: DownloadJob) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                jobIcon(job, size: 48)
+                jobIcon(job)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(job.appName)
                         .font(.system(size: 16, weight: .semibold))
@@ -467,30 +495,49 @@ struct DownloadsView: View {
                     Text("\(job.version) · \(Format.bytes(job.totalBytes))")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
+                    dispatchBadge(job)
                 }
-                Spacer()
-                dispatchBadge(job)
+                Spacer(minLength: 0)
             }
-            if let message = job.dispatchMessage {
+            if let message = dispatchLine(job) {
                 Text(message)
-                    .font(.system(size: 13))
+                    .font(.system(size: 12))
                     .foregroundStyle(job.dispatchState == .failed ? .red : .secondary)
+                    .lineLimit(2)
             }
-            HStack(spacing: 10) {
-                if job.dispatchState != .succeeded {
-                    smallButton(job.selfUpdate ? "交给宿主更新" : "发送安装") {
-                        Task { await DispatchCoordinator.shared.dispatch(job: job, store: store, downloads: downloads) }
-                    }
-                }
-                smallButton("分享") {
-                    shareJob = job
-                }
-                Spacer()
-                iconButton("trash") { downloads.deleteCompleted(job) }
-            }
+            completedButtons(job, stacked: false)
         }
         .padding(12)
         .appCardStyle()
+    }
+
+    /// Host-aware result line (1.0.69): a persisted
+    /// "zContainer 已安装 …" must not show inside
+    /// LiveContainer (or the reverse). The installed
+    /// record's origin wins; otherwise the detected host
+    /// names the line, and with no host identified the line
+    /// says so instead of naming the wrong container.
+    private func dispatchLine(_ job: DownloadJob) -> String? {
+        guard let message = job.dispatchMessage else { return nil }
+        let containerInstalled = message.hasPrefix("zContainer 已安装")
+            || message.hasPrefix("LiveContainer 已安装")
+        guard containerInstalled else { return message }
+        let installed = store.installedApp(forSourceBID: job.bundleIdentifier)
+        let version = installed?.version ?? job.version
+        switch installed?.origin {
+        case .zContainer: return "zContainer 已安装 \(version)"
+        case .liveContainer: return "LiveContainer 已安装 \(version)"
+        case .record, nil: break
+        }
+        switch ContainerBridge.shared.hostInfo.kind {
+        case .zContainer: return "zContainer 已安装 \(version)"
+        case .liveContainer: return "LiveContainer 已安装 \(version)"
+        case .standalone:
+            if let preferred = ContainerBridge.shared.preferredContainer {
+                return "\(preferred.displayName) 已安装 \(version)"
+            }
+            return "容器未识别"
+        }
     }
 
     private func dispatchBadge(_ job: DownloadJob) -> some View {
@@ -525,31 +572,30 @@ struct DownloadsView: View {
             .background(color.opacity(0.13), in: Capsule()))
     }
 
-    private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
+    private func smallButton(_ title: String, flexible: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .background(Color(red: 0.88, green: 0.93, blue: 1.0), in: Capsule())
+                .actionCapsule(foreground: Color(red: 0.0, green: 0.45, blue: 0.95),
+                               background: Color(red: 0.88, green: 0.93, blue: 1.0),
+                               flexible: flexible)
         }
         .buttonStyle(.plain)
     }
 
+    /// Circular icon button sized to the action-capsule
+    /// height so it lines up with the capsules beside it.
     private func iconButton(_ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 22))
+                .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.secondary)
+                .frame(width: CapsuleMetrics.actionHeight, height: CapsuleMetrics.actionHeight)
+                .background(Color.primary.opacity(0.08), in: Circle())
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
     }
 
-    private func speedText(_ job: DownloadJob) -> String {
-        let speed = Format.speed(downloads.speeds[job.id] ?? 0)
-        return speed.isEmpty ? "" : " · " + speed
-    }
 }
 
 /// Coordinates post-download dispatch and Zeus result tracking.
@@ -704,14 +750,14 @@ final class DispatchCoordinator {
         // writing a duplicate.
         if let requestID = job.zeusRequestID {
             if ContainerBridge.shared.zeusResult(requestID: requestID) != nil {
-                downloads.updateDispatch(job.id, state: .waitingResult, message: "已发送到 zContainer，等待安装确认", zeusRequestID: requestID)
+                downloads.updateDispatch(job.id, state: .waitingResult, message: "已发送到 \(ContainerBridge.shared.hostDisplayName)，等待安装确认", zeusRequestID: requestID)
                 checkPendingResults(store: store, downloads: downloads)
                 return
             }
             if ContainerBridge.shared.zeusRequestPending(requestID: requestID) {
                 downloads.updateDispatch(job.id, state: .dispatching, message: "正在发送到容器…")
                 if await ContainerBridge.shared.reopenZeusRequest(requestID: requestID) {
-                    downloads.updateDispatch(job.id, state: .waitingResult, message: "已发送到 zContainer，等待安装确认", zeusRequestID: requestID)
+                    downloads.updateDispatch(job.id, state: .waitingResult, message: "已发送到 \(ContainerBridge.shared.hostDisplayName)，等待安装确认", zeusRequestID: requestID)
                     startPolling(store: store, downloads: downloads)
                 } else {
                     handleDeferred(job: job, message: ContainerBridge.deferredMessage, zeusRequestID: requestID, downloads: downloads)

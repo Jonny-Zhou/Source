@@ -261,23 +261,22 @@ final class DomainLearningStore {
 /// jobs (warm connections survive segment changes).
 @MainActor
 final class SessionPool {
-    static let maxSessions = 32
+    /// 5 concurrent jobs × 24 connections each (1.0.69).
+    static let maxSessions = 120
 
     private var sessions: [URLSession] = []
     private var busy: [Bool] = []
+    /// Slots whose session was discarded after a stall: the
+    /// next acquire rebuilds a fresh session (fresh TCP) in
+    /// the same slot, keeping pool indices stable.
+    private var dead: [Bool] = []
     private weak var delegate: URLSessionDataDelegate?
 
     init(delegate: URLSessionDataDelegate) {
         self.delegate = delegate
     }
 
-    /// Borrows a session index, creating sessions up to the cap.
-    func acquire() -> (index: Int, session: URLSession)? {
-        if let free = busy.firstIndex(of: false) {
-            busy[free] = true
-            return (free, sessions[free])
-        }
-        guard sessions.count < Self.maxSessions else { return nil }
+    private func makeSession(index: Int) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.httpMaximumConnectionsPerHost = 32
         config.urlCache = nil
@@ -287,15 +286,45 @@ final class SessionPool {
         config.waitsForConnectivity = false
         config.httpAdditionalHeaders = ["Accept-Encoding": "identity"]
         let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
-        session.sessionDescription = "sourcebox-pool-\(sessions.count)"
+        session.sessionDescription = "sourcebox-pool-\(index)"
+        return session
+    }
+
+    /// Borrows a session index, creating sessions up to the cap.
+    func acquire() -> (index: Int, session: URLSession)? {
+        if let free = busy.indices.first(where: { !busy[$0] && !dead[$0] }) {
+            busy[free] = true
+            return (free, sessions[free])
+        }
+        if let slot = dead.firstIndex(of: true) {
+            sessions[slot] = makeSession(index: slot)
+            dead[slot] = false
+            busy[slot] = true
+            return (slot, sessions[slot])
+        }
+        guard sessions.count < Self.maxSessions else { return nil }
+        let session = makeSession(index: sessions.count)
         sessions.append(session)
         busy.append(true)
+        dead.append(false)
         return (sessions.count - 1, session)
     }
 
     func release(_ index: Int) {
         guard busy.indices.contains(index) else { return }
         busy[index] = false
+    }
+
+    /// Discards a stalled connection (DownCore discard,
+    /// 1.0.69): invalidate the session so its TCP connection
+    /// actually closes instead of being reused by the next
+    /// worker on the same slot. The slot is rebuilt fresh on
+    /// the next acquire.
+    func discard(_ index: Int) {
+        guard sessions.indices.contains(index) else { return }
+        sessions[index].invalidateAndCancel()
+        busy[index] = false
+        dead[index] = true
     }
 
     func poolIndex(of session: URLSession) -> Int? {
@@ -311,11 +340,12 @@ final class SessionPool {
 
 /// Multi-connection segmented downloader (1.0.9, FluxDown model).
 ///
-/// - Foreground: data tasks on a pool of up to 32 URLSessions
-///   (one worker per session = one real TCP connection each).
-///   Workers pull segments; idle workers split the segment with
-///   the latest expected completion (DEMS rate-balanced split
-///   point). Worker count ramps 4 -> 8 -> 16 -> 32 on 2s
+/// - Foreground: data tasks on a pool of up to 120 URLSessions
+///   (one worker per session = one real TCP connection each;
+///   5 jobs × 24 connections, 1.0.69). Workers pull segments;
+///   idle workers split the segment with the latest expected
+///   completion (DEMS rate-balanced split point). Worker count
+///   ramps 4 -> 8 -> 16 -> 24 on 2s
 ///   throughput feedback, rolls back on penalty collapse, and
 ///   remembers per-domain caps/hints for 24h.
 /// - Bytes land in one preallocated part file at segment offsets.
@@ -351,7 +381,8 @@ final class DownloadEngine: NSObject, ObservableObject {
     /// Set by the app delegate for background-session relaunch events.
     static var backgroundCompletionHandler: (() -> Void)?
 
-    private let maxConcurrentJobs = 2
+    /// Simultaneous downloads (1.0.69: 2 → 5, Jonny 20:38 CST).
+    private let maxConcurrentJobs = 5
     private var pool: SessionPool!
     private var backgroundSession: URLSession!
     private var domainLearning: DomainLearningStore!
@@ -388,7 +419,7 @@ final class DownloadEngine: NSObject, ObservableObject {
 
         // Ramp state
         var workerCap = 4
-        var ceiling = 16
+        var ceiling = 24
         var windowBytes: Int64 = 0
         var windowStart = Date()
         var baselineThroughput: Double?
@@ -546,7 +577,7 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     /// Batch install (1.0.54): queue every selected app in one go.
-    /// Downloads run through the normal queue (max 2 concurrent);
+    /// Downloads run through the normal queue (max 5 concurrent);
     /// dispatch to the host is serialized by DispatchCoordinator,
     /// so installs land one by one and a single failure never
     /// blocks the rest of the queue. Returns how many jobs were
@@ -852,7 +883,13 @@ final class DownloadEngine: NSObject, ObservableObject {
         pumpQueue()
     }
 
-    func cancel(_ job: DownloadJob) {
+    /// Forgets a job completely (DownCore discard(destination:)
+    /// port, 1.0.69): runtime and its tasks die, background
+    /// tasks cancel, the job folder goes, and every in-memory
+    /// trace is dropped — deleting only the folder behind the
+    /// engine's back would leave a zombie job whose writes
+    /// land nowhere.
+    private func discardJob(_ job: DownloadJob) {
         if let runtime = runtimes[job.id] {
             stopRuntime(runtime, persist: false)
             runtimes[job.id] = nil
@@ -866,24 +903,21 @@ final class DownloadEngine: NSObject, ObservableObject {
         preparingJobIDs.remove(job.id)
         statusNotes[job.id] = nil
         saveJobs()
+    }
+
+    func cancel(_ job: DownloadJob) {
+        discardJob(job)
         pumpQueue()
     }
 
     func deleteCompleted(_ job: DownloadJob) {
-        try? FileManager.default.removeItem(at: jobDirectory(job.id))
-        jobs.removeAll { $0.id == job.id }
-        progress[job.id] = nil
-        preparingJobIDs.remove(job.id)
-        saveJobs()
+        discardJob(job)
     }
 
     func clearFinished() {
-        for job in jobs where job.state == .completed {
-            try? FileManager.default.removeItem(at: jobDirectory(job.id))
-            preparingJobIDs.remove(job.id)
+        for job in jobs.filter({ $0.state == .completed }) {
+            discardJob(job)
         }
-        jobs.removeAll { $0.state == .completed }
-        saveJobs()
     }
 
     func updateDispatch(_ jobID: UUID, state: DispatchState, message: String?, zeusRequestID: UUID? = nil) {
@@ -1439,9 +1473,9 @@ final class DownloadEngine: NSObject, ObservableObject {
         let length = probe.length
         if length > 2 * 1024 * 1024, probe.acceptRanges {
             // Initial segment table: uniform split into the
-            // starting ceiling (min(size/1MB, 16)); workers and
+            // starting ceiling (min(size/1MB, 24)); workers and
             // segments are decoupled — splits add segments later.
-            let count = min(16, max(2, Int(length / (1024 * 1024))))
+            let count = min(24, max(2, Int(length / (1024 * 1024))))
             var segs: [SegmentState] = []
             let chunk = length / Int64(count)
             for i in 0..<count {
@@ -1473,18 +1507,19 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     /// Ramp starting point from domain learning: hint starts at
-    /// the remembered scale (ceiling hint x2, cap 32), cap clamps
-    /// the ceiling, otherwise 4 workers under a 16 ceiling.
+    /// the remembered scale (ceiling hint x2, cap 24), cap clamps
+    /// the ceiling, otherwise 4 workers under a 24 ceiling
+    /// (1.0.69: default max connections 24, ramp ceiling aligned).
     private func configureRamp(runtime: JobRuntime, total: Int64) {
         guard let finalURL = runtime.finalURL else { return }
         let key = DomainLearningStore.key(for: finalURL)
         runtime.domainKey = key
         let learned = domainLearning.lookup(key)
-        var ceiling = 16
+        var ceiling = 24
         var start = 4
         if let hint = learned.hint {
-            ceiling = min(32, max(ceiling, hint * 2))
-            start = hint
+            ceiling = min(24, max(ceiling, hint * 2))
+            start = min(hint, 24)
         }
         if let cap = learned.cap {
             ceiling = min(ceiling, cap)
@@ -1502,7 +1537,15 @@ final class DownloadEngine: NSObject, ObservableObject {
 
     // MARK: Part file
 
+    /// Recreates the job folder when it vanished (deleted
+    /// behind the engine's back); existing bytes are never
+    /// touched. Mirrors DownCore ensureStorage.
+    private func ensureJobStorage(_ jobID: UUID) {
+        try? FileManager.default.createDirectory(at: jobDirectory(jobID), withIntermediateDirectories: true)
+    }
+
     private func preparePartFile(runtime: JobRuntime, total: Int64) {
+        ensureJobStorage(runtime.jobID)
         let url = partFileURL(runtime.jobID)
         try? FileManager.default.removeItem(at: url)
         FileManager.default.createFile(atPath: url.path, contents: nil)
@@ -1518,6 +1561,7 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     private func openPartFile(runtime: JobRuntime) {
+        ensureJobStorage(runtime.jobID)
         let url = partFileURL(runtime.jobID)
         if !FileManager.default.fileExists(atPath: url.path) {
             FileManager.default.createFile(atPath: url.path, contents: nil)
@@ -1571,7 +1615,7 @@ final class DownloadEngine: NSObject, ObservableObject {
     /// Gives work to idle capacity: pending segments first, then
     /// work-stealing splits of the latest-ETA active segment,
     /// then tail micro-splits. Respects the ramp worker cap and
-    /// the shared 32-session pool.
+    /// the shared 120-session pool.
     private func assignWork(runtime: JobRuntime) {
         guard let job = jobs.first(where: { $0.id == runtime.jobID }),
               job.state == .downloading, !runtime.backgrounded, runtime.finalURL != nil else { return }
@@ -1718,10 +1762,21 @@ final class DownloadEngine: NSObject, ObservableObject {
         return true
     }
 
-    private func releaseWorker(runtime: JobRuntime, worker: Worker) {
+    /// Releases a worker. The task is always cancelled first:
+    /// merely dropping the reference left a stalled task
+    /// running on the pooled session, where the next worker
+    /// would share its connection. With `discardConnection`
+    /// the pooled session itself is invalidated (stall
+    /// discard), so the segment's retry starts on fresh TCP.
+    private func releaseWorker(runtime: JobRuntime, worker: Worker, discardConnection: Bool = false) {
+        worker.task?.cancel()
         worker.task = nil
         runtime.workers[worker.poolIndex] = nil
-        pool.release(worker.poolIndex)
+        if discardConnection {
+            pool.discard(worker.poolIndex)
+        } else {
+            pool.release(worker.poolIndex)
+        }
     }
 
     private func stopRuntime(_ runtime: JobRuntime, persist: Bool) {
@@ -1791,11 +1846,11 @@ final class DownloadEngine: NSObject, ObservableObject {
             if worker.firstByteAt == nil {
                 if now.timeIntervalSince(worker.startedAt) > 10 {
                     log(runtime.jobID, "stall: segment \(worker.segmentIndex) no first byte in 10s")
-                    failAttempt(runtime: runtime, worker: worker, error: URLError(.timedOut))
+                    failAttempt(runtime: runtime, worker: worker, error: URLError(.timedOut), stalled: true)
                 }
             } else if now.timeIntervalSince(worker.lastDataAt) > 5 {
                 log(runtime.jobID, "stall: segment \(worker.segmentIndex) no data in 5s at \(worker.bytesThisAttempt) bytes")
-                failAttempt(runtime: runtime, worker: worker, error: URLError(.timedOut))
+                failAttempt(runtime: runtime, worker: worker, error: URLError(.timedOut), stalled: true)
             }
         }
         // A stall failure may have failed the whole job above.
@@ -1820,6 +1875,17 @@ final class DownloadEngine: NSObject, ObservableObject {
         if runtime.tickCount % 2 == 0 {
             rampEval(runtime: runtime)
             proactiveSplit(runtime: runtime)
+        }
+        // Storage lost mid-flight (folder deleted behind the
+        // engine's back): the open handle writes to an unlinked
+        // inode and every byte is silently lost. Discard the
+        // connections, reset the ranges, and restart the bytes
+        // on recreated storage instead of finalizing a hollow
+        // file (DownCore discard/reconcile port).
+        if runtime.writtenTotal > 0,
+           !FileManager.default.fileExists(atPath: partFileURL(runtime.jobID).path) {
+            storageLostRestart(runtime: runtime)
+            return
         }
         // Segment map persists every 3s, after fsync.
         if runtime.dirtySincePersist, now.timeIntervalSince(runtime.lastPersistAt) >= 3 {
@@ -1859,12 +1925,13 @@ final class DownloadEngine: NSObject, ObservableObject {
                 runtime.maxSustainedCap = max(runtime.maxSustainedCap, runtime.workerCap)
                 runtime.probesUsed = 0
                 if runtime.workerCap >= runtime.ceiling {
-                    // Uncap: near-linear gain at the ceiling doubles
-                    // it (mobile cap 32) when enough bytes remain.
+                    // Uncap: near-linear gain at a learned ceiling
+                    // below 24 doubles it toward the 24 maximum
+                    // when enough bytes remain (1.0.69).
                     let connRatio = Double(runtime.workerCap) / Double(max(1, runtime.preExpandCap))
-                    if gain >= connRatio * 0.8, runtime.ceiling < 32,
+                    if gain >= connRatio * 0.8, runtime.ceiling < 24,
                        remaining >= Int64(runtime.ceiling * 2) * 2 * 1024 * 1024 {
-                        runtime.ceiling = min(32, runtime.ceiling * 2)
+                        runtime.ceiling = min(24, runtime.ceiling * 2)
                         expandRamp(runtime: runtime, throughput: throughput)
                     } else {
                         runtime.hardFrozen = true
@@ -1992,10 +2059,20 @@ final class DownloadEngine: NSObject, ObservableObject {
         }
     }
 
-    private func failAttempt(runtime: JobRuntime, worker: Worker, error: Error, httpStatus: Int? = nil) {
+    private func failAttempt(runtime: JobRuntime, worker: Worker, error: Error, httpStatus: Int? = nil, stalled: Bool = false) {
         let segmentIndex = worker.segmentIndex
         let bytesThisAttempt = worker.bytesThisAttempt
-        releaseWorker(runtime: runtime, worker: worker)
+        // Stall discard (1.0.69): a connection that stopped
+        // delivering bytes is cut for real (session invalidated)
+        // and its segment is reclaimed for immediate redispatch
+        // on a fresh connection — no backoff wait. The attempt
+        // budget below still applies, so a segment that stalls
+        // forever still fails loudly instead of looping.
+        let isStall = stalled || (error as? URLError)?.code == .timedOut
+        if isStall {
+            log(runtime.jobID, "stall discard: segment \(segmentIndex) connection cut, segment reclaimed")
+        }
+        releaseWorker(runtime: runtime, worker: worker, discardConnection: isStall)
         guard let job = jobs.first(where: { $0.id == runtime.jobID }), job.state == .downloading else { return }
         log(runtime.jobID, "attempt failed segment=\(segmentIndex) bytes=\(bytesThisAttempt) status=\(httpStatus.map(String.init) ?? "-") error=\(error.localizedDescription)")
         // Three consecutive zero-byte attempts with nothing
@@ -2063,6 +2140,8 @@ final class DownloadEngine: NSObject, ObservableObject {
             }
             runtime.segmentAttempts[segmentIndex] = 0
             runtime.retryReadyAt[segmentIndex] = Date().addingTimeInterval(Double(5 * requeues))
+        } else if isStall {
+            runtime.retryReadyAt[segmentIndex] = nil
         } else {
             let backoff: [TimeInterval] = [2, 4, 8, 16, 16]
             runtime.retryReadyAt[segmentIndex] = Date().addingTimeInterval(backoff[attempts - 1])
@@ -2101,6 +2180,34 @@ final class DownloadEngine: NSObject, ObservableObject {
         runtime.ceiling = 1
         persistSegments(runtime: runtime, fsync: true)
         assignWork(runtime: runtime)
+    }
+
+    /// Storage-lost restart: the part file vanished mid-flight
+    /// (folder deleted externally). Every connection is
+    /// discarded, ranges restart from zero on recreated
+    /// storage, and the card says why instead of sitting at a
+    /// frozen percentage.
+    private func storageLostRestart(runtime: JobRuntime) {
+        log(runtime.jobID, "storage lost: part file missing with \(runtime.writtenTotal) bytes written, discarding connections and restarting ranges")
+        for worker in runtime.workers.values {
+            worker.selfCancelled = true
+            releaseWorker(runtime: runtime, worker: worker, discardConnection: true)
+        }
+        runtime.workers = [:]
+        for index in runtime.segments.indices { runtime.segments[index].written = 0 }
+        runtime.segmentAttempts = [:]
+        runtime.segmentRequeues = [:]
+        runtime.retryReadyAt = [:]
+        runtime.zeroByteStreak = 0
+        try? runtime.fileHandle?.close()
+        runtime.fileHandle = nil
+        let total = jobs.first(where: { $0.id == runtime.jobID })?.totalBytes ?? 0
+        preparePartFile(runtime: runtime, total: total)
+        openPartFile(runtime: runtime)
+        persistSegments(runtime: runtime, fsync: true)
+        statusNotes[runtime.jobID] = "缓存被清理，正在重新下载"
+        assignWork(runtime: runtime)
+        updateProgress(runtime: runtime)
     }
 
     /// Zero-byte watchdog fallback: abandon the segmented plan
@@ -2235,6 +2342,7 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     private func persistSegments(runtime: JobRuntime, fsync: Bool) {
+        ensureJobStorage(runtime.jobID)
         if fsync { try? runtime.fileHandle?.synchronize() }
         guard let data = try? JSONEncoder().encode(runtime.segments) else { return }
         try? data.write(to: segmentsFile(runtime.jobID), options: [.atomic])

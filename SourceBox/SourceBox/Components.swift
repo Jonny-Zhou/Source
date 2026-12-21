@@ -580,22 +580,65 @@ struct SourceIconView: View {
     }
 }
 
+// MARK: - Capsule metrics (1.0.69)
+
+/// Unified capsule sizes across 软件源 / 软件 / 更新 / 下载
+/// (Jonny 20:35 CST: same size everywhere unless a surface is
+/// a special display). Measured before unifying: the dominant
+/// action capsule was 14pt semibold with 14/6 padding (≈30pt
+/// tall, 11 of 37 capsules), the header actions ran 15pt with
+/// 16–18/9–10 (≈38pt), and the state capsules already fixed
+/// 30×104 in 1.0.50 — so the standard is the dominant one:
+/// height 30, horizontal padding 14, 14pt semibold. Special
+/// displays keep their own size: toolbar glass pills pair
+/// with the 42pt circular header buttons (toolbarHeight),
+/// progress capsules share one 24pt height, and badges
+/// （源标签 / 已安装 / GitHub / Token) stay small.
+enum CapsuleMetrics {
+    static let actionHeight: CGFloat = 30
+    static let actionHorizontalPadding: CGFloat = 14
+    static let actionFontSize: CGFloat = 14
+    /// Fixed width for state capsules whose label changes with
+    /// progress (fits "100% · 54.0M/s" / "安装中… 1m05s").
+    static let actionWidth: CGFloat = 104
+    static let toolbarHeight: CGFloat = 42
+    static let progressHeight: CGFloat = 24
+}
+
+extension View {
+    /// The one action-capsule treatment: unified font, padding
+    /// and height; only the colors differ per action.
+    /// `flexible` stretches the capsule to its container (the
+    /// download cards' 暂停/取消/分享 rows).
+    func actionCapsule(foreground: Color, background: Color, flexible: Bool = false) -> some View {
+        font(.system(size: CapsuleMetrics.actionFontSize, weight: .semibold))
+            .foregroundStyle(foreground)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .padding(.horizontal, CapsuleMetrics.actionHorizontalPadding)
+            .frame(maxWidth: flexible ? .infinity : nil,
+                   minHeight: CapsuleMetrics.actionHeight,
+                   maxHeight: CapsuleMetrics.actionHeight)
+            .background(background, in: Capsule())
+    }
+}
+
 // MARK: - Buttons
 
 struct StatePillButton: View {
     @Environment(\.wallpaperActive) private var wallpaperActive
     var state: AppInstallState
     var speed: Double = 0
-    /// Compact sizing for the two-column grid cards, whose right
-    /// column is ~110pt wide: smaller type and narrower progress
-    /// capsules so nothing overflows the card edge.
+    /// Kept for call-site compatibility; since 1.0.69 the
+    /// grid and banner capsules share one size (the grid's
+    /// ~108pt right column fits the unified 104pt width).
     var compact: Bool = false
     var action: () -> Void
     /// Long-press on a download capsule cancels (tap toggles
     /// pause/resume via `action`).
     var cancelAction: (() -> Void)? = nil
 
-    private var capsuleHeight: CGFloat { compact ? 26 : 30 }
+    private var capsuleHeight: CGFloat { CapsuleMetrics.actionHeight }
 
     /// One fixed capsule size for every state (1.0.50): idle
     /// titles used to size to their text while progress
@@ -605,8 +648,8 @@ struct StatePillButton: View {
     /// progress fills inside it and the capsule never changes
     /// size. Width fits the longest label ("100% · 54.0M/s",
     /// "安装中… 1m05s", "失败 · 重试") at the progress font.
-    private var capsuleWidth: CGFloat { compact ? 92 : 104 }
-    private var progressFontSize: CGFloat { compact ? 10.5 : 11 }
+    private var capsuleWidth: CGFloat { CapsuleMetrics.actionWidth }
+    private var progressFontSize: CGFloat { 11 }
 
     private var isTransfer: Bool {
         switch state {
@@ -638,13 +681,13 @@ struct StatePillButton: View {
                             .font(.system(size: 11, weight: .semibold))
                         Text(state.buttonTitle)
                     }
-                    .font(.system(size: compact ? 13 : 15, weight: .semibold))
+                    .font(.system(size: CapsuleMetrics.actionFontSize, weight: .semibold))
                     .foregroundStyle(Color.orange)
                     .frame(width: capsuleWidth, height: capsuleHeight)
                     .background(Color.orange.opacity(0.14), in: Capsule())
                 } else {
                     Text(state.buttonTitle)
-                        .font(.system(size: compact ? 13 : 15, weight: .semibold))
+                        .font(.system(size: CapsuleMetrics.actionFontSize, weight: .semibold))
                         .foregroundStyle(foreground)
                         .frame(width: capsuleWidth, height: capsuleHeight)
                         .background(background, in: Capsule())
@@ -672,7 +715,7 @@ struct StatePillButton: View {
                 .font(.system(size: 11, weight: .semibold))
             Text(state.buttonTitle)
         }
-        .font(.system(size: compact ? 13 : 15, weight: .semibold))
+        .font(.system(size: CapsuleMetrics.actionFontSize, weight: .semibold))
         .foregroundStyle(Color.red)
         .frame(width: capsuleWidth, height: capsuleHeight)
         .background(Color.red.opacity(0.14), in: Capsule())
@@ -925,7 +968,7 @@ struct SortToggleButton: View {
                     .font(.system(size: 14, weight: .medium))
             }
             .padding(.horizontal, 12)
-            .frame(height: 42)
+            .frame(height: CapsuleMetrics.toolbarHeight)
             .wallpaperSurface(Capsule())
         }
         .buttonStyle(.plain)
