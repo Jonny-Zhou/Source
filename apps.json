@@ -1296,10 +1296,25 @@
     {
       "bundleIdentifier": "com.jonny.mimicstore",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：0.3.44\n更新时间：2026-12-21 22:03\n文件大小：2.1 MB（较上版 +0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+      "localizedDescription": "更新版本：0.3.46\n更新时间：2026-12-22 01:26\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：九档与 Dock 玻璃全换径向弯曲；径向模式下深度滑杆与透度三档照常生效（双路磨砂+染色罩与边缘模式同口径）",
       "tintColor": "#5AC8FA",
       "category": "utilities",
       "versions": [
+        {
+          "version": "0.3.46",
+          "date": "2026-12-21T17:39:29Z",
+          "localizedDescription": "更新版本：0.3.46\n更新时间：2026-12-22 01:26\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：九档与 Dock 玻璃全换径向弯曲；径向模式下深度滑杆与透度三档照常生效（双路磨砂+染色罩与边缘模式同口径）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
+          "size": 2110464,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups",
+              "keychain-access-groups"
+            ],
+            "privacy": {}
+          }
+        },
         {
           "version": "0.3.44",
           "date": "2026-12-21T14:12:20Z",
@@ -1858,11 +1873,11 @@
       ],
       "name": "MimicStore",
       "subtitle": "拟态商店 · 桌面骨架",
-      "version": "0.3.44",
-      "versionDate": "2026-12-21T14:12:20Z",
-      "versionDescription": "更新版本：0.3.44\n更新时间：2026-12-21 22:03\n文件大小：2.1 MB（较上版 +0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+      "version": "0.3.46",
+      "versionDate": "2026-12-21T17:39:29Z",
+      "versionDescription": "更新版本：0.3.46\n更新时间：2026-12-22 01:26\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：九档与 Dock 玻璃全换径向弯曲；径向模式下深度滑杆与透度三档照常生效（双路磨砂+染色罩与边缘模式同口径）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
-      "size": 2105182,
+      "size": 2110464,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
       "appPermissions": {
         "entitlements": [
