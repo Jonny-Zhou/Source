@@ -1,10 +1,10 @@
 {
-  "latest": "1.0.43",
-  "build": 44,
+  "latest": "1.0.44",
+  "build": 45,
   "contractVersion": 1,
   "minHostVersion": "2.0.0.25",
-  "recommendedHostVersion": "2.0.0.67",
-  "ipa": "ZCDroid-1.0.43.ipa",
-  "size": 55738160,
-  "sha256": "2148526bbb95f196e721500bbc5ecde4c9e94be978437b9ea82b1163d28f7ebc"
+  "recommendedHostVersion": "2.0.0.68",
+  "ipa": "ZCDroid-1.0.44.ipa",
+  "size": 55740965,
+  "sha256": "f889203b820868931a7bda3a841ec1859ec16cd770840c6305157bf32b770f28"
 }
