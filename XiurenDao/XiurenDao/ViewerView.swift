@@ -1,6 +1,7 @@
 // 秀人岛 — 全屏查看器（翻页 / 缩放平移 / 下滑关闭 / 幻灯片 / matchedGeometry 放大）
 import SwiftUI
 import UIKit
+import Photos
 
 struct ViewerView: View {
     let item: GalleryItem
@@ -410,11 +411,14 @@ struct ViewerView: View {
         saving = true
         defer { saving = false }
         do {
-            // 隐私：只存 app 沙盒（已下载文件夹），不进系统相册
-            _ = try await currentFileURL()
-            showToast("已保存到已下载")
+            // 单张保存进系统相册「秀人岛」相簿（整套下载仍只存沙盒）
+            let url = try await currentFileURL()
+            try await PhotoAlbumSaver.saveToXiurenAlbum(fileURL: url)
+            showToast("已保存到相册「秀人岛」")
+        } catch PhotoAlbumSaver.SaveError.permissionDenied {
+            showToast("相册权限未开启，请在设置中允许访问照片")
         } catch {
-            showToast("下载失败，请重试")
+            showToast("保存失败，请重试")
         }
     }
 
@@ -433,6 +437,95 @@ struct ViewerView: View {
         Task {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             withAnimation { toast = nil }
+        }
+    }
+}
+
+/// 单张保存：Photos 框架写入系统相册「秀人岛」相簿（无则新建）
+enum PhotoAlbumSaver {
+    enum SaveError: Error {
+        case permissionDenied
+        case albumUnavailable
+        case assetCreationFailed
+    }
+
+    static func saveToXiurenAlbum(fileURL: URL) async throws {
+        let status = await requestReadWriteAuthorization()
+        guard status == .authorized || status == .limited else {
+            throw SaveError.permissionDenied
+        }
+        let album = try await fetchOrCreateAlbum(named: "秀人岛")
+        try await addAsset(fileURL: fileURL, to: album)
+    }
+
+    private static func requestReadWriteAuthorization() async -> PHAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+                continuation.resume(returning: status)
+            }
+        }
+    }
+
+    private static func fetchOrCreateAlbum(named title: String) async throws -> PHAssetCollection {
+        if let existing = fetchAlbum(named: title) { return existing }
+        var placeholder: PHObjectPlaceholder?
+        try await performChanges {
+            placeholder = PHAssetCollectionChangeRequest
+                .creationRequestForAssetCollection(withTitle: title)
+                .placeholderForCreatedAssetCollection
+        }
+        if let identifier = placeholder?.localIdentifier,
+           let created = PHAssetCollection.fetchAssetCollections(
+               withLocalIdentifiers: [identifier], options: nil).firstObject {
+            return created
+        }
+        if let existing = fetchAlbum(named: title) { return existing }
+        throw SaveError.albumUnavailable
+    }
+
+    private static func fetchAlbum(named title: String) -> PHAssetCollection? {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "title == %@", title)
+        return PHAssetCollection.fetchAssetCollections(
+            with: .album, subtype: .albumRegular, options: options).firstObject
+    }
+
+    private static func addAsset(fileURL: URL, to album: PHAssetCollection) async throws {
+        // 优先原文件写入（保留 WebP 原图）；Photos 不接受时回退 JPEG 数据
+        do {
+            try await performChanges {
+                let creation = PHAssetCreationRequest.forAsset()
+                creation.addResource(with: .photo, fileURL: fileURL, options: nil)
+                guard let placeholder = creation.placeholderForCreatedAsset,
+                      let albumRequest = PHAssetCollectionChangeRequest(for: album) else { return }
+                albumRequest.addAssets([placeholder] as NSArray)
+            }
+            return
+        } catch {
+            // 落到 JPEG 回退
+        }
+        guard let image = UIImage(contentsOfFile: fileURL.path),
+              let data = image.jpegData(compressionQuality: 0.95) else {
+            throw SaveError.assetCreationFailed
+        }
+        try await performChanges {
+            let creation = PHAssetCreationRequest.forAsset()
+            creation.addResource(with: .photo, data: data, options: nil)
+            guard let placeholder = creation.placeholderForCreatedAsset,
+                  let albumRequest = PHAssetCollectionChangeRequest(for: album) else { return }
+            albumRequest.addAssets([placeholder] as NSArray)
+        }
+    }
+
+    private static func performChanges(_ changeBlock: @escaping () -> Void) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            PHPhotoLibrary.shared().performChanges(changeBlock) { success, error in
+                if success {
+                    continuation.resume()
+                } else {
+                    continuation.resume(throwing: error ?? SaveError.assetCreationFailed)
+                }
+            }
         }
     }
 }

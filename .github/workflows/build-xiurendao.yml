@@ -221,7 +221,7 @@ jobs:
 
           permissions = {
               "entitlements": [],
-              "privacy": {"FaceID": "应用锁解锁"},
+              "privacy": {"FaceID": "应用锁解锁", "PhotoLibrary": "保存图片到「秀人岛」相簿"},
           }
 
           lines = desc.split("\n")
