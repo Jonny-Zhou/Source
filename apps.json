@@ -142,10 +142,10 @@
         {
           "version": "1.0.68",
           "buildVersion": "74",
-          "date": "2026-12-21T02:24:20Z",
-          "localizedDescription": "更新版本：1.0.68\n更新时间：2026-12-21 10:22\n文件大小：2.0 MB（较上版 +2.0 KB）\n\n修复\n- 视频壁纸选完不播放：播放就绪判断改看播放层首帧，选完即循环播放\n- 换一个视频壁纸时旧视频不再残留播放\n- 容器窗口回到前台时视频壁纸可靠续播",
+          "date": "2026-12-21T10:32:18Z",
+          "localizedDescription": "更新版本：1.0.68\n更新时间：2026-12-21 18:25\n文件大小：2.0 MB（较上版 +2.0 KB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-          "size": 1995734,
+          "size": 1995732,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -1367,10 +1367,10 @@
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
       "version": "1.0.68",
-      "versionDate": "2026-12-21T02:24:20Z",
-      "versionDescription": "更新版本：1.0.68\n更新时间：2026-12-21 10:22\n文件大小：2.0 MB（较上版 +2.0 KB）\n\n修复\n- 视频壁纸选完不播放：播放就绪判断改看播放层首帧，选完即循环播放\n- 换一个视频壁纸时旧视频不再残留播放\n- 容器窗口回到前台时视频壁纸可靠续播",
+      "versionDate": "2026-12-21T10:32:18Z",
+      "versionDescription": "更新版本：1.0.68\n更新时间：2026-12-21 18:25\n文件大小：2.0 MB（较上版 +2.0 KB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
-      "size": 1995734,
+      "size": 1995732,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
