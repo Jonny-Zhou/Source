@@ -79,8 +79,10 @@ struct WidgetModuleOverlay: View {
             }
         }
         .frame(width: r.width, height: r.height, alignment: .topLeading)
-        // 位置走 offset 变换（不触发布局重算），与玻璃着色器矩形同帧对齐
-        .offset(x: r.minX, y: r.minY)
+        // 位置走 position 定位（父层是居中 ZStack，offset 会叠加
+        // 居中偏移使内容框与玻璃矩形错位，0.3.44 修）：框中心
+        // 直接对齐玻璃矩形中心，框与玻璃严格重合。
+        .position(x: r.midX, y: r.midY)
         .allowsHitTesting(editing)
     }
 
@@ -135,6 +137,10 @@ struct WidgetModuleOverlay: View {
                     .position(freeCenter(of: item))
             }
         }
+        // 模块内坐标系：条目实测中心在此系内取，与自由摆放的
+        // position 同系（旧版用 .global 帧减页面矩形原点，
+        // 分页偏移/居中偏移下中心算错，长按转自由会跳变）
+        .coordinateSpace(name: "WidgetModuleContent")
     }
 
     /// 条目视图（图标/文字），编辑模式长按进入自由拖动
@@ -163,11 +169,11 @@ struct WidgetModuleOverlay: View {
             GeometryReader { g in
                 Color.clear
                     .onAppear {
-                        let f = g.frame(in: .global)
-                        flowCenters[item.id] = CGPoint(x: f.midX - rect.minX, y: f.midY - rect.minY)
+                        let f = g.frame(in: .named("WidgetModuleContent"))
+                        flowCenters[item.id] = CGPoint(x: f.midX, y: f.midY)
                     }
-                    .onChange(of: g.frame(in: .global)) { f in
-                        flowCenters[item.id] = CGPoint(x: f.midX - rect.minX, y: f.midY - rect.minY)
+                    .onChange(of: g.frame(in: .named("WidgetModuleContent"))) { f in
+                        flowCenters[item.id] = CGPoint(x: f.midX, y: f.midY)
                     }
             }
         )

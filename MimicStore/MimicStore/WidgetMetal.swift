@@ -246,16 +246,11 @@ final class WidgetGlassEngine {
         }
         // 按模块裁剪逐个绘制（scissor = 模块矩形 + 投影边距）：
         // 成本随玻璃面积走，不随模块数 × 全屏走（深研 §9.4）。
+        // 无模块时不绘制：drawable 以透明清屏呈现，壁纸层
+        // 直接透出（旧版整屏画壁纸采样，与壁纸层重复）。
         let pixelScale = view.contentScaleFactor
         let drawableSize = view.drawableSize
-        if capped.isEmpty {
-            u.moduleCount = 0
-            var empty = [WidgetModuleUniform()]
-            enc.setVertexBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
-            enc.setFragmentBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
-            enc.setFragmentBytes(&empty, length: MemoryLayout<WidgetModuleUniform>.stride, index: 1)
-            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        } else {
+        if !capped.isEmpty {
             for module in capped {
                 u.moduleCount = 1
                 var mods = [WidgetModuleUniform(params: module.params, rect: module.rect, radius: module.radius)]
@@ -380,6 +375,9 @@ struct WidgetPageMetalView: UIViewRepresentable {
         view.colorPixelFormat = .bgra8Unorm
         view.contentScaleFactor = UIScreen.main.scale
         view.backgroundColor = .clear
+        // 透明清屏：scissor 外区域必须透明透出壁纸，默认不透明
+        // 黑清屏会把整页壁纸盖成黑底（0.3.44 修）
+        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         view.isOpaque = false
         view.isUserInteractionEnabled = false
         context.coordinator.view = view
@@ -538,6 +536,7 @@ struct DockLiveMetalView: UIViewRepresentable {
         view.colorPixelFormat = .bgra8Unorm
         view.contentScaleFactor = UIScreen.main.scale
         view.backgroundColor = .clear
+        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         view.isOpaque = false
         view.isUserInteractionEnabled = false
         WidgetGlassEngine.shared.register(view)

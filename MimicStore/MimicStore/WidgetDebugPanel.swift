@@ -245,18 +245,32 @@ struct WidgetDebugPanel: View {
         .buttonStyle(.plain)
     }
 
-    /// 面板背景：自研编辑面板玻璃（按面板在桌面中的帧裁切采样）
+    /// 面板背景可读参数：编辑面板参数打底，磨砂与染色抬到
+    /// 可读档位（磨砂 3.0 / 染色 0.42，约系统 regularMaterial
+    /// 强度），壁纸细节糊掉、文字压得住。只影响调试面板
+    /// 背景渲染，编辑胶囊等其它编辑面板表面仍走原参数，
+    /// 调参预览在胶囊上看。
+    private var readablePanelParams: WidgetGlassParams {
+        var p = store.params(for: .editPanel)
+        p.frost = max(p.frost, 3.0)
+        p.tint = max(p.tint, 0.42)
+        p.saturation = min(p.saturation, 1.08)
+        return p
+    }
+
+    /// 面板背景：自研编辑面板玻璃（按面板在桌面中的帧裁切采样），
+    /// 垫 regularMaterial 兜底（Metal 不可用时文字仍可读）
     @ViewBuilder
     private var panelGlassBackground: some View {
         if viewSize != .zero {
             GeometryReader { geo in
                 let rect = geo.frame(in: .named(DesktopView.rootSpace))
                 ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
+                    Rectangle().fill(.regularMaterial)
                     SurfaceGlassCropView(
                         rect: rect,
                         cornerRadius: 22,
-                        params: store.params(for: .editPanel),
+                        params: readablePanelParams,
                         wallpaperImage: wallpaperImage,
                         dark: dark,
                         viewSize: viewSize,
@@ -265,7 +279,7 @@ struct WidgetDebugPanel: View {
                 }
             }
         } else {
-            Rectangle().fill(.ultraThinMaterial)
+            Rectangle().fill(.regularMaterial)
         }
     }
 
