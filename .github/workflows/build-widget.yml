@@ -30,6 +30,9 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
+      - name: Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain || true
+
       - name: Archive (unsigned)
         run: |
           set -o pipefail
@@ -109,6 +112,7 @@ jobs:
           DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
           [ "$DISPLAY_NAME" = "Widget" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }
+          [ -f "$APP/default.metallib" ] || { echo "::error::Missing default.metallib (Metal shader not compiled)"; exit 1; }
           xcrun assetutil --info "$APP/Assets.car" > /tmp/assets-info.txt
           grep -qi "AppIcon" /tmp/assets-info.txt || { echo "::error::Assets.car has no AppIcon"; exit 1; }
           [ -f "$APP/AppIcon60x60@3x.png" ] || { echo "::error::Missing loose AppIcon60x60@3x.png"; exit 1; }
