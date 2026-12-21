@@ -2728,25 +2728,25 @@
       "bundleIdentifier": "app.reiko.zcontainer",
       "developerName": "Jonny",
       "subtitle": "桌面式容器应用",
-      "version": "2.0.0.59",
-      "versionDate": "2026-12-21T01:33:03Z",
+      "version": "2.0.0.60",
+      "versionDate": "2026-12-21T02:03:38Z",
       "versionDescription": "更新版本：2.0.0.59\n更新时间：2026-12-21 09:33\n文件大小：11.6 MB（较上版 +0.0 MB）\n\n修复：\n- 安卓应用数据落点：数据正式安家在根目录 Android/data（按包名分文件夹），不再长期留在核心容器 ZCModules/ZCDroid/Apps。打开应用时先把旧位置的数据校验复制到 Android/data（文件数与大小对齐才算迁移成功，失败自动回退旧路径打开，数据不丢）；运行期间核心容器里只保留一份工作副本，应用关闭、切换或 zContainer 切后台时自动校验回写 Android/data 并清除工作副本，静置时安卓数据只在 Android/data。新装的安卓应用同样走这条路\n- 界面字体应用后不生效：字体崩溃保护把应用后的主动重启误判为崩溃、且禁用后永不恢复，选文楷重启也不生效。保护改为失败计数加重试（真崩溃才禁用、连崩两次才停用），应用字体与恢复默认时清除保护标记，重启后字体正常生效\n\n说明：本版未经真机测试（本地构建与检查通过）。安卓新布局请配合核心 1.0.40 使用。",
       "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
       "localizedDescription": "更新版本：2.0.0.58\n更新时间：2026-12-21 08:47\n文件大小：11.5 MB（较上版 +0.0 MB）\n\n更新：\n- 客体打开/关闭动画全部移除：应用直接打开、窗口打开/最小化/关闭直来直去，不再有放大动画与启动盖；SideStore 启动与 zContainer 原生启动保留\n- 屏幕常亮：通用总开关 + 应用列表独立开关，宿主按前台应用生效、桌面默认关\n- 存储管理：已安装列表中安卓应用名称后加 Android 小徽标，与同名 iOS 应用区分\n\n修复：\n- 分享到容器内应用不识别：客体 URL scheme 路由补齐，宿主为每个客体 scheme 写路由记录，客体 scheme 链接直达对应客体；分享的纯文本带链接也能提取链接打开\n- 左滑返回真修复：设置与 SideStore 原生左滑逐级返回、最后一下回桌面\n- 安卓设置打不开：先关设置页再开核心客体，并等核心客体完全停稳再启动，设置页可直开\n- 字体崩溃修复：字体工厂真字体与字号验证、异常回退系统字体；字体应用后重启可正常拉起\n- zContainer 本体更新并入四样共享通知：词表、JIT 载荷、安卓核心与本体更新一条通知呈现\n\n说明：本版未经真机测试（本地构建与检查通过）。安卓新布局请配合核心 1.0.40 使用；核心未到 1.0.40 时安卓应用仍按旧路径打开。",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
       "category": "utilities",
-      "size": 12111861,
+      "size": 12114072,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/main/screenshots/1.png"
       ],
       "versions": [
         {
-          "version": "2.0.0.59",
-          "date": "2026-12-21T01:33:03Z",
-          "localizedDescription": "更新版本：2.0.0.59\n更新时间：2026-12-21 09:33\n文件大小：11.6 MB（较上版 +0.0 MB）\n\n修复：\n- 安卓应用数据落点：数据正式安家在根目录 Android/data（按包名分文件夹），不再长期留在核心容器 ZCModules/ZCDroid/Apps。打开应用时先把旧位置的数据校验复制到 Android/data（文件数与大小对齐才算迁移成功，失败自动回退旧路径打开，数据不丢）；运行期间核心容器里只保留一份工作副本，应用关闭、切换或 zContainer 切后台时自动校验回写 Android/data 并清除工作副本，静置时安卓数据只在 Android/data。新装的安卓应用同样走这条路\n- 界面字体应用后不生效：字体崩溃保护把应用后的主动重启误判为崩溃、且禁用后永不恢复，选文楷重启也不生效。保护改为失败计数加重试（真崩溃才禁用、连崩两次才停用），应用字体与恢复默认时清除保护标记，重启后字体正常生效\n\n说明：本版未经真机测试（本地构建与检查通过）。安卓新布局请配合核心 1.0.40 使用。",
+          "version": "2.0.0.60",
+          "date": "2026-12-21T02:03:38Z",
+          "localizedDescription": "更新版本：2.0.0.60\n更新时间：2026-12-21 10:03\n文件大小：11.6 MB（较上版 +0.0 MB）\n\n修复：\n- 界面字体应用后闪退：字体替换有一条路径返回了系统不认的字体对象，界面排版时直接崩溃。全面审计所有字体替换入口，统一改为系统字体工厂生成并逐个验证（类型、字号、家族），验证不过自动回退系统字体，坏字体不再让 zContainer 闪退\n- 安卓数据自动全量迁移：zContainer 启动时一次性把所有安卓应用数据批量迁移到根目录 Android/data（校验复制后清除核心容器里的旧副本，失败保留旧位置、下次启动重试），不用再逐个打开应用触发迁移\n\n说明：本版未经真机测试（本地构建与检查通过）。安卓新布局请配合核心 1.0.40 使用。",
           "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
-          "size": 12111861
+          "size": 12114072
         },
         {
           "version": "2.0.0.58",
@@ -2823,7 +2823,7 @@
               "minOSVersion": "17.0"
             }
           ],
-          "size": 12104570
+          "size": 12114072
         }
       ],
       "appPermissions": {
