@@ -13,6 +13,7 @@ struct DetailView: View {
     @State private var detailItem: GalleryItem
     @State private var headerIndex = 0
     @State private var loadingDetail = false
+    @State private var detailFailed = false
     @State private var sameSeries: [GalleryItem] = []
     @State private var sameModel: [GalleryItem] = []
     @State private var showViewer = false
@@ -114,6 +115,7 @@ struct DetailView: View {
             if !showViewer { bottomBar }
         }
         .task { await loadDetail() }
+        .refreshable { await loadDetail() }
         .sheet(isPresented: $showShare) {
             if let shareItems { ShareSheet(items: shareItems) }
         }
@@ -318,14 +320,41 @@ struct DetailView: View {
                 LocalImageView(url: urls[index])
             }
         } else if imagePaths.isEmpty {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
-                ForEach(0..<(detailItem.imageCount ?? 12), id: \.self) { _ in
-                    Rectangle().fill(XTheme.card).aspectRatio(1, contentMode: .fit)
+            if detailFailed && !loadingDetail {
+                VStack(spacing: 12) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .font(.system(size: 34, weight: .light))
+                        .foregroundColor(XTheme.secondary)
+                    Text("详情加载失败")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(XTheme.text)
+                    Text("网络或线路不稳定，已自动重试多次")
+                        .font(.system(size: 12))
+                        .foregroundColor(XTheme.secondary)
+                    Button {
+                        Task { await loadDetail() }
+                    } label: {
+                        Text("重新加载")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 10)
+                            .background(XTheme.accent)
+                            .clipShape(Capsule())
+                    }
                 }
-            }
-            if loadingDetail {
-                HStack { Spacer(); ProgressView().tint(XTheme.secondary); Spacer() }
-                    .padding(.top, 10)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 36)
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
+                    ForEach(0..<(detailItem.imageCount ?? 12), id: \.self) { _ in
+                        Rectangle().fill(XTheme.card).aspectRatio(1, contentMode: .fit)
+                    }
+                }
+                if loadingDetail {
+                    HStack { Spacer(); ProgressView().tint(XTheme.secondary); Spacer() }
+                        .padding(.top, 10)
+                }
             }
         } else {
             grid(count: imagePaths.count) { index in
@@ -470,18 +499,32 @@ struct DetailView: View {
         }
     }
 
+    /// 详情加载：自动重试 3 次（每次间隔递增，网络层已含切线重试）；全失败给失败态可手动重试
     private func loadDetail() async {
         sameModel = computeSameModel()
         if !isLocal {
             loadingDetail = true
-            if let fetched = try? await site.fetchDetail(item: item) {
-                detailItem = fetched
-                if let paths = fetched.imagePaths, !paths.isEmpty {
-                    ImagePipeline.shared.prefetch(
-                        paths: Array(paths.prefix(6)),
-                        targetSize: CGSize(width: gridCell * 2, height: gridCell * 2))
+            detailFailed = false
+            var loaded = false
+            for attempt in 0..<3 {
+                do {
+                    let fetched = try await site.fetchDetail(item: item)
+                    detailItem = fetched
+                    loaded = !(fetched.imagePaths ?? []).isEmpty
+                    if let paths = fetched.imagePaths, !paths.isEmpty {
+                        ImagePipeline.shared.prefetch(
+                            paths: Array(paths.prefix(12)),
+                            targetSize: CGSize(width: gridCell * 2, height: gridCell * 2))
+                    }
+                    if loaded { break }
+                } catch {
+                    XRDLog.write("详情加载失败 attempt=\(attempt) \(item.detailPath): \(error.localizedDescription)")
+                }
+                if attempt < 2 {
+                    try? await Task.sleep(nanoseconds: UInt64(800_000_000 * (attempt + 1)))
                 }
             }
+            detailFailed = !loaded
             loadingDetail = false
         }
         await loadSameSeries()

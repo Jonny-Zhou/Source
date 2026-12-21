@@ -22,7 +22,8 @@ struct ViewerView: View {
         SlideshowStyle(rawValue: slideshowStyleRaw) ?? .fade
     }
     private var effectiveInterval: Int { min(max(slideshowInterval, 1), 5) }
-    private var stageMode: Bool { isSlideshow && slideshowStyle != .slide }
+    /// 舞台渲染：手动翻页恒走淡入淡出；幻灯片除「左右滑动」外走风格转场
+    private var stageMode: Bool { !isSlideshow || slideshowStyle != .slide }
 
     @State private var showChrome = true
     @State private var isSlideshow = false
@@ -98,6 +99,8 @@ struct ViewerView: View {
     // MARK: - 内容
 
     private var advanceAnimation: Animation {
+        // 手动翻页只用淡入淡出，不加其他动画
+        guard isSlideshow else { return .easeInOut(duration: 0.35) }
         switch slideshowStyle {
         case .fade, .kenBurns: return .easeInOut(duration: 0.8)
         case .slide: return .easeInOut(duration: 0.45)
@@ -142,7 +145,7 @@ struct ViewerView: View {
         ZStack {
             pageView(index: selectedIndex)
                 .frame(width: width, height: height)
-                .modifier(KenBurnsModifier(active: slideshowStyle == .kenBurns,
+                .modifier(KenBurnsModifier(active: isSlideshow && slideshowStyle == .kenBurns,
                                            phaseIn: kenBurnsIn,
                                            index: selectedIndex))
                 .id(selectedIndex)
@@ -152,6 +155,8 @@ struct ViewerView: View {
     }
 
     private var stageTransition: AnyTransition {
+        // 手动翻页恒淡入淡出；四种风格只用于幻灯片自动播放
+        guard isSlideshow else { return .opacity }
         switch slideshowStyle {
         case .fade, .kenBurns:
             return .opacity
@@ -184,6 +189,7 @@ struct ViewerView: View {
                 }
                 switch dragAxis {
                 case .horizontal:
+                    // 舞台模式（含手动翻页）拖动不跟随，松手淡入淡出切页
                     if stageMode { break }
                     var offset = value.translation.width
                     // 首尾页橡皮筋

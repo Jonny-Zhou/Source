@@ -1,9 +1,23 @@
 // 秀人岛 — 应用入口（隐私遮罩 + 应用锁 + 线路引导）
 import SwiftUI
+import UIKit
 import LocalAuthentication
+
+/// DownCore 后台会话唤醒转发（后台下载交接完成时系统回调）
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        if !DownloadEngine.shared.handleBackgroundEvents(
+            identifier: identifier, completionHandler: completionHandler) {
+            completionHandler()
+        }
+    }
+}
 
 @main
 struct XiurenDaoApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var site = SiteClient()
     @StateObject private var store = Store()
     @StateObject private var downloads = DownloadManager()
@@ -30,6 +44,11 @@ struct XiurenDaoApp: App {
                 }
             }
             .task {
+                // DownCore 接入：日志进宿主日志；图片网络失败自动测速切线
+                DownloadEngine.logger = { XRDLog.write($0) }
+                ImagePipeline.shared.onNetworkFailure = { [weak site] in
+                    await site?.retestMirrors()
+                }
                 if appLockEnabled { isLocked = true }
                 await site.bootstrap(store: store)
                 if appLockEnabled && isLocked { await unlock() }

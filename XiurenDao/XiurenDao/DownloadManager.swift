@@ -1,4 +1,4 @@
-// 秀人岛 — 整套下载：详情补全 → 建文件夹 → 并发 5 逐图下载（续下/重试）→ 进度与索引回填
+// 秀人岛 — 整套下载：详情补全 → 建文件夹 → DownCore 多并发队列（立即开始/连接爬坡/续传/停滞重试）→ 进度与索引回填
 import Foundation
 import Combine
 
@@ -24,7 +24,9 @@ final class DownloadManager: ObservableObject {
     private var tasks: [String: Task<Void, Never>] = [:]
     private var cancelledIDs: Set<String> = []
 
-    private static let maxConcurrent = 5
+    /// DownCore 队列：4 条起步爬坡到 12，快连接抢下一张（work-stealing）
+    private static let initialWorkers = 4
+    private static let maxWorkers = 12
     private static let maxRetries = 2
 
     // MARK: 对外接口
@@ -147,24 +149,18 @@ final class DownloadManager: ObservableObject {
         setProgress(Double(scan.count) / Double(paths.count), for: itemID)
         XRDLog.write("下载开始 \(itemID) 已有 \(scan.count)/\(paths.count)")
 
-        for chunk in paths.xrdChunked(into: DownloadManager.maxConcurrent) {
-            if isCancelled(itemID) {
-                XRDLog.write("下载 \(itemID) 已取消，保留进度 \(scan.count)/\(paths.count)")
-                break
+        // DownCore 多并发队列：立即开始，worker 从 4 爬坡到 12，空闲 worker 抢下一张
+        let pending = paths.filter { fileSize(at: folder.appendingPathComponent(($0 as NSString).lastPathComponent)) <= 0 }
+        if !pending.isEmpty && !isCancelled(itemID) {
+            await runDownloadQueue(pending: pending, folder: folder, itemID: itemID, site: site) { [weak self] in
+                guard let self = self else { return }
+                scan = self.scanFolder(folder: folder, paths: paths)
+                self.upsertRecord(store: store, item: fullItem, scan: scan)
+                self.setProgress(Double(scan.count) / Double(paths.count), for: itemID)
             }
-            await withTaskGroup(of: Void.self) { group in
-                for path in chunk {
-                    group.addTask { [weak self] in
-                        guard let self = self else { return }
-                        _ = await self.downloadOne(path: path, folder: folder, itemID: itemID)
-                    }
-                }
-                for await _ in group {
-                    scan = scanFolder(folder: folder, paths: paths)
-                    upsertRecord(store: store, item: fullItem, scan: scan)
-                    setProgress(Double(scan.count) / Double(paths.count), for: itemID)
-                }
-            }
+        }
+        if isCancelled(itemID) {
+            XRDLog.write("下载 \(itemID) 已取消，保留进度 \(scan.count)/\(paths.count)")
         }
 
         scan = scanFolder(folder: folder, paths: paths)
@@ -177,23 +173,78 @@ final class DownloadManager: ObservableObject {
         XRDLog.write("下载结束 \(itemID) \(scan.count)/\(paths.count) bytes=\(scan.bytes)")
     }
 
-    /// 单图下载：已存在且大小>0 跳过（续下）；失败重试 2 次
-    private func downloadOne(path: String, folder: URL, itemID: String) async -> Bool {
+    /// 爬坡队列：4 worker 起步，每完成 6 张加 1 条（上限 12）；失败多时不加
+    private func runDownloadQueue(pending: [String], folder: URL, itemID: String,
+                                  site: SiteClient, onProgress: @escaping () -> Void) async {
+        await withTaskGroup(of: Bool.self) { group in
+            var nextIndex = 0
+            var activeWorkers = 0
+            var completed = 0
+            var failures = 0
+
+            func enqueueNext() {
+                guard nextIndex < pending.count, !isCancelled(itemID) else { return }
+                let path = pending[nextIndex]
+                nextIndex += 1
+                activeWorkers += 1
+                group.addTask { [weak self] in
+                    guard let self = self else { return false }
+                    return await self.downloadOne(path: path, folder: folder, itemID: itemID, site: site)
+                }
+            }
+
+            for _ in 0..<min(DownloadManager.initialWorkers, pending.count) { enqueueNext() }
+            for await success in group {
+                activeWorkers -= 1
+                completed += 1
+                if !success { failures += 1 }
+                onProgress()
+                if isCancelled(itemID) { continue }
+                // 爬坡：吞吐健康时加连接（DownCore 方案：边下边加，失败多则回滚）
+                let targetWorkers = failures * 3 > completed
+                    ? DownloadManager.initialWorkers
+                    : min(DownloadManager.initialWorkers + completed / 6, DownloadManager.maxWorkers)
+                while activeWorkers < targetWorkers && nextIndex < pending.count {
+                    enqueueNext()
+                }
+                if activeWorkers == 0 && nextIndex < pending.count {
+                    enqueueNext()
+                }
+            }
+        }
+    }
+
+    /// 单图下载：DownCore 直达目标文件（引擎内续传/停滞重试）；失败测速切线后重试
+    private func downloadOne(path: String, folder: URL, itemID: String, site: SiteClient) async -> Bool {
         let fileName = (path as NSString).lastPathComponent
         guard !fileName.isEmpty else { return false }
         let destination = folder.appendingPathComponent(fileName)
         if fileSize(at: destination) > 0 {
             return true
         }
+        // 磁盘图片缓存已有原图时直接落盘，不重复走网络
+        if ImagePipeline.shared.hasDiskCache(for: path),
+           let data = try? await ImagePipeline.shared.data(for: path) {
+            try? data.write(to: destination, options: .atomic)
+            if fileSize(at: destination) > 0 { return true }
+        }
         for attempt in 0...DownloadManager.maxRetries {
             if isCancelled(itemID) { return false }
             do {
-                let data = try await ImagePipeline.shared.data(for: path)
-                try data.write(to: destination, options: .atomic)
-                return true
+                let url = site.url(for: path)
+                let host = url.host ?? ""
+                let headers = [
+                    "User-Agent": SiteConstants.userAgent,
+                    "Referer": "https://\(host)/",
+                    "Accept": "image/webp,image/*,*/*;q=0.8",
+                    "Accept-Language": "zh-CN,zh;q=0.9"
+                ]
+                try await DownloadEngine.shared.download(from: url, to: destination, headers: headers)
+                return fileSize(at: destination) > 0
             } catch {
                 XRDLog.write("下载图片失败 \(path) attempt=\(attempt): \(error.localizedDescription)")
                 if attempt < DownloadManager.maxRetries {
+                    await site.retestMirrors()
                     try? await Task.sleep(nanoseconds: UInt64(500_000_000 * (attempt + 1)))
                 }
             }

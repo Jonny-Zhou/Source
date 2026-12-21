@@ -552,26 +552,36 @@ final class SiteClient: ObservableObject {
 
     // MARK: 基础请求
 
+    /// 请求带自动重试：失败先测速切最快镜像再重试（加载中途也能切线）；慢速成功也触发后台重选
     func fetchData(path: String) async throws -> Data {
-        let targetURL = url(for: path)
-        var request = URLRequest(url: targetURL, timeoutInterval: 20)
-        SiteConstants.applyHeaders(to: &request, host: lock.xrdLocked { hostValue })
-        do {
-            let (data, response) = try await session.data(for: request)
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+        var lastError: Error = SiteError.noMirrorAvailable
+        for attempt in 0..<3 {
+            let host = lock.xrdLocked { hostValue }
+            var request = URLRequest(url: url(for: path), timeoutInterval: 20)
+            SiteConstants.applyHeaders(to: &request, host: host)
+            let started = Date()
+            do {
+                let (data, response) = try await session.data(for: request)
+                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    throw SiteError.http(status: http.statusCode)
+                }
+                noteSuccess()
+                if Date().timeIntervalSince(started) > 8 {
+                    XRDLog.write("线路 \(host) 响应慢（>8s），后台重选")
+                    Task { [weak self] in await self?.performRetest() }
+                }
+                return data
+            } catch {
+                lastError = (error as? SiteError) ?? SiteError.network(error)
                 noteFailure()
-                XRDLog.write("请求失败 \(path) HTTP \(http.statusCode)")
-                throw SiteError.http(status: http.statusCode)
+                XRDLog.write("请求失败 \(path) attempt=\(attempt) host=\(host): \(error.localizedDescription)")
+                if attempt < 2 {
+                    await performRetest()
+                    try? await Task.sleep(nanoseconds: UInt64(400_000_000 * (attempt + 1)))
+                }
             }
-            noteSuccess()
-            return data
-        } catch let error as SiteError {
-            throw error
-        } catch {
-            noteFailure()
-            XRDLog.write("请求失败 \(path): \(error.localizedDescription)")
-            throw SiteError.network(error)
         }
+        throw lastError
     }
 
     func fetchHTML(path: String) async throws -> String {
@@ -629,48 +639,70 @@ final class SiteClient: ObservableObject {
         let html = try await fetchHTML(path: item.detailPath)
 
         var count: Int? = nil
-        let countPatterns = ["共计\\s*(\\d+)\\s*P", "共\\s*(\\d+)\\s*P", "共\\s*(\\d+)\\s*张", "(\\d+)\\s*P\\b"]
+        let countPatterns = ["共计\\s*(\\d+)\\s*P", "共\\s*(\\d+)\\s*P", "共\\s*(\\d+)\\s*张",
+                             "共计\\s*(\\d+)", "（\\s*(\\d+)\\s*P\\s*）", "\\[(\\d+)P\\]", "(\\d+)\\s*P\\b", "(\\d+)\\s*张"]
         for pattern in countPatterns {
             if let match = RX.firstMatch(pattern, in: html),
-               let text = RX.group(match, 1, in: html), let value = Int(text), value > 0 {
+               let text = RX.group(match, 1, in: html), let value = Int(text), value > 0, value <= 500 {
                 count = value
                 break
             }
         }
 
+        // 图片直链放宽：任意目录 + webp/jpg/jpeg/png，文件名纯数字序号（各系列图床规律不一）
         var paths: [String] = []
         var seen = Set<String>()
-        for match in RX.matches("(/f01/[^\"'\\s]+?\\.webp)", in: html) {
+        for match in RX.matches("(/[^\"'\\s]+?\\.(?:webp|jpe?g|png))", in: html) {
             guard let raw = RX.group(match, 1, in: html) else { continue }
             let fileName = (raw as NSString).lastPathComponent
-            guard RX.firstMatch("^\\d{4}\\.webp$", in: fileName) != nil else { continue }
+            guard RX.firstMatch("^\\d+\\.(?:webp|jpe?g|png)$", in: fileName) != nil else { continue }
             if seen.insert(raw).inserted {
                 paths.append(raw)
             }
         }
+        // 只保留与本套封面同目录的图片（防混入推荐位其他图集的图）
+        let coverDirectory = (item.coverPath as NSString).deletingLastPathComponent
+        if !coverDirectory.isEmpty {
+            let sameDirectory = paths.filter {
+                ($0 as NSString).deletingLastPathComponent == coverDirectory
+            }
+            if !sameDirectory.isEmpty { paths = sameDirectory }
+        }
         paths.sort { lhs, rhs in
-            let leftName = (lhs as NSString).lastPathComponent
-            let rightName = (rhs as NSString).lastPathComponent
-            if leftName != rightName { return leftName < rightName }
+            let leftIndex = imageIndex(of: lhs)
+            let rightIndex = imageIndex(of: rhs)
+            if leftIndex != rightIndex { return leftIndex < rightIndex }
             return lhs < rhs
         }
 
         if paths.isEmpty {
-            guard let total = count, total > 0 else {
-                XRDLog.write("详情解析失败 \(item.detailPath)：未找到图片路径与张数")
+            // 直链兜底：按封面目录规律生成；张数未知时逐张探活定张数
+            let directory = imageDirectory(for: item)
+            let ext = (item.coverPath as NSString).pathExtension.lowercased()
+            let fileExtension = ["webp", "jpg", "jpeg", "png"].contains(ext) ? ext : "webp"
+            var total = count ?? 0
+            if total <= 0 {
+                total = await probeImageCount(directory: directory, fileExtension: fileExtension)
+            }
+            guard total > 0 else {
+                XRDLog.write("详情解析失败 \(item.detailPath)：未找到图片路径、张数与直链探活均为空")
                 throw SiteError.parseFailed("详情页未解析到图片")
             }
-            let directory = imageDirectory(for: item)
-            paths = (1...total).map { directory + "/" + String(format: "%04d.webp", $0) }
-        } else if let total = count, total > paths.count {
-            // 详情页只露出部分图片时，按目录规律补齐全量
+            paths = (1...total).map { directory + "/" + String(format: "%04d.\(fileExtension)", $0) }
+        } else {
+            // 按目录规律补齐缺号：张数取解析值与已见最大序号的大者
             let directory = (paths[0] as NSString).deletingLastPathComponent
-            let generated = (1...total).map { directory + "/" + String(format: "%04d.webp", $0) }
-            paths = Array(Set(paths).union(generated)).sorted { lhs, rhs in
-                let leftName = (lhs as NSString).lastPathComponent
-                let rightName = (rhs as NSString).lastPathComponent
-                if leftName != rightName { return leftName < rightName }
-                return lhs < rhs
+            let ext = (paths[0] as NSString).pathExtension.lowercased()
+            let maxSeen = paths.map { imageIndex(of: $0) }.max() ?? paths.count
+            let total = max(count ?? 0, maxSeen)
+            if total > paths.count {
+                let generated = (1...total).map { directory + "/" + String(format: "%04d.\(ext)", $0) }
+                paths = Array(Set(paths).union(generated)).sorted { lhs, rhs in
+                    let leftIndex = imageIndex(of: lhs)
+                    let rightIndex = imageIndex(of: rhs)
+                    if leftIndex != rightIndex { return leftIndex < rightIndex }
+                    return lhs < rhs
+                }
             }
         }
 
@@ -683,6 +715,57 @@ final class SiteClient: ObservableObject {
         result.imagePaths = paths
         result.imageCount = paths.count
         return result
+    }
+
+    private func imageIndex(of path: String) -> Int {
+        let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        return Int(name) ?? 0
+    }
+
+    /// 直链探活定张数：指数探边界 + 二分（上限 300 张）
+    private func probeImageCount(directory: String, fileExtension: String) async -> Int {
+        func exists(_ index: Int) async -> Bool {
+            let path = directory + "/" + String(format: "%04d.\(fileExtension)", index)
+            var request = URLRequest(url: url(for: path), timeoutInterval: 12)
+            request.httpMethod = "HEAD"
+            SiteConstants.applyHeaders(to: &request, host: lock.xrdLocked { hostValue })
+            if let (_, response) = try? await session.data(for: request),
+               let http = response as? HTTPURLResponse {
+                if (200..<300).contains(http.statusCode) { return true }
+                if http.statusCode != 405 { return false }
+            }
+            // HEAD 不被支持时用 Range GET 探一字节
+            var rangeRequest = URLRequest(url: url(for: path), timeoutInterval: 12)
+            rangeRequest.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+            SiteConstants.applyHeaders(to: &rangeRequest, host: lock.xrdLocked { hostValue })
+            if let (_, response) = try? await session.data(for: rangeRequest),
+               let http = response as? HTTPURLResponse {
+                return (200..<300).contains(http.statusCode)
+            }
+            return false
+        }
+        guard await exists(1) else { return 0 }
+        var low = 1
+        var high = 2
+        while high <= 300 {
+            if await exists(high) {
+                low = high
+                high *= 2
+            } else {
+                break
+            }
+        }
+        high = min(high, 301)
+        while low + 1 < high {
+            let mid = (low + high) / 2
+            if await exists(mid) {
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+        XRDLog.write("直链探活 \(directory) 共 \(low) 张")
+        return low
     }
 
     private func imageDirectory(for item: GalleryItem) -> String {

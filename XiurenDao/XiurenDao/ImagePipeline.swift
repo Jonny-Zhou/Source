@@ -1,5 +1,6 @@
 // 秀人岛 — 图片两级缓存：内存 NSCache（降采样）→ 磁盘 Caches/ImageCache（原始字节）→ 网络
-// 同 path+尺寸档请求合并；预取走低优先串行链。
+// 网络层走 DownCore（DownloadEngine：立即开始/连接爬坡/分段续传/停滞重试）；
+// 同 path+尺寸档请求合并；预取走多并发队列；失败自动测速切线重试。
 import Foundation
 import UIKit
 import ImageIO
@@ -22,11 +23,13 @@ enum ImagePipelineError: Error, LocalizedError {
 final class ImagePipeline {
     static let shared = ImagePipeline()
 
-    /// 当前线路来源；默认读 MirrorManager 缓存，App 可注入 SiteClient.currentHost
+    /// 当前线路来源；默认读 MirrorManager 缓存（切线后自动跟随）
     var hostProvider: () -> String = { MirrorManager.storedCurrentHost() }
 
+    /// 网络失败回调（App 注入 SiteClient 测速切线）；重试时重新读 hostProvider
+    var onNetworkFailure: (() async -> Void)?
+
     private let memoryCache = NSCache<NSString, UIImage>()
-    private let session: URLSession
     private let cacheDirectory: URL
     private let lock = NSLock()
 
@@ -42,15 +45,6 @@ final class ImagePipeline {
 
         memoryCache.totalCostLimit = 100 * 1024 * 1024
         memoryCache.countLimit = 400
-
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 120
-        config.httpMaximumConnectionsPerHost = 6
-        config.urlCache = nil
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.httpAdditionalHeaders = ["User-Agent": SiteConstants.userAgent]
-        session = URLSession(configuration: config)
     }
 
     // MARK: 对外接口
@@ -89,7 +83,7 @@ final class ImagePipeline {
         try await fetchData(path: path, forceRefresh: false)
     }
 
-    /// 预取：低优先串行链，逐个走 image()（顺带暖磁盘+内存）
+    /// 预取：多并发队列（4 并发立即开始，暖磁盘+内存）；新预取接在旧队列之后
     func prefetch(paths: [String], targetSize: CGSize) {
         guard !paths.isEmpty else { return }
         lock.xrdLocked {
@@ -97,10 +91,29 @@ final class ImagePipeline {
             prefetchChain = Task(priority: .utility) { [weak self] in
                 await previous?.value
                 guard let self = self else { return }
-                for path in paths {
-                    if Task.isCancelled { return }
-                    _ = await self.image(for: path, targetSize: targetSize)
+                await self.runPrefetch(paths: paths, targetSize: targetSize)
+            }
+        }
+    }
+
+    private func runPrefetch(paths: [String], targetSize: CGSize) async {
+        let pending = paths.filter { memoryImage(for: $0, targetSize: targetSize) == nil }
+        guard !pending.isEmpty else { return }
+        let workers = min(4, pending.count)
+        await withTaskGroup(of: Void.self) { group in
+            var nextIndex = 0
+            func enqueueNext() {
+                guard nextIndex < pending.count, !Task.isCancelled else { return }
+                let path = pending[nextIndex]
+                nextIndex += 1
+                group.addTask { [weak self] in
+                    _ = await self?.image(for: path, targetSize: targetSize)
                 }
+            }
+            for _ in 0..<workers { enqueueNext() }
+            for await _ in group {
+                if Task.isCancelled { return }
+                enqueueNext()
             }
         }
     }
@@ -247,27 +260,38 @@ final class ImagePipeline {
         return data
     }
 
+    /// DownCore 下载到磁盘缓存文件（立即开始/爬坡/续传/停滞重试由引擎负责）；
+    /// 失败先测速切线再重试，加载中途也能换镜像
     private func downloadData(path: String, fileURL: URL) async throws -> Data {
-        let host = hostProvider()
-        guard let url = makeURL(path: path, host: host) else {
-            throw ImagePipelineError.invalidPath(path)
+        var lastError: Error = ImagePipelineError.emptyData
+        for attempt in 0..<3 {
+            let host = hostProvider()
+            guard let url = makeURL(path: path, host: host) else {
+                throw ImagePipelineError.invalidPath(path)
+            }
+            let headers = [
+                "User-Agent": SiteConstants.userAgent,
+                "Referer": "https://\(host)/",
+                "Accept": "image/webp,image/*,*/*;q=0.8",
+                "Accept-Language": "zh-CN,zh;q=0.9"
+            ]
+            do {
+                try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+                try await DownloadEngine.shared.download(from: url, to: fileURL, headers: headers)
+                guard let data = readDisk(fileURL) else {
+                    throw ImagePipelineError.emptyData
+                }
+                return data
+            } catch {
+                lastError = error
+                XRDLog.write("图片下载失败 \(path) attempt=\(attempt) host=\(host): \(error.localizedDescription)")
+                if attempt < 2 {
+                    await onNetworkFailure?()
+                    try? await Task.sleep(nanoseconds: UInt64(300_000_000 * (attempt + 1)))
+                }
+            }
         }
-        var request = URLRequest(url: url, timeoutInterval: 30)
-        SiteConstants.applyHeaders(to: &request, host: host)
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw ImagePipelineError.http(status: http.statusCode)
-        }
-        guard !data.isEmpty else {
-            throw ImagePipelineError.emptyData
-        }
-        try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        do {
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            XRDLog.write("图片写磁盘缓存失败 \(path): \(error.localizedDescription)")
-        }
-        return data
+        throw lastError
     }
 
     private func makeURL(path: String, host: String) -> URL? {
