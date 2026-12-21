@@ -27,13 +27,16 @@ struct GlassUniforms {
     float bevel;
     float darkMode;
     int moduleCount;
-    float _pad;
+    float refractionMode;   // 0=径向弯曲 1=边缘折射 2=关闭
 };
 
 struct ModuleUniform {
     float4 rect;    // x, y, w, h（点，左上原点）
-    float radius;
-    float3 _pad;
+    float4 p0;      // radius, bend, decay, frost
+    float4 p1;      // saturation, tint, rim, innerShadow
+    float4 p2;      // topRefl, caustic, dispersion, mirrorGain
+    float4 p3;      // mirrorReach, fresnel, shadow, bevel
+    float4 p4;      // refractionMode, 0, 0, 0
 };
 
 struct VertexOut {
@@ -86,9 +89,9 @@ fragment float4 glassFragment(VertexOut in [[stage_in]],
         float2 center = m.rect.xy + m.rect.zw * 0.5;
         float2 halfSize = m.rect.zw * 0.5;
         float2 n;
-        float sd = sdRoundRect(p - float2(0.0, m.rect.w * 0.16), center, halfSize, m.radius, n);
+        float sd = sdRoundRect(p - float2(0.0, m.rect.w * 0.16), center, halfSize, m.p0.x, n);
         float sh = clamp(1.0 - sd / (0.34 * m.rect.w), 0.0, 1.0);
-        color *= (1.0 - u.shadow * sh * sh);
+        color *= (1.0 - m.p3.z * sh * sh);
     }
 
     // 玻璃模块（后者压前者）
@@ -97,43 +100,52 @@ fragment float4 glassFragment(VertexOut in [[stage_in]],
         float2 center = m.rect.xy + m.rect.zw * 0.5;
         float2 halfSize = m.rect.zw * 0.5;
         float2 normal;
-        float sd = sdRoundRect(p, center, halfSize, m.radius, normal);
+        float sd = sdRoundRect(p, center, halfSize, m.p0.x, normal);
         if (sd > 0.0) continue;
 
         float depth = -sd;
         float minHalf = min(halfSize.x, halfSize.y);
         float height = m.rect.w;
 
-        // 径向弯曲：边缘向中心拉（bilalgursen radial）
+        // 折射：径向弯曲（边缘向中心拉）/ 边缘折射（斜面带内沿法线折）/ 关闭
         float t = clamp(depth / (0.7 * minHalf), 0.0, 1.0);
-        float pull = u.bend * pow(1.0 - t, u.decay);
         float2 centerUV = (center / u.resolution) * u.uvScale + u.uvOffset;
-        float2 bentUV = uv + (centerUV - uv) * pull;
-
-        // 色散：三通道沿弯曲方向错位采样（磨砂层级采样，先弯后糊）
+        float2 bentUV = uv;
         float2 dirUV = normalize(centerUV - uv + 1e-6);
-        float2 off = dirUV * u.dispersion * pull * 0.02;
+        float pull = 0.0;
+        if (m.p4.x < 0.5) {
+            pull = m.p0.y * pow(1.0 - t, m.p0.z);
+            bentUV = uv + (centerUV - uv) * pull;
+        } else if (m.p4.x < 1.5) {
+            float band = max(m.p3.w, 1.0);
+            float et = clamp(depth / band, 0.0, 1.0);
+            pull = m.p0.y * pow(1.0 - et, 1.6);
+            float2 nUV = normal * (band / u.resolution) * u.uvScale;
+            bentUV = uv - nUV * pull * 2.0;
+            dirUV = normalize(-normal + 1e-6);
+        }
+        float2 off = dirUV * m.p2.z * pull * 0.02;
         float3 glass;
-        glass.r = wallpaper.sample(samp, bentUV + off, level(u.frost)).r;
-        glass.g = wallpaper.sample(samp, bentUV,       level(u.frost)).g;
-        glass.b = wallpaper.sample(samp, bentUV - off, level(u.frost)).b;
+        glass.r = wallpaper.sample(samp, bentUV + off, level(m.p0.w)).r;
+        glass.g = wallpaper.sample(samp, bentUV,       level(m.p0.w)).g;
+        glass.b = wallpaper.sample(samp, bentUV - off, level(m.p0.w)).b;
 
         // 饱和
-        glass = mix(float3(luma(glass)), glass, u.saturation);
+        glass = mix(float3(luma(glass)), glass, m.p1.x);
 
         // 环境镜面反射：边缘反射周围环境（bilalgursen MIRROR）
-        float reach = clamp(u.mirrorReach * height, 24.0, 96.0);
+        float reach = clamp(m.p3.x * height, 24.0, 96.0);
         float2 nUV = normal * reach / u.resolution * u.uvScale;
         float3 env = wallpaper.sample(samp, uv + nUV * 0.4, level(2.0)).rgb * 0.25
                    + wallpaper.sample(samp, uv + nUV * 0.7, level(2.0)).rgb * 0.35
                    + wallpaper.sample(samp, uv + nUV * 1.0, level(2.0)).rgb * 0.40;
         float mirrorBand = exp(-depth / (0.58 * minHalf));
-        glass = mix(glass, env, clamp(mirrorBand * u.mirrorGain * 0.22, 0.0, 0.65));
-        glass += max(env - base, 0.0) * mirrorBand * u.mirrorGain * 0.35;
+        glass = mix(glass, env, clamp(mirrorBand * m.p2.w * 0.22, 0.0, 0.65));
+        glass += max(env - base, 0.0) * mirrorBand * m.p2.w * 0.35;
 
         // 染色
         float3 tintColor = u.darkMode > 0.5 ? float3(0.157) : float3(1.0);
-        glass = mix(glass, tintColor, u.tint);
+        glass = mix(glass, tintColor, m.p1.y);
 
         // 方向量（y 向下：normal.y>0 为下）
         float rightW = max(normal.x, 0.0);
@@ -143,31 +155,31 @@ fragment float4 glassFragment(VertexOut in [[stage_in]],
         float fall = exp(-pow((p.y - center.y) / (0.25 * height), 2.0));
 
         // 内阴影三带（合并近似）：靠边压暗，方向加权
-        float innerBand = pow(clamp(1.0 - depth / (0.5 * u.bevel), 0.0, 1.0), 1.5);
+        float innerBand = pow(clamp(1.0 - depth / (0.5 * m.p3.w), 0.0, 1.0), 1.5);
         float innerDir = upW * 1.0 + leftW * 0.6 + rightW * 0.3 + downW * 0.15
                        + leftW * 0.8
-                       + clamp(1.0 - abs(depth - 0.45 * u.bevel) / (0.26 * u.bevel), 0.0, 1.0)
+                       + clamp(1.0 - abs(depth - 0.45 * m.p3.w) / (0.26 * m.p3.w), 0.0, 1.0)
                          * (rightW * 0.9 + upW * 0.5 + leftW * 0.4 + downW * 0.3) * 0.7;
-        glass *= (1.0 - u.innerShadow * innerBand * clamp(innerDir, 0.0, 1.6) * 0.28);
+        glass *= (1.0 - m.p1.w * innerBand * clamp(innerDir, 0.0, 1.6) * 0.28);
 
         // 顶部反射（偏冷）
         float ny = (p.y - center.y) / halfSize.y;
         float topR = (1.0 - smoothstep(-0.05, 0.75, ny)) * (1.0 - normal.x * 0.12) * 0.6 + 0.02;
-        glass += topR * u.topRefl * float3(1.0, 1.0, 0.72) * 0.30;
+        glass += topR * m.p2.x * float3(1.0, 1.0, 0.72) * 0.30;
 
         // 底部暖焦散
         float depthNorm = clamp(depth / minHalf, 0.0, 1.0);
-        glass += smoothstep(0.72, 0.98, depthNorm) * downW * u.caustic * float3(1.0, 0.92, 0.86);
+        glass += smoothstep(0.72, 0.98, depthNorm) * downW * m.p2.y * float3(1.0, 0.92, 0.86);
 
         // 边缘光线（方向权重 studio）+ 内侧漫射
         float studio = rightW * rightW * fall * 0.9 + downW * downW * 0.2 + leftW * leftW * 0.55;
         float rimLine = exp(-depth / 1.4);
         float rimGlow = exp(-depth / 4.5) * 0.18;
-        glass += (rimLine * studio + rimGlow) * u.rim * 0.55;
+        glass += (rimLine * studio + rimGlow) * m.p1.z * 0.55;
 
         // 菲涅尔边缘增亮
         float edgeF = pow(1.0 - t, 2.0);
-        glass += u.fresnel * edgeF * (0.4 + 0.6 * studio) * 0.22;
+        glass += m.p3.y * edgeF * (0.4 + 0.6 * studio) * 0.22;
 
         // 外缘细描边（深色时内侧白线）
         float border = exp(-depth / 0.8);

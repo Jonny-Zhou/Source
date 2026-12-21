@@ -25,6 +25,22 @@ struct ContentView: View {
                                       onEdit: { editingID = m.id })
                     }
 
+                    // 拖动吸附辅助线
+                    ForEach(state.snapVerticalGuides, id: \.self) { x in
+                        Rectangle()
+                            .fill(Color.accentColor.opacity(0.85))
+                            .frame(width: 1.5, height: geo.size.height)
+                            .offset(x: x - 0.75)
+                            .allowsHitTesting(false)
+                    }
+                    ForEach(state.snapHorizontalGuides, id: \.self) { y in
+                        Rectangle()
+                            .fill(Color.accentColor.opacity(0.85))
+                            .frame(width: geo.size.width, height: 1.5)
+                            .offset(y: y - 0.75)
+                            .allowsHitTesting(false)
+                    }
+
                     // 调试面板：底部半透明浮层，模块保持可见，参数实时生效
                     if showDebug {
                         VStack {

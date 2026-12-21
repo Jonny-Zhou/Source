@@ -142,6 +142,23 @@ struct GlassParams: Codable, Equatable {
         radiusValue = try c.decodeIfPresent(Double.self, forKey: .radiusValue) ?? d.radiusValue
     }
 
+    // MARK: 预设识别（参数标签用）
+
+    /// 与预设完全一致时返回预设名，否则「自定义」
+    var presetName: String {
+        if self == .liquid { return "液态" }
+        if self == .frosted { return "磨砂" }
+        if self == .clear { return "纯透" }
+        if self == .control { return "控件" }
+        if self == .card { return "卡片" }
+        return "自定义"
+    }
+
+    /// 关键参数一行摘要（选中标签用）
+    var keySummary: String {
+        String(format: "%@ 弯曲%.2f 磨砂%.1f 染色%.2f", refractionMode.title, bend, frost, tint)
+    }
+
     // MARK: JSON 导出/导入
 
     func exportJSON() -> String {
@@ -154,5 +171,57 @@ struct GlassParams: Codable, Equatable {
     static func fromJSON(_ text: String) -> GlassParams? {
         guard let data = text.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(GlassParams.self, from: data)
+    }
+}
+
+/// 带模块标识的参数导出包：导出 JSON 与参数码都用它，导入时按 moduleID 对号入座
+struct ModuleParamsExport: Codable {
+    var moduleID: String
+    var moduleIndex: Int
+    var preset: String
+    var params: GlassParams
+
+    /// 一键参数码：短码头 + Base64URL(紧凑 JSON)，整段复制即可发给 Muse
+    func exportCode() -> String {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.sortedKeys]
+        guard let data = try? enc.encode(self) else { return exportJSON() }
+        let b64 = data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let short = String(b64.prefix(8))
+        return "GlassLab参数码 GL1-\(short)（模块\(moduleIndex)·\(preset)）\nGL1.\(b64)"
+    }
+
+    func exportJSON() -> String {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? enc.encode(self), let s = String(data: data, encoding: .utf8) else { return "{}" }
+        return s
+    }
+
+    /// 导入解析：参数码 / 带标识 JSON / 裸参数 JSON 三种都认
+    static func decodeImport(_ text: String) -> ModuleParamsExport? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let range = trimmed.range(of: "GL1.") {
+            var b64 = String(trimmed[range.upperBound...])
+                .components(separatedBy: .whitespacesAndNewlines).first ?? ""
+            b64 = b64.replacingOccurrences(of: "-", with: "+")
+                     .replacingOccurrences(of: "_", with: "/")
+            while b64.count % 4 != 0 { b64 += "=" }
+            if let data = Data(base64Encoded: b64),
+               let decoded = try? JSONDecoder().decode(ModuleParamsExport.self, from: data) {
+                return decoded
+            }
+        }
+        if let data = trimmed.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(ModuleParamsExport.self, from: data) {
+            return decoded
+        }
+        if let bare = GlassParams.fromJSON(trimmed) {
+            return ModuleParamsExport(moduleID: "", moduleIndex: 0, preset: bare.presetName, params: bare)
+        }
+        return nil
     }
 }

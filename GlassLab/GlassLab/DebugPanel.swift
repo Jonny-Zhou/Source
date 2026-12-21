@@ -16,9 +16,41 @@ struct DebugPanel: View {
     @State private var importText: String = ""
     @State private var showImport = false
     @State private var copied = false
+    @State private var copiedCode = false
+    @State private var showClearConfirm = false
 
+    /// 当前调参目标：选中的模块；未选中时取第一个（调参即选中它）
+    private var targetModule: GlassModule? {
+        if let id = state.selectedID, let m = state.module(with: id) { return m }
+        return state.modules.first
+    }
+
+    private var targetLabel: String {
+        guard let m = targetModule, let idx = state.moduleIndex(m.id) else { return "无模块" }
+        let ep = state.effectiveParams(for: m)
+        let sel = state.selectedID == m.id ? "已选中" : "未选中，调参将选中"
+        return "模块\(idx)（\(sel)）· \(ep.presetName)"
+    }
+
+    /// 参数绑定到目标模块的独立快照，实时作用于该模块
     private var p: Binding<GlassParams> {
-        Binding(get: { state.params }, set: { state.params = $0; state.save() })
+        Binding(
+            get: { targetModule.map { state.effectiveParams(for: $0) } ?? state.params },
+            set: { newValue in
+                if let m = targetModule {
+                    if state.selectedID != m.id { state.selectedID = m.id }
+                    state.setParams(newValue, forModuleID: m.id)
+                } else {
+                    state.params = newValue
+                    state.save()
+                }
+            })
+    }
+
+    private var currentExport: ModuleParamsExport? {
+        guard let m = targetModule, let idx = state.moduleIndex(m.id) else { return nil }
+        let ep = state.effectiveParams(for: m)
+        return ModuleParamsExport(moduleID: m.id.uuidString, moduleIndex: idx, preset: ep.presetName, params: ep)
     }
 
     var body: some View {
@@ -30,7 +62,7 @@ struct DebugPanel: View {
                     .frame(width: 40, height: 5)
                 HStack {
                     Text("玻璃调试").font(.system(size: 15, weight: .semibold))
-                    Text("边调边看，模块在上面").font(.system(size: 11)).foregroundColor(.secondary)
+                    Text(targetLabel).font(.system(size: 11)).foregroundColor(.secondary)
                     Spacer()
                     Button(collapsed ? "展开" : "收起") { collapsed.toggle() }
                         .font(.system(size: 13))
@@ -57,12 +89,20 @@ struct DebugPanel: View {
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        if targetModule == nil {
+                            Text("还没有模块，点左上角「添加」先建一个，再点选它调参。")
+                                .font(.system(size: 12)).foregroundColor(.secondary)
+                        } else {
+                            Text("点哪个模块就调哪一个：当前参数只作用于\(targetLabel)，其它模块不受影响。")
+                                .font(.system(size: 11)).foregroundColor(.secondary)
+                        }
                         presetSection
                         commonSection
                         lightSection
                         advancedSection
                         exportSection
-                        Text("调好后点「复制参数 JSON」发回，即可按这组参数定版。")
+                        dangerSection
+                        Text("调好后点「一键复制参数码」发回，即可按这组参数定版。")
                             .font(.footnote).foregroundColor(.secondary)
                     }
                     .padding(16)
@@ -78,11 +118,17 @@ struct DebugPanel: View {
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
         .alert("导入参数", isPresented: $showImport) {
-            TextField("粘贴 JSON", text: $importText)
+            TextField("粘贴参数码或 JSON", text: $importText)
             Button("取消", role: .cancel) { importText = "" }
             Button("导入") {
-                if let parsed = GlassParams.fromJSON(importText) {
-                    p.wrappedValue = parsed
+                if let parsed = ModuleParamsExport.decodeImport(importText) {
+                    // 带标识且模块还在：对号入座并选中；否则应用到当前目标
+                    if let mid = UUID(uuidString: parsed.moduleID), state.module(with: mid) != nil {
+                        state.setParams(parsed.params, forModuleID: mid)
+                        state.selectedID = mid
+                    } else {
+                        p.wrappedValue = parsed.params
+                    }
                 }
                 importText = ""
             }
@@ -113,6 +159,20 @@ struct DebugPanel: View {
                 .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
+            Button {
+                state.applyParamsToAll(p.wrappedValue)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "square.stack.3d.up").font(.system(size: 11))
+                    Text("把当前参数应用到全部模块")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .disabled(state.modules.count < 2)
         }
     }
 
@@ -150,9 +210,9 @@ struct DebugPanel: View {
                 slider("饱和", "调大玻璃里的颜色越艳；调小发灰。", p.saturation, 0.5...2.0, "%.2f")
                 slider("染色", "调大玻璃越白（深色越灰）、越不透；调小壁纸透得越多。", p.tint, 0...0.9, "%.2f")
                 VStack(alignment: .leading, spacing: 4) {
-                    Toggle("全局圆角覆盖", isOn: p.radiusOverride)
+                    Toggle("本模块圆角覆盖", isOn: p.radiusOverride)
                         .font(.system(size: 14))
-                    Text("打开后所有模块用同一个圆角；关掉用各模块自己的圆角。")
+                    Text("打开后本模块用下面这个圆角；关掉用模块自己的圆角（编辑里调）。")
                         .font(.system(size: 11)).foregroundColor(.secondary)
                     if p.radiusOverride.wrappedValue {
                         slider("圆角", "调大边角越圆；0 是直角。", p.radiusValue, 0...80, "%.0f")
@@ -208,19 +268,58 @@ struct DebugPanel: View {
     private var exportSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("参数导出 / 导入").font(.system(size: 13, weight: .semibold))
+            Button(copiedCode ? "已复制参数码" : "一键复制参数码（短码+JSON，发给 Muse）") {
+                if let exp = currentExport {
+                    UIPasteboard.general.string = exp.exportCode()
+                    copiedCode = true
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(currentExport == nil)
             HStack(spacing: 8) {
                 Button(copied ? "已复制" : "复制参数 JSON") {
-                    UIPasteboard.general.string = state.params.exportJSON()
+                    UIPasteboard.general.string = currentExport?.exportJSON() ?? state.params.exportJSON()
                     copied = true
                 }
                 .buttonStyle(.bordered)
-                ShareLink(item: state.params.exportJSON()) {
+                ShareLink(item: currentExport?.exportCode() ?? state.params.exportJSON()) {
                     Text("分享")
                 }
                 .buttonStyle(.bordered)
                 Button("粘贴导入") { showImport = true }
                     .buttonStyle(.bordered)
             }
+            Text("导出带模块标识；导入参数码/JSON 时按标识对号入座，找不到对应模块则应用到当前模块。")
+                .font(.system(size: 11)).foregroundColor(.secondary)
+        }
+    }
+
+    // MARK: 危险操作
+
+    private var dangerSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("模块管理").font(.system(size: 13, weight: .semibold))
+            Button(role: .destructive) {
+                showClearConfirm = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "trash").font(.system(size: 11))
+                    Text("清空全部模块").font(.system(size: 13, weight: .medium))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .disabled(state.modules.isEmpty)
+        }
+        .confirmationDialog("清空全部模块？", isPresented: $showClearConfirm, titleVisibility: .visible) {
+            Button("清空全部（\(state.modules.count) 个）", role: .destructive) {
+                state.clearAllModules()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("所有模块及其参数、内容都会删除，不能恢复。壁纸和全局模板保留。")
         }
     }
 

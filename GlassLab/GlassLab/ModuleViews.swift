@@ -13,6 +13,12 @@ struct ModuleOverlay: View {
     @State private var liveRect: CGRect? = nil
     @State private var dragStartRect: CGRect? = nil
     @State private var resizeStartRect: CGRect? = nil
+    /// 自由摆放拖动中：长按进入自由拖动的条目与其实时中心（松手提交）
+    @State private var freeDragID: UUID? = nil
+    @State private var freeDragStart: CGPoint? = nil
+    @State private var liveFreeCenter: CGPoint? = nil
+    /// 排列中条目的实测中心（模块内坐标），长按转自由摆放时无跳变起点
+    @State private var flowCenters: [UUID: CGPoint] = [:]
 
     private var selected: Bool { state.selectedID == module.id }
     private var live: GlassModule { state.module(with: module.id) ?? module }
@@ -39,9 +45,23 @@ struct ModuleOverlay: View {
 
                 HStack(spacing: 8) {
                     handleButton(icon: "pencil") { onEdit() }
+                    handleButton(icon: "plus.square.on.square") {
+                        state.duplicateModule(m.id, screenSize: screenSize)
+                    }
                     handleButton(icon: "trash") { state.deleteModule(m.id) }
                 }
                 .offset(x: 8, y: -34)
+
+                // 参数标签：当前预设 + 关键参数（对比调参时一眼分辨）
+                let ep = state.effectiveParams(for: m)
+                Text("模块\(state.moduleIndex(m.id) ?? 0) · \(ep.presetName) · \(ep.keySummary)")
+                    .font(.system(size: 10, weight: .medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .offset(x: 8, y: r.height + 6)
+                    .allowsHitTesting(false)
 
                 Circle()
                     .fill(Color.accentColor)
@@ -70,47 +90,131 @@ struct ModuleOverlay: View {
 
     @ViewBuilder
     private func content(_ m: GlassModule, width: CGFloat) -> some View {
-        let icons = m.items.filter { $0.kind == .icon }
-        let texts = m.items.filter { $0.kind == .text }
-        // 固定列数（按宽度算），拉伸时不自适应重排，避免布局反馈抖动
-        let cols = max(1, Int((width - 28 + 10) / 56))
-        VStack(alignment: .leading, spacing: 10) {
-            if !icons.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(46), spacing: 10), count: cols),
-                          alignment: .leading, spacing: 10) {
-                    ForEach(icons) { item in
-                        if let name = item.iconName {
-                            Image(name)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 46, height: 46)
-                                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        // 自由摆放条目脱离排列（自由优先），其余按九宫格对齐 + 图标网格
+        let flowItems = m.items.filter { !$0.isFreePlaced }
+        let freeItems = m.items.filter { $0.isFreePlaced }
+        let flowIcons = flowItems.filter { $0.kind == .icon }
+        let flowTexts = flowItems.filter { $0.kind == .text }
+        let iconSize = m.effectiveIconSize
+        let halo = state.effectiveParams(for: m).halo
+        // 固定列数（按宽度与图标尺寸算），拉伸/调尺寸时按新列数重排
+        let cols = max(1, Int((width - 28 + 10) / (iconSize + 10)))
+        let hAlign: HorizontalAlignment = m.hAlign == .center ? .center : (m.hAlign == .trailing ? .trailing : .leading)
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: hAlign, spacing: 10) {
+                if !flowIcons.isEmpty {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(iconSize), spacing: 10), count: cols),
+                              alignment: hAlign, spacing: 10) {
+                        ForEach(flowIcons) { item in
+                            itemView(item, in: m, iconSize: iconSize, halo: halo)
                         }
                     }
                 }
+                ForEach(flowTexts) { item in
+                    itemView(item, in: m, iconSize: iconSize, halo: halo)
+                }
+                if m.items.isEmpty {
+                    Text("点铅笔添加内容")
+                        .font(.system(size: 13))
+                        .foregroundColor(state.textColor(for: m, item: ModuleItem(kind: .text), scheme: scheme).opacity(0.7))
+                }
             }
-            ForEach(texts) { item in
+            .padding(14)
+            .frame(width: rect.width, height: rect.height, alignment: m.contentAlignment)
+
+            // 自由摆放层：长按拖动定位，位置保存
+            ForEach(freeItems) { item in
+                itemView(item, in: m, iconSize: iconSize, halo: halo)
+                    .position(freeCenter(of: item))
+            }
+        }
+    }
+
+    /// 条目视图（图标/文字），长按进入自由拖动
+    @ViewBuilder
+    private func itemView(_ item: ModuleItem, in m: GlassModule, iconSize: Double, halo: Double) -> some View {
+        let dragging = freeDragID == item.id
+        Group {
+            if item.kind == .icon, let name = item.iconName {
+                Image(name)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: iconSize, height: iconSize)
+                    .clipShape(RoundedRectangle(cornerRadius: iconSize * 0.24, style: .continuous))
+            } else {
                 Text(item.text ?? "")
                     .font(.system(size: item.fontSize, weight: .semibold))
                     .foregroundColor(state.textColor(for: m, item: item, scheme: scheme))
                     .shadow(color: state.haloColor(for: m, item: item, scheme: scheme),
-                            radius: 3 + state.params.halo * 4, x: 0, y: 0)
+                            radius: 3 + halo * 4, x: 0, y: 0)
                     .shadow(color: state.haloColor(for: m, item: item, scheme: scheme),
                             radius: 1.5, x: 0, y: 0)
             }
-            if m.items.isEmpty {
-                Text("点铅笔添加内容")
-                    .font(.system(size: 13))
-                    .foregroundColor(state.textColor(for: m, item: ModuleItem(kind: .text), scheme: scheme).opacity(0.7))
-            }
         }
-        .padding(14)
+        .scaleEffect(dragging ? 1.1 : 1)
+        .shadow(color: .black.opacity(dragging ? 0.25 : 0), radius: dragging ? 8 : 0)
+        // 排列中条目转自由拖动时跟手偏移（已自由的靠 position 跟随，不叠加）
+        .offset(x: dragging && item.freeCenter == nil ? (liveFreeCenter?.x ?? 0) - (freeDragStart?.x ?? 0) : 0,
+                y: dragging && item.freeCenter == nil ? (liveFreeCenter?.y ?? 0) - (freeDragStart?.y ?? 0) : 0)
+        .background(
+            GeometryReader { g in
+                Color.clear
+                    .onAppear {
+                        let f = g.frame(in: .global)
+                        flowCenters[item.id] = CGPoint(x: f.midX - rect.minX, y: f.midY - rect.minY)
+                    }
+                    .onChange(of: g.frame(in: .global)) { f in
+                        flowCenters[item.id] = CGPoint(x: f.midX - rect.minX, y: f.midY - rect.minY)
+                    }
+            }
+        )
+        .onLongPressGesture(minimumDuration: 0.3) {
+            freeDragID = item.id
+            freeDragStart = freeCenter(of: item)
+            liveFreeCenter = freeDragStart
+            state.selectedID = m.id
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { v in
+                    guard freeDragID == item.id, let s = freeDragStart else { return }
+                    let half = item.kind == .icon ? iconSize / 2 : 20
+                    liveFreeCenter = CGPoint(
+                        x: min(max(half, s.x + v.translation.width), rect.width - half),
+                        y: min(max(half, s.y + v.translation.height), rect.height - half))
+                }
+                .onEnded { _ in
+                    guard freeDragID == item.id else { return }
+                    commitFreeCenter(itemID: item.id)
+                    freeDragID = nil
+                    freeDragStart = nil
+                    liveFreeCenter = nil
+                }
+        )
+    }
+
+    /// 自由条目当前中心：拖动中用实时值；排列中条目用实测中心（长按转自由无跳变）
+    private func freeCenter(of item: ModuleItem) -> CGPoint {
+        if freeDragID == item.id, let live = liveFreeCenter { return live }
+        return item.freeCenter ?? flowCenters[item.id] ?? CGPoint(x: rect.width / 2, y: rect.height / 2)
+    }
+
+    /// 松手提交自由位置（保存到模块条目）
+    private func commitFreeCenter(itemID: UUID) {
+        guard let c = liveFreeCenter else { return }
+        var m = live
+        guard let i = m.items.firstIndex(where: { $0.id == itemID }) else { return }
+        m.items[i].freeCenterX = c.x
+        m.items[i].freeCenterY = c.y
+        state.updateModule(m)
     }
 
     // 全局坐标系手势：位移不随视图自身移动漂移，无布局反馈环
     private var moveGesture: some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .global)
             .onChanged { v in
+                // 条目自由拖动中：模块不动
+                guard freeDragID == nil else { return }
                 if dragStartRect == nil {
                     dragStartRect = live.rect
                     state.selectedID = module.id
@@ -119,12 +223,19 @@ struct ModuleOverlay: View {
                 var r = s
                 r.origin.x = min(max(0, s.minX + v.translation.width), screenSize.width - 40)
                 r.origin.y = min(max(0, s.minY + v.translation.height), screenSize.height - 40)
+                // 吸附：与其它模块边/中心、屏幕中心对齐时吸附并显示辅助线
+                let snapped = SnapEngine.snap(rect: r,
+                                              others: state.modules.filter { $0.id != module.id }.map(\.rect),
+                                              screen: screenSize, threshold: 6)
+                r = snapped.rect
+                state.setSnapGuides(vertical: snapped.vertical, horizontal: snapped.horizontal)
                 liveRect = r
                 state.setLiveRect(r, for: module.id)
             }
             .onEnded { _ in
                 commitLiveRect()
                 dragStartRect = nil
+                state.clearSnapGuides()
             }
     }
 
@@ -152,6 +263,49 @@ struct ModuleOverlay: View {
         m.x = r.minX; m.y = r.minY; m.w = r.width; m.h = r.height
         state.updateModule(m)
         liveRect = nil
+    }
+}
+
+// MARK: - 拖动吸附
+
+/// 对齐吸附：模块的左/中/右（上/中/下）与其它模块的边/中心、屏幕中心对齐时吸附
+enum SnapEngine {
+    struct Result {
+        var rect: CGRect
+        var vertical: [Double] = []
+        var horizontal: [Double] = []
+    }
+
+    static func snap(rect: CGRect, others: [CGRect], screen: CGSize, threshold: Double) -> Result {
+        var r = rect
+        var result = Result(rect: rect)
+        // X 轴：锚点（左/中/右）对目标线（其它模块左/中/右 + 屏幕中心）
+        let xTargets = others.flatMap { [$0.minX, $0.midX, $0.maxX] } + [screen.width / 2]
+        if let (delta, guide) = bestDelta(anchors: [r.minX, r.midX, r.maxX], targets: xTargets, threshold: threshold) {
+            r.origin.x += delta
+            result.vertical = [guide]
+        }
+        let yTargets = others.flatMap { [$0.minY, $0.midY, $0.maxY] } + [screen.height / 2]
+        if let (delta, guide) = bestDelta(anchors: [r.minY, r.midY, r.maxY], targets: yTargets, threshold: threshold) {
+            r.origin.y += delta
+            result.horizontal = [guide]
+        }
+        result.rect = r
+        return result
+    }
+
+    /// 找最小吸附位移（任一锚点落到任一目标线，距离 ≤ 阈值）
+    private static func bestDelta(anchors: [Double], targets: [Double], threshold: Double) -> (Double, Double)? {
+        var best: (delta: Double, guide: Double)? = nil
+        for a in anchors {
+            for t in targets {
+                let d = t - a
+                if abs(d) <= threshold, best == nil || abs(d) < abs(best!.delta) {
+                    best = (d, t)
+                }
+            }
+        }
+        return best
     }
 }
 
@@ -183,6 +337,53 @@ struct ModuleEditor: View {
                             Text("\(Int(m.cornerRadius))")
                                 .monospacedDigit().frame(width: 32)
                         }
+                    }
+
+                    Section("图标大小") {
+                        HStack {
+                            Text("图标边长")
+                            Slider(value: Binding(
+                                get: { m.effectiveIconSize },
+                                set: { var mm = m; mm.iconSize = $0; state.updateModule(mm) }
+                            ), in: 28...72, step: 1)
+                            Text("\(Int(m.effectiveIconSize))")
+                                .monospacedDigit().frame(width: 32)
+                        }
+                        Text("图标网格按新尺寸自动重排列数。长按模块内图标可自由拖动摆放。")
+                            .font(.system(size: 11)).foregroundColor(.secondary)
+                    }
+
+                    Section("内容位置") {
+                        VStack(spacing: 6) {
+                            ForEach(ContentVAlign.allCases, id: \.self) { va in
+                                HStack(spacing: 6) {
+                                    ForEach(ContentHAlign.allCases, id: \.self) { ha in
+                                        let on = m.hAlign == ha && m.vAlign == va
+                                        Button {
+                                            var mm = m
+                                            mm.contentHAlign = ha
+                                            mm.contentVAlign = va
+                                            state.updateModule(mm)
+                                        } label: {
+                                            ZStack(alignment: Alignment(horizontal: ha == .center ? .center : (ha == .trailing ? .trailing : .leading),
+                                                                        vertical: va == .middle ? .center : (va == .bottom ? .bottom : .top))) {
+                                                RoundedRectangle(cornerRadius: 6)
+                                                    .fill(on ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.05))
+                                                Circle()
+                                                    .fill(on ? Color.accentColor : Color.primary.opacity(0.35))
+                                                    .frame(width: 7, height: 7)
+                                                    .padding(4)
+                                            }
+                                            .frame(width: 44, height: 32)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        Text("内容在模块内的位置：\(m.vAlign.title)\(m.hAlign.title)。自由摆放的图标不受此影响。")
+                            .font(.system(size: 11)).foregroundColor(.secondary)
                     }
 
                     Section("添加图标") {
@@ -244,6 +445,18 @@ struct ModuleEditor: View {
                                         Text(item.text ?? "").lineLimit(1)
                                         Spacer()
                                         Text("\(Int(item.fontSize))pt").foregroundColor(.secondary)
+                                    }
+                                    if item.isFreePlaced {
+                                        Button("回到排列") {
+                                            var mm = m
+                                            if let i = mm.items.firstIndex(where: { $0.id == item.id }) {
+                                                mm.items[i].freeCenterX = nil
+                                                mm.items[i].freeCenterY = nil
+                                                state.updateModule(mm)
+                                            }
+                                        }
+                                        .font(.system(size: 12))
+                                        .buttonStyle(.bordered)
                                     }
                                 }
                             }

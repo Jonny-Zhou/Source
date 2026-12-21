@@ -30,10 +30,25 @@ struct GlassUniforms {
     var refractionMode: Float = 0
 }
 
+/// 每模块独立参数（与着色器 ModuleUniform 严格同布局，float4 打包）
 struct ModuleUniform {
-    var rect: SIMD4<Float> = .zero
-    var radius: Float = 0
-    var _pad: SIMD3<Float> = .zero
+    var rect: SIMD4<Float> = .zero      // x, y, w, h
+    var p0: SIMD4<Float> = .zero        // radius, bend, decay, frost
+    var p1: SIMD4<Float> = .zero        // saturation, tint, rim, innerShadow
+    var p2: SIMD4<Float> = .zero        // topRefl, caustic, dispersion, mirrorGain
+    var p3: SIMD4<Float> = .zero        // mirrorReach, fresnel, shadow, bevel
+    var p4: SIMD4<Float> = .zero        // refractionMode, 0, 0, 0
+
+    init(module m: GlassModule, params p: GlassParams, rect r: CGRect, radius: Double) {
+        rect = SIMD4(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height))
+        p0 = SIMD4(Float(radius), Float(p.bend), Float(p.decay), Float(p.frost))
+        p1 = SIMD4(Float(p.saturation), Float(p.tint), Float(p.rim), Float(p.innerShadow))
+        p2 = SIMD4(Float(p.topRefl), Float(p.caustic), Float(p.dispersion), Float(p.mirrorGain))
+        p3 = SIMD4(Float(p.mirrorReach), Float(p.fresnel), Float(p.shadow), Float(p.bevel))
+        p4 = SIMD4(Float(p.refractionMode.rawValue), 0, 0, 0)
+    }
+
+    init() {}
 }
 
 // MARK: - SwiftUI 桥
@@ -423,11 +438,9 @@ struct GlassMetalView: UIViewRepresentable {
             // 拖动/拉伸中以实时矩形盒为准，与覆盖层 offset 同帧对齐
             let liveRects = state.liveRectBox.snapshot()
             var mods = capped.map { m -> ModuleUniform in
-                var mu = ModuleUniform()
                 let r = liveRects[m.id] ?? m.rect
-                mu.rect = SIMD4(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height))
-                mu.radius = Float(radiusFn(m))
-                return mu
+                // 每模块独立参数：快照优先，旧数据回退全局模板
+                return ModuleUniform(module: m, params: m.params ?? params, rect: r, radius: radiusFn(m))
             }
             if mods.isEmpty { mods = [ModuleUniform()] }
             enc.setRenderPipelineState(pipeline)
