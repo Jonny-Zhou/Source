@@ -1,5 +1,9 @@
+import AVFoundation
+import Photos
+import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Custom wallpaper (1.0.44): the user picks a photo from the
 /// home + menu; it becomes the backdrop of every page. The
@@ -28,18 +32,51 @@ import UIKit
 /// polarity follows the system color scheme, so the
 /// wallpaper shows through and card text stays readable
 /// in both appearances.
+/// Which kind of wallpaper is set (1.0.67). The cover image
+/// is always stored as wallpaper.jpg exactly as before; a
+/// video adds wallpaper.mp4 and a Live Photo adds the paired
+/// wallpaper.mov plus the untouched still it pairs with.
+enum WallpaperKind {
+    case image
+    case livePhoto
+    case video
+}
+
 final class WallpaperStore: ObservableObject {
     @Published private(set) var image: UIImage?
+    @Published private(set) var kind: WallpaperKind = .image
+    @Published private(set) var livePhoto: PHLivePhoto?
+    @Published private(set) var videoURL: URL?
 
-    private var fileURL: URL {
+    private var directoryURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         return base.appending(path: "SourceBoxState", directoryHint: .isDirectory)
-            .appending(path: "wallpaper.jpg")
+    }
+
+    private var fileURL: URL { directoryURL.appending(path: "wallpaper.jpg") }
+    private var videoFileURL: URL { directoryURL.appending(path: "wallpaper.mp4") }
+    private var liveVideoFileURL: URL { directoryURL.appending(path: "wallpaper.mov") }
+
+    private func liveStillFileURL(extension ext: String) -> URL {
+        directoryURL.appending(path: "wallpaper-live-still.\(ext)")
+    }
+
+    private var existingLiveStillURL: URL? {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directoryURL.path)) ?? []
+        guard let name = names.first(where: { $0.hasPrefix("wallpaper-live-still.") }) else { return nil }
+        return directoryURL.appending(path: name)
     }
 
     init() {
         if let loaded = UIImage(contentsOfFile: fileURL.path) {
             image = loaded
+        }
+        if FileManager.default.fileExists(atPath: videoFileURL.path) {
+            kind = .video
+            videoURL = videoFileURL
+        } else if FileManager.default.fileExists(atPath: liveVideoFileURL.path) {
+            kind = .livePhoto
+            loadLivePhoto()
         }
     }
 
@@ -50,22 +87,199 @@ final class WallpaperStore: ObservableObject {
     func setImage(from data: Data) {
         guard let picked = UIImage(data: data) else { return }
         let scaled = Self.downscaled(picked, maxDimension: 1800)
-        guard let jpeg = scaled.jpegData(compressionQuality: 0.85) else { return }
-        let url = fileURL
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                 withIntermediateDirectories: true)
-        do {
-            try jpeg.write(to: url, options: .atomic)
-            image = scaled
-        } catch {
-            // A failed write leaves the previous wallpaper (or
-            // the default) untouched rather than half-applied.
+        guard writeCover(scaled) else { return }
+        removeDynamicFiles()
+        kind = .image
+        livePhoto = nil
+        videoURL = nil
+        image = scaled
+    }
+
+    /// Routes one picker selection to the right store path:
+    /// Live Photo first (its still alone would lose the
+    /// motion), then video, then a plain image.
+    func setPicked(_ item: PhotosPickerItem) async {
+        let types = item.supportedContentTypes
+        if types.contains(.livePhoto),
+           let picked = try? await item.loadTransferable(type: PHLivePhoto.self) {
+            await setLivePhoto(picked)
+            return
         }
+        if types.contains(where: { $0.conforms(to: .movie) }),
+           let movie = try? await item.loadTransferable(type: WallpaperMovie.self) {
+            await setVideo(from: movie.url)
+            return
+        }
+        if let data = try? await item.loadTransferable(type: Data.self) {
+            setImage(from: data)
+        }
+    }
+
+    /// Stores a picked video: the file itself plus a cover
+    /// frame as wallpaper.jpg, so the backdrop shows the
+    /// cover until the first video frame is ready (no black
+    /// flash) and every existing cover-based surface keeps
+    /// working unchanged.
+    func setVideo(from pickedURL: URL) async {
+        // Cover first: a video we cannot read a frame from
+        // never replaces the current wallpaper.
+        guard let cover = await Self.coverFrame(of: pickedURL) else { return }
+        ensureDirectory()
+        let target = videoFileURL
+        try? FileManager.default.removeItem(at: target)
+        do {
+            try FileManager.default.copyItem(at: pickedURL, to: target)
+        } catch {
+            return
+        }
+        try? FileManager.default.removeItem(at: pickedURL)
+        guard writeCover(cover) else {
+            try? FileManager.default.removeItem(at: target)
+            return
+        }
+        removeLiveFiles()
+        kind = .video
+        livePhoto = nil
+        videoURL = target
+        image = cover
+    }
+
+    /// Stores a picked Live Photo: the untouched still and
+    /// its paired video (kept byte-for-byte so the pair can
+    /// be rebuilt after relaunch), plus the usual downscaled
+    /// cover for the resting backdrop.
+    func setLivePhoto(_ picked: PHLivePhoto) async {
+        let resources = PHAssetResource.assetResources(for: picked)
+        guard let still = resources.first(where: { $0.type == .photo }),
+              let paired = resources.first(where: { $0.type == .pairedVideo }) else {
+            // No pairable resources: fall back to the still.
+            let fallback = resources.first(where: { $0.type == .photo }) ?? resources.first
+            if let data = await Self.resourceData(fallback) {
+                setImage(from: data)
+            }
+            return
+        }
+        ensureDirectory()
+        let ext = UTType(still.uniformTypeIdentifier)?.preferredFilenameExtension ?? "jpg"
+        let stillURL = liveStillFileURL(extension: ext)
+        removeLiveFiles()
+        guard await Self.writeResource(paired, to: liveVideoFileURL),
+              let stillData = await Self.resourceData(still) else {
+            removeLiveFiles()
+            return
+        }
+        do {
+            try stillData.write(to: stillURL, options: .atomic)
+        } catch {
+            removeLiveFiles()
+            return
+        }
+        guard let pickedImage = UIImage(data: stillData) else {
+            removeLiveFiles()
+            return
+        }
+        let scaled = Self.downscaled(pickedImage, maxDimension: 1800)
+        guard writeCover(scaled) else {
+            removeLiveFiles()
+            return
+        }
+        try? FileManager.default.removeItem(at: videoFileURL)
+        kind = .livePhoto
+        videoURL = nil
+        livePhoto = picked
+        image = scaled
     }
 
     func clear() {
         try? FileManager.default.removeItem(at: fileURL)
+        removeDynamicFiles()
+        kind = .image
+        livePhoto = nil
+        videoURL = nil
         image = nil
+    }
+
+    // MARK: Dynamic-wallpaper file handling
+
+    private func ensureDirectory() {
+        try? FileManager.default.createDirectory(at: directoryURL,
+                                                 withIntermediateDirectories: true)
+    }
+
+    private func writeCover(_ cover: UIImage) -> Bool {
+        guard let jpeg = cover.jpegData(compressionQuality: 0.85) else { return false }
+        ensureDirectory()
+        do {
+            try jpeg.write(to: fileURL, options: .atomic)
+            return true
+        } catch {
+            // A failed write leaves the previous wallpaper (or
+            // the default) untouched rather than half-applied.
+            return false
+        }
+    }
+
+    private func removeLiveFiles() {
+        try? FileManager.default.removeItem(at: liveVideoFileURL)
+        if let still = existingLiveStillURL {
+            try? FileManager.default.removeItem(at: still)
+        }
+    }
+
+    private func removeDynamicFiles() {
+        try? FileManager.default.removeItem(at: videoFileURL)
+        removeLiveFiles()
+    }
+
+    private func loadLivePhoto() {
+        guard let stillURL = existingLiveStillURL else { return }
+        let placeholder = image
+        let target = placeholder?.size ?? CGSize(width: 1800, height: 1800)
+        PHLivePhoto.request(withResourceFileURLs: [stillURL, liveVideoFileURL],
+                            placeholderImage: placeholder,
+                            targetSize: target,
+                            contentMode: .aspectFill) { [weak self] livePhoto, info in
+            guard let livePhoto else { return }
+            let degraded = (info[PHLivePhotoInfoIsDegradedKey] as? Bool) ?? false
+            DispatchQueue.main.async {
+                guard let self, self.kind == .livePhoto else { return }
+                if !degraded || self.livePhoto == nil {
+                    self.livePhoto = livePhoto
+                }
+            }
+        }
+    }
+
+    private static func coverFrame(of url: URL) async -> UIImage? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 1800, height: 1800)
+        guard let result = try? await generator.image(at: .zero) else { return nil }
+        return UIImage(cgImage: result.image)
+    }
+
+    private static func resourceData(_ resource: PHAssetResource?) async -> Data? {
+        guard let resource else { return nil }
+        return await withCheckedContinuation { continuation in
+            var collected = Data()
+            let options = PHAssetResourceRequestOptions()
+            options.isNetworkAccessAllowed = true
+            PHAssetResourceManager.default().requestData(for: resource, options: options) { chunk in
+                collected.append(chunk)
+            } completionHandler: { error in
+                continuation.resume(returning: error == nil ? collected : nil)
+            }
+        }
+    }
+
+    private static func writeResource(_ resource: PHAssetResource, to url: URL) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let options = PHAssetResourceRequestOptions()
+            options.isNetworkAccessAllowed = true
+            PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: options) { error in
+                continuation.resume(returning: error == nil)
+            }
+        }
     }
 
     private static func downscaled(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
@@ -101,16 +315,43 @@ final class WallpaperStore: ObservableObject {
 /// show through.
 struct WallpaperBackdrop: View {
     @EnvironmentObject private var wallpaper: WallpaperStore
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         GeometryReader { geo in
             Group {
                 if let image = wallpaper.image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
+                    ZStack {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+                        // Dynamic kinds (1.0.67) layer over the
+                        // cover, which stays underneath as the
+                        // resting frame: a video fades in only
+                        // once its first frame is ready, and a
+                        // Live Photo rests on its still until a
+                        // long press plays it.
+                        switch wallpaper.kind {
+                        case .image:
+                            EmptyView()
+                        case .video:
+                            if let url = wallpaper.videoURL {
+                                VideoWallpaperView(url: url, playing: scenePhase == .active)
+                                    .frame(width: geo.size.width, height: geo.size.height)
+                                    .clipped()
+                                    .allowsHitTesting(false)
+                            }
+                        case .livePhoto:
+                            if let livePhoto = wallpaper.livePhoto {
+                                LivePhotoWallpaperView(livePhoto: livePhoto)
+                                    .frame(width: geo.size.width, height: geo.size.height)
+                                    .clipped()
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                    }
                 } else {
                     Color(uiColor: .systemGroupedBackground)
                         .frame(width: geo.size.width, height: geo.size.height)
@@ -118,6 +359,189 @@ struct WallpaperBackdrop: View {
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+/// A picked movie file, copied out of the picker's sandbox
+/// so the store can move it into place.
+struct WallpaperMovie: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .movie) { movie in
+            SentTransferredFile(movie.url)
+        } importing: { received in
+            let dest = FileManager.default.temporaryDirectory
+                .appending(path: "wallpaper-pick-\(UUID().uuidString).mov")
+            try FileManager.default.copyItem(at: received.file, to: dest)
+            return WallpaperMovie(url: dest)
+        }
+    }
+}
+
+/// Looping muted video layer for a video wallpaper. The
+/// cover image sits underneath in the backdrop; this layer
+/// starts transparent and fades in when the first frame is
+/// ready, so there is never a black flash. Playback pauses
+/// whenever the scene leaves the active phase (including
+/// container window minimize, which surfaces as a scene
+/// phase change) and while Low Power Mode is on.
+private struct VideoWallpaperView: UIViewRepresentable {
+    let url: URL
+    let playing: Bool
+
+    func makeUIView(context: Context) -> VideoWallpaperUIView {
+        let view = VideoWallpaperUIView()
+        context.coordinator.attach(to: view, url: url)
+        return view
+    }
+
+    func updateUIView(_ view: VideoWallpaperUIView, context: Context) {
+        context.coordinator.setSceneActive(playing)
+    }
+
+    static func dismantleUIView(_ view: VideoWallpaperUIView, coordinator: Coordinator) {
+        coordinator.teardown()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject {
+        private var player: AVQueuePlayer?
+        private var looper: AVPlayerLooper?
+        private var statusObservation: NSKeyValueObservation?
+        private weak var playerLayer: AVPlayerLayer?
+        private var sceneActive = true
+        private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        private var ready = false
+
+        func attach(to view: VideoWallpaperUIView, url: URL) {
+            let item = AVPlayerItem(url: url)
+            let queue = AVQueuePlayer()
+            queue.isMuted = true
+            queue.actionAtItemEnd = .advance
+            looper = AVPlayerLooper(player: queue, templateItem: item)
+            player = queue
+            view.playerLayer.player = queue
+            view.playerLayer.opacity = 0
+            playerLayer = view.playerLayer
+            statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+                guard item.status == .readyToPlay else { return }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.ready = true
+                    CATransaction.begin()
+                    CATransaction.setAnimationDuration(0.3)
+                    self.playerLayer?.opacity = 1
+                    CATransaction.commit()
+                    self.applyPlayback()
+                }
+            }
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(powerStateChanged),
+                name: .NSProcessInfoPowerStateDidChange, object: nil)
+        }
+
+        func setSceneActive(_ active: Bool) {
+            sceneActive = active
+            applyPlayback()
+        }
+
+        @objc private func powerStateChanged() {
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            applyPlayback()
+        }
+
+        private func applyPlayback() {
+            guard ready else { return }
+            if sceneActive && !lowPower {
+                player?.play()
+            } else {
+                player?.pause()
+            }
+        }
+
+        func teardown() {
+            NotificationCenter.default.removeObserver(self)
+            statusObservation?.invalidate()
+            player?.pause()
+            playerLayer?.player = nil
+            looper = nil
+            player = nil
+        }
+    }
+}
+
+private final class VideoWallpaperUIView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        playerLayer.videoGravity = .resizeAspectFill
+        playerLayer.backgroundColor = UIColor.clear.cgColor
+        isOpaque = false
+        backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+/// Live Photo layer: rests on the still, plays muted on a
+/// long press anywhere in the window (the backdrop itself
+/// sits under the pages, so the recognizer lives on the
+/// window and recognizes simultaneously with page gestures).
+private struct LivePhotoWallpaperView: UIViewRepresentable {
+    let livePhoto: PHLivePhoto
+
+    func makeUIView(context: Context) -> LiveWallpaperUIView {
+        let view = LiveWallpaperUIView()
+        view.contentMode = .scaleAspectFill
+        view.clipsToBounds = true
+        view.isMuted = true
+        view.livePhoto = livePhoto
+        return view
+    }
+
+    func updateUIView(_ view: LiveWallpaperUIView, context: Context) {
+        if view.livePhoto !== livePhoto {
+            view.livePhoto = livePhoto
+        }
+    }
+}
+
+private final class LiveWallpaperUIView: PHLivePhotoView, UIGestureRecognizerDelegate {
+    private var pressRecognizer: UILongPressGestureRecognizer?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if let pressRecognizer {
+            pressRecognizer.view?.removeGestureRecognizer(pressRecognizer)
+            self.pressRecognizer = nil
+        }
+        guard let window else { return }
+        let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(handlePress(_:)))
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = self
+        window.addGestureRecognizer(recognizer)
+        pressRecognizer = recognizer
+    }
+
+    @objc private func handlePress(_ recognizer: UILongPressGestureRecognizer) {
+        switch recognizer.state {
+        case .began:
+            startPlayback(with: .full)
+        case .ended, .cancelled, .failed:
+            stopPlayback()
+        default:
+            break
+        }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
     }
 }
 

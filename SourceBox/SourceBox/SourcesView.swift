@@ -128,13 +128,12 @@ struct SourcesView: View {
             .sheet(isPresented: $showAdd) {
                 AddSourceSheet()
             }
-            .photosPicker(isPresented: $showWallpaperPicker, selection: $wallpaperItem, matching: .images)
+            .photosPicker(isPresented: $showWallpaperPicker, selection: $wallpaperItem,
+                          matching: .any(of: [.images, .livePhotos, .videos]))
             .onChange(of: wallpaperItem) { item in
                 guard let item else { return }
                 Task { @MainActor in
-                    if let data = try? await item.loadTransferable(type: Data.self) {
-                        wallpaper.setImage(from: data)
-                    }
+                    await wallpaper.setPicked(item)
                     wallpaperItem = nil
                 }
             }
