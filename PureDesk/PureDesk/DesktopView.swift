@@ -2,10 +2,12 @@
 //  DesktopView.swift
 //  PureDesk
 //
-//  iOS 27 主屏幕：按场景层组织（壁纸→分页→Dock→胶囊→文件夹→拖起→搜索），
-//  焦点场景（文件夹/搜索）激活时其余场景盖焦点填充层。
-//  分页走自有分页器（PagerState），不再用 TabView——TabView 分页手势会抢
-//  图标的长按拖动，是 27.0.0.1「图标无法移动、编辑卡住」的根源。
+//  iOS 27 主屏幕：按场景层组织（壁纸→分页→Dock→胶囊→文件夹→拖起→搜索）。
+//  触摸走中央分发（TouchController）：图标/Dock/页面全是纯视觉层
+//  （allowsHitTesting 关），唯一手势入口是壁纸上的触摸层，命中判定
+//  数学计算——27.0.0.2 三路手势互相抢仲裁、长按进不了编辑的根源
+//  在此根除。搜索胶囊、编辑胶囊、文件夹改名、搜索层保持可交互，
+//  位于触摸层之上，点按先被它们接走。
 //  安全区从窗口读（全屏 GeometryReader 的 insets 会被清零）。
 //
 
@@ -18,6 +20,7 @@ struct DesktopView: View {
 
     @StateObject private var engine = DragEngine()
     @StateObject private var pager = PagerState()
+    @StateObject private var touch = TouchController()
     @State private var showDots = false
     @State private var dotsTask: Task<Void, Never>?
     @State private var removalTarget: DeskItem?
@@ -28,13 +31,18 @@ struct DesktopView: View {
             let metrics = PDMetrics(size: geo.size, safeArea: PDMetrics.windowInsets)
             ZStack(alignment: .topLeading) {
                 wallpaper(metrics: metrics)
+                    .allowsHitTesting(false)
+
+                touchLayer(metrics: metrics)
 
                 pages(metrics: metrics)
                     .scaleEffect(1 - (1 - PDDesign.searchScale) * store.searchPresence)
                     .blur(radius: PDDesign.searchBlur * store.searchPresence)
+                    .allowsHitTesting(false)
 
                 dock(metrics: metrics)
                     .opacity(1 - store.searchPresence)
+                    .allowsHitTesting(false)
 
                 pillRow(metrics: metrics)
                     .opacity(1 - store.searchPresence)
@@ -42,7 +50,10 @@ struct DesktopView: View {
                 if let folder = store.openFolder() {
                     FolderView(folder: folder, metrics: metrics,
                                sourceCenter: folderSourceCenter(folder, metrics: metrics),
-                               engine: engine)
+                               engine: engine,
+                               folderPage: touch.folderPage,
+                               folderDragOffset: touch.folderDragOffset,
+                               pressedID: touch.pressedID)
                         .transition(.opacity)
                 }
 
@@ -69,7 +80,19 @@ struct DesktopView: View {
                 if !editing { engine.cancel(store: store) }
                 refreshStatusBarState()
             }
-            .onAppear { refreshStatusBarState() }
+            .onChange(of: store.page) { _ in
+                showDotsBriefly()
+            }
+            .onChange(of: store.openFolderID) { _ in
+                touch.folderPage = 0
+                touch.folderDragOffset = 0
+            }
+            .onAppear {
+                refreshStatusBarState()
+                touch.onRemove = { removalTarget = $0 }
+                touch.onOpenSearch = { openSearch() }
+                touch.onShowDots = { showDotsBriefly() }
+            }
         }
         // 只忽略容器安全区，保留键盘安全区（搜索框靠它停在键盘上方）。
         .ignoresSafeArea(.container, edges: .all)
@@ -124,6 +147,25 @@ struct DesktopView: View {
         return CGPoint(x: metrics.size.width / 2, y: metrics.size.height / 2)
     }
 
+    // MARK: 触摸层（唯一手势入口）
+
+    private func touchLayer(metrics: PDMetrics) -> some View {
+        Color.clear
+            .contentShape(.rect)
+            .frame(width: metrics.size.width, height: metrics.size.height)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("PDDesktop"))
+                    .onChanged { value in
+                        touch.changed(value, metrics: metrics,
+                                      store: store, engine: engine, pager: pager)
+                    }
+                    .onEnded { value in
+                        touch.ended(value, metrics: metrics,
+                                    store: store, engine: engine, pager: pager)
+                    }
+            )
+    }
+
     // MARK: 壁纸（iOS 27 内置 Celosia 原图，深浅自动）
 
     private func wallpaper(metrics: PDMetrics) -> some View {
@@ -134,7 +176,7 @@ struct DesktopView: View {
             .clipped()
     }
 
-    // MARK: 分页场景
+    // MARK: 分页场景（纯视觉）
 
     private func pages(metrics: PDMetrics) -> some View {
         let width = metrics.size.width
@@ -147,24 +189,10 @@ struct DesktopView: View {
         .offset(x: -Double(store.page) * width + pager.dragOffset)
         .frame(width: width, height: metrics.size.height, alignment: .leading)
         .clipped()
-        .simultaneousGesture(pageGesture(metrics: metrics))
     }
 
     private func pageView(items: [DeskItem], pageIndex: Int, metrics: PDMetrics) -> some View {
         ZStack(alignment: .topLeading) {
-            Color.clear
-                .contentShape(.rect)
-                .onTapGesture {
-                    if store.openFolderID != nil {
-                        withAnimation(PDDesign.folderZoom) { store.openFolderID = nil }
-                    } else if store.isEditing {
-                        store.endEditing()
-                    }
-                }
-                .onLongPressGesture {
-                    if store.openFolderID == nil { store.beginEditing() }
-                }
-
             ForEach(Packer.place(items)) { placed in
                 iconCell(item: placed.item, metrics: metrics, showsLabel: true,
                          location: .page(pageIndex))
@@ -174,56 +202,6 @@ struct DesktopView: View {
         .frame(width: metrics.size.width, height: metrics.size.height)
     }
 
-    /// 桌面统一手势：横滑翻页、竖滑下拉搜索（轴向锁定）。
-    /// 图标已拾起时分页器停手，翻页交给拖动引擎的边缘判定。
-    private func pageGesture(metrics: PDMetrics) -> some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .named("PDDesktop"))
-            .onChanged { value in
-                guard store.openFolderID == nil, !store.searchOpen else { return }
-                let lifted = engine.session?.pickedUp == true
-                let axis = pager.handleChanged(
-                    translation: value.translation, pageWidth: metrics.size.width,
-                    page: store.page, pageCount: store.layout.pages.count,
-                    iconLifted: lifted)
-                if axis == .vertical, !store.isEditing {
-                    let progress = Self.pullProgress(value.translation,
-                                                     isPulling: store.searchPresence > 0)
-                    if progress > 0 { store.searchPresence = progress }
-                }
-                if axis == .horizontal, abs(value.translation.width) > 12 {
-                    store.suppressTapsUntil = Date().addingTimeInterval(0.35)
-                }
-            }
-            .onEnded { value in
-                if let target = pager.handleEnded(
-                    translation: value.translation,
-                    predicted: value.predictedEndTranslation,
-                    pageWidth: metrics.size.width,
-                    pageCount: store.layout.pages.count) {
-                    if target != store.page {
-                        withAnimation(PDDesign.pageSnap) { store.page = target }
-                        UISelectionFeedbackGenerator().selectionChanged()
-                    }
-                    showDotsBriefly()
-                } else if store.searchPresence > 0, !store.searchOpen {
-                    let opens = value.translation.height > PDDesign.pullToSearchDistance
-                        || value.predictedEndTranslation.height > PDDesign.searchPullRange
-                    if opens {
-                        openSearch()
-                    } else {
-                        withAnimation(PDDesign.modeChange) { store.searchPresence = 0 }
-                    }
-                }
-                pager.reset()
-            }
-    }
-
-    private static func pullProgress(_ translation: CGSize, isPulling: Bool) -> Double {
-        guard translation.height > 0,
-              isPulling || abs(translation.width) < translation.height * 0.6 else { return 0 }
-        return min(translation.height / PDDesign.searchPullRange, 1)
-    }
-
     func openSearch() {
         withAnimation(PDDesign.modeChange) {
             store.searchOpen = true
@@ -231,18 +209,13 @@ struct DesktopView: View {
         }
     }
 
-    // MARK: Dock 场景
+    // MARK: Dock 场景（纯视觉）
 
     private func dock(metrics: PDMetrics) -> some View {
         ZStack(alignment: .topLeading) {
             Color.clear
                 .frame(width: metrics.dockFrame.width, height: metrics.dockFrame.height)
                 .pdGlass(cornerRadius: metrics.dockCornerRadius, style: .dock)
-                .contentShape(.rect)
-                .onTapGesture {
-                    if store.isEditing { store.endEditing() }
-                }
-                .onLongPressGesture { store.beginEditing() }
                 .position(x: metrics.dockFrame.midX, y: metrics.dockFrame.midY)
 
             ForEach(Array(store.layout.dock.enumerated()), id: \.element.id) { index, item in
@@ -334,7 +307,10 @@ struct DesktopView: View {
 
     private func editControls(metrics: PDMetrics) -> some View {
         HStack {
-            editCapsule(title: "编辑")
+            Button(action: {}) {
+                editCapsule(title: "编辑")
+            }
+            .buttonStyle(.plain)
             Spacer()
             Button {
                 store.endEditing()
@@ -358,7 +334,7 @@ struct DesktopView: View {
             .contentShape(.capsule)
     }
 
-    // MARK: 图标格
+    // MARK: 图标格（纯视觉，触摸由中央分发）
 
     enum IconLocation: Equatable {
         case page(Int)
@@ -387,8 +363,9 @@ struct DesktopView: View {
                                  ? (item.kind == .folder ? PDDesign.mergeFolderScale : PDDesign.mergeIconScale)
                                  : 1)
                     .animation(PDDesign.mergeHighlight, value: isMergeTarget)
+                    .brightness(touch.pressedID == item.id ? PDDesign.pressBrightness : 0)
                 if store.isEditing, location != .dock {
-                    MinusBadge(title: item.title) { removalTarget = item }
+                    MinusBadge(title: item.title)
                         .position(x: (metrics.cellWidth - metrics.iconSize) / 2 + PDDesign.minusBadgeInset,
                                   y: PDDesign.minusBadgeInset)
                         .transition(.scale.combined(with: .opacity))
@@ -398,31 +375,8 @@ struct DesktopView: View {
             .jiggle(isActive: store.isEditing && !isLifted,
                     seed: JiggleMotion.stableSeed(item.id),
                     anchorY: (metrics.iconSize / 2) / metrics.cellHeight)
-            .modifier(IconInteraction(
-                item: item, metrics: metrics, location: location,
-                store: store, engine: engine,
-                onTap: { tap(item) },
-                onRemove: { removalTarget = item }))
         }
         .frame(width: metrics.cellWidth, height: metrics.cellHeight)
-    }
-
-    private func tap(_ item: DeskItem) {
-        guard Date() >= store.suppressTapsUntil else { return }
-        if store.isEditing {
-            if item.kind == .folder {
-                withAnimation(PDDesign.folderZoom) { store.openFolderID = item.id }
-            }
-            return
-        }
-        switch item.kind {
-        case .folder:
-            withAnimation(PDDesign.folderZoom) { store.openFolderID = item.id }
-        case .app:
-            if let app = Catalog.app(item.appID ?? "") {
-                store.launch(app)
-            }
-        }
     }
 
     // MARK: 拖起的图标（拖动场景，置顶）

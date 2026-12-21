@@ -107,6 +107,8 @@ enum PDDesign {
     static let jiggleSettle = Animation.easeOut(duration: 0.3)
     /// 编辑模式按住 0.15s 才拾起，快速滑动仍翻页。
     static let pickUpDelay = 0.15
+    /// 非编辑模式长按 0.45s 进编辑（中央触摸分发的长按计时）。
+    static let longPressEditDelay = 0.45
     static let tapSlop = 10.0
     /// 长按菜单关闭耗时，编辑主屏幕等它走完才开始抖动。
     static let menuCloseDuration = Duration.milliseconds(400)

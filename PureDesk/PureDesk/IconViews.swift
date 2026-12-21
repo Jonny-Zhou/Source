@@ -68,21 +68,18 @@ struct IconLabel: View {
 
 // MARK: - 删除钮
 
+/// 删除钮（纯视觉）：点按由中央触摸分发数学判定（TouchController）。
 struct MinusBadge: View {
     let title: String
-    let action: () -> Void
     var body: some View {
-        Button(action: action) {
-            Image(systemName: "minus")
-                .font(.system(size: PDDesign.minusBadgeSize * 0.5, weight: .bold))
-                .foregroundStyle(.black)
-                .frame(width: PDDesign.minusBadgeSize, height: PDDesign.minusBadgeSize)
-                .modifier(MinusBadgeGlass())
-                .frame(width: PDDesign.minimumTouchSize, height: PDDesign.minimumTouchSize)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("移除\(title)")
+        Image(systemName: "minus")
+            .font(.system(size: PDDesign.minusBadgeSize * 0.5, weight: .bold))
+            .foregroundStyle(.black)
+            .frame(width: PDDesign.minusBadgeSize, height: PDDesign.minusBadgeSize)
+            .modifier(MinusBadgeGlass())
+            .frame(width: PDDesign.minimumTouchSize, height: PDDesign.minimumTouchSize)
+            .contentShape(.circle)
+            .accessibilityLabel("移除\(title)")
     }
 }
 

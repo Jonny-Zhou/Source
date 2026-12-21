@@ -2,9 +2,10 @@
 //  Models.swift
 //  PureDesk
 //
-//  Dock 四个应用：设置、AltStore、Muse、微信（真跳转）。
-//  桌面 20 个热门应用（官方图标），按名称排序；编辑模式下可拖动、
-//  合并成文件夹、删除后在搜索里加回。壁纸为 iOS 27 内置 Celosia 原图。
+//  Dock 四个应用：设置、AltStore、Muse、微信（真链接跳转）。
+//  桌面 20 个热门应用是假应用（官方图标，按名称排序）：点按无动作，
+//  只具备移动、合并文件夹、卸载（删除后在搜索里加回）。
+//  壁纸为 iOS 27 内置 Celosia 原图。
 //
 
 import Foundation
@@ -28,28 +29,28 @@ enum Catalog {
         DeskApp(id: "wechat", name: "微信", iconFile: "wechat", scheme: "weixin://"),
     ]
 
-    /// 桌面 20 个热门应用（官方商店图标，scheme 真跳转，不可达时提示）。
+    /// 桌面 20 个热门应用（假应用：官方商店图标，无跳转，只移动与卸载）。
     static let seedApps: [DeskApp] = [
-        DeskApp(id: "rail12306", name: "12306", iconFile: "rail12306", scheme: "cn.12306://"),
-        DeskApp(id: "qq", name: "QQ", iconFile: "qq", scheme: "mqq://"),
-        DeskApp(id: "qqmusic", name: "QQ音乐", iconFile: "qqmusic", scheme: "qqmusic://"),
-        DeskApp(id: "bilibili", name: "哔哩哔哩", iconFile: "bilibili", scheme: "bilibili://"),
-        DeskApp(id: "didi", name: "滴滴出行", iconFile: "didi", scheme: "diditaxi://"),
-        DeskApp(id: "douyin", name: "抖音", iconFile: "douyin", scheme: "snssdk1128://"),
-        DeskApp(id: "eleme", name: "饿了么", iconFile: "eleme", scheme: "eleme://"),
-        DeskApp(id: "amap", name: "高德地图", iconFile: "amap", scheme: "iosamap://"),
-        DeskApp(id: "jd", name: "京东", iconFile: "jd", scheme: "openjd://"),
-        DeskApp(id: "kuaishou", name: "快手", iconFile: "kuaishou", scheme: "kwai://"),
-        DeskApp(id: "meituan", name: "美团", iconFile: "meituan", scheme: "imeituan://"),
-        DeskApp(id: "pinduoduo", name: "拼多多", iconFile: "pinduoduo", scheme: "pinduoduo://"),
-        DeskApp(id: "taobao", name: "淘宝", iconFile: "taobao", scheme: "taobao://"),
-        DeskApp(id: "tencentvideo", name: "腾讯视频", iconFile: "tencentvideo", scheme: "tenvideo2://"),
-        DeskApp(id: "netease", name: "网易云音乐", iconFile: "netease", scheme: "orpheus://"),
-        DeskApp(id: "weibo", name: "微博", iconFile: "weibo", scheme: "sinaweibo://"),
-        DeskApp(id: "xianyu", name: "闲鱼", iconFile: "xianyu", scheme: "fleamarket://"),
-        DeskApp(id: "xiaohongshu", name: "小红书", iconFile: "xiaohongshu", scheme: "xhsdiscover://"),
-        DeskApp(id: "alipay", name: "支付宝", iconFile: "alipay", scheme: "alipay://"),
-        DeskApp(id: "iqiyi", name: "爱奇艺", iconFile: "iqiyi", scheme: "iqiyi://"),
+        DeskApp(id: "rail12306", name: "12306", iconFile: "rail12306"),
+        DeskApp(id: "qq", name: "QQ", iconFile: "qq"),
+        DeskApp(id: "qqmusic", name: "QQ音乐", iconFile: "qqmusic"),
+        DeskApp(id: "bilibili", name: "哔哩哔哩", iconFile: "bilibili"),
+        DeskApp(id: "didi", name: "滴滴出行", iconFile: "didi"),
+        DeskApp(id: "douyin", name: "抖音", iconFile: "douyin"),
+        DeskApp(id: "eleme", name: "饿了么", iconFile: "eleme"),
+        DeskApp(id: "amap", name: "高德地图", iconFile: "amap"),
+        DeskApp(id: "jd", name: "京东", iconFile: "jd"),
+        DeskApp(id: "kuaishou", name: "快手", iconFile: "kuaishou"),
+        DeskApp(id: "meituan", name: "美团", iconFile: "meituan"),
+        DeskApp(id: "pinduoduo", name: "拼多多", iconFile: "pinduoduo"),
+        DeskApp(id: "taobao", name: "淘宝", iconFile: "taobao"),
+        DeskApp(id: "tencentvideo", name: "腾讯视频", iconFile: "tencentvideo"),
+        DeskApp(id: "netease", name: "网易云音乐", iconFile: "netease"),
+        DeskApp(id: "weibo", name: "微博", iconFile: "weibo"),
+        DeskApp(id: "xianyu", name: "闲鱼", iconFile: "xianyu"),
+        DeskApp(id: "xiaohongshu", name: "小红书", iconFile: "xiaohongshu"),
+        DeskApp(id: "alipay", name: "支付宝", iconFile: "alipay"),
+        DeskApp(id: "iqiyi", name: "爱奇艺", iconFile: "iqiyi"),
     ]
 
     static let all: [DeskApp] = dockApps + seedApps
@@ -148,9 +149,6 @@ final class DeskStore: ObservableObject {
     @Published var searchPresence: Double = 0
     @Published var settingsOpen = false
     @Published var alertMessage: String?
-    /// 分页滑动后短暂抑制图标点按（防滑完误开应用）。
-    var suppressTapsUntil: Date = .distantPast
-
     init() {
         if let data = try? Data(contentsOf: Self.layoutURL),
            let decoded = try? JSONDecoder().decode(DeskLayout.self, from: data) {
@@ -202,6 +200,8 @@ final class DeskStore: ObservableObject {
     // MARK: 打开应用
 
     func launch(_ app: DeskApp) {
+        // 只有 Dock 四个做真链接跳转；桌面假应用点按无动作。
+        guard Catalog.dockApps.contains(where: { $0.id == app.id }) else { return }
         if app.id == "settings" {
             settingsOpen = true
             return
