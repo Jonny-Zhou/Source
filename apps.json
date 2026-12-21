@@ -2853,6 +2853,19 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.10",
+          "buildVersion": "11",
+          "date": "2026-12-21T17:28:32Z",
+          "localizedDescription": "更新版本：1.0.10\n更新时间：2026-12-22 01:26\n文件大小：5.7 MB（较上版 -0.0 MB）\n更新：九档全换径向弯曲；径向模式下深度滑杆与透度三档照常生效（双路磨砂+染色罩与边缘模式同口径）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
+          "size": 5989557,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.0.9",
           "buildVersion": "10",
           "date": "2026-12-21T16:56:09Z",
@@ -2976,11 +2989,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.0.9",
-      "versionDate": "2026-12-21T16:56:09Z",
-      "versionDescription": "更新版本：1.0.9\n更新时间：2026-12-22 00:49\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：九档预设——1/2/3号无投影、4/5/6号轻投影、7/8/9号小组件档投影；每组透度 100%/50%/0%\n更新：深度滑杆（透明↔色调）联动染色罩、锐利路与宽模糊\n删除：其余预设全删，只留九档",
+      "version": "1.0.10",
+      "versionDate": "2026-12-21T17:28:32Z",
+      "versionDescription": "更新版本：1.0.10\n更新时间：2026-12-22 01:26\n文件大小：5.7 MB（较上版 -0.0 MB）\n更新：九档全换径向弯曲；径向模式下深度滑杆与透度三档照常生效（双路磨砂+染色罩与边缘模式同口径）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
-      "size": 5989807,
+      "size": 5989557,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/glasslab-icon.png"
     },
     {
