@@ -145,15 +145,25 @@ struct DebugPanel: View {
             Text("预设（点一下直接套用）").font(.system(size: 13, weight: .semibold))
             HStack(spacing: 8) {
                 presetButton("液态玻璃1号", "无投影") { p.wrappedValue = .liquidGlass1 }
-                presetButton("液态玻璃2号", "轻投影") { p.wrappedValue = .liquidGlass2 }
-                presetButton("液态玻璃3号", "小组件档") { p.wrappedValue = .liquidGlass3 }
+                presetButton("液态玻璃2号", "无投影") { p.wrappedValue = .liquidGlass2 }
+                presetButton("液态玻璃3号", "无投影") { p.wrappedValue = .liquidGlass3 }
+            }
+            HStack(spacing: 8) {
+                presetButton("液态玻璃4号", "轻投影") { p.wrappedValue = .liquidGlass4 }
+                presetButton("液态玻璃5号", "轻投影") { p.wrappedValue = .liquidGlass5 }
+                presetButton("液态玻璃6号", "轻投影") { p.wrappedValue = .liquidGlass6 }
+            }
+            HStack(spacing: 8) {
+                presetButton("液态玻璃7号", "小组件档") { p.wrappedValue = .liquidGlass7 }
+                presetButton("液态玻璃8号", "小组件档") { p.wrappedValue = .liquidGlass8 }
+                presetButton("液态玻璃9号", "小组件档") { p.wrappedValue = .liquidGlass9 }
             }
             Button {
                 p.wrappedValue = .recommended
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "star.fill").font(.system(size: 11))
-                    Text("推荐起步参数（液态玻璃3号，不知道调什么先用这个）")
+                    Text("推荐起步参数（液态玻璃7号，不知道调什么先用这个）")
                         .font(.system(size: 13, weight: .medium))
                 }
                 .frame(maxWidth: .infinity)
@@ -192,6 +202,43 @@ struct DebugPanel: View {
         }
     }
 
+    /// 深度滑杆（仿 iOS 27 液态玻璃设置：左「透明」更通透、右「色调」更不透明）
+    /// 联动染色罩/锐利路/宽模糊：透明端 veil 0.30/0.28、sharpFrac 0.38、wideFrost 4.6；
+    /// 色调端 veil 0.52/0.41、sharpFrac 0.29、wideFrost 5.2（预设基准）。
+    private var depthBinding: Binding<Double> {
+        Binding(
+            get: { min(1, max(0, (p.veilLight.wrappedValue - 0.30) / 0.22)) },
+            set: { d in
+                let t = min(1, max(0, d))
+                p.veilLight.wrappedValue = 0.30 + 0.22 * t
+                p.veilDark.wrappedValue = 0.28 + 0.13 * t
+                p.sharpFrac.wrappedValue = 0.38 - 0.09 * t
+                p.wideFrost.wrappedValue = 4.6 + 0.6 * t
+            }
+        )
+    }
+
+    private var depthSlider: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text("深度").font(.system(size: 14))
+                Spacer()
+                Text(depthBinding.wrappedValue < 0.5 ? "偏透明" : "偏色调")
+                    .font(.system(size: 13)).foregroundColor(.secondary)
+                resetButton(isDefault: depthBinding.wrappedValue > 0.999) {
+                    depthBinding.wrappedValue = 1
+                }
+            }
+            HStack(spacing: 8) {
+                Text("透明").font(.system(size: 11)).foregroundColor(.secondary)
+                Slider(value: depthBinding, in: 0...1)
+                Text("色调").font(.system(size: 11)).foregroundColor(.secondary)
+            }
+            Text("往左更通透、壁纸细节更多；往右染色罩更厚、更不透明，文字更稳。")
+                .font(.system(size: 11)).foregroundColor(.secondary)
+        }
+    }
+
     private func presetButton(_ title: String, _ sub: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
@@ -227,6 +274,7 @@ struct DebugPanel: View {
                     Text("径向弯曲：背景向模块中心弯；边缘折射：只在边框一圈折，中间清；关闭：不弯，只剩磨砂染色。")
                         .font(.system(size: 11)).foregroundColor(.secondary)
                 }
+                depthSlider
                 slider("弯曲量", "调大背景弯得越狠、透镜感越强；调小接近平玻璃。", p.bend, 0...0.6, "%.2f", def: defaults.bend)
                 slider("磨砂", "调大越糊、壁纸细节越看不清；0 是完全清晰。", p.frost, 0...5, "%.1f", def: defaults.frost)
                 slider("饱和", "调大玻璃里的颜色越艳；调小发灰。", p.saturation, 0.5...2.0, "%.2f", def: defaults.saturation)

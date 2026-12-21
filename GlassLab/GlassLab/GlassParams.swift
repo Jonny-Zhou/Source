@@ -15,7 +15,7 @@ enum RefractionMode: Int, Codable, CaseIterable {
     }
 }
 
-/// 玻璃全部可调参数。默认值即液态玻璃3号（iOS 27 真机实测模型，深研二轮定版）。
+/// 玻璃全部可调参数。默认值即液态玻璃7号（iOS 27 真机实测模型，深研二轮定版）。
 struct GlassParams: Codable, Equatable {
     /// 折射模式（径向弯曲/边缘折射/关闭）
     var refractionMode: RefractionMode = .edge
@@ -78,15 +78,15 @@ struct GlassParams: Codable, Equatable {
     /// 轮廓外侧暗线强度（iOS 27 深色边，1=实测值）
     var contour: Double = 1.0
 
-    // MARK: 预设（液态玻璃1号/2号/3号，2026-12-22 定版）
+    // MARK: 预设（液态玻璃1–9号，2026-12-22 定版）
 
-    /// 推荐起步即液态玻璃3号，复位与滑杆默认值同此档
-    static var recommended: GlassParams { liquidGlass3 }
+    /// 推荐起步即液态玻璃7号，复位与滑杆默认值同此档
+    static var recommended: GlassParams { liquidGlass7 }
 
     // 三档同源（iOS 27 真机实测模型，深研二轮小组件档），仅底部投影强度不同：
     // 带宽 30、峰值位移 16、曲线 p=2.2、锐利路 0.29、宽路 mip 5.2、
     // 染色罩浅 0.52/深 0.41、色散 0、镜面 0（折叠替代）。
-    // 参数文件：GlassLab/params/liquid-glass-{1,2,3}.json 与 LiquidGlass/params/ 同名文件逐字节一致
+    // 参数文件：GlassLab/params/liquid-glass-{1..9}.json 与 LiquidGlass/params/ 同名文件逐字节一致
 
     private static func liquidGlassBase(shadow: Double) -> GlassParams {
         var p = GlassParams()
@@ -119,10 +119,22 @@ struct GlassParams: Codable, Equatable {
 
     /// 液态玻璃1号（无底部投影）
     static var liquidGlass1: GlassParams { liquidGlassBase(shadow: 0) }
-    /// 液态玻璃2号（轻投影）
-    static var liquidGlass2: GlassParams { liquidGlassBase(shadow: 0.10) }
-    /// 液态玻璃3号（小组件档原值，投影 0.3）
-    static var liquidGlass3: GlassParams { liquidGlassBase(shadow: 0.3) }
+    /// 液态玻璃2号（1号同参）
+    static var liquidGlass2: GlassParams { liquidGlassBase(shadow: 0) }
+    /// 液态玻璃3号（1号同参）
+    static var liquidGlass3: GlassParams { liquidGlassBase(shadow: 0) }
+    /// 液态玻璃4号（轻投影）
+    static var liquidGlass4: GlassParams { liquidGlassBase(shadow: 0.10) }
+    /// 液态玻璃5号（4号同参）
+    static var liquidGlass5: GlassParams { liquidGlassBase(shadow: 0.10) }
+    /// 液态玻璃6号（4号同参）
+    static var liquidGlass6: GlassParams { liquidGlassBase(shadow: 0.10) }
+    /// 液态玻璃7号（小组件档原值，投影 0.3）
+    static var liquidGlass7: GlassParams { liquidGlassBase(shadow: 0.3) }
+    /// 液态玻璃8号（7号同参）
+    static var liquidGlass8: GlassParams { liquidGlassBase(shadow: 0.3) }
+    /// 液态玻璃9号（7号同参）
+    static var liquidGlass9: GlassParams { liquidGlassBase(shadow: 0.3) }
 
     // MARK: 兼容旧版 JSON（缺新键时用默认值）
 
@@ -167,9 +179,10 @@ struct GlassParams: Codable, Equatable {
 
     /// 与预设完全一致时返回预设名，否则「自定义」
     var presetName: String {
+        // 同参档（1/2/3、4/5/6、7/8/9）参数相等，识别显示组内首档名
         if self == .liquidGlass1 { return "液态玻璃1号" }
-        if self == .liquidGlass2 { return "液态玻璃2号" }
-        if self == .liquidGlass3 { return "液态玻璃3号" }
+        if self == .liquidGlass4 { return "液态玻璃4号" }
+        if self == .liquidGlass7 { return "液态玻璃7号" }
         return "自定义"
     }
 
