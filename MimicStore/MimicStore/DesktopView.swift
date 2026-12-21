@@ -739,8 +739,18 @@ struct DesktopView: View {
     /// 上次窗口尺寸（尺寸变化重排/重吸附用）
     @State private var lastWindowSize: CGSize = .zero
     @State private var currentPage: Int? = 0
-    /// iOS 16 分页兜底的拖动偏移（iOS 17+ 走 ScrollView 分页）。
+    /// 自定义分页的拖动偏移（全系统统一走自定义分页手势，
+    /// 不再用 ScrollView：图标上的 DragGesture 会抢占
+    /// ScrollView 的平移，导致从图标起手滑不动桌面）。
     @State private var pageDragX: CGFloat = 0
+    /// 本次触摸的分页平移是否已判定为水平滑动（判定后
+    /// 图标按压让位，松手不触发点按）。
+    @State private var pagePanEngaged = false
+    /// 上次分页滑动结束时刻：滑动后短时间内忽略图标点按。
+    @State private var lastPageSwipeAt = Date.distantPast
+    /// 文件夹分页平移的水平判定与滑动结束时刻（同桌面）。
+    @State private var folderPanEngaged = false
+    @State private var lastFolderSwipeAt = Date.distantPast
     @State private var openedApp: TestApp?
     @State private var iconFrames: [String: CGRect] = [:]
     @State private var sourceFrame: CGRect?
@@ -1220,29 +1230,16 @@ struct DesktopView: View {
 
     @ViewBuilder
     private func pages(_ layout: HomeLayout) -> some View {
-        if #available(iOS 17, *) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    ForEach(0..<shownPageCount, id: \.self) { page in
-                        pageContent(page, layout)
-                            .frame(width: layout.size.width, height: layout.size.height)
-                            .id(page)
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $currentPage)
-            .scrollDisabled(editing || openedApp != nil || longPressMenuItem != nil)
-        } else {
-            legacyPager(layout)
-        }
+        customPager(layout)
     }
 
-    /// iOS 16 分页兜底：横排页 + 偏移 + 拖动吸附（该系统没有
-    /// scrollTarget 系列 API）。编辑/打开应用/菜单期间不翻页，
-    /// 边缘翻页仍走 currentPage 程序化切换。
-    private func legacyPager(_ layout: HomeLayout) -> some View {
+    /// 自定义分页（0.3.43 全系统统一）：横排页 + 偏移吸附。
+    /// 分页平移走 simultaneousGesture 与图标手势同时识别，
+    /// 水平占优才接管分页并让图标按压让位——从图标上起手
+    /// 也能滑桌面，点按/长按不受影响。编辑模式不接管平移，
+    /// 拖图标到边缘走 updatePageTurn 程序化翻页（偏移由
+    /// currentPage 驱动，翻页动画始终生效）。
+    private func customPager(_ layout: HomeLayout) -> some View {
         let pageWidth = layout.size.width
         let count = max(shownPageCount, 1)
         let page = min(max(currentPage ?? 0, 0), count - 1)
@@ -1259,25 +1256,53 @@ struct DesktopView: View {
         .frame(width: pageWidth, height: layout.size.height, alignment: .leading)
         .clipped()
         .animation(.easeInOut(duration: 0.3), value: currentPage)
-        .gesture(
-            DragGesture(minimumDistance: 24)
-                .onChanged { value in
-                    guard !editing, openedApp == nil, longPressMenuItem == nil else { return }
-                    pageDragX = value.translation.width
+        .simultaneousGesture(pagePanGesture(pageWidth: pageWidth, count: count, base: base))
+    }
+
+    /// 分页平移手势：水平位移占优（|dx| ≥ |dy|×1.15 且
+    /// |dx| ≥ 12）才接管；接管瞬间让图标按压让位（取消
+    /// 长按计时），松手按预测落点吸附到页并记录滑动时刻
+    /// 供点按守卫。编辑/打开应用/菜单/文件夹打开时不接管。
+    private func pagePanGesture(pageWidth: CGFloat, count: Int, base: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .named(Self.rootSpace))
+            .onChanged { value in
+                guard !editing, openedApp == nil, longPressMenuItem == nil, openedFolderID == nil, drag == nil else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                if !pagePanEngaged {
+                    guard abs(dx) >= 12, abs(dx) >= abs(dy) * 1.15 else { return }
+                    pagePanEngaged = true
+                    yieldPressToPageSwipe()
+                    MimicDragLog.write("page pan engaged dx=\(Int(dx)) dy=\(Int(dy))")
                 }
-                .onEnded { value in
-                    guard !editing, openedApp == nil, longPressMenuItem == nil else {
-                        pageDragX = 0
-                        return
-                    }
-                    let projected = base + value.predictedEndTranslation.width
-                    let target = min(max(Int((-projected / pageWidth).rounded()), 0), count - 1)
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        currentPage = target
-                        pageDragX = 0
-                    }
+                pageDragX = dx
+            }
+            .onEnded { value in
+                let engaged = pagePanEngaged
+                pagePanEngaged = false
+                guard engaged, !editing, openedApp == nil, longPressMenuItem == nil, openedFolderID == nil, drag == nil else {
+                    pageDragX = 0
+                    return
                 }
-        )
+                let projected = base + value.predictedEndTranslation.width
+                let target = min(max(Int((-projected / pageWidth).rounded()), 0), count - 1)
+                lastPageSwipeAt = Date()
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    currentPage = target
+                    pageDragX = 0
+                }
+                MimicDragLog.write("page pan ended target=\(target)")
+            }
+    }
+
+    /// 分页滑动接管时让图标按压让位：取消长按菜单/按住转
+    /// 编辑计时，本次触摸不再出菜单或拾起图标。
+    private func yieldPressToPageSwipe() {
+        guard pressActive else { return }
+        pressYielded = true
+        pressMenuWork?.cancel(); pressMenuWork = nil
+        pressHoldWork?.cancel(); pressHoldWork = nil
+        MimicDragLog.write("press yielded to page pan item=\(pressItemID ?? "nil")")
     }
 
     private func pageContent(_ page: Int, _ layout: HomeLayout) -> some View {
@@ -2376,6 +2401,7 @@ struct DesktopView: View {
         }
         folderPageTurnWork?.cancel(); folderPageTurnWork = nil
         folderPageTurnDirection = 0
+        stopPageTurn()
         // 退出编辑：小组件取消选中、调试浮层收起（参数已实时保存）
         widgetStore.clearSelection()
         showWidgetDebug = false
@@ -2389,6 +2415,8 @@ struct DesktopView: View {
         // 打开，与 iOS 一致；菜单由点空白或点菜单项收起。
         guard longPressMenuItem == nil else { return }
         guard Date().timeIntervalSince(dragEndedAt) > 0.3 else { return }
+        // 分页滑动进行中/刚结束：本次抬起是滑动收尾，不是点按
+        guard !pagePanEngaged, Date().timeIntervalSince(lastPageSwipeAt) > 0.3 else { return }
         // 点按已成立：先取消长按追踪，排队中的出菜单/按住
         // 转编辑工作项不得在点按打开之后再触发（0.3.29）。
         cancelPressTracking(reason: "tap")
@@ -2504,10 +2532,18 @@ struct DesktopView: View {
         if mergeFrozen != wasFrozen {
             MimicDragLog.write("merge freeze=\(mergeFrozen) target=\(mergeCandidateID ?? "nil") speed=\(Int(mergeSpeed))")
         }
-        // 合并候选冻结中：让位与翻页暂停，目标不被挤走；
-        // 冻结解除后让位按当前中心补算。
-        if mergeFrozen {
+        // 边缘翻页优先于合并冻结（iOS 同款）：手指进入边缘
+        // 区先解除合并候选，翻页照常触发；非边缘时合并
+        // 候选冻结让位，目标不被挤走。
+        let inEdgeZone = !layout.dockFrame.insetBy(dx: -6, dy: -16).contains(finger)
+            && (finger.x < EditDesign.pageTurnEdge || finger.x > layout.size.width - EditDesign.pageTurnEdge)
+        if inEdgeZone {
+            if mergeCandidateID != nil { clearMergeCandidate() }
             cancelReflow()
+            updatePageTurn(finger: finger, layout: layout)
+        } else if mergeFrozen {
+            cancelReflow()
+            updatePageTurn(finger: finger, layout: layout)
         } else {
             scheduleReflow(to: dropTarget(at: current.center, layout: layout), layout: layout)
             updatePageTurn(finger: finger, layout: layout)
@@ -2733,8 +2769,7 @@ struct DesktopView: View {
     }
 
     private func turnPage(by direction: Int, layout: HomeLayout) {
-        // 合并候选冻结中不翻页（预览冻结，候选槽位不可变）。
-        guard !mergeFrozen else { return }
+        // 边缘翻页不被合并冻结挡住（进入边缘区时已解除候选）。
         guard let current = drag else { return }
         let next = (currentPage ?? 0) + direction
         guard next >= 0 else { return }
@@ -3607,25 +3642,7 @@ struct DesktopView: View {
     /// 多于一页才显示。
     private func folderPanelContent(metrics: FolderPanelMetrics, layout: HomeLayout) -> some View {
         Group {
-            if #available(iOS 17, *) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        ForEach(0..<folderPageCount, id: \.self) { _ in
-                            Color.clear
-                                .frame(width: metrics.panel.width, height: metrics.panel.height)
-                        }
-                    }
-                    .scrollTargetLayout()
-                    .overlay(alignment: .topLeading) {
-                        folderIconsLayer(metrics: metrics, layout: layout)
-                    }
-                }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $folderPage)
-                .scrollDisabled(folderDrag != nil)
-            } else {
-                legacyFolderPager(metrics: metrics, layout: layout)
-            }
+            customFolderPager(metrics: metrics, layout: layout)
         }
         .onChange(of: folderPageCount) { count in
             if let page = folderPage, page >= count { folderPage = count - 1 }
@@ -3650,10 +3667,12 @@ struct DesktopView: View {
         }
     }
 
-    /// iOS 16 文件夹分页兜底：页框横排 + 图标层同宽横排，
-    /// 整体偏移吸附到页（拖拽图标期间不翻页，边缘翻页走
-    /// folderPage 程序化切换）。
-    private func legacyFolderPager(metrics: FolderPanelMetrics, layout: HomeLayout) -> some View {
+    /// 文件夹自定义分页（全系统统一，同桌面 customPager）：
+    /// 页框横排 + 图标层同宽横排，整体偏移吸附到页；分页
+    /// 平移走 simultaneousGesture 水平占优接管（从图标起手
+    /// 也能翻页），拖拽图标期间不翻页，边缘翻页走
+    /// folderPage 程序化切换。
+    private func customFolderPager(metrics: FolderPanelMetrics, layout: HomeLayout) -> some View {
         let pageWidth = metrics.panel.width
         let count = max(folderPageCount, 1)
         let page = min(max(folderPage ?? 0, 0), count - 1)
@@ -3673,19 +3692,33 @@ struct DesktopView: View {
         .frame(width: pageWidth, height: metrics.panel.height, alignment: .leading)
         .clipped()
         .animation(.easeInOut(duration: 0.3), value: folderPage)
-        .gesture(
-            DragGesture(minimumDistance: 24)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .named(Self.rootSpace))
                 .onChanged { value in
                     guard folderDrag == nil else { return }
-                    folderDragX = value.translation.width
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    if !folderPanEngaged {
+                        guard abs(dx) >= 12, abs(dx) >= abs(dy) * 1.15 else { return }
+                        folderPanEngaged = true
+                        if pressActive {
+                            pressYielded = true
+                            pressMenuWork?.cancel(); pressMenuWork = nil
+                            pressHoldWork?.cancel(); pressHoldWork = nil
+                        }
+                    }
+                    folderDragX = dx
                 }
                 .onEnded { value in
-                    guard folderDrag == nil else {
+                    let engaged = folderPanEngaged
+                    folderPanEngaged = false
+                    guard engaged, folderDrag == nil else {
                         folderDragX = 0
                         return
                     }
                     let projected = base + value.predictedEndTranslation.width
                     let target = min(max(Int((-projected / pageWidth).rounded()), 0), count - 1)
+                    lastFolderSwipeAt = Date()
                     withAnimation(.easeInOut(duration: 0.3)) {
                         folderPage = target
                         folderDragX = 0
@@ -3755,6 +3788,8 @@ struct DesktopView: View {
     // MARK: 文件夹内交互（点按打开 / 长按菜单 / 拖拽重排与拖出）
 
     private func folderTapApp(_ appID: String) {
+        // 文件夹分页滑动进行中/刚结束：本次抬起是滑动收尾，不是点按
+        guard !folderPanEngaged, Date().timeIntervalSince(lastFolderSwipeAt) > 0.3 else { return }
         guard !editing, openedFolderID != nil, let app = TestAppCatalog.app(appID) else { return }
         guard Date().timeIntervalSince(dragEndedAt) > 0.3 else { return }
         // 点按成立即取消长按追踪，与桌面 tapItem 同理（0.3.29）。
