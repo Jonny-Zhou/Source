@@ -86,7 +86,7 @@ struct ContentView: View {
             .refreshable { await reload() }
             .task { load(force: true) }
             .onAppear { load(force: false) }
-            .onChange(of: scenePhase) { _, phase in
+            .onChange(of: scenePhase) { phase in
                 // 切回前台就是重新打开：向宿主现读，不停在上次的数据上。
                 if phase == .active {
                     load(force: true)
@@ -189,8 +189,9 @@ struct ContentView: View {
                 Spacer()
                 if reloading {
                     ProgressView()
-                        .controlSize(.small)
                         .tint(.white)
+                        .scaleEffect(0.7)
+                        .frame(width: 16, height: 16)
                 }
                 Text(updateText(file.updatedAt))
                     .font(.caption)
