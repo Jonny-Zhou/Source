@@ -2,7 +2,7 @@
  "bundleIdentifier": "com.jonny.zcdroid",
  "contractVersion": 1,
  "displayName": "ZC Droid",
- "latest": "1.0.36",
+ "latest": "1.0.40",
  "minHostVersion": "2.0.0.25",
  "name": "ZC Droid",
  "recommendedHostVersion": "2.0.0.44",
@@ -18,6 +18,20 @@
   "version": "1.0.3"
  },
  "releases": [
+  {
+   "build": "41",
+   "contractVersion": 1,
+   "date": "2026-12-21T09:00:00+08:00",
+   "downloadURL": "https://github.com/Jonny-Zhou/Source/releases/download/zcdroid-1.0.40/ZCDroid-1.0.40.ipa",
+   "minHostVersion": "2.0.0.25",
+   "minimumZCVersion": "2.0.0.25",
+   "notes": "更新版本：1.0.40\n更新时间：2026-12-21 08:45\n文件大小：55.6 MB（较上版 +0.1 MB）\n\n修复启动回归与视频/图片解码；旧 Camera 桥、MediaRecorder、MediaExtractor、camera2 与 icu 补齐；核心读取宿主 staging 路径并回退可达副本。",
+   "patches": [],
+   "recommendedHostVersion": "2.0.0.57",
+   "sha256": "77c4d05c7dcc48dd2f05363ba14d7641f8947fa6d9f66703500120322448cf6f",
+   "size": 55562457,
+   "version": "1.0.40"
+  },
   {
    "build": "40",
    "contractVersion": 1,
