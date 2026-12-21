@@ -424,6 +424,7 @@ final class SiteClient: ObservableObject {
     private func performBootstrap(store: Store?) async {
         if let store = store {
             applyResolvedPaths(store.resolvedCategories())
+            applyStoredSummaries(store.allCategorySummaries())
             publishState()
         }
         await performRetest()
@@ -797,8 +798,48 @@ final class SiteClient: ObservableObject {
                     categoriesValue[index].latestNumber = latest.number
                 }
             }
+            store?.saveCategorySummary(
+                name: name,
+                summary: CategorySummary(coverPath: latest.coverPath, number: latest.number,
+                                         totalSets: totalSets, updatedAt: Date()))
+            // 预热封面缓存：分类卡渲染时直接命中，不等网络
+            _ = await ImagePipeline.shared.image(
+                for: latest.coverPath, targetSize: CGSize(width: 600, height: 800))
         } catch {
             XRDLog.write("分类摘要回填失败 \(name) \(path): \(error.localizedDescription)")
+        }
+    }
+
+    private func applyStoredSummaries(_ summaries: [String: CategorySummary]) {
+        guard !summaries.isEmpty else { return }
+        lock.xrdLocked {
+            for index in categoriesValue.indices {
+                if let summary = summaries[categoriesValue[index].name] {
+                    categoriesValue[index].totalSets = summary.totalSets
+                    categoriesValue[index].latestCoverPath = summary.coverPath
+                    categoriesValue[index].latestNumber = summary.number
+                }
+            }
+        }
+    }
+
+    /// 分类页预取：刷新指定分类的最新封面/期号/总套数（4 并发，逐批发布）
+    func refreshCategorySummaries(names: [String]) async {
+        let nameSet = Set(names)
+        let targets = lock.xrdLocked {
+            categoriesValue.filter { nameSet.contains($0.name) && $0.listPath != nil }
+        }
+        guard !targets.isEmpty else { return }
+        for chunk in targets.xrdChunked(into: 4) {
+            await withTaskGroup(of: Void.self) { group in
+                for category in chunk {
+                    group.addTask { [weak self] in
+                        guard let self = self, let path = category.listPath else { return }
+                        await self.fillCategorySummary(name: category.name, path: path)
+                    }
+                }
+            }
+            publishState()
         }
     }
 

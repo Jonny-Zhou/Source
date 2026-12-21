@@ -100,6 +100,14 @@ enum CategoryCatalog {
     }
 }
 
+/// 分类摘要（最新封面/期号/总套数，本地缓存秒开分类卡）
+struct CategorySummary: Codable, Hashable {
+    var coverPath: String
+    var number: Int
+    var totalSets: Int
+    var updatedAt: Date
+}
+
 /// 已下载图集记录
 struct DownloadedSet: Identifiable, Codable {
     var id: String { item.id }

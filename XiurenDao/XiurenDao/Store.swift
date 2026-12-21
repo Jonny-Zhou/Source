@@ -6,12 +6,14 @@ import Combine
 final class Store: ObservableObject {
     @Published private(set) var downloaded: [DownloadedSet] = []
     @Published private(set) var categoriesResolved: [String: String] = [:]
+    @Published private(set) var categorySummaries: [String: CategorySummary] = [:]
 
     private struct PersistedState: Codable {
         var categoriesResolved: [String: String] = [:]
         var anchors: [String: FeedAnchor] = [:]
         var downloaded: [DownloadedSet] = []
         var feedCache: [String: [GalleryItem]] = [:]
+        var categorySummaries: [String: CategorySummary] = [:]
 
         init() {}
 
@@ -21,6 +23,7 @@ final class Store: ObservableObject {
             anchors = try container.decodeIfPresent([String: FeedAnchor].self, forKey: .anchors) ?? [:]
             downloaded = try container.decodeIfPresent([DownloadedSet].self, forKey: .downloaded) ?? []
             feedCache = try container.decodeIfPresent([String: [GalleryItem]].self, forKey: .feedCache) ?? [:]
+            categorySummaries = try container.decodeIfPresent([String: CategorySummary].self, forKey: .categorySummaries) ?? [:]
         }
     }
 
@@ -32,6 +35,7 @@ final class Store: ObservableObject {
     private var anchorsStorage: [String: FeedAnchor] = [:]
     private var downloadedStorage: [DownloadedSet] = []
     private var feedCacheStorage: [String: [GalleryItem]] = [:]
+    private var categorySummariesStorage: [String: CategorySummary] = [:]
 
     /// 每 feed 缓存条数上限（3 页 × 20）
     private static let feedCacheLimit = 60
@@ -94,9 +98,11 @@ final class Store: ObservableObject {
                 anchorsStorage = state.anchors
                 downloadedStorage = state.downloaded.sorted { $0.updatedAt > $1.updatedAt }
                 feedCacheStorage = state.feedCache
+                categorySummariesStorage = state.categorySummaries
             }
             publishDownloaded()
             publishCategoriesResolved()
+            publishCategorySummaries()
             XRDLog.write("Store 加载完成 downloaded=\(state.downloaded.count) anchors=\(state.anchors.count) feeds=\(state.feedCache.count)")
         } catch {
             XRDLog.write("Store 索引损坏，备份后重建: \(error.localizedDescription)")
@@ -137,6 +143,7 @@ final class Store: ObservableObject {
             snapshot.anchors = anchorsStorage
             snapshot.downloaded = downloadedStorage
             snapshot.feedCache = feedCacheStorage
+            snapshot.categorySummaries = categorySummariesStorage
             return snapshot
         }
         do {
@@ -284,6 +291,22 @@ final class Store: ObservableObject {
         save()
     }
 
+    // MARK: 分类摘要（最新封面/期号/总套数）
+
+    func categorySummary(for name: String) -> CategorySummary? {
+        lock.xrdLocked { categorySummariesStorage[name] }
+    }
+
+    func allCategorySummaries() -> [String: CategorySummary] {
+        lock.xrdLocked { categorySummariesStorage }
+    }
+
+    func saveCategorySummary(name: String, summary: CategorySummary) {
+        lock.xrdLocked { categorySummariesStorage[name] = summary }
+        publishCategorySummaries()
+        save()
+    }
+
     // MARK: 发布到主线程
 
     private func publishDownloaded() {
@@ -294,6 +317,18 @@ final class Store: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 self.downloaded = snapshot
+            }
+        }
+    }
+
+    private func publishCategorySummaries() {
+        let snapshot = lock.xrdLocked { categorySummariesStorage }
+        if Thread.isMainThread {
+            categorySummaries = snapshot
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.categorySummaries = snapshot
             }
         }
     }
