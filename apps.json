@@ -3032,6 +3032,19 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "27.0.0.3",
+          "buildVersion": "3",
+          "date": "2026-12-21T12:33:00Z",
+          "localizedDescription": "更新版本：27.0.0.3\n更新时间：2026-12-21 20:30\n文件大小：2.9 MB（较上版 -0.0 MB）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+          "size": 3043145,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        },
+        {
           "version": "27.0.0.2",
           "buildVersion": "2",
           "date": "2026-12-21T11:16:00Z",
@@ -3064,11 +3077,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "27.0.0.2",
-      "versionDate": "2026-12-21T11:16:00Z",
-      "versionDescription": "更新版本：27.0.0.2\n更新时间：2026-12-21 19:14\n文件大小：2.9 MB（较上版 +0.6 MB）",
+      "version": "27.0.0.3",
+      "versionDate": "2026-12-21T12:33:00Z",
+      "versionDescription": "更新版本：27.0.0.3\n更新时间：2026-12-21 20:30\n文件大小：2.9 MB（较上版 -0.0 MB）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
-      "size": 3049930,
+      "size": 3043145,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png"
     },
     {
