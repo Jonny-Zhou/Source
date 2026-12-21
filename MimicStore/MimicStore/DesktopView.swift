@@ -711,6 +711,10 @@ struct FolderHandoffRecord {
 
 struct DesktopView: View {
     @StateObject private var store = DesktopStore()
+    /// 桌面小组件超级编辑器状态（0.3.38）：模块布局/参数/Dock 参数
+    @StateObject private var widgetStore = WidgetStore()
+    @State private var showWidgetDebug = false
+    @State private var editingWidgetID: UUID?
     @State private var currentPage: Int? = 0
     /// iOS 16 分页兜底的拖动偏移（iOS 17+ 走 ScrollView 分页）。
     @State private var pageDragX: CGFloat = 0
@@ -855,7 +859,7 @@ struct DesktopView: View {
         drag?.preview ?? store.currentPreview
     }
 
-    private var shownPageCount: Int { max(shown.pages.count, 1) }
+    private var shownPageCount: Int { max(shown.pages.count, widgetStore.maxPage + 1, 1) }
 
     var body: some View {
         // 根层单个 GeometryReader 并在最外层 ignoresSafeArea：
@@ -899,6 +903,18 @@ struct DesktopView: View {
                         .zIndex(28)
                         .transition(.opacity)
                 }
+                // 玻璃调试浮层（超级编辑器）：模块与 Dock 保持可见，
+                // 滑杆一动着色器实时重绘（0.3.38）。
+                if editing && showWidgetDebug {
+                    VStack {
+                        Spacer()
+                        WidgetDebugPanel(store: widgetStore, isPresented: $showWidgetDebug,
+                                         maxHeight: geo.size.height * 0.78)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(29)
+                }
                 if let drag {
                     liftedIcon(drag, layout)
                         .zIndex(30)
@@ -921,6 +937,16 @@ struct DesktopView: View {
                 await refreshGlassBackdrop(size: geo.size)
             }
             .onPreferenceChange(IconFramePreferenceKey.self) { iconFrames = $0 }
+            // 小组件字色亮度：壁纸/外观/模块变化时重算（拖动中跳过，
+            // 提交后重算，避免中途字色翻转引起重渲染抖动）
+            .onChange(of: widgetStore.modules) { _ in refreshWidgetLuminance(size: geo.size) }
+            .onChange(of: store.wallpaperImage.map { ObjectIdentifier($0) }) { _ in refreshWidgetLuminance(size: geo.size) }
+            .onChange(of: colorScheme) { _ in refreshWidgetLuminance(size: geo.size) }
+            .onAppear { refreshWidgetLuminance(size: geo.size) }
+            .sheet(item: Binding(get: { editingWidgetID.map { WidgetIDBox(id: $0) } },
+                                 set: { editingWidgetID = $0?.id })) { box in
+                WidgetModuleEditor(store: widgetStore, moduleID: box.id)
+            }
             .onChange(of: shownPageCount) { count in
                 if let page = currentPage, page >= count { currentPage = count - 1 }
             }
@@ -944,6 +970,8 @@ struct DesktopView: View {
             }
             .onAppear {
                 MimicDragLog.write("desktop appear editing=\(editing) openedApp=\(openedApp?.id ?? "nil")")
+                // 小组件拖动实时矩形 → Metal 视图同帧重绘
+                widgetStore.onLiveRectChange = { WidgetGlassEngine.shared.redrawAll() }
             }
             .onChange(of: editing) { value in
                 MimicDragLog.write("editing changed=\(value) statusBarHidden=\(value)")
@@ -1052,6 +1080,23 @@ struct DesktopView: View {
         }.value
         guard !Task.isCancelled else { return }
         dockGlassBackdrop = dockRendered.map { SimulatedGlassBackdrop(image: $0, size: size) }
+    }
+
+    /// 小组件字色亮度重算：引擎按壁纸缩略图算每模块平均亮度，
+    /// 供文字双阈值迟滞判定。拖动中跳过（实时矩形盒非空）。
+    private func refreshWidgetLuminance(size: CGSize) {
+        guard widgetStore.liveRectBox.snapshot().isEmpty else { return }
+        let source = store.wallpaperImage ?? WallpaperImageProvider.defaultImage
+        WidgetGlassEngine.shared.syncWallpaper(image: source, dark: colorScheme == .dark)
+        var result: [UUID: Double] = [:]
+        for m in widgetStore.modules {
+            if let lum = WidgetGlassEngine.shared.luminance(forRect: m.rect, viewSize: size) {
+                result[m.id] = lum
+            }
+        }
+        // 无条件赋值：纹理刚载入时也要触发一次重渲染，
+        // 让玻璃层从回退材质切到 Metal 实时层
+        widgetStore.moduleLuminance = result
     }
 
     /// 捕获当前窗口画面并降采样模糊（文件夹打开背景、菜单卡
@@ -1167,9 +1212,55 @@ struct DesktopView: View {
                     MimicDragLog.write("longpress blank(page) editing=\(editing)")
                     if !editing { enterEditMode() }
                 }
+            // 小组件玻璃层（0.3.38）：壁纸之上、图标之下，
+            // 参数变化即重绘（实时）；Metal 不可用时回退材质。
+            if WidgetGlassEngine.shared.available {
+                WidgetPageMetalView(
+                    page: page,
+                    modules: widgetStore.modules(onPage: page),
+                    globalParams: widgetStore.params,
+                    wallpaperImage: store.wallpaperImage ?? WallpaperImageProvider.defaultImage,
+                    dark: colorScheme == .dark,
+                    liveRectBox: widgetStore.liveRectBox,
+                    radiusFor: { widgetStore.effectiveRadius($0) }
+                )
+                .frame(width: layout.size.width, height: layout.size.height)
+                .allowsHitTesting(false)
+            } else {
+                ForEach(widgetStore.modules(onPage: page)) { m in
+                    RoundedRectangle(cornerRadius: widgetStore.effectiveRadius(m), style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .frame(width: m.w, height: m.h)
+                        .position(x: m.x + m.w / 2, y: m.y + m.h / 2)
+                        .allowsHitTesting(false)
+                }
+            }
             ForEach(anchorItems(slots), id: \.item.id) { entry in
                 itemCell(entry.item, source: .page(page, entry.slot), layout: layout)
                     .position(cellPosition(page: page, slot: entry.slot, item: entry.item, layout: layout))
+            }
+            // 小组件内容与编辑手势层（图标之上；非编辑时不拦截手势）
+            ForEach(widgetStore.modules(onPage: page)) { m in
+                WidgetModuleOverlay(store: widgetStore, module: m, layout: layout, editing: editing) {
+                    editingWidgetID = m.id
+                }
+            }
+            // 拖动吸附辅助线
+            if editing {
+                ForEach(widgetStore.snapVerticalGuides, id: \.self) { x in
+                    Rectangle()
+                        .fill(Color.accentColor.opacity(0.85))
+                        .frame(width: 1.5, height: layout.size.height)
+                        .position(x: x, y: layout.size.height / 2)
+                        .allowsHitTesting(false)
+                }
+                ForEach(widgetStore.snapHorizontalGuides, id: \.self) { y in
+                    Rectangle()
+                        .fill(Color.accentColor.opacity(0.85))
+                        .frame(width: layout.size.width, height: 1.5)
+                        .position(x: layout.size.width / 2, y: y)
+                        .allowsHitTesting(false)
+                }
             }
         }
     }
@@ -1192,16 +1283,64 @@ struct DesktopView: View {
     private func dock(_ layout: HomeLayout) -> some View {
         let items = shown.dock.compactMap { $0 }
         return ZStack {
+            // Dock 玻璃（0.3.38）：实时 Metal 渲染（参数可调，
+            // 尺寸圆角走实测表不动）；Metal 不可用回退静态帧。
+            if WidgetGlassEngine.shared.available {
+                DockLiveMetalView(
+                    dockFrame: layout.dockFrame,
+                    cornerRadius: layout.dockCornerRadius,
+                    params: widgetStore.dockParams,
+                    wallpaperImage: store.wallpaperImage ?? WallpaperImageProvider.defaultImage,
+                    dark: colorScheme == .dark
+                )
+                .frame(width: layout.size.width, height: layout.size.height)
+                .mask {
+                    RoundedRectangle(cornerRadius: layout.dockCornerRadius, style: .continuous)
+                        .frame(width: layout.dockFrame.width, height: layout.dockFrame.height)
+                        .position(x: layout.dockFrame.midX, y: layout.dockFrame.midY)
+                }
+                .shadow(color: .black.opacity(0.20), radius: 12, y: 4)
+                .allowsHitTesting(false)
+            } else {
+                RoundedRectangle(cornerRadius: layout.dockCornerRadius, style: .continuous)
+                    .fill(.clear)
+                    .frame(width: layout.dockFrame.width, height: layout.dockFrame.height)
+                    .modifier(DockGlass(cornerRadius: layout.dockCornerRadius))
+                    .position(x: layout.dockFrame.midX, y: layout.dockFrame.midY)
+                    .allowsHitTesting(false)
+            }
             RoundedRectangle(cornerRadius: layout.dockCornerRadius, style: .continuous)
                 .fill(.clear)
                 .frame(width: layout.dockFrame.width, height: layout.dockFrame.height)
-                .modifier(DockGlass(cornerRadius: layout.dockCornerRadius))
+                .contentShape(RoundedRectangle(cornerRadius: layout.dockCornerRadius, style: .continuous))
                 .position(x: layout.dockFrame.midX, y: layout.dockFrame.midY)
-                .onTapGesture { if editing { exitEditMode() } }
+                .onTapGesture {
+                    // 编辑模式点 Dock 空白处：选中 Dock 调玻璃参数
+                    if editing {
+                        widgetStore.selectDock()
+                        showWidgetDebug = true
+                    }
+                }
                 .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 6) {
                     MimicDragLog.write("longpress blank(dock) editing=\(editing)")
                     if !editing { enterEditMode() }
                 }
+            // Dock 选中框（编辑模式调参时）
+            if editing && widgetStore.dockSelected {
+                RoundedRectangle(cornerRadius: layout.dockCornerRadius, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                    .frame(width: layout.dockFrame.width, height: layout.dockFrame.height)
+                    .position(x: layout.dockFrame.midX, y: layout.dockFrame.midY)
+                    .allowsHitTesting(false)
+                Text("Dock · \(widgetStore.dockParams.presetName) · \(widgetStore.dockParams.keySummary)")
+                    .font(.system(size: 10, weight: .medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .position(x: layout.dockFrame.minX + 70, y: layout.dockFrame.minY - 14)
+                    .allowsHitTesting(false)
+            }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 dockCell(item, layout: layout)
                     .position(layout.dockIconCenter(index: index, count: items.count))
@@ -1440,6 +1579,21 @@ struct DesktopView: View {
                         store.restoreDefaultWallpaper()
                     }
                     .disabled(store.wallpaperImage == nil)
+                }
+                Section {
+                    Menu {
+                        Button("小组件 2×2") {
+                            widgetStore.addModule(kind: .twoByTwo, page: currentPage ?? 0, layout: layout)
+                        }
+                        Button("小组件 4×2") {
+                            widgetStore.addModule(kind: .fourByTwo, page: currentPage ?? 0, layout: layout)
+                        }
+                    } label: {
+                        Label("添加小组件", systemImage: "square.grid.2x2")
+                    }
+                    Button("玻璃调试", systemImage: "slider.horizontal.3") {
+                        showWidgetDebug.toggle()
+                    }
                 }
                 Section {
                     Menu {
@@ -1904,6 +2058,9 @@ struct DesktopView: View {
         }
         folderPageTurnWork?.cancel(); folderPageTurnWork = nil
         folderPageTurnDirection = 0
+        // 退出编辑：小组件取消选中、调试浮层收起（参数已实时保存）
+        widgetStore.clearSelection()
+        showWidgetDebug = false
         MimicDragLog.write("exit edit mode")
         withAnimation(EditDesign.modeChange) { editing = false }
     }
@@ -4075,6 +4232,9 @@ private final class StatusBarStyleViewController: UIViewController {
         dark ? .lightContent : .default
     }
 }
+
+/// 小组件编辑 sheet 的标识盒（0.3.38）
+private struct WidgetIDBox: Identifiable { let id: UUID }
 
 // MARK: - Dock 玻璃（ZC HomeGlass 的 dock 样式）
 
