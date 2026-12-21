@@ -1385,10 +1385,25 @@
     {
       "bundleIdentifier": "com.jonny.mimicstore",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：0.3.43\n更新时间：2026-12-21 18:25\n文件大小：2.1 MB（较上版 -0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
+      "localizedDescription": "更新版本：0.3.44\n更新时间：2026-12-21 20:25\n文件大小：2.1 MB（较上版 +0.0 MB）\n修复：小组件模块框与玻璃错位——内容层定位改走矩形中心对齐，模块框与玻璃严格重合，拖动与缩放同帧跟随。\n修复：编辑时桌面背景变黑——玻璃层改透明清屏，模块外区域透出壁纸。\n修复：玻璃调试面板太透看不清——面板背景磨砂与染色抬到可读档位，垫系统材质兜底，其余表面参数不动。\n优化：模块内条目中心改走模块内坐标系，长按转自由摆放不再跳变。",
       "tintColor": "#5AC8FA",
       "category": "utilities",
       "versions": [
+        {
+          "version": "0.3.44",
+          "date": "2026-12-21T12:27:21Z",
+          "localizedDescription": "更新版本：0.3.44\n更新时间：2026-12-21 20:25\n文件大小：2.1 MB（较上版 +0.0 MB）\n修复：小组件模块框与玻璃错位——内容层定位改走矩形中心对齐，模块框与玻璃严格重合，拖动与缩放同帧跟随。\n修复：编辑时桌面背景变黑——玻璃层改透明清屏，模块外区域透出壁纸。\n修复：玻璃调试面板太透看不清——面板背景磨砂与染色抬到可读档位，垫系统材质兜底，其余表面参数不动。\n优化：模块内条目中心改走模块内坐标系，长按转自由摆放不再跳变。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
+          "size": 2105182,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups",
+              "keychain-access-groups"
+            ],
+            "privacy": {}
+          }
+        },
         {
           "version": "0.3.43",
           "date": "2026-12-21T10:30:36Z",
@@ -1932,11 +1947,11 @@
       ],
       "name": "MimicStore",
       "subtitle": "拟态商店 · 桌面骨架",
-      "version": "0.3.43",
-      "versionDate": "2026-12-21T10:30:36Z",
-      "versionDescription": "更新版本：0.3.43\n更新时间：2026-12-21 18:25\n文件大小：2.1 MB（较上版 -0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
+      "version": "0.3.44",
+      "versionDate": "2026-12-21T12:27:21Z",
+      "versionDescription": "更新版本：0.3.44\n更新时间：2026-12-21 20:25\n文件大小：2.1 MB（较上版 +0.0 MB）\n修复：小组件模块框与玻璃错位——内容层定位改走矩形中心对齐，模块框与玻璃严格重合，拖动与缩放同帧跟随。\n修复：编辑时桌面背景变黑——玻璃层改透明清屏，模块外区域透出壁纸。\n修复：玻璃调试面板太透看不清——面板背景磨砂与染色抬到可读档位，垫系统材质兜底，其余表面参数不动。\n优化：模块内条目中心改走模块内坐标系，长按转自由摆放不再跳变。",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
-      "size": 2104958,
+      "size": 2105182,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
       "appPermissions": {
         "entitlements": [
