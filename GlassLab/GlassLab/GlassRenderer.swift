@@ -2,6 +2,7 @@ import SwiftUI
 import MetalKit
 import AVFoundation
 import CoreVideo
+import CoreImage
 
 // MARK: - 与着色器对齐的结构体
 
@@ -331,7 +332,7 @@ struct GlassMetalView: UIViewRepresentable {
 
         private func recomputeLuminance() {
             guard !luminanceGrid.isEmpty, let view, view.bounds.width > 0 else { return }
-            let bw = view.bounds.width, bh = view.bounds.height
+            let bw = Double(view.bounds.width), bh = Double(view.bounds.height)
             var result: [UUID: Double] = [:]
             for m in modules {
                 // 屏幕点 → aspect-fill 后的纹理归一化坐标
@@ -340,8 +341,8 @@ struct GlassMetalView: UIViewRepresentable {
                 let x1 = ((m.x + m.w) / bw) * scale.x + offset.x
                 let y0 = (m.y / bh) * scale.y + offset.y
                 let y1 = ((m.y + m.h) / bh) * scale.y + offset.y
-                let gx0 = max(0, Int(x0 * CGFloat(gridW))), gx1 = min(gridW - 1, Int(x1 * CGFloat(gridW)))
-                let gy0 = max(0, Int(y0 * CGFloat(gridH))), gy1 = min(gridH - 1, Int(y1 * CGFloat(gridH)))
+                let gx0 = max(0, Int(x0 * Double(gridW))), gx1 = min(gridW - 1, Int(x1 * Double(gridW)))
+                let gy0 = max(0, Int(y0 * Double(gridH))), gy1 = min(gridH - 1, Int(y1 * Double(gridH)))
                 guard gx1 >= gx0, gy1 >= gy0 else { continue }
                 var sum: Float = 0, n: Float = 0
                 for gy in gy0...gy1 {
@@ -356,16 +357,17 @@ struct GlassMetalView: UIViewRepresentable {
             }
         }
 
-        private func fillTransform(viewSize: CGSize) -> (scale: SIMD2<CGFloat>, offset: SIMD2<CGFloat>) {
+        private func fillTransform(viewSize: CGSize) -> (scale: SIMD2<Double>, offset: SIMD2<Double>) {
             guard wallpaperAspect > 0, viewSize.width > 0, viewSize.height > 0 else {
                 return (SIMD2(1, 1), SIMD2(0, 0))
             }
-            let viewAspect = viewSize.width / viewSize.height
-            if wallpaperAspect > viewAspect {
-                let sx = viewAspect / wallpaperAspect
+            let viewAspect = Double(viewSize.width / viewSize.height)
+            let aspect = Double(wallpaperAspect)
+            if aspect > viewAspect {
+                let sx = viewAspect / aspect
                 return (SIMD2(sx, 1), SIMD2((1 - sx) / 2, 0))
             } else {
-                let sy = wallpaperAspect / viewAspect
+                let sy = aspect / viewAspect
                 return (SIMD2(1, sy), SIMD2(0, (1 - sy) / 2))
             }
         }
