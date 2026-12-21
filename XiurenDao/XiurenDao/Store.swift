@@ -14,6 +14,7 @@ final class Store: ObservableObject {
         var downloaded: [DownloadedSet] = []
         var feedCache: [String: [GalleryItem]] = [:]
         var categorySummaries: [String: CategorySummary] = [:]
+        var searchIndex: [GalleryItem] = []
 
         init() {}
 
@@ -24,6 +25,7 @@ final class Store: ObservableObject {
             downloaded = try container.decodeIfPresent([DownloadedSet].self, forKey: .downloaded) ?? []
             feedCache = try container.decodeIfPresent([String: [GalleryItem]].self, forKey: .feedCache) ?? [:]
             categorySummaries = try container.decodeIfPresent([String: CategorySummary].self, forKey: .categorySummaries) ?? [:]
+            searchIndex = try container.decodeIfPresent([GalleryItem].self, forKey: .searchIndex) ?? []
         }
     }
 
@@ -36,6 +38,7 @@ final class Store: ObservableObject {
     private var downloadedStorage: [DownloadedSet] = []
     private var feedCacheStorage: [String: [GalleryItem]] = [:]
     private var categorySummariesStorage: [String: CategorySummary] = [:]
+    private var searchIndexStorage: [GalleryItem] = []
 
     /// 每 feed 缓存条数上限（3 页 × 20）
     private static let feedCacheLimit = 60
@@ -99,6 +102,7 @@ final class Store: ObservableObject {
                 downloadedStorage = state.downloaded.sorted { $0.updatedAt > $1.updatedAt }
                 feedCacheStorage = state.feedCache
                 categorySummariesStorage = state.categorySummaries
+                searchIndexStorage = state.searchIndex
             }
             publishDownloaded()
             publishCategoriesResolved()
@@ -144,6 +148,7 @@ final class Store: ObservableObject {
             snapshot.downloaded = downloadedStorage
             snapshot.feedCache = feedCacheStorage
             snapshot.categorySummaries = categorySummariesStorage
+            snapshot.searchIndex = searchIndexStorage
             return snapshot
         }
         do {
@@ -233,6 +238,7 @@ final class Store: ObservableObject {
     func cacheFeed(key: String, items: [GalleryItem]) {
         let trimmed = trimmedFeedItems(items)
         lock.xrdLocked { feedCacheStorage[key] = trimmed }
+        indexItems(items)
         save()
     }
 
@@ -242,6 +248,7 @@ final class Store: ObservableObject {
             let merged = trimmedFeedItems((feedCacheStorage[key] ?? []) + items)
             feedCacheStorage[key] = merged
         }
+        indexItems(items)
         save()
     }
 
@@ -289,6 +296,46 @@ final class Store: ObservableObject {
         }
         publishCategoriesResolved()
         save()
+    }
+
+    // MARK: 本地搜索索引（浏览过的图集自动入索引，模特/标题/期号可搜）
+
+    private static let searchIndexLimit = 6000
+
+    func indexItems(_ items: [GalleryItem]) {
+        guard !items.isEmpty else { return }
+        lock.xrdLocked {
+            var byID: [String: GalleryItem] = [:]
+            for existing in searchIndexStorage { byID[existing.id] = existing }
+            for item in items { byID[item.id] = item }
+            var merged = Array(byID.values)
+            merged.sort { $0.date > $1.date }
+            if merged.count > Store.searchIndexLimit {
+                merged = Array(merged.prefix(Store.searchIndexLimit))
+            }
+            searchIndexStorage = merged
+        }
+    }
+
+    func searchLocal(keyword: String) -> [GalleryItem] {
+        let kw = keyword.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !kw.isEmpty else { return [] }
+        let number = Int(kw.filter { $0.isNumber })
+        let pool: [GalleryItem] = lock.xrdLocked {
+            var seen = Set<String>()
+            var out: [GalleryItem] = []
+            for item in downloadedStorage.map(\.item) + searchIndexStorage {
+                if seen.insert(item.id).inserted { out.append(item) }
+            }
+            return out
+        }
+        return pool.filter { item in
+            if let number, item.number == number { return true }
+            return item.model.lowercased().contains(kw)
+                || item.title.lowercased().contains(kw)
+                || item.categoryName.lowercased().contains(kw)
+                || "no.\(item.number)".contains(kw)
+        }
     }
 
     // MARK: 分类摘要（最新封面/期号/总套数）

@@ -776,6 +776,103 @@ final class SiteClient: ObservableObject {
         return coverDirectory(forSlug: item.categorySlug, number: item.number)
     }
 
+    // MARK: 搜索
+
+    private static let searchTemplateKey = "xrd.search.template"
+
+    /// 站点搜索：候选搜索 URL 模板逐个试（命中后缓存模板），结果按列表解析
+    func searchSite(keyword: String, page: Int) async throws -> (items: [GalleryItem], totalPages: Int) {
+        let kw = keyword.trimmingCharacters(in: .whitespaces)
+        guard !kw.isEmpty else { return (items: [], totalPages: 0) }
+        let encoded = kw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? kw
+        let templates = [
+            "/search/?keyword={kw}",
+            "/search/?q={kw}",
+            "/search/?s={kw}",
+            "/?s={kw}",
+            "/search/{kw}/",
+            "/search.html?keyword={kw}"
+        ]
+        var ordered = templates
+        if let cached = UserDefaults.standard.string(forKey: SiteClient.searchTemplateKey),
+           templates.contains(cached) {
+            ordered = [cached] + templates.filter { $0 != cached }
+        }
+        var lastError: Error = SiteError.parseFailed("站点搜索无结果")
+        for template in ordered {
+            var path = template.replacingOccurrences(of: "{kw}", with: encoded)
+            if page > 1 {
+                path += path.contains("?") ? "&page=\(page)" : "index_\(page).html"
+            }
+            do {
+                let html = try await fetchHTML(path: path)
+                let result = try parseList(html: html, page: page)
+                let kwLower = kw.lowercased()
+                let relevant = result.items.contains {
+                    $0.model.lowercased().contains(kwLower)
+                        || $0.title.lowercased().contains(kwLower)
+                        || "\($0.number)" == kw
+                }
+                guard relevant else { continue }
+                UserDefaults.standard.set(template, forKey: SiteClient.searchTemplateKey)
+                XRDLog.write("站点搜索命中模板 \(template) 结果 \(result.items.count) 套")
+                return result
+            } catch {
+                lastError = error
+                continue
+            }
+        }
+        throw lastError
+    }
+
+    /// 期号直达：按各分类详情路径规律逐个探活，命中即组装图集
+    func searchByNumber(_ number: Int) async -> [GalleryItem] {
+        guard number > 0 else { return [] }
+        var slugs: [(slug: String, name: String)] = []
+        for cat in CategoryCatalog.all {
+            if let seed = cat.seedSlug { slugs.append((seed, cat.name)) }
+        }
+        slugs.append(("girlt-tg", "果团网"))
+        slugs.append(("girlt-xcjx", "果团网"))
+        var hits: [GalleryItem] = []
+        for chunk in slugs.xrdChunked(into: 6) {
+            await withTaskGroup(of: GalleryItem?.self) { group in
+                for entry in chunk {
+                    group.addTask { [weak self] in
+                        guard let self = self else { return nil }
+                        let detailPath = "/meitu/\(entry.slug.lowercased())-\(number).html"
+                        guard let html = try? await self.fetchHTML(path: detailPath) else { return nil }
+                        guard html.contains("/\(number)/") else { return nil }
+                        var title: String? = nil
+                        if let match = RX.firstMatch("<title>([^<]+)</title>", in: html) {
+                            title = RX.group(match, 1, in: html)
+                        }
+                        let fields = self.parseTitleFields(title: title, fallbackNumber: number, window: html)
+                        let cleanTitle = (title ?? "")
+                            .replacingOccurrences(of: "-秀人岛", with: "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        return GalleryItem(
+                            categorySlug: entry.slug,
+                            categoryName: entry.name,
+                            number: number,
+                            title: cleanTitle.isEmpty ? "\(entry.name) No.\(number)" : cleanTitle,
+                            model: fields.model,
+                            date: fields.date,
+                            coverPath: self.coverDirectory(forSlug: entry.slug, number: number) + "/cover.webp",
+                            detailPath: detailPath,
+                            imageCount: nil,
+                            imagePaths: nil
+                        )
+                    }
+                }
+                for await hit in group {
+                    if let hit { hits.append(hit) }
+                }
+            }
+        }
+        return hits
+    }
+
     // MARK: 分类
 
     func category(named name: String) -> CategoryDef? {

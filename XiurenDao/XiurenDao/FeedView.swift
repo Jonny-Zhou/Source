@@ -51,7 +51,10 @@ struct FeedView: View {
     @State private var isFirstLoad = true
     @State private var loadError: String?
     @State private var lastVisibleID: String?
+    @State private var visibleIDs: Set<String> = []
+    @State private var isRestoringScroll = false
     @State private var pendingScrollID: String?
+    @State private var showSearch = false
     @State private var showAnchorBanner = false
     @State private var showJumpPanel = false
     @State private var lastAnchorSave = Date.distantPast
@@ -97,8 +100,17 @@ struct FeedView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) { densityMenu }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                HStack(spacing: 14) {
+                    Button { showSearch = true } label: {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundColor(XTheme.text)
+                    }
+                    densityMenu
+                }
+            }
         }
+        .sheet(isPresented: $showSearch) { SearchView() }
         .toolbarBackground(.ultraThinMaterial, for: .tabBar)
         .toolbarColorScheme(.dark, for: .tabBar)
         .task(id: effectiveFeedKey) {
@@ -270,15 +282,18 @@ struct FeedView: View {
                 .refreshable { await refresh() }
                 .onChange(of: pendingScrollID) { id in
                     guard let id else { return }
-                    // 嵌套 LazyVGrid 的远端格子需等布局实现，分两次尝试
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        proxy.scrollTo(id, anchor: .top)
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
-                        withAnimation(.easeInOut(duration: 0.3)) {
+                    // 嵌套 LazyVGrid 远端格子需等布局实现：多次无动画对齐到目标格，命中即停
+                    isRestoringScroll = true
+                    for delay in [0.05, 0.2, 0.5, 1.0] {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                            guard pendingScrollID == id else { return }
                             proxy.scrollTo(id, anchor: .top)
+                            if visibleIDs.contains(id) || delay >= 1.0 {
+                                pendingScrollID = nil
+                                isRestoringScroll = false
+                                lastVisibleID = topmostVisibleID() ?? id
+                            }
                         }
-                        pendingScrollID = nil
                     }
                 }
             }
@@ -428,6 +443,7 @@ struct FeedView: View {
         .buttonStyle(.plain)
         .id(item.id)
         .onAppear { cellAppeared(item) }
+        .onDisappear { cellDisappeared(item) }
     }
 
     private func denseCell(_ item: GalleryItem) -> some View {
@@ -472,6 +488,7 @@ struct FeedView: View {
         .buttonStyle(.plain)
         .id(item.id)
         .onAppear { cellAppeared(item) }
+        .onDisappear { cellDisappeared(item) }
     }
 
     /// 卡片：2 列封面 + 标题两行 + 模特行
@@ -514,6 +531,7 @@ struct FeedView: View {
                 .buttonStyle(.plain)
                 .id(item.id)
                 .onAppear { cellAppeared(item) }
+                .onDisappear { cellDisappeared(item) }
             }
         }
         .padding(.horizontal, 14)
@@ -557,6 +575,7 @@ struct FeedView: View {
                 .buttonStyle(.plain)
                 .id(item.id)
                 .onAppear { cellAppeared(item) }
+                .onDisappear { cellDisappeared(item) }
             }
         }
         .padding(.horizontal, 14)
@@ -590,11 +609,25 @@ struct FeedView: View {
     // MARK: - 数据
 
     private func cellAppeared(_ item: GalleryItem) {
-        lastVisibleID = item.id
-        scheduleAnchorSave(item)
+        visibleIDs.insert(item.id)
+        lastVisibleID = topmostVisibleID() ?? item.id
+        // 程序化恢复滚动期间不覆盖锚点（防中间格把位置写偏）
+        if !isRestoringScroll {
+            scheduleAnchorSave(item)
+        }
         if let idx = items.firstIndex(where: { $0.id == item.id }), idx >= items.count - 6 {
             Task { await loadNext() }
         }
+    }
+
+    private func cellDisappeared(_ item: GalleryItem) {
+        visibleIDs.remove(item.id)
+        if let top = topmostVisibleID() { lastVisibleID = top }
+    }
+
+    /// 当前最靠上的可见图集（滚动位置锚点）
+    private func topmostVisibleID() -> String? {
+        items.first(where: { visibleIDs.contains($0.id) })?.id
     }
 
     private func scheduleAnchorSave(_ item: GalleryItem) {
@@ -606,13 +639,21 @@ struct FeedView: View {
     }
 
     private func saveAnchorNow() {
-        guard let id = lastVisibleID else { return }
+        guard let id = topmostVisibleID() ?? lastVisibleID else { return }
         store.setAnchor(FeedAnchor(page: itemPage[id] ?? currentPage, itemID: id),
                         for: effectiveFeedKey)
     }
 
     private func loadInitial(force: Bool = false) async {
         let key = effectiveFeedKey
+        // 从详情返回：数据与分页状态都在，只把滚动精确对回离开时的锚点格
+        if !force && didInitialLoad && !items.isEmpty {
+            if let target = topmostVisibleID() ?? lastVisibleID ?? store.anchor(for: key)?.itemID,
+               items.contains(where: { $0.id == target }) {
+                pendingScrollID = target
+            }
+            return
+        }
         if !force {
             let cached = store.cachedFeed(key: key)
             if !cached.isEmpty {
