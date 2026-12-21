@@ -246,7 +246,7 @@ final class WidgetGlassEngine {
         }
         // 按模块裁剪逐个绘制（scissor = 模块矩形 + 投影边距）：
         // 成本随玻璃面积走，不随模块数 × 全屏走（深研 §9.4）。
-        let scale = view.contentScaleFactor
+        let pixelScale = view.contentScaleFactor
         let drawableSize = view.drawableSize
         if capped.isEmpty {
             u.moduleCount = 0
@@ -263,10 +263,10 @@ final class WidgetGlassEngine {
                 enc.setFragmentBytes(&u, length: MemoryLayout<WidgetGlassUniforms>.stride, index: 0)
                 enc.setFragmentBytes(&mods, length: MemoryLayout<WidgetModuleUniform>.stride, index: 1)
                 let margin: CGFloat = 28
-                let sx = max(0, Int((module.rect.minX - margin) * scale))
-                let sy = max(0, Int((module.rect.minY - margin) * scale))
-                let ex = min(Int(drawableSize.width), Int((module.rect.maxX + margin) * scale))
-                let ey = min(Int(drawableSize.height), Int((module.rect.maxY + margin) * scale))
+                let sx = max(0, Int((module.rect.minX - margin) * pixelScale))
+                let sy = max(0, Int((module.rect.minY - margin) * pixelScale))
+                let ex = min(Int(drawableSize.width), Int((module.rect.maxX + margin) * pixelScale))
+                let ey = min(Int(drawableSize.height), Int((module.rect.maxY + margin) * pixelScale))
                 if ex > sx, ey > sy {
                     enc.setScissorRect(MTLScissorRect(x: sx, y: sy, width: ex - sx, height: ey - sy))
                 }

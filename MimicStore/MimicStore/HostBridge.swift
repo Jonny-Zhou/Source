@@ -203,9 +203,7 @@ enum HostBridge {
         "com.sankuai.meituan": "meituan",
         "com.xingin.xhs": "xiaohongshu",
         "tv.danmaku.bili": "bilibili",
-        "com.sina.weibo": "weibo",
         "com.autonavi.minimap": "amap",
-        "com.netease.cloudmusic": "netease",
     ]
 
     // MARK: 通道
