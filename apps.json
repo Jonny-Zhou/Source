@@ -3010,6 +3010,40 @@
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/glasslab-icon.png"
     },
     {
+      "bundleIdentifier": "com.jonny.puredesk",
+      "developerName": "Jonny",
+      "localizedDescription": "纯桌面：全调用 iOS 系统组件与特性——系统玻璃、Dock、分页桌面、文件夹、小组件、聚焦搜索、App 资源库、角标与通知演示、壁纸与图标外观档。",
+      "tintColor": "#0A84FF",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.2",
+          "buildVersion": "3",
+          "date": "2026-12-21T10:21:01Z",
+          "localizedDescription": "更新版本：1.0.2\n更新时间：2026-12-21 18:18\n文件大小：2.3 MB\n更新：按官方规格量测表重建桌面（图标/间距/Dock/页点/搜索/文件夹/抖动/菜单逐项对齐）\n更新：聚焦搜索改全屏系统材质层，文件夹面板分页，编辑模式隐藏状态栏\n修复：图标黑边（参考图裁切铺满画布，无黑边无透明边）\n优化：翻页橡皮筋与速度判定，图标按压变暗，滑动收尾防误开",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+          "size": 2420337,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        }
+      ],
+      "name": "PureDesk",
+      "subtitle": "纯桌面",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "version": "1.0.2",
+      "versionDate": "2026-12-21T10:21:01Z",
+      "versionDescription": "更新版本：1.0.2\n更新时间：2026-12-21 18:18\n文件大小：2.3 MB\n更新：按官方规格量测表重建桌面（图标/间距/Dock/页点/搜索/文件夹/抖动/菜单逐项对齐）\n更新：聚焦搜索改全屏系统材质层，文件夹面板分页，编辑模式隐藏状态栏\n修复：图标黑边（参考图裁切铺满画布，无黑边无透明边）\n优化：翻页橡皮筋与速度判定，图标按压变暗，滑动收尾防误开",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+      "size": 2420337,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png"
+    },
+    {
       "beta": false,
       "name": "zContainer（Jonny）",
       "bundleIdentifier": "app.reiko.zcontainer",
@@ -3924,41 +3958,6 @@
           "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
         }
       }
-    },
-    {
-      "bundleIdentifier": "com.jonny.puredesk",
-      "developerName": "Jonny",
-      "localizedDescription": "纯桌面：全调用 iOS 系统组件与特性——系统玻璃、Dock、分页桌面、文件夹、小组件、聚焦搜索、App 资源库、角标与通知演示、壁纸与图标外观档。",
-      "tintColor": "#0A84FF",
-      "screenshotURLs": [],
-      "category": "utilities",
-      "versions": [
-        {
-          "version": "1.0.2",
-          "buildVersion": "3",
-          "date": "2026-12-21T10:21:01Z",
-          "localizedDescription": "更新版本：1.0.2\n更新时间：2026-12-21 18:18\n文件大小：2.3 MB\n更新：按官方规格量测表重建桌面（图标/间距/Dock/页点/搜索/文件夹/抖动/菜单逐项对齐）\n更新：聚焦搜索改全屏系统材质层，文件夹面板分页，编辑模式隐藏状态栏\n修复：图标黑边（参考图裁切铺满画布，无黑边无透明边）\n优化：翻页橡皮筋与速度判定，图标按压变暗，滑动收尾防误开",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
-          "size": 2420337,
-          "minOSVersion": "16.0",
-          "appPermissions": {
-            "entitlements": [],
-            "privacy": {}
-          }
-        }
-      ],
-      "name": "PureDesk",
-      "subtitle": "纯桌面",
-      "appPermissions": {
-        "entitlements": [],
-        "privacy": {}
-      },
-      "version": "1.0.2",
-      "versionDate": "2026-12-21T10:21:01Z",
-      "versionDescription": "更新版本：1.0.2\n更新时间：2026-12-21 18:18\n文件大小：2.3 MB\n更新：按官方规格量测表重建桌面（图标/间距/Dock/页点/搜索/文件夹/抖动/菜单逐项对齐）\n更新：聚焦搜索改全屏系统材质层，文件夹面板分页，编辑模式隐藏状态栏\n修复：图标黑边（参考图裁切铺满画布，无黑边无透明边）\n优化：翻页橡皮筋与速度判定，图标按压变暗，滑动收尾防误开",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
-      "size": 2420337,
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png"
     }
   ],
   "news": []
