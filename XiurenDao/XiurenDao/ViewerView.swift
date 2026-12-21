@@ -14,7 +14,14 @@ struct ViewerView: View {
     @EnvironmentObject private var site: SiteClient
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var downloads: DownloadManager
-    @AppStorage("slideshowInterval") private var slideshowInterval: Int = 5
+    @AppStorage("slideshowInterval") private var slideshowInterval: Int = 3
+    @AppStorage("slideshowStyle") private var slideshowStyleRaw: String = SlideshowStyle.fade.rawValue
+
+    private var slideshowStyle: SlideshowStyle {
+        SlideshowStyle(rawValue: slideshowStyleRaw) ?? .fade
+    }
+    private var effectiveInterval: Int { min(max(slideshowInterval, 1), 5) }
+    private var stageMode: Bool { isSlideshow && slideshowStyle != .slide }
 
     @State private var showChrome = true
     @State private var isSlideshow = false
@@ -27,6 +34,7 @@ struct ViewerView: View {
     @State private var pageDragOffset: CGFloat = 0
     @State private var dragAxis: DragAxis?
     @State private var currentZoomed = false
+    @State private var kenBurnsIn = false
 
     private enum DragAxis { case horizontal, vertical }
 
@@ -67,11 +75,12 @@ struct ViewerView: View {
         }
         .statusBarHidden(true)
         .onAppear { if startSlideshow { isSlideshow = true } }
-        .task(id: "\(isSlideshow)-\(selectedIndex)-\(slideshowPaused)") {
+        .task(id: "\(isSlideshow)-\(selectedIndex)-\(slideshowPaused)-\(effectiveInterval)-\(slideshowStyleRaw)") {
             guard isSlideshow, !slideshowPaused, count > 0 else { return }
-            try? await Task.sleep(nanoseconds: UInt64(max(slideshowInterval, 1)) * 1_000_000_000)
+            startKenBurnsIfNeeded()
+            try? await Task.sleep(nanoseconds: UInt64(effectiveInterval) * 1_000_000_000)
             if Task.isCancelled { return }
-            withAnimation(.easeInOut(duration: 0.45)) {
+            withAnimation(advanceAnimation) {
                 selectedIndex = (selectedIndex + 1) % count
             }
         }
@@ -87,21 +96,73 @@ struct ViewerView: View {
 
     // MARK: - 内容
 
+    private var advanceAnimation: Animation {
+        switch slideshowStyle {
+        case .fade, .kenBurns: return .easeInOut(duration: 0.8)
+        case .slide: return .easeInOut(duration: 0.45)
+        case .pageFlip: return .easeInOut(duration: 0.55)
+        }
+    }
+
+    private func startKenBurnsIfNeeded() {
+        guard slideshowStyle == .kenBurns else { return }
+        kenBurnsIn = false
+        withAnimation(.linear(duration: Double(effectiveInterval))) {
+            kenBurnsIn = true
+        }
+    }
+
     /// 自研分页：1x 左右滑翻页 / 上下滑关闭，放大时只平移（手势在容器层统一仲裁）
     private var pagingContent: some View {
         GeometryReader { geo in
             let width = geo.size.width
-            ZStack {
-                ForEach(windowIndices, id: \.self) { index in
-                    pageView(index: index)
-                        .frame(width: width, height: geo.size.height)
-                        .offset(x: CGFloat(index - selectedIndex) * width + pageDragOffset)
+            Group {
+                if stageMode {
+                    slideshowStage(width: width, height: geo.size.height)
+                } else {
+                    ZStack {
+                        ForEach(windowIndices, id: \.self) { index in
+                            pageView(index: index)
+                                .frame(width: width, height: geo.size.height)
+                                .offset(x: CGFloat(index - selectedIndex) * width + pageDragOffset)
+                        }
+                    }
                 }
             }
             .frame(width: width, height: geo.size.height)
             .clipped()
             .contentShape(Rectangle())
             .simultaneousGesture(pagerDrag(width: width))
+        }
+    }
+
+    /// 幻灯片舞台：淡入淡出 / Ken Burns / 翻页共用单页渲染 + 风格转场
+    private func slideshowStage(width: CGFloat, height: CGFloat) -> some View {
+        ZStack {
+            pageView(index: selectedIndex)
+                .frame(width: width, height: height)
+                .modifier(KenBurnsModifier(active: slideshowStyle == .kenBurns,
+                                           phaseIn: kenBurnsIn,
+                                           index: selectedIndex))
+                .id(selectedIndex)
+                .transition(stageTransition)
+        }
+        .frame(width: width, height: height)
+    }
+
+    private var stageTransition: AnyTransition {
+        switch slideshowStyle {
+        case .fade, .kenBurns:
+            return .opacity
+        case .pageFlip:
+            return .asymmetric(
+                insertion: .modifier(active: FlipModifier(angle: 88, opacity: 0.25),
+                                     identity: FlipModifier(angle: 0, opacity: 1)),
+                removal: .modifier(active: FlipModifier(angle: -88, opacity: 0.25),
+                                   identity: FlipModifier(angle: 0, opacity: 1))
+            )
+        case .slide:
+            return .opacity
         }
     }
 
@@ -122,6 +183,7 @@ struct ViewerView: View {
                 }
                 switch dragAxis {
                 case .horizontal:
+                    if stageMode { break }
                     var offset = value.translation.width
                     // 首尾页橡皮筋
                     if (selectedIndex == 0 && offset > 0) || (selectedIndex == count - 1 && offset < 0) {
@@ -147,9 +209,13 @@ struct ViewerView: View {
                     } else if value.translation.width > threshold || velocity > width * 0.4 {
                         target = max(selectedIndex - 1, 0)
                     }
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                        selectedIndex = target
-                        pageDragOffset = 0
+                    if stageMode {
+                        withAnimation(advanceAnimation) { selectedIndex = target }
+                    } else {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                            selectedIndex = target
+                            pageDragOffset = 0
+                        }
                     }
                 case .vertical:
                     if value.translation.height > 120 {
@@ -368,6 +434,38 @@ struct ViewerView: View {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             withAnimation { toast = nil }
         }
+    }
+}
+
+/// Ken Burns：缓慢缩放 + 平移（方向按页号交替）
+struct KenBurnsModifier: ViewModifier {
+    let active: Bool
+    let phaseIn: Bool
+    let index: Int
+
+    func body(content: Content) -> some View {
+        if active {
+            let even = index % 2 == 0
+            content
+                .scaleEffect(phaseIn ? 1.12 : 1.0)
+                .offset(x: phaseIn ? (even ? -14 : 14) : (even ? 14 : -14),
+                        y: phaseIn ? (even ? -8 : 8) : (even ? 8 : -8))
+        } else {
+            content
+        }
+    }
+}
+
+/// 翻页转场修饰：绕左边缘 3D 翻转
+struct FlipModifier: ViewModifier {
+    let angle: Double
+    let opacity: Double
+
+    func body(content: Content) -> some View {
+        content
+            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0),
+                              anchor: .leading, perspective: 0.55)
+            .opacity(opacity)
     }
 }
 

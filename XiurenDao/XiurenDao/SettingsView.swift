@@ -8,7 +8,8 @@ struct SettingsView: View {
     @AppStorage("appLockEnabled") private var appLockEnabled = false
     @AppStorage("privacyBlur") private var privacyBlur = true
     @AppStorage("density") private var densityRaw: String = Density.dense.rawValue
-    @AppStorage("slideshowInterval") private var slideshowInterval: Int = 5
+    @AppStorage("slideshowInterval") private var slideshowInterval: Int = 3
+    @AppStorage("slideshowStyle") private var slideshowStyleRaw: String = SlideshowStyle.fade.rawValue
 
     @State private var cacheBytes: Int64 = 0
     @State private var retesting = false
@@ -141,16 +142,40 @@ struct SettingsView: View {
             .listRowBackground(XTheme.card)
 
             VStack(alignment: .leading, spacing: 10) {
-                Label("幻灯片间隔", systemImage: "play.rectangle.fill")
-                    .foregroundColor(XTheme.text)
-                Picker("幻灯片间隔", selection: $slideshowInterval) {
-                    Text("3 秒").tag(3)
-                    Text("5 秒").tag(5)
-                    Text("8 秒").tag(8)
+                HStack {
+                    Label("幻灯片间隔", systemImage: "play.rectangle.fill")
+                        .foregroundColor(XTheme.text)
+                    Spacer()
+                    Text("\(slideshowInterval) 秒")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(XTheme.secondary)
                 }
-                .pickerStyle(.segmented)
+                Slider(value: Binding(
+                    get: { Double(min(max(slideshowInterval, 1), 5)) },
+                    set: { slideshowInterval = Int($0.rounded()) }
+                ), in: 1...5, step: 1)
+                .tint(XTheme.accent)
+                HStack {
+                    Text("1 秒").font(.system(size: 11)).foregroundColor(XTheme.secondary)
+                    Spacer()
+                    Text("5 秒").font(.system(size: 11)).foregroundColor(XTheme.secondary)
+                }
             }
             .padding(.vertical, 4)
+            .listRowBackground(XTheme.card)
+
+            HStack {
+                Label("幻灯片转场", systemImage: "rectangle.on.rectangle.angled")
+                    .foregroundColor(XTheme.text)
+                Spacer()
+                Picker("幻灯片转场", selection: $slideshowStyleRaw) {
+                    ForEach(SlideshowStyle.allCases) { style in
+                        Text(style.label).tag(style.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(XTheme.accent)
+            }
             .listRowBackground(XTheme.card)
         } header: {
             Text("浏览").foregroundColor(XTheme.secondary)
@@ -204,7 +229,7 @@ struct SettingsView: View {
                 Label("版本", systemImage: "info.circle.fill")
                     .foregroundColor(XTheme.text)
                 Spacer()
-                Text("1.0.0")
+                Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                     .font(.system(size: 13))
                     .foregroundColor(XTheme.secondary)
             }

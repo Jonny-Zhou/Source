@@ -111,6 +111,24 @@ struct DownloadedSet: Identifiable, Codable {
     var complete: Bool { (item.imageCount ?? downloadedCount) <= downloadedCount && downloadedCount > 0 }
 }
 
+/// 幻灯片转场风格
+enum SlideshowStyle: String, CaseIterable, Identifiable {
+    case fade = "fade"
+    case slide = "slide"
+    case kenBurns = "kenBurns"
+    case pageFlip = "pageFlip"
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .fade: return "淡入淡出"
+        case .slide: return "左右滑动"
+        case .kenBurns: return "Ken Burns"
+        case .pageFlip: return "翻页"
+        }
+    }
+}
+
 /// 分页进度记忆（内容锚点）
 struct FeedAnchor: Codable {
     var page: Int
