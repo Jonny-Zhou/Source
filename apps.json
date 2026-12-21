@@ -3017,6 +3017,19 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "27.0.0.1",
+          "buildVersion": "1",
+          "date": "2026-12-21T10:40:37Z",
+          "localizedDescription": "更新版本：27.0.0.1\n更新时间：2026-12-21 18:37\n文件大小：2.3 MB（较上版 -0.0 MB）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+          "size": 2402013,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.0.3",
           "buildVersion": "4",
           "date": "2026-12-21T10:32:37Z",
@@ -3049,11 +3062,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.0.3",
-      "versionDate": "2026-12-21T10:32:37Z",
-      "versionDescription": "更新版本：1.0.3\n更新时间：2026-12-21 18:25\n文件大小：2.3 MB（较上版 +0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
+      "version": "27.0.0.1",
+      "versionDate": "2026-12-21T10:40:37Z",
+      "versionDescription": "更新版本：27.0.0.1\n更新时间：2026-12-21 18:37\n文件大小：2.3 MB（较上版 -0.0 MB）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
-      "size": 2415691,
+      "size": 2402013,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png"
     },
     {
