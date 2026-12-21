@@ -1183,9 +1183,11 @@ struct StatusRingView: View {
                 progressArc(StatePillButton.installFill(elapsed: context.date.timeIntervalSince(since)),
                             color: Color(red: 0.0, green: 0.42, blue: 0.47))
             }
-        case .notInstalled:
+        case .notInstalled, .downloadOnly:
             fullArc(Color.secondary.opacity(0.55))
         case .updateAvailable:
+            fullArc(Color(red: 0.0, green: 0.45, blue: 0.95))
+        case .downloadedFile:
             fullArc(Color(red: 0.0, green: 0.45, blue: 0.95))
         case .installed:
             fullArc(Color.green)
@@ -1212,10 +1214,14 @@ struct StatusRingView: View {
     @ViewBuilder
     private var glyph: some View {
         switch state {
-        case .notInstalled:
+        case .notInstalled, .downloadOnly:
             Image(systemName: "arrow.down")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(.secondary)
+        case .downloadedFile:
+            Image(systemName: "checkmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Color(red: 0.0, green: 0.45, blue: 0.95))
         case .updateAvailable:
             Image(systemName: "arrow.up")
                 .font(.system(size: 10, weight: .bold))

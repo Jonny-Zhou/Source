@@ -1409,6 +1409,24 @@ final class SourceStore: ObservableObject {
                 }
             }
         }
+        // APK entries are download-only (1.0.70): no
+        // container installs them, so the capsule offers
+        // 下载, then 已下载 once the file is kept on the
+        // downloads page. Download failures still surface
+        // for a tap-to-retry.
+        if entry.isAPKEntry {
+            for member in members {
+                guard let latest = member.latest else { continue }
+                if let job = downloads.failedDownloadJob(forBundleID: member.app.bundleIdentifier, version: latest.version),
+                   job.version == latest.version {
+                    return .downloadFailed(message: job.errorMessage ?? "下载失败，可点按重试")
+                }
+                if downloads.completedJob(forBundleID: member.app.bundleIdentifier, version: latest.version) != nil {
+                    return .downloadedFile
+                }
+            }
+            return .downloadOnly
+        }
         // Install phase: download done, host still installing. The
         // capsule stays up as 安装中… (elapsed) until the host
         // result lands — it used to fall through to 安装/更新 here.

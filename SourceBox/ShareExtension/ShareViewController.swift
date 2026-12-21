@@ -11,11 +11,13 @@ struct SharedItem: Codable {
     var value: String
 }
 
-/// Receives IPA/APK files and links shared from other apps,
+/// Receives IPA files and links shared from other apps,
 /// parks them in the app-group inbox + queue, then opens
 /// SourceBox, which drains the queue onto the downloads page:
 /// files enter the batch import-install queue, links go
 /// through link download (source links are added as sources).
+/// APK files are no longer received (1.0.70); APK links
+/// still queue as download-only link downloads.
 final class ShareViewController: UIViewController {
     static let appGroup = "group.app.reiko.zeus"
     static let pendingQueueKey = "sourcebox.shareQueue"
@@ -92,7 +94,7 @@ final class ShareViewController: UIViewController {
             // even when its provider also conforms to the
             // generic public.data — the old fileURL||data
             // first branch swallowed such links (parkFile
-            // rejected them as non-IPA/APK and the link was
+            // rejected them as non-IPA and the link was
             // never queued). Generic data (in-memory files
             // without a file URL) still goes through the
             // file path, after URLs.
@@ -189,7 +191,7 @@ final class ShareViewController: UIViewController {
                 }
             }
             guard !queue.isEmpty else {
-                self.detailLabel.text = "没有可接收的 IPA / APK 或链接"
+                self.detailLabel.text = "没有可接收的 IPA 或链接"
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.finish() }
                 return
             }
@@ -200,12 +202,12 @@ final class ShareViewController: UIViewController {
     }
 
     /// Copies one shared file into the app-group inbox when it
-    /// is an IPA/APK; anything else is ignored (nil). The copy
+    /// is an IPA; anything else is ignored (nil). The copy
     /// happens inside loadFileRepresentation's callback while
     /// the temporary URL is still valid.
     private func parkFile(at url: URL, suggestedName: String?) -> String? {
         let ext = url.pathExtension.lowercased()
-        guard ext == "ipa" || ext == "apk" else { return nil }
+        guard ext == "ipa" else { return nil }
         guard let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: Self.appGroup) else { return nil }
         let inbox = container.appendingPathComponent(Self.inboxFolder, isDirectory: true)

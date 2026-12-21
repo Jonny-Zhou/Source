@@ -603,6 +603,15 @@ struct AltVersion: Codable, Sendable, Identifiable {
     var id: String { version + "|" + (buildVersion ?? "") + "|" + downloadURL }
     var isDownloadable: Bool { !locked && !downloadURL.isEmpty }
 
+    /// True when the download URL names an Android package.
+    /// Since 1.0.70 APK entries are download-only: zContainer
+    /// dropped its Android layer (2.0.0.71), so no container
+    /// can install them; the box downloads and keeps the file
+    /// for sharing instead of dispatching an install.
+    var isAPKPackage: Bool {
+        URL(string: downloadURL)?.pathExtension.lowercased() == "apk"
+    }
+
     var parsedDate: Date? {
         guard let date else { return nil }
         return SourceBoxDate.parse(date)
@@ -1028,6 +1037,11 @@ struct CatalogApp: Identifiable, Sendable, Codable {
             .max { VersionCompare.compare($0.version, $1.version) == .orderedAscending }
     }
 
+    /// True when the member that would serve the download
+    /// carries an APK: the entry offers 下载 only, never an
+    /// install dispatch (1.0.70).
+    var isAPKEntry: Bool { bestEntry.latest?.isAPKPackage == true }
+
     static func entryScore(_ entry: CatalogApp) -> (Int, Int, String) {
         let downloadable = entry.latest?.isDownloadable == true ? 2 : 0
         let realBID = entry.app.isStoreApp ? 0 : 1
@@ -1226,6 +1240,12 @@ enum AppInstallState: Equatable {
     /// 安装/更新 silently. Tap resumes the failed job.
     case downloadFailed(message: String)
     case locked
+    /// APK entry not yet downloaded (1.0.70): the capsule
+    /// offers 下载 only — no container installs APKs anymore.
+    case downloadOnly
+    /// APK entry whose file is already downloaded and kept
+    /// on the downloads page for sharing.
+    case downloadedFile
 
     var buttonTitle: String {
         switch self {
@@ -1240,12 +1260,14 @@ enum AppInstallState: Equatable {
         case .installFailed: return "安装失败"
         case .downloadFailed: return "失败 · 重试"
         case .locked: return "需解锁"
+        case .downloadOnly: return "下载"
+        case .downloadedFile: return "已下载"
         }
     }
 
     var isActionable: Bool {
         switch self {
-        case .notInstalled, .installed, .updateAvailable, .locked, .preparing, .downloading, .paused, .queued, .installFailed, .downloadFailed: return true
+        case .notInstalled, .installed, .updateAvailable, .locked, .preparing, .downloading, .paused, .queued, .installFailed, .downloadFailed, .downloadOnly: return true
         default: return false
         }
     }

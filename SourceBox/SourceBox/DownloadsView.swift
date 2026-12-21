@@ -158,7 +158,7 @@ struct DownloadsView: View {
             }
             .fileImporter(
                 isPresented: $showImporter,
-                allowedContentTypes: ["ipa", "apk"].compactMap { UTType(filenameExtension: $0) },
+                allowedContentTypes: ["ipa"].compactMap { UTType(filenameExtension: $0) },
                 allowsMultipleSelection: true
             ) { result in
                 if case .success(let urls) = result {
@@ -555,6 +555,11 @@ struct DownloadsView: View {
             })
         }
         let (text, color): (String, Color) = {
+            // APK jobs settle as kept downloads, never as
+            // installed apps (1.0.70).
+            if job.isAPK == true, job.dispatchState == .succeeded {
+                return ("已下载", Color(red: 0.0, green: 0.45, blue: 0.95))
+            }
             switch job.dispatchState {
             case .succeeded: return ("已安装", .green)
             case .waitingResult: return (job.selfUpdate ? "等待宿主更新" : "等待确认", .orange)
@@ -639,6 +644,17 @@ final class DispatchCoordinator {
         defer { inFlight.remove(job.id) }
         if job.selfUpdate {
             await dispatchSelfOnce(job: job, store: store, downloads: downloads)
+            return
+        }
+        // APK jobs never dispatch (1.0.70): no container
+        // installs Android packages anymore, so the
+        // download settles as a kept file for sharing.
+        // The payload sniff covers extensionless URLs
+        // that served an APK under an app.ipa name.
+        if job.isAPK == true
+            || downloads.finalFileURL(job).pathExtension.lowercased() == "apk"
+            || IPAInspector.isAPKPackage(downloads.finalFileURL(job)) {
+            downloads.markAPKDownloadOnly(job.id)
             return
         }
         if job.isLinkDownload == true {
@@ -880,6 +896,16 @@ final class DispatchCoordinator {
     }
 
     func checkPendingResults(store: SourceStore, downloads: DownloadEngine) {
+        // Heal APK jobs older builds left waiting on a
+        // host install (1.0.70): they settle as kept
+        // downloads before any retry logic sees them.
+        for job in downloads.jobs where job.state == .completed && job.dispatchState != .succeeded {
+            if job.isAPK == true
+                || downloads.finalFileURL(job).pathExtension.lowercased() == "apk"
+                || IPAInspector.isAPKPackage(downloads.finalFileURL(job)) {
+                downloads.markAPKDownloadOnly(job.id)
+            }
+        }
         // Every foreground return (and launch) also
         // retries hand-offs deferred in the background.
         retryDeferred(store: store, downloads: downloads)

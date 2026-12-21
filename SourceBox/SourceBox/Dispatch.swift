@@ -672,20 +672,13 @@ final class ContainerBridge {
         guard let container = preferredContainer else {
             return .failed("未检测到 zContainer 或 LiveContainer，请先安装容器，或用分享发送")
         }
-        // Android packages (1.0.55 batch import): zContainer
-        // routes them to its Android core through the install
-        // link; LiveContainer has no Android runtime, so fail
-        // this one item and let the batch queue move on.
+        // APK payloads never reach a container (1.0.70):
+        // DispatchCoordinator settles them as kept
+        // downloads first. This guard fails closed if one
+        // ever slips through, instead of handing an
+        // Android package to an iOS install entry.
         if fileURL.pathExtension.lowercased() == "apk" {
-            switch container {
-            case .zContainer:
-                // The package name rides along (1.0.59)
-                // so the caller can prove the install
-                // from the host's list by that name.
-                return await dispatchViaLocalServer(fileURL: fileURL, container: .zContainer, realBundleID: bundleID)
-            case .liveContainer:
-                return .failed("LiveContainer 不支持安装安卓应用，请在 zContainer 里导入")
-            }
+            return .failed("APK 已改为仅下载，不再安装到容器")
         }
         switch container {
         case .zContainer:
@@ -1421,8 +1414,9 @@ final class ContainerBridge {
         localServer = server
         do {
             let port = try await server.start()
-            // Preserve the payload extension: the host routes
-            // .apk to its Android core and .ipa to signing.
+            // Serve under the payload's real file name so
+            // the host fetches exactly the file this
+            // server was started for.
             let localURL = "http://127.0.0.1:\(port)/\(fileURL.lastPathComponent)"
             let encoded = localURL.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? localURL
             guard let url = URL(string: "\(container.scheme)://install?url=\(encoded)&silent=1") else {
@@ -1700,13 +1694,9 @@ final class LocalFileServer: @unchecked Sendable {
         let wantsClose = lines.contains { $0.lowercased().hasPrefix("connection:") && $0.lowercased().contains("close") }
             || (fields.count >= 3 && fields[2] == "HTTP/1.0" && !lines.contains { $0.lowercased().contains("keep-alive") })
         // Serve the one file this server was started for,
-        // matched by its real file name (app.ipa / app.apk).
-        // The old "/app.ipa"-only guard 404'd every APK
-        // dispatch: dispatchViaLocalServer preserves the
-        // .apk extension in the URL so the host can route
-        // it to the Android core, and the host surfaced
-        // this server's 404 as 「错误 HTTP 404」 (Jonny
-        // 2026-12-21, share-in APK install).
+        // matched by its real file name. Matching by name
+        // (instead of a fixed "/app.ipa") keeps the guard
+        // correct whatever the payload file is called.
         guard Self.requestTargets(request, fileName: fileURL.lastPathComponent) else {
             let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: \(wantsClose ? "close" : "keep-alive")\r\n\r\n"
             connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in done(!wantsClose) })

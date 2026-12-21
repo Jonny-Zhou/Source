@@ -47,9 +47,11 @@ struct DownloadJob: Codable, Identifiable, Sendable {
     /// multi-select install share an ID so the downloads page can
     /// show batch progress. Optional so older jobs still decode.
     var batchID: UUID?
-    /// True for imported Android packages (1.0.55): the payload
-    /// lands as app.apk and dispatch routes it to the host's
-    /// Android install path. Optional so older jobs decode.
+    /// True for Android packages: the payload lands as
+    /// app.apk. Since 1.0.70 APK jobs are download-only —
+    /// no container installs them, so completion keeps the
+    /// file for sharing instead of dispatching. Optional so
+    /// older jobs decode.
     var isAPK: Bool?
     var createdAt: Date
     var finishedAt: Date?
@@ -631,6 +633,7 @@ final class DownloadEngine: NSObject, ObservableObject {
             dispatchMessage: nil,
             zeusRequestID: nil,
             batchID: batchID,
+            isAPK: version.isAPKPackage,
             createdAt: Date(),
             finishedAt: nil,
             candidateIndex: nil,
@@ -677,6 +680,7 @@ final class DownloadEngine: NSObject, ObservableObject {
             dispatchState: .notDispatched,
             dispatchMessage: nil,
             zeusRequestID: nil,
+            isAPK: url.pathExtension.lowercased() == "apk",
             createdAt: Date(),
             finishedAt: nil,
             candidateIndex: nil,
@@ -691,20 +695,23 @@ final class DownloadEngine: NSObject, ObservableObject {
         pumpQueue()
     }
 
-    /// Batch import install (1.0.55): multi-selected IPA/APK
+    /// Batch import install (1.0.55): multi-selected IPA
     /// files become download-page jobs under one batch ID.
     /// Cards appear immediately in the queued state; files copy
     /// in one by one (chunked, with progress), each finished
     /// copy dispatches through the serial install chain, and a
     /// failed file never stops the rest. Cleanup reuses the
-    /// downloads page's 清除已完成 like any other job.
+    /// downloads page's 清除已完成 like any other job. APK
+    /// files are no longer imported (1.0.70): nothing can
+    /// install them, and a local APK gains nothing by being
+    /// copied into the box.
     @discardableResult
     func enqueueLocalFiles(_ fileURLs: [URL]) -> Int {
         let batchID = UUID()
         var queued: [(jobID: UUID, source: URL)] = []
         for fileURL in fileURLs {
             let ext = fileURL.pathExtension.lowercased()
-            guard ext == "ipa" || ext == "apk" else { continue }
+            guard ext == "ipa" else { continue }
             let job = DownloadJob(
                 id: UUID(),
                 bundleIdentifier: LinkDownloadParser.syntheticID(for: fileURL),
@@ -719,7 +726,6 @@ final class DownloadEngine: NSObject, ObservableObject {
                 dispatchMessage: nil,
                 zeusRequestID: nil,
                 batchID: batchID,
-                isAPK: ext == "apk",
                 createdAt: Date(),
                 finishedAt: nil,
                 candidateIndex: nil,
@@ -805,17 +811,14 @@ final class DownloadEngine: NSObject, ObservableObject {
     /// marked installed instead of dispatching a duplicate.
     private func applyIPAIdentity(jobID: UUID) {
         guard let job = jobs.first(where: { $0.id == jobID }), job.isLinkDownload == true else { return }
-        // An APK job takes its package name and version
-        // as its identity (1.0.59), the same way an IPA
-        // job takes its bundle ID: the host installs
-        // it under the package name, and the installed
-        // state is proven against that name.
         let ipaInfo = IPAInspector.inspect(finalFileURL(job))
-        if ipaInfo == nil, let apk = APKInspector.inspect(finalFileURL(job)) {
-            update(jobID) {
-                $0.bundleIdentifier = apk.package
-                if let version = apk.versionName, !version.isEmpty { $0.version = version }
-                if let code = apk.versionCode { $0.build = String(code) }
+        if ipaInfo == nil {
+            // Not an IPA: an extensionless URL can still
+            // have served an APK. Flag it so completion
+            // keeps the file as a download instead of
+            // dispatching it to a container (1.0.70).
+            if IPAInspector.isAPKPackage(finalFileURL(job)) {
+                update(jobID) { $0.isAPK = true }
             }
             return
         }
@@ -1079,6 +1082,42 @@ final class DownloadEngine: NSObject, ObservableObject {
             best = job
         }
         return best
+    }
+
+    /// A finished download kept on the downloads page
+    /// (exact version preferred). Catalog capsules key off
+    /// this for APK entries, whose completed state is
+    /// 已下载 rather than an installed app (1.0.70).
+    func completedJob(forBundleID bundleID: String, version: String? = nil) -> DownloadJob? {
+        if let version, let exact = jobs.first(where: {
+            $0.bundleIdentifier == bundleID && $0.version == version && $0.state == .completed
+        }) {
+            return exact
+        }
+        return jobs.first(where: {
+            $0.bundleIdentifier == bundleID && $0.state == .completed
+        })
+    }
+
+    /// Settles an APK job as download-only (1.0.70): the
+    /// file stays on the downloads page for sharing and no
+    /// install is dispatched. A payload sniffed as APK
+    /// under an app.ipa name (extensionless URL) is renamed
+    /// to app.apk first so sharing hands out the right
+    /// extension. Also heals APK jobs older builds left
+    /// waiting on a host install that can no longer happen.
+    func markAPKDownloadOnly(_ jobID: UUID) {
+        guard let job = jobs.first(where: { $0.id == jobID }) else { return }
+        if job.isAPK != true {
+            let current = finalFileURL(job)
+            let target = jobDirectory(job.id).appending(path: "app.apk", directoryHint: .notDirectory)
+            if FileManager.default.fileExists(atPath: current.path),
+               !FileManager.default.fileExists(atPath: target.path) {
+                try? FileManager.default.moveItem(at: current, to: target)
+            }
+            update(jobID) { $0.isAPK = true }
+        }
+        updateDispatch(jobID, state: .succeeded, message: "APK 已下载，不再安装到容器，可分享保存")
     }
 
     func downloadedBytes(_ job: DownloadJob) -> Int64 {

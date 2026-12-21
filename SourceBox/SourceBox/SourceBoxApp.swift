@@ -111,18 +111,19 @@ struct SourceBoxApp: App {
         }
     }
 
-    /// Handles sourcebox://download?url=… deep links and IPA/APK
+    /// Handles sourcebox://download?url=… deep links and IPA
     /// files opened into SourceBox from Files/share sheets. A
     /// source link shared this way is routed to source
     /// management instead of the downloader.
     private func handleOpenURL(_ url: URL) {
         if url.isFileURL {
-            // 1.0.57: batch import path (APK-aware, card
-            // progress, serial install dispatch).
+            // 1.0.57: batch import path (card progress,
+            // serial install dispatch). IPA only since
+            // 1.0.70 — APK files are no longer imported.
             if downloads.enqueueLocalFiles([url]) > 0 {
                 pendingTab = .downloads
             } else {
-                store.globalError = "只支持 IPA / APK 文件"
+                store.globalError = "只支持 IPA 文件"
             }
             return
         }

@@ -9,13 +9,14 @@ struct SharedItem: Codable {
 }
 
 /// Drains the share extension's app-group queue (1.0.57):
-/// shared IPA/APK files enter the batch import-install queue
+/// shared IPA files enter the batch import-install queue
 /// on the downloads page; shared links/text go through the
 /// same link handling as sourcebox:// deep links (download
 /// links download, source links are added as sources).
 /// The extension parks files under SourceBoxShareInbox in the
 /// Zeus group container; the engine deletes each parked copy
-/// after its import finishes.
+/// after its import finishes. Parked APK files from older
+/// extension builds are dropped here (1.0.70).
 enum ShareInbox {
     static let appGroup = "group.app.reiko.zeus"
     static let pendingQueueKey = "sourcebox.shareQueue"
@@ -42,6 +43,11 @@ enum ShareInbox {
                 .filter { FileManager.default.fileExists(atPath: $0.path) }
             // Inbox files are deleted by the engine after each
             // import copy finishes (see DownloadEngine).
+            // Non-IPA parked files (APKs from older extension
+            // builds) are dropped so the inbox never grows.
+            for url in urls where url.pathExtension.lowercased() != "ipa" {
+                try? FileManager.default.removeItem(at: url)
+            }
             if downloads.enqueueLocalFiles(urls) > 0 {
                 landing = .downloads
             }

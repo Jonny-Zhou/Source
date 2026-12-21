@@ -199,13 +199,17 @@ struct AppsView: View {
 
     /// An entry can join a batch when it has a downloadable
     /// latest version and is not behind a source unlock.
+    /// APK entries never join (1.0.70): batch install
+    /// dispatches installs, and APKs are download-only.
     private func batchEligible(_ entry: CatalogApp) -> Bool {
-        !entry.groupLocked && entry.bestEntry.latest != nil
+        !entry.groupLocked && entry.bestEntry.latest != nil && !entry.isAPKEntry
     }
 
     private func toggleSelect(_ entry: CatalogApp) {
         guard batchEligible(entry) else {
-            showBatchToast("「\(entry.app.name)」暂不可批量安装")
+            showBatchToast(entry.isAPKEntry
+                ? "「\(entry.app.name)」是 APK，仅支持单个下载"
+                : "「\(entry.app.name)」暂不可批量安装")
             return
         }
         if selectedIDs.contains(entry.id) {
