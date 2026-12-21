@@ -2889,8 +2889,8 @@
         {
           "version": "1.1.1",
           "buildVersion": "3",
-          "date": "2026-12-20T20:42:43Z",
-          "localizedDescription": "更新版本：1.1.1\n更新时间：2026-12-21 04:41\n文件大小：0.1 MB（较上版 -0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装",
+          "date": "2026-12-21T10:36:43Z",
+          "localizedDescription": "更新版本：1.1.1\n更新时间：2026-12-21 18:25\n文件大小：0.1 MB（较上版 +0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/DeskTidy.ipa",
           "size": 134083,
           "minOSVersion": "16.0",
@@ -2919,8 +2919,8 @@
       ],
       "version": "1.1.1",
       "size": 134083,
-      "versionDate": "2026-12-20T20:42:43Z",
-      "versionDescription": "更新版本：1.1.1\n更新时间：2026-12-21 04:41\n文件大小：0.1 MB（较上版 -0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装",
+      "versionDate": "2026-12-21T10:36:43Z",
+      "versionDescription": "更新版本：1.1.1\n更新时间：2026-12-21 18:25\n文件大小：0.1 MB（较上版 +0.0 MB）\n更新：移除 App 资源库，桌面只保留今日视图与主屏页，末页左滑橡皮筋停住\n更新：页点只含今日视图与主屏页；搜索只找已安装应用，已移除应用可经搜索找回",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/DeskTidy.ipa"
     },
     {
