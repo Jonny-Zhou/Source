@@ -118,7 +118,7 @@ struct WidgetGlassParams: Codable, Equatable {
         p.sharpFrac = 0.38 - 0.09 * t
         p.wideFrost = 4.6 + 0.6 * t
         p.saturation = 1.09
-        p.tint = 0.30 + 0.22 * t
+        p.tint = 0
         p.veilLight = 0.30 + 0.22 * t
         p.veilDark = 0.28 + 0.13 * t
         p.rim = 0.52

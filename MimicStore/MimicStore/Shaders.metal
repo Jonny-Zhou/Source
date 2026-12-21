@@ -153,10 +153,18 @@ fragment float4 glassFragment(VertexOut in [[stage_in]],
             float2 bentUV = uv + (centerUV - uv) * pull;
             float2 dirUV = normalize(centerUV - uv + 1e-6);
             float2 off = dirUV * m.p2.z * pull * 0.02;
-            float3 glass;
-            glass.r = wallpaper.sample(samp, bentUV + off, level(m.p0.w)).r;
-            glass.g = wallpaper.sample(samp, bentUV,       level(m.p0.w)).g;
-            glass.b = wallpaper.sample(samp, bentUV - off, level(m.p0.w)).b;
+            // 双路磨砂 + 染色罩与边缘模式同口径：深度滑杆与九档透度（veil/sharpFrac/wideFrost）在径向模式照常生效
+            float sharpFracR = clamp(m.p6.z + dark * 0.05, 0.0, 1.0);
+            float wideFrostR = max(m.p6.w, m.p0.w);
+            float3 sharpR;
+            sharpR.r = wallpaper.sample(samp, bentUV + off, level(m.p0.w)).r;
+            sharpR.g = wallpaper.sample(samp, bentUV,       level(m.p0.w)).g;
+            sharpR.b = wallpaper.sample(samp, bentUV - off, level(m.p0.w)).b;
+            float3 wideR;
+            wideR.r = wallpaper.sample(samp, bentUV + off, level(wideFrostR)).r;
+            wideR.g = wallpaper.sample(samp, bentUV,       level(wideFrostR)).g;
+            wideR.b = wallpaper.sample(samp, bentUV - off, level(wideFrostR)).b;
+            float3 glass = mix(wideR, sharpR, sharpFracR);
             glass = mix(float3(luma(glass)), glass, m.p1.x);
             glass = mix(glass, m.p5.rgb, clamp(m.p5.w, 0.0, 1.0));
             float reach = clamp(m.p3.x * height, 24.0, 96.0);
@@ -167,8 +175,10 @@ fragment float4 glassFragment(VertexOut in [[stage_in]],
             float mirrorBand = exp(-depth / (0.58 * minHalf));
             glass = mix(glass, env, clamp(mirrorBand * m.p2.w * 0.22, 0.0, 0.65));
             glass += max(env - base, 0.0) * mirrorBand * m.p2.w * 0.35;
-            float3 tintColor = dark > 0.5 ? float3(0.157) : float3(1.0);
-            glass = mix(glass, tintColor, m.p1.y);
+            float veilR = dark > 0.5 ? m.p7.y : m.p7.x;
+            veilR = max(veilR, m.p1.y);
+            float3 veilColorR = dark > 0.5 ? float3(0.302) : float3(0.961);
+            glass = mix(glass, veilColorR, clamp(veilR, 0.0, 1.0));
             float rightW = max(normal.x, 0.0);
             float leftW  = max(-normal.x, 0.0);
             float downW  = max(normal.y, 0.0);

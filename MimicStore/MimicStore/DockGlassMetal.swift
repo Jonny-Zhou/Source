@@ -25,7 +25,7 @@ struct DockGlassParams {
     var decay: Double = 12
     var frost: Double = 0
     var saturation: Double = 1.09
-    var tint: Double = 0.52
+    var tint: Double = 0
     var rim: Double = 0.52
     var innerShadow: Double = 0.16
     var topRefl: Double = 0.10
