@@ -20,12 +20,12 @@ import CoreImage
 /// halo/hiThresh/loThresh 是 GlassLab 的字色迟滞参数，
 /// Dock 无文字，不参与渲染，仅随参数组一并记录。
 struct DockGlassParams {
-    var refractionMode: Double = 1      // 边缘折射（v2）
+    var refractionMode: Double = 0      // 径向弯曲（2026-12-22 九档定版）
     var bend: Double = 16.0 / 60.0
     var decay: Double = 12
     var frost: Double = 0
     var saturation: Double = 1.09
-    var tint: Double = 0
+    var tint: Double = 0.52
     var rim: Double = 0.52
     var innerShadow: Double = 0.16
     var topRefl: Double = 0.10

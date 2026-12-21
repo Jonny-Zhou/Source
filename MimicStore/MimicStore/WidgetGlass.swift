@@ -37,7 +37,7 @@ enum WidgetRefractionMode: Int, Codable, CaseIterable {
 /// 默认值即液态玻璃9号（iOS 27 真机实测模型，色调端基准）。
 struct WidgetGlassParams: Codable, Equatable {
     /// 折射模式（径向弯曲/边缘折射/关闭）
-    var refractionMode: WidgetRefractionMode = .edge
+    var refractionMode: WidgetRefractionMode = .radial
     /// 弯曲量（边缘向中心拉力，0...0.6；v2 边缘模式下仅峰值位移为 0 时推导用）
     var bend: Double = 16.0 / 60.0
     /// 弯曲衰减指数（径向模式用）
@@ -108,7 +108,7 @@ struct WidgetGlassParams: Codable, Equatable {
     /// 与 LiquidGlass/params 九档 JSON 一致）。
     private static func liquidGlassBase(shadow: Double, depth t: Double) -> WidgetGlassParams {
         var p = WidgetGlassParams()
-        p.refractionMode = .edge
+        p.refractionMode = .radial
         p.bevel = 30
         p.peakDisp = 16
         p.bend = 16.0 / 60.0
@@ -118,7 +118,7 @@ struct WidgetGlassParams: Codable, Equatable {
         p.sharpFrac = 0.38 - 0.09 * t
         p.wideFrost = 4.6 + 0.6 * t
         p.saturation = 1.09
-        p.tint = 0
+        p.tint = 0.30 + 0.22 * t
         p.veilLight = 0.30 + 0.22 * t
         p.veilDark = 0.28 + 0.13 * t
         p.rim = 0.52
