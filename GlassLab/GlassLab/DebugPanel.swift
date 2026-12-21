@@ -144,26 +144,26 @@ struct DebugPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("预设（点一下直接套用）").font(.system(size: 13, weight: .semibold))
             HStack(spacing: 8) {
-                presetButton("液态玻璃1号", "无投影") { p.wrappedValue = .liquidGlass1 }
-                presetButton("液态玻璃2号", "无投影") { p.wrappedValue = .liquidGlass2 }
-                presetButton("液态玻璃3号", "无投影") { p.wrappedValue = .liquidGlass3 }
+                presetButton("液态玻璃1号", "透100%") { p.wrappedValue = .liquidGlass1 }
+                presetButton("液态玻璃2号", "透50%") { p.wrappedValue = .liquidGlass2 }
+                presetButton("液态玻璃3号", "透0%") { p.wrappedValue = .liquidGlass3 }
             }
             HStack(spacing: 8) {
-                presetButton("液态玻璃4号", "轻投影") { p.wrappedValue = .liquidGlass4 }
-                presetButton("液态玻璃5号", "轻投影") { p.wrappedValue = .liquidGlass5 }
-                presetButton("液态玻璃6号", "轻投影") { p.wrappedValue = .liquidGlass6 }
+                presetButton("液态玻璃4号", "透100%") { p.wrappedValue = .liquidGlass4 }
+                presetButton("液态玻璃5号", "透50%") { p.wrappedValue = .liquidGlass5 }
+                presetButton("液态玻璃6号", "透0%") { p.wrappedValue = .liquidGlass6 }
             }
             HStack(spacing: 8) {
-                presetButton("液态玻璃7号", "小组件档") { p.wrappedValue = .liquidGlass7 }
-                presetButton("液态玻璃8号", "小组件档") { p.wrappedValue = .liquidGlass8 }
-                presetButton("液态玻璃9号", "小组件档") { p.wrappedValue = .liquidGlass9 }
+                presetButton("液态玻璃7号", "透100%") { p.wrappedValue = .liquidGlass7 }
+                presetButton("液态玻璃8号", "透50%") { p.wrappedValue = .liquidGlass8 }
+                presetButton("液态玻璃9号", "透0%") { p.wrappedValue = .liquidGlass9 }
             }
             Button {
                 p.wrappedValue = .recommended
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "star.fill").font(.system(size: 11))
-                    Text("推荐起步参数（液态玻璃7号，不知道调什么先用这个）")
+                    Text("推荐起步参数（液态玻璃9号，不知道调什么先用这个）")
                         .font(.system(size: 13, weight: .medium))
                 }
                 .frame(maxWidth: .infinity)
