@@ -1296,16 +1296,16 @@
     {
       "bundleIdentifier": "com.jonny.mimicstore",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：0.3.47\n更新时间：2026-12-22 01:58\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：液态玻璃1–9号九档预设全部删除，玻璃编辑器只留手动调参\n更新：深度滑杆保留，透明到色调一杆调\n优化：全部复位与单项复位改回默认值，已调参数原样保留",
+      "localizedDescription": "更新版本：0.3.46\n更新时间：2026-12-22 01:44\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：玻璃预设换液态玻璃1–9号九档，旧预设全删\n更新：着色器换 iOS 27 实测 v2 模型，九档透度落档，深度滑杆联动\n优化：旧预设存档自动切9号，手调参数保留",
       "tintColor": "#5AC8FA",
       "category": "utilities",
       "versions": [
         {
-          "version": "0.3.47",
-          "date": "2026-12-21T18:10:27Z",
-          "localizedDescription": "更新版本：0.3.47\n更新时间：2026-12-22 01:58\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：液态玻璃1–9号九档预设全部删除，玻璃编辑器只留手动调参\n更新：深度滑杆保留，透明到色调一杆调\n优化：全部复位与单项复位改回默认值，已调参数原样保留",
+          "version": "0.3.46",
+          "date": "2026-12-21T18:11:40Z",
+          "localizedDescription": "更新版本：0.3.46\n更新时间：2026-12-22 01:44\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：玻璃预设换液态玻璃1–9号九档，旧预设全删\n更新：着色器换 iOS 27 实测 v2 模型，九档透度落档，深度滑杆联动\n优化：旧预设存档自动切9号，手调参数保留",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
-          "size": 2114366,
+          "size": 2119936,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -1316,11 +1316,11 @@
           }
         },
         {
-          "version": "0.3.46",
-          "date": "2026-12-21T17:39:29Z",
-          "localizedDescription": "更新版本：0.3.46\n更新时间：2026-12-22 01:26\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：九档与 Dock 玻璃全换径向弯曲；径向模式下深度滑杆与透度三档照常生效（双路磨砂+染色罩与边缘模式同口径）",
+          "version": "0.3.47",
+          "date": "2026-12-21T18:10:27Z",
+          "localizedDescription": "更新版本：0.3.47\n更新时间：2026-12-22 01:58\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：液态玻璃1–9号九档预设全部删除，玻璃编辑器只留手动调参\n更新：深度滑杆保留，透明到色调一杆调\n优化：全部复位与单项复位改回默认值，已调参数原样保留",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
-          "size": 2110464,
+          "size": 2114366,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -1888,11 +1888,11 @@
       ],
       "name": "MimicStore",
       "subtitle": "拟态商店 · 桌面骨架",
-      "version": "0.3.47",
-      "versionDate": "2026-12-21T18:10:27Z",
-      "versionDescription": "更新版本：0.3.47\n更新时间：2026-12-22 01:58\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：液态玻璃1–9号九档预设全部删除，玻璃编辑器只留手动调参\n更新：深度滑杆保留，透明到色调一杆调\n优化：全部复位与单项复位改回默认值，已调参数原样保留",
+      "version": "0.3.46",
+      "versionDate": "2026-12-21T18:11:40Z",
+      "versionDescription": "更新版本：0.3.46\n更新时间：2026-12-22 01:44\n文件大小：2.1 MB（较上版 +0.0 MB）\n更新：玻璃预设换液态玻璃1–9号九档，旧预设全删\n更新：着色器换 iOS 27 实测 v2 模型，九档透度落档，深度滑杆联动\n优化：旧预设存档自动切9号，手调参数保留",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
-      "size": 2114366,
+      "size": 2119936,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
       "appPermissions": {
         "entitlements": [
