@@ -12,7 +12,6 @@
       "developerName": "Jonny",
       "localizedDescription": "装应用前先算 App ID 消耗，注册后盯着释放时间。IPA 体检可解析扩展、架构与签名信息，APK 体检可查看权限与签名方案，证书页可查 P12 过期时间。App ID 管家记录注册并模拟何时能装新应用。",
       "tintColor": "#7A5CFF",
-      "screenshotURLs": [],
       "category": "utilities",
       "versions": [
         {
@@ -138,7 +137,6 @@
       "developerName": "Jonny",
       "localizedDescription": "给 LiveContainer / zContainer 用的软件管理：软件源、更新检查、分段下载，下载完成直接派发到容器安装，不碰签名。",
       "tintColor": "#0E7C86",
-      "screenshotURLs": [],
       "category": "utilities",
       "versions": [
         {
@@ -1389,7 +1387,6 @@
       "developerName": "Jonny",
       "localizedDescription": "更新版本：0.3.36\n更新时间：2026-12-21 04:55\n文件大小：1.8 MB（较上版 +0.0 MB）\n更新：\n- 最低系统降到 iOS 16，iOS 16 设备可安装\n- iOS 16 上桌面与文件夹分页走兼容回退，手感一致",
       "tintColor": "#5AC8FA",
-      "screenshotURLs": [],
       "category": "utilities",
       "versions": [
         {
@@ -1849,7 +1846,6 @@
       "developerName": "Jonny",
       "localizedDescription": "专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接并解析出真实下载地址。粘贴链接或从分享菜单接收链接也可下载。",
       "tintColor": "#0A84FF",
-      "screenshotURLs": [],
       "category": "utilities",
       "versions": [
         {
@@ -2520,7 +2516,6 @@
       "developerName": "Jonny",
       "localizedDescription": "本地图片消除工具：画笔、智能点选、套索、线条、印章与快速修复，自动识别人物、物体与文字候选，保护主体开关防误伤。AI 模型内置本机运行，照片零上传；导出支持 JPG/PNG/HEIC/TIFF 与质量、尺寸选项，另存副本、修改原图、复制与分享，EXIF 与原图一致。",
       "tintColor": "#00BFA5",
-      "screenshotURLs": [],
       "category": "photo-video",
       "versions": [
         {
@@ -2657,7 +2652,6 @@
       "developerName": "Jonny",
       "localizedDescription": "zContainer 签名小组件：查看已签名应用的剩余天数，一键续签全部，并把 2×2 / 4×2 小组件添加到 ZC 桌面。需 ZC 2.0.0.51。",
       "tintColor": "#0A84FF",
-      "screenshotURLs": [],
       "category": "utilities",
       "versions": [
         {
@@ -2763,7 +2757,6 @@
       "developerName": "Jonny",
       "localizedDescription": "液态玻璃仿制测试软件：壁纸背景（图片/视频）上摆放可拖拽拉伸的玻璃小模块，模块内可加图标与文字；调试面板全部玻璃参数可调，参数可导出。",
       "tintColor": "#0A84FF",
-      "screenshotURLs": [],
       "category": "utilities",
       "versions": [
         {
@@ -2834,9 +2827,6 @@
       "tintColor": "#CE55A2",
       "category": "utilities",
       "size": 12156925,
-      "screenshotURLs": [
-        "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/main/screenshots/1.png"
-      ],
       "versions": [
         {
           "version": "2.0.0.65",
