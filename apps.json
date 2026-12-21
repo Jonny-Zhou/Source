@@ -2767,6 +2767,19 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.2",
+          "buildVersion": "3",
+          "date": "2026-12-21T05:58:08Z",
+          "localizedDescription": "更新版本：1.0.2\n更新时间：2026-12-21 13:58\n文件大小：5.6 MB（较上版 +0.0 MB）\n修复：顶栏（添加/壁纸/调试）顶到状态栏上重叠，移回安全区下方，状态栏下留间距；模块与玻璃对齐不变。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
+          "size": 5891961,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.0.1",
           "buildVersion": "2",
           "date": "2026-12-21T05:42:16Z",
@@ -2799,11 +2812,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "1.0.1",
-      "versionDate": "2026-12-21T05:42:16Z",
-      "versionDescription": "更新版本：1.0.1\n更新时间：2026-12-21 13:40\n文件大小：5.6 MB（较上版 +0.0 MB）\n\n修复：\n- 玻璃框与模块框错位：统一全屏坐标系，选中框=玻璃框，内容裁剪在模块内，旧布局自动迁移\n- 模块拖动抖动：全局坐标手势、offset 变换定位、拖动中不写盘不重算、玻璃同帧重绘\n\n更新：\n- 调试面板改底部半透明浮层，可拖动调高度、可收起，边调边看模块\n- 预设一键：液态/磨砂/纯透/控件，另加推荐起步参数\n- 新增折射模式：径向弯曲/边缘折射/关闭\n- 面板分组折叠（常用展开、光照/高级折叠），每项大白话说明",
+      "version": "1.0.2",
+      "versionDate": "2026-12-21T05:58:08Z",
+      "versionDescription": "更新版本：1.0.2\n更新时间：2026-12-21 13:58\n文件大小：5.6 MB（较上版 +0.0 MB）\n修复：顶栏（添加/壁纸/调试）顶到状态栏上重叠，移回安全区下方，状态栏下留间距；模块与玻璃对齐不变。",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
-      "size": 5889547,
+      "size": 5891961,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/glasslab-icon.png"
     },
     {
