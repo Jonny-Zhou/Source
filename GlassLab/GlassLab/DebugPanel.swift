@@ -96,7 +96,7 @@ struct DebugPanel: View {
                             Text("还没有模块，点左上角「添加」先建一个，再点选它调参。")
                                 .font(.system(size: 12)).foregroundColor(.secondary)
                         } else {
-                            Text("点哪个模块就调哪一个：当前参数只作用于\(targetLabel)，其它模块不受影响。每个参数右侧的复位键只把该项恢复推荐起步值。")
+                            Text("点哪个模块就调哪一个：当前参数只作用于\(targetLabel)，其它模块不受影响。每个参数右侧的复位键只把该项恢复默认值。")
                                 .font(.system(size: 11)).foregroundColor(.secondary)
                         }
                         presetSection
@@ -138,45 +138,17 @@ struct DebugPanel: View {
         }
     }
 
-    // MARK: 预设一键
+    // MARK: 复位与应用（预设已全删，只留手动调参）
 
     private var presetSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("预设（点一下直接套用）").font(.system(size: 13, weight: .semibold))
-            HStack(spacing: 8) {
-                presetButton("液态玻璃1号", "透100%") { p.wrappedValue = .liquidGlass1 }
-                presetButton("液态玻璃2号", "透50%") { p.wrappedValue = .liquidGlass2 }
-                presetButton("液态玻璃3号", "透0%") { p.wrappedValue = .liquidGlass3 }
-            }
-            HStack(spacing: 8) {
-                presetButton("液态玻璃4号", "透100%") { p.wrappedValue = .liquidGlass4 }
-                presetButton("液态玻璃5号", "透50%") { p.wrappedValue = .liquidGlass5 }
-                presetButton("液态玻璃6号", "透0%") { p.wrappedValue = .liquidGlass6 }
-            }
-            HStack(spacing: 8) {
-                presetButton("液态玻璃7号", "透100%") { p.wrappedValue = .liquidGlass7 }
-                presetButton("液态玻璃8号", "透50%") { p.wrappedValue = .liquidGlass8 }
-                presetButton("液态玻璃9号", "透0%") { p.wrappedValue = .liquidGlass9 }
-            }
-            Button {
-                p.wrappedValue = .recommended
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "star.fill").font(.system(size: 11))
-                    Text("推荐起步参数（液态玻璃9号，不知道调什么先用这个）")
-                        .font(.system(size: 13, weight: .medium))
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
-            }
-            .buttonStyle(.plain)
+            Text("复位与应用").font(.system(size: 13, weight: .semibold))
             Button {
                 p.wrappedValue = .recommended
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.counterclockwise").font(.system(size: 11))
-                    Text("全部复位（所有参数恢复推荐起步值）")
+                    Text("全部复位（所有参数恢复默认值）")
                         .font(.system(size: 13, weight: .medium))
                 }
                 .frame(maxWidth: .infinity)
@@ -204,7 +176,7 @@ struct DebugPanel: View {
 
     /// 深度滑杆（仿 iOS 27 液态玻璃设置：左「透明」更通透、右「色调」更不透明）
     /// 联动染色罩/锐利路/宽模糊：透明端 veil 0.30/0.28、sharpFrac 0.38、wideFrost 4.6；
-    /// 色调端 veil 0.52/0.41、sharpFrac 0.29、wideFrost 5.2（预设基准）。
+    /// 色调端 veil 0.52/0.41、sharpFrac 0.29、wideFrost 5.2（复位基准）。
     private var depthBinding: Binding<Double> {
         Binding(
             get: { min(1, max(0, (p.veilLight.wrappedValue - 0.30) / 0.22)) },

@@ -15,7 +15,7 @@ enum RefractionMode: Int, Codable, CaseIterable {
     }
 }
 
-/// 玻璃全部可调参数。默认值即液态玻璃9号（iOS 27 真机实测模型，深研二轮定版）。
+/// 玻璃全部可调参数。默认值即复位基准（iOS 27 真机实测模型，深研二轮定版）。
 struct GlassParams: Codable, Equatable {
     /// 折射模式（径向弯曲/边缘折射/关闭）
     var refractionMode: RefractionMode = .radial
@@ -78,66 +78,10 @@ struct GlassParams: Codable, Equatable {
     /// 轮廓外侧暗线强度（iOS 27 深色边，1=实测值）
     var contour: Double = 1.0
 
-    // MARK: 预设（液态玻璃1–9号，2026-12-22 定版）
+    // MARK: 复位基准（预设已全删，2026-12-22；只留手动调参）
 
-    /// 推荐起步即液态玻璃9号（小组件档原值），复位与滑杆默认值同此档
-    static var recommended: GlassParams { liquidGlass9 }
-
-    // 九档 = 投影三组 × 透度三档（iOS 27 真机实测模型，深研二轮）：
-    // 投影：1/2/3 号 shadow 0、4/5/6 号 shadow 0.10、7/8/9 号 shadow 0.3。
-    // 透度：1/4/7 号 100%（最透：veil 0.30/0.28、sharpFrac 0.38、wideFrost 4.6）、
-    //       2/5/8 号 50%（中点）、3/6/9 号 0%（色调端：veil 0.52/0.41、sharpFrac 0.29、wideFrost 5.2）。
-    // 其余同源：带宽 30、峰值位移 16、曲线 p=2.2、色散 0、镜面 0（折叠替代）。
-    // 折射模式：径向弯曲（2026-12-22 Jonny 定版，九档全切）；径向分支已接双路磨砂+染色罩，深度滑杆与透度档（veil/sharpFrac/wideFrost）在径向模式照常生效。
-    // 参数文件：GlassLab/params/liquid-glass-{1..9}.json 与 LiquidGlass/params/ 同名文件逐字节一致
-
-    private static func liquidGlassBase(shadow: Double, tintT: Double) -> GlassParams {
-        var p = GlassParams()
-        p.refractionMode = .radial
-        p.bevel = 30
-        p.peakDisp = 16
-        p.bend = 16.0 / 60.0
-        p.profileP = 2.2
-        p.frost = 0
-        p.sharpFrac = 0.38 - 0.09 * tintT
-        p.wideFrost = 4.6 + 0.6 * tintT
-        p.saturation = 1.09
-        p.tint = 0
-        p.veilLight = 0.30 + 0.22 * tintT
-        p.veilDark = 0.28 + 0.13 * tintT
-        p.rim = 0.52
-        p.innerShadow = 0.16
-        p.topRefl = 0.10
-        p.caustic = 0
-        p.dispersion = 0
-        p.mirrorGain = 0
-        p.mirrorReach = 0.55
-        p.fresnel = 0.35
-        p.shadow = shadow
-        p.contour = 1.0
-        p.hiThresh = 0.52
-        p.loThresh = 0.42
-        return p
-    }
-
-    /// 液态玻璃1号（无投影 · 透度100%）
-    static var liquidGlass1: GlassParams { liquidGlassBase(shadow: 0, tintT: 0) }
-    /// 液态玻璃2号（无投影 · 透度50%）
-    static var liquidGlass2: GlassParams { liquidGlassBase(shadow: 0, tintT: 0.5) }
-    /// 液态玻璃3号（无投影 · 透度0%）
-    static var liquidGlass3: GlassParams { liquidGlassBase(shadow: 0, tintT: 1) }
-    /// 液态玻璃4号（轻投影 · 透度100%）
-    static var liquidGlass4: GlassParams { liquidGlassBase(shadow: 0.10, tintT: 0) }
-    /// 液态玻璃5号（轻投影 · 透度50%）
-    static var liquidGlass5: GlassParams { liquidGlassBase(shadow: 0.10, tintT: 0.5) }
-    /// 液态玻璃6号（轻投影 · 透度0%）
-    static var liquidGlass6: GlassParams { liquidGlassBase(shadow: 0.10, tintT: 1) }
-    /// 液态玻璃7号（小组件档投影 · 透度100%）
-    static var liquidGlass7: GlassParams { liquidGlassBase(shadow: 0.3, tintT: 0) }
-    /// 液态玻璃8号（小组件档投影 · 透度50%）
-    static var liquidGlass8: GlassParams { liquidGlassBase(shadow: 0.3, tintT: 0.5) }
-    /// 液态玻璃9号（小组件档原值 · 透度0%）
-    static var liquidGlass9: GlassParams { liquidGlassBase(shadow: 0.3, tintT: 1) }
+    /// 复位基准即结构体默认值（色调端实测基准），全部复位与单项复位都回到这组值
+    static var recommended: GlassParams { GlassParams() }
 
     // MARK: 兼容旧版 JSON（缺新键时用默认值）
 
@@ -178,20 +122,11 @@ struct GlassParams: Codable, Equatable {
         contour = try c.decodeIfPresent(Double.self, forKey: .contour) ?? d.contour
     }
 
-    // MARK: 预设识别（参数标签用）
+    // MARK: 参数标签
 
-    /// 与预设完全一致时返回预设名，否则「自定义」
+    /// 与复位基准完全一致时返回「默认」，否则「自定义」
     var presetName: String {
-        if self == .liquidGlass1 { return "液态玻璃1号" }
-        if self == .liquidGlass2 { return "液态玻璃2号" }
-        if self == .liquidGlass3 { return "液态玻璃3号" }
-        if self == .liquidGlass4 { return "液态玻璃4号" }
-        if self == .liquidGlass5 { return "液态玻璃5号" }
-        if self == .liquidGlass6 { return "液态玻璃6号" }
-        if self == .liquidGlass7 { return "液态玻璃7号" }
-        if self == .liquidGlass8 { return "液态玻璃8号" }
-        if self == .liquidGlass9 { return "液态玻璃9号" }
-        return "自定义"
+        self == .recommended ? "默认" : "自定义"
     }
 
     /// 关键参数一行摘要（选中标签用）
