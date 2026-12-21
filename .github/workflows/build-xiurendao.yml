@@ -2,7 +2,7 @@ name: Build XiurenDao
 
 # 构建秀人岛并发布到 release 分支（AltStore 源「Jonny's Apps」）。
 # 未签名归档 → ad-hoc 签名 → 校验 → IPA。下限 iOS 16.0 硬校验。
-# 发布说明三行：提交正文写「更新版本/更新时间」两行，本工作流补第三行文件大小。
+# 发布说明三行：提交正文写「更新版本/更新时间」两行，本工作流补第三行文件大小。秀人岛只走自有源 xiurendao.json，不进合并源。
 
 on:
   push:
