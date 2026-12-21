@@ -2670,6 +2670,21 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.4",
+          "buildVersion": "5",
+          "date": "2026-12-21T07:55:30Z",
+          "localizedDescription": "更新版本：1.0.4\n更新时间：2026-12-21 15:54\n文件大小：1.7 MB（较上版 +0.0 MB）\n\n修复：\n- 配合 ZC 2.0.0.67 修复签名小组件看不到自签应用：宿主已改用正确的 SideStore 数据库名读取签名数据\n- 增加诊断日志：应用组路径、宿主数据条数与更新时间、请求结果都记进日志；暂无签名应用时页面显示诊断摘要，一眼看出卡在哪一步",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
+          "size": 1802890,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        },
+        {
           "version": "1.0.3",
           "buildVersion": "4",
           "date": "2026-12-21T07:34:01Z",
@@ -2723,11 +2738,11 @@
         ],
         "privacy": {}
       },
-      "version": "1.0.3",
-      "versionDate": "2026-12-21T07:34:01Z",
-      "versionDescription": "更新版本：1.0.3\n更新时间：2026-12-21 15:30\n文件大小：1.7 MB（较上版 +0.0 MB）\n更新：小组件背景换成自研 Metal 玻璃（边缘折射、无磨砂无染色、圆角 24），iOS 16 可用\n优化：玻璃只在尺寸或深浅变化时重绘，不常驻渲染",
+      "version": "1.0.4",
+      "versionDate": "2026-12-21T07:55:30Z",
+      "versionDescription": "更新版本：1.0.4\n更新时间：2026-12-21 15:54\n文件大小：1.7 MB（较上版 +0.0 MB）\n\n修复：\n- 配合 ZC 2.0.0.67 修复签名小组件看不到自签应用：宿主已改用正确的 SideStore 数据库名读取签名数据\n- 增加诊断日志：应用组路径、宿主数据条数与更新时间、请求结果都记进日志；暂无签名应用时页面显示诊断摘要，一眼看出卡在哪一步",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
-      "size": 1790481,
+      "size": 1802890,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png"
     },
     {
