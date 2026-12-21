@@ -1385,10 +1385,25 @@
     {
       "bundleIdentifier": "com.jonny.mimicstore",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：0.3.40\n文件大小：2.1 MB（较上版 -0.0 MB）",
+      "localizedDescription": "更新版本：0.3.41\n文件大小：2.1 MB（较上版 +0.0 MB）",
       "tintColor": "#5AC8FA",
       "category": "utilities",
       "versions": [
+        {
+          "version": "0.3.41",
+          "date": "2026-12-21T08:59:19Z",
+          "localizedDescription": "更新版本：0.3.41\n文件大小：2.1 MB（较上版 +0.0 MB）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
+          "size": 2114118,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups",
+              "keychain-access-groups"
+            ],
+            "privacy": {}
+          }
+        },
         {
           "version": "0.3.40",
           "date": "2026-12-21T08:53:33Z",
@@ -1887,11 +1902,11 @@
       ],
       "name": "MimicStore",
       "subtitle": "拟态商店 · 桌面骨架",
-      "version": "0.3.40",
-      "versionDate": "2026-12-21T08:53:33Z",
-      "versionDescription": "更新版本：0.3.40\n文件大小：2.1 MB（较上版 -0.0 MB）",
+      "version": "0.3.41",
+      "versionDate": "2026-12-21T08:59:19Z",
+      "versionDescription": "更新版本：0.3.41\n文件大小：2.1 MB（较上版 +0.0 MB）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
-      "size": 2099837,
+      "size": 2114118,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
       "appPermissions": {
         "entitlements": [
