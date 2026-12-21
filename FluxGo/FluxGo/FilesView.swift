@@ -274,11 +274,8 @@ struct CompletedFilesSection: View {
     /// The kind a task filters and labels by: content
     /// detection wins over the name's suffix.
     private func fileKind(for task: DownloadTask) -> FileKind {
-        if detectedForName[task.id] == task.fileName, let detected = detectedKinds[task.id] {
-            switch detected {
-            case .ipa: return .ipa
-            case .apk, .xapk: return .program
-            }
+        if detectedForName[task.id] == task.fileName, detectedKinds[task.id] == .ipa {
+            return .ipa
         }
         return FileKind.of(fileName: task.fileName)
     }
@@ -561,12 +558,14 @@ struct CompletedFilesSection: View {
 
     // MARK: Install to container
 
-    /// Which completed files get the 安装 capsule: IPA/APK
-    /// while running inside a container host. zContainer
-    /// installs both; LiveContainer's install entry takes
-    /// IPA only (it has no Android runtime), so APK rows
-    /// stay share-only there. Standalone (enterprise-signed
-    /// on the real device) shows no capsule at all.
+    /// Which completed files get the 安装 capsule: IPA
+    /// files while running inside a container host
+    /// (zContainer or LiveContainer). Standalone
+    /// (enterprise-signed on the real device) shows no
+    /// capsule at all. APK handling was removed in
+    /// 1.4.33: zContainer no longer installs APKs, so
+    /// APK files are ordinary downloads with no install
+    /// route.
     private func installKind(for task: DownloadTask) -> InstallPackageKind? {
         // Content decides once detection has run; the
         // suffix only stands in until then, so a
@@ -577,19 +576,12 @@ struct CompletedFilesSection: View {
         if detectedForName[task.id] == task.fileName {
             kind = detectedKinds[task.id]
         } else {
-            switch (task.fileName as NSString).pathExtension.lowercased() {
-            case "ipa": kind = .ipa
-            case "apk": kind = .apk
-            case "xapk": kind = .xapk
-            default: kind = nil
-            }
+            kind = (task.fileName as NSString).pathExtension.lowercased() == "ipa" ? .ipa : nil
         }
         guard let kind else { return nil }
         switch ContainerHost.info.kind {
-        case .zContainer:
+        case .zContainer, .liveContainer:
             return kind
-        case .liveContainer:
-            return kind == .ipa ? .ipa : nil
         case .standalone:
             return nil
         }
@@ -1014,29 +1006,18 @@ struct ExportFileDocument: FileDocument {
 
 // MARK: - Container install
 
+/// The one installable package kind: IPA. (APK/XAPK
+/// kinds were removed in 1.4.33 with zContainer's
+/// Android layer.)
 enum InstallPackageKind: String {
     case ipa
-    case apk
-    case xapk
 
     /// Format capsule text/color for a package whose
     /// kind was read from its content (the file name's
     /// suffix may say something else entirely).
-    var badgeText: String {
-        switch self {
-        case .ipa: return "IPA"
-        case .apk: return "APK"
-        case .xapk: return "XAPK"
-        }
-    }
+    var badgeText: String { "IPA" }
 
-    var badgeColor: Color {
-        switch self {
-        case .ipa: return Color(red: 0.07, green: 0.68, blue: 0.65)
-        case .apk: return Color(red: 0.22, green: 0.72, blue: 0.28)
-        case .xapk: return Color(red: 0.10, green: 0.55, blue: 0.35)
-        }
-    }
+    var badgeColor: Color { Color(red: 0.07, green: 0.68, blue: 0.65) }
 }
 
 struct InstallOutcome {
@@ -1268,7 +1249,7 @@ enum ContainerHost {
     }
 }
 
-/// Reads package identity out of an IPA/APK (both zips)
+/// Reads package identity out of an IPA (a zip)
 /// without unzipping the whole file: central-directory
 /// lookup + single-entry inflate. Fail-closed: any
 /// structural surprise returns nil and the caller falls
@@ -1300,23 +1281,12 @@ enum PackageInspector {
         return info.bundleIdentifier == nil && info.name == nil ? nil : info
     }
 
-    /// An APK carries AndroidManifest.xml and no Payload/
-    /// tree (the same test zContainer's install uses).
-    static func isAPK(_ fileURL: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return false }
-        defer { try? handle.close() }
-        guard let scan = scan(handle: handle) else { return false }
-        return scan.hasAndroidManifest && !scan.hasPayloadPrefix
-    }
-
     /// The package kind read from the file's content,
     /// never its name: downloads land under whatever
     /// name the link gave them (`com.jingdong.app.mall`,
     /// `….bin`), so the suffix cannot decide. An IPA
-    /// carries Payload/<app>.app/Info.plist, an APK a
-    /// root AndroidManifest.xml, an XAPK a bundle of
-    /// .apk entries (base + splits) with no root
-    /// manifest of its own. Anything else is nil.
+    /// carries Payload/<app>.app/Info.plist. Anything
+    /// else is nil.
     static func detectKind(_ fileURL: URL) -> InstallPackageKind? {
         guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
         defer { try? handle.close() }
@@ -1328,131 +1298,7 @@ enum PackageInspector {
         if scan.infoPlist != nil || scan.hasPayloadPrefix {
             return .ipa
         }
-        if scan.hasAndroidManifest {
-            return .apk
-        }
-        if scan.apkEntryCount > 0 {
-            return .xapk
-        }
         return nil
-    }
-
-    /// Extracts an XAPK's base APK (its largest .apk
-    /// entry) to a temporary file the host installer
-    /// can take; the host routes by content and has
-    /// no XAPK entry of its own. Returns the temp
-    /// file and how many split entries rode along.
-    static func extractBaseAPK(from fileURL: URL) -> (url: URL, splits: Int)? {
-        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
-        defer { try? handle.close() }
-        guard let scan = scan(handle: handle), let base = scan.largestAPKEntry else { return nil }
-        let dir = FileManager.default.temporaryDirectory
-            .appending(path: "FluxGoXAPK-" + UUID().uuidString, directoryHint: .isDirectory)
-        let out = dir.appending(path: "base.apk", directoryHint: .notDirectory)
-        do {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            guard FileManager.default.createFile(atPath: out.path, contents: nil),
-                  let writer = try? FileHandle(forWritingTo: out) else {
-                try? FileManager.default.removeItem(at: dir)
-                return nil
-            }
-            defer { try? writer.close() }
-            guard extractStreaming(handle: handle, entry: base, to: writer) else {
-                try? FileManager.default.removeItem(at: dir)
-                return nil
-            }
-        } catch {
-            try? FileManager.default.removeItem(at: dir)
-            return nil
-        }
-        return (out, max(0, scan.apkEntryCount - 1))
-    }
-
-    /// Streams one zip entry to `writer` in chunks, so
-    /// a several-hundred-MB base APK never sits in
-    /// memory whole. Stored and deflated entries only;
-    /// anything else fails closed.
-    private static func extractStreaming(handle: FileHandle, entry: ZipEntry, to writer: FileHandle) -> Bool {
-        guard entry.compressedSize > 0, entry.uncompressedSize > 0,
-              entry.uncompressedSize <= 4 * 1024 * 1024 * 1024,
-              let header = read(handle, at: entry.localHeaderOffset, count: 30),
-              u32(header, 0) == 0x0403_4b50,
-              let nameLen = u16(header, 26),
-              let extraLen = u16(header, 28) else {
-            return false
-        }
-        var offset = entry.localHeaderOffset + 30 + Int64(nameLen) + Int64(extraLen)
-        var remaining = entry.compressedSize
-        var written: Int64 = 0
-        func write(_ data: Data) -> Bool {
-            do {
-                try writer.write(contentsOf: data)
-                written += Int64(data.count)
-                return true
-            } catch {
-                return false
-            }
-        }
-        switch entry.method {
-        case 0:
-            while remaining > 0 {
-                let take = Int(min(remaining, 1024 * 1024))
-                guard let chunk = read(handle, at: offset, count: take), chunk.count == take else { return false }
-                guard write(chunk) else { return false }
-                offset += Int64(take)
-                remaining -= Int64(take)
-            }
-        case 8:
-            var scratchDst: UInt8 = 0
-            var scratchSrc: UInt8 = 0
-            var stream = compression_stream(dst_ptr: &scratchDst, dst_size: 0, src_ptr: &scratchSrc, src_size: 0, state: nil)
-            guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
-                return false
-            }
-            defer { compression_stream_destroy(&stream) }
-            var pending = Data()
-            var outBuffer = Data(count: 1024 * 1024)
-            var finished = false
-            while !finished {
-                if pending.isEmpty, remaining > 0 {
-                    let take = Int(min(remaining, 1024 * 1024))
-                    guard let chunk = read(handle, at: offset, count: take), chunk.count == take else { return false }
-                    pending = chunk
-                    offset += Int64(take)
-                    remaining -= Int64(take)
-                }
-                let finalize = remaining == 0
-                let inCount = pending.count
-                let outCapacity = outBuffer.count
-                var emptyByte: UInt8 = 0
-                let status: compression_status = pending.withUnsafeBytes { src in
-                    stream.src_ptr = src.baseAddress?.assumingMemoryBound(to: UInt8.self) ?? UnsafePointer(&emptyByte)
-                    stream.src_size = inCount
-                    return outBuffer.withUnsafeMutableBytes { dst in
-                        stream.dst_ptr = dst.baseAddress!.assumingMemoryBound(to: UInt8.self)
-                        stream.dst_size = outCapacity
-                        return compression_stream_process(&stream, finalize ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0)
-                    }
-                }
-                let consumed = inCount - stream.src_size
-                pending = Data(pending.dropFirst(consumed))
-                let produced = outCapacity - stream.dst_size
-                if produced > 0 {
-                    guard write(outBuffer.prefix(produced)) else { return false }
-                }
-                switch status {
-                case COMPRESSION_STATUS_OK:
-                    if produced == 0, consumed == 0, pending.isEmpty, remaining == 0 { return false }
-                case COMPRESSION_STATUS_END:
-                    finished = true
-                default:
-                    return false
-                }
-            }
-        default:
-            return false
-        }
-        return written == entry.uncompressedSize
     }
 
     private struct ZipEntry {
@@ -1464,10 +1310,7 @@ enum PackageInspector {
 
     private struct Scan {
         var infoPlist: ZipEntry?
-        var hasAndroidManifest = false
         var hasPayloadPrefix = false
-        var apkEntryCount = 0
-        var largestAPKEntry: ZipEntry?
     }
 
     private static func read(_ handle: FileHandle, at offset: Int64, count: Int) -> Data? {
@@ -1533,23 +1376,8 @@ enum PackageInspector {
             let nameStart = cursor + 46
             guard nameStart + nameLen <= directory.count else { return nil }
             let name = String(decoding: directory[nameStart..<(nameStart + nameLen)], as: UTF8.self)
-            if name == "AndroidManifest.xml" {
-                result.hasAndroidManifest = true
-            }
             if name.hasPrefix("Payload/") {
                 result.hasPayloadPrefix = true
-            }
-            if name.lowercased().hasSuffix(".apk") {
-                result.apkEntryCount += 1
-                let entry = ZipEntry(
-                    method: UInt16(method),
-                    compressedSize: compressed,
-                    uncompressedSize: uncompressed,
-                    localHeaderOffset: localOffset
-                )
-                if result.largestAPKEntry == nil || uncompressed > (result.largestAPKEntry?.uncompressedSize ?? 0) {
-                    result.largestAPKEntry = entry
-                }
             }
             let parts = name.split(separator: "/")
             if parts.count == 3, parts[0] == "Payload", parts[1].hasSuffix(".app"), parts[2] == "Info.plist" {
@@ -1605,7 +1433,7 @@ enum PackageInspector {
     }
 }
 
-/// Hands a downloaded IPA/APK to the hosting container's
+/// Hands a downloaded IPA to the hosting container's
 /// own install entry. Never touches signing: zContainer
 /// installs through its Zeus request channel (the same
 /// channel SourceBox uses), LiveContainer through its
@@ -1616,43 +1444,19 @@ enum ContainerInstaller {
     private static var localServer: InstallFileServer?
 
     static func install(fileURL: URL, kind: InstallPackageKind, originURL: URL?) async -> InstallOutcome {
-        // Content decides, not the name the download
-        // landed under: a package called `….mall` or
-        // `….bin` still installs as what it is, and a
-        // misnamed file never goes down the wrong route.
-        let kind = PackageInspector.detectKind(fileURL) ?? kind
-        if let problem = verify(fileURL: fileURL, kind: kind) {
+        // Content detection already gated the capsule
+        // (a package called `….mall` or `….bin` still
+        // installs as what it is); the host validates
+        // the package itself on hand-off.
+        _ = kind
+        if let problem = verify(fileURL: fileURL) {
             return .failed(problem)
-        }
-        // An XAPK travels as its base APK: the host
-        // installer routes IPA/APK by content and has
-        // no XAPK entry, so the bundle is unpacked
-        // here and the base goes over the same channel
-        // a plain APK uses.
-        var dispatchURL = fileURL
-        var dispatchKind = kind
-        var tempDir: URL?
-        if kind == .xapk {
-            guard let extracted = PackageInspector.extractBaseAPK(from: fileURL) else {
-                return .failed("这个 XAPK 不完整，请重新下载")
-            }
-            dispatchURL = extracted.url
-            dispatchKind = .apk
-            tempDir = extracted.url.deletingLastPathComponent()
-            FluxLog.write("install xapk: base extracted splits=\(extracted.splits)")
-            if let problem = verify(fileURL: dispatchURL, kind: .apk) {
-                try? FileManager.default.removeItem(at: tempDir!)
-                return .failed(problem)
-            }
-        }
-        defer {
-            if let tempDir { try? FileManager.default.removeItem(at: tempDir) }
         }
         switch ContainerHost.info.kind {
         case .zContainer:
-            return await installViaZContainer(fileURL: dispatchURL, kind: dispatchKind)
+            return await installViaZContainer(fileURL: fileURL)
         case .liveContainer:
-            return await installViaLiveContainer(fileURL: dispatchURL, originURL: originURL)
+            return await installViaLiveContainer(fileURL: fileURL, originURL: originURL)
         case .standalone:
             return .failed("当前不在容器内运行，无法直接安装，请用分享发送")
         }
@@ -1665,9 +1469,8 @@ enum ContainerInstaller {
     /// Package sanity before hand-off: present, plausibly
     /// sized, a zip. An IPA whose identity cannot be read
     /// still goes through the loopback link, where the
-    /// host validates it; an APK without a manifest is
-    /// rejected here instead of failing inside the host.
-    private static func verify(fileURL: URL, kind: InstallPackageKind) -> String? {
+    /// host validates it.
+    private static func verify(fileURL: URL) -> String? {
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path) else {
             return "文件已不存在，可能已被删除，请重新下载"
@@ -1683,20 +1486,13 @@ enum ContainerInstaller {
               header[0] == 0x50, header[1] == 0x4B, header[2] == 0x03, header[3] == 0x04 else {
             return "安装包损坏（不是有效的安装包），请重新下载"
         }
-        if kind == .apk, !PackageInspector.isAPK(fileURL) {
-            return "这个 APK 不完整，请重新下载"
-        }
-        if kind == .xapk, PackageInspector.detectKind(fileURL) != .xapk {
-            return "这个 XAPK 不完整，请重新下载"
-        }
         return nil
     }
 
     // MARK: zContainer
 
-    private static func installViaZContainer(fileURL: URL, kind: InstallPackageKind) async -> InstallOutcome {
-        if kind == .ipa,
-           let info = PackageInspector.inspectIPA(fileURL),
+    private static func installViaZContainer(fileURL: URL) async -> InstallOutcome {
+        if let info = PackageInspector.inspectIPA(fileURL),
            let bundleID = info.bundleIdentifier,
            isValidBundleIdentifier(bundleID),
            let outcome = await dispatchViaZeus(
@@ -1706,11 +1502,11 @@ enum ContainerInstaller {
            ) {
             return outcome
         }
-        // APKs and IPAs whose identity could not be read
-        // go through the host install link: zContainer
-        // downloads from loopback and its installer tells
-        // IPA from APK by content.
-        return await dispatchViaLocalServer(fileURL: fileURL, kind: kind, scheme: "zcontainer", hostName: "zContainer")
+        // IPAs whose identity could not be read go
+        // through the host install link: zContainer
+        // downloads from loopback and its installer
+        // validates the package itself.
+        return await dispatchViaLocalServer(fileURL: fileURL, scheme: "zcontainer", hostName: "zContainer")
     }
 
     private struct ZeusRequestPayload: Encodable {
@@ -1829,7 +1625,7 @@ enum ContainerInstaller {
     private static func installViaLiveContainer(fileURL: URL, originURL: URL?) async -> InstallOutcome {
         let host = ContainerHost.info
         guard let hostHome = host.hostHome else {
-            return await dispatchViaLocalServer(fileURL: fileURL, kind: .ipa, scheme: host.scheme, hostName: "LiveContainer")
+            return await dispatchViaLocalServer(fileURL: fileURL, scheme: host.scheme, hostName: "LiveContainer")
         }
         if host.isLiveProcess {
             if let outcome = await openHostInstallLink(fileURL: fileURL, host: host) {
@@ -1980,19 +1776,15 @@ enum ContainerInstaller {
 
     /// Serves the package on loopback and opens the
     /// host install link at it with silent=1 (the
-    /// person already tapped 安装 in FluxGo). Used for
-    /// zContainer APKs and as the fallback when the
-    /// Zeus channel is unavailable.
-    private static func dispatchViaLocalServer(fileURL: URL, kind: InstallPackageKind, scheme: String, hostName: String) async -> InstallOutcome {
+    /// person already tapped 安装 in FluxGo). Used as
+    /// the fallback when the Zeus channel is
+    /// unavailable, and for LiveContainer without a
+    /// host home.
+    private static func dispatchViaLocalServer(fileURL: URL, scheme: String, hostName: String) async -> InstallOutcome {
         guard appIsActive else {
             return .failed("请回到 FluxGo 前台再点安装")
         }
-        let path: String
-        switch kind {
-        case .apk: path = "/app.apk"
-        case .xapk: path = "/app.xapk"
-        case .ipa: path = "/app.ipa"
-        }
+        let path = "/app.ipa"
         localServer?.stop()
         let server = InstallFileServer(fileURL: fileURL, path: path)
         localServer = server
@@ -2039,7 +1831,7 @@ enum ContainerInstaller {
                 if ContainerInstaller.localServer === server { ContainerInstaller.localServer = nil }
                 endBackgroundTask()
             }
-            return .sent("已发送到 \(hostName) 安装，等待确认", log: "loopback sent scheme=\(scheme) kind=\(kind.rawValue)")
+            return .sent("已发送到 \(hostName) 安装，等待确认", log: "loopback sent scheme=\(scheme) kind=ipa")
         } catch {
             if localServer === server { localServer = nil }
             endBackgroundTask()
@@ -2058,7 +1850,7 @@ enum ContainerInstaller {
 /// parallel. A server that ignores Range and closes
 /// after one body leaves the engine with a truncated
 /// package, which the host then rejects as not an
-/// IPA/APK. Serving continues until the whole file
+/// IPA. Serving continues until the whole file
 /// has been delivered and connections drain (plus a
 /// short grace for stragglers), or the timeout.
 final class InstallFileServer: @unchecked Sendable {
@@ -2359,12 +2151,11 @@ final class InstallFileServer: @unchecked Sendable {
 
 // MARK: - Package icons
 
-/// Real app icons for installer packages (APK / IPA /
-/// EXE / XAPK), read out of the package itself: APK
-/// icon resources resolved through the binary manifest
-/// and resources.arsc, IPA AppIcon files from the app
-/// bundle, EXE icon resources from the PE resource
-/// tree. Anything unparsable returns nil and the row
+/// Real app icons for installer packages (IPA / EXE),
+/// read out of the package itself: IPA AppIcon files
+/// from the app bundle, EXE icon resources from the PE
+/// resource tree. Anything unparsable returns nil and
+/// the row
 /// keeps the format badge. Results cache in memory and
 /// on disk (keyed by path + size + mtime) so scrolling
 /// never re-parses a package; parsing runs on a
@@ -2428,16 +2219,9 @@ enum PackageIconLoader {
                 return PEIconExtractor.icon(fileURL)
             }
         }
-        switch PackageInspector.detectKind(fileURL) {
-        case .apk:
-            return APKIconExtractor.icon(fileURL)
-        case .xapk:
-            return APKIconExtractor.xapkIcon(fileURL)
-        case .ipa:
-            return IPAIconExtractor.icon(fileURL)
-        case nil:
-            return nil
-        }
+        return PackageInspector.detectKind(fileURL) == .ipa
+            ? IPAIconExtractor.icon(fileURL)
+            : nil
     }
 
     // MARK: Cache
@@ -2690,442 +2474,6 @@ final class PackageZipReader {
     }
 }
 
-
-/// Binary Android XML (AXML) reading, just enough to
-/// pull resource references out of AndroidManifest.xml
-/// and adaptive-icon XML: string pool (UTF-8/UTF-16),
-/// resource-ID map, start-element attributes. Every
-/// offset is bounds-checked; malformed input yields
-/// nil, never a crash.
-struct AXMLDocument {
-    private let bytes: [UInt8]
-    private var strings: [String] = []
-    private var resourceIDs: [UInt32] = []
-
-    init?(_ data: Data) {
-        bytes = [UInt8](data)
-        guard bytes.count >= 8,
-              PackageZipReader.u32(bytes, 0) == 0x0008_0003 else {
-            return nil
-        }
-        parseChunks()
-    }
-
-    private mutating func parseChunks() {
-        var offset = 8
-        while offset + 8 <= bytes.count {
-            guard let type = PackageZipReader.u16(bytes, offset),
-                  let size64 = PackageZipReader.u32(bytes, offset + 4),
-                  size64 >= 8 else { break }
-            let size = Int(size64)
-            if type == 0x0001 {
-                strings = Self.parseStringPool(bytes, at: offset)
-            } else if type == 0x0180 {
-                let count = (size - 8) / 4
-                resourceIDs = (0..<count).compactMap { i in
-                    PackageZipReader.u32(bytes, offset + 8 + i * 4).map { UInt32($0) }
-                }
-            }
-            offset += size
-        }
-    }
-
-    static func parseStringPool(_ b: [UInt8], at offset: Int) -> [String] {
-        guard let count64 = PackageZipReader.u32(b, offset + 8),
-              let flags = PackageZipReader.u32(b, offset + 16),
-              let stringsStart = PackageZipReader.u32(b, offset + 20),
-              count64 <= 1_000_000 else {
-            return []
-        }
-        let count = Int(count64)
-        let utf8 = flags & 0x100 != 0
-        var result: [String] = []
-        result.reserveCapacity(count)
-        for i in 0..<count {
-            guard let rel = PackageZipReader.u32(b, offset + 28 + i * 4) else {
-                result.append("")
-                continue
-            }
-            let p = offset + Int(stringsStart) + Int(rel)
-            result.append(utf8 ? decodeUTF8(b, at: p) : decodeUTF16(b, at: p))
-        }
-        return result
-    }
-
-    private static func decodeUTF8(_ b: [UInt8], at start: Int) -> String {
-        var p = start
-        func length() -> Int? {
-            guard p < b.count else { return nil }
-            var value = Int(b[p]); p += 1
-            if value & 0x80 != 0 {
-                guard p < b.count else { return nil }
-                value = ((value & 0x7F) << 8) | Int(b[p]); p += 1
-            }
-            return value
-        }
-        guard length() != nil, let byteCount = length(), byteCount >= 0,
-              p + byteCount <= b.count else {
-            return ""
-        }
-        return String(decoding: b[p..<(p + byteCount)], as: UTF8.self)
-    }
-
-    private static func decodeUTF16(_ b: [UInt8], at start: Int) -> String {
-        var p = start
-        guard let first = PackageZipReader.u16(b, p) else { return "" }
-        p += 2
-        var count = first
-        if first & 0x8000 != 0 {
-            guard let second = PackageZipReader.u16(b, p) else { return "" }
-            p += 2
-            count = ((first & 0x7FFF) << 16) | second
-        }
-        guard count >= 0, p + count * 2 <= b.count else { return "" }
-        var units: [UInt16] = []
-        units.reserveCapacity(count)
-        for i in 0..<count {
-            guard let unit = PackageZipReader.u16(b, p + i * 2) else { return "" }
-            units.append(UInt16(unit))
-        }
-        return String(decoding: units, as: UTF16.self)
-    }
-
-    /// Reference-typed attribute value for `element`
-    /// whose attribute resource ID equals `attrResID`
-    /// (e.g. application android:icon = 0x01010002).
-    func referenceValue(element: String, attrResID: UInt32) -> UInt32? {
-        var offset = 8
-        while offset + 8 <= bytes.count {
-            guard let type = PackageZipReader.u16(bytes, offset),
-                  let size64 = PackageZipReader.u32(bytes, offset + 4),
-                  size64 >= 8 else { break }
-            let size = Int(size64)
-            if type == 0x0102 {
-                if let value = startElementReference(at: offset, element: element, attrResID: attrResID) {
-                    return value
-                }
-            }
-            offset += size
-        }
-        return nil
-    }
-
-    private func startElementReference(at offset: Int, element: String, attrResID: UInt32) -> UInt32? {
-        guard let nameIndex64 = PackageZipReader.u32(bytes, offset + 20),
-              nameIndex64 >= 0, nameIndex64 < Int64(strings.count),
-              strings[Int(nameIndex64)] == element,
-              let attrStart = PackageZipReader.u16(bytes, offset + 24),
-              let attrSize = PackageZipReader.u16(bytes, offset + 26),
-              let attrCount = PackageZipReader.u16(bytes, offset + 28),
-              attrSize >= 20 else {
-            return nil
-        }
-        let base = offset + 16 + attrStart
-        for i in 0..<attrCount {
-            let a = base + i * attrSize
-            guard let attrName = PackageZipReader.u32(bytes, a + 4),
-                  attrName >= 0, attrName < Int64(resourceIDs.count),
-                  resourceIDs[Int(attrName)] == attrResID,
-                  a + 20 <= bytes.count else {
-                continue
-            }
-            // Typed value: dataType at +15, data at +16.
-            // 0x01 = reference to another resource.
-            guard bytes[a + 15] == 0x01,
-                  let value = PackageZipReader.u32(bytes, a + 16) else {
-                continue
-            }
-            return UInt32(value)
-        }
-        return nil
-    }
-}
-
-/// resources.arsc reading: resolves a resource ID to
-/// its string values across configurations (the file
-/// paths an icon ID points at, one per density), with
-/// each configuration's density for ranking. Handles
-/// sparse and 16-bit-offset type chunks.
-struct ARSCDocument {
-    private let bytes: [UInt8]
-    private var globalStrings: [String] = []
-
-    init?(_ data: Data) {
-        bytes = [UInt8](data)
-        guard bytes.count >= 12,
-              PackageZipReader.u16(bytes, 0) == 0x0002 else {
-            return nil
-        }
-        parseGlobalStrings()
-    }
-
-    private mutating func parseGlobalStrings() {
-        guard let headerSize = PackageZipReader.u16(bytes, 2) else { return }
-        var offset = headerSize
-        while offset + 8 <= bytes.count {
-            guard let type = PackageZipReader.u16(bytes, offset),
-                  let size64 = PackageZipReader.u32(bytes, offset + 4),
-                  size64 >= 8 else { break }
-            if type == 0x0001 {
-                globalStrings = AXMLDocument.parseStringPool(bytes, at: offset)
-            }
-            offset += Int(size64)
-        }
-    }
-
-    enum Value {
-        case string(density: Int, value: String)
-        case reference(density: Int, id: UInt32)
-    }
-
-    func values(for resID: UInt32) -> [Value] {
-        let packageID = Int(resID >> 24)
-        let typeID = Int((resID >> 16) & 0xFF)
-        let entryIndex = Int(resID & 0xFFFF)
-        var result: [Value] = []
-        guard let headerSize = PackageZipReader.u16(bytes, 2) else { return result }
-        var offset = headerSize
-        while offset + 8 <= bytes.count {
-            guard let type = PackageZipReader.u16(bytes, offset),
-                  let chunkHeader = PackageZipReader.u16(bytes, offset + 2),
-                  let size64 = PackageZipReader.u32(bytes, offset + 4),
-                  size64 >= 8 else { break }
-            let size = Int(size64)
-            if type == 0x0200,
-               let pid = PackageZipReader.u32(bytes, offset + 8),
-               Int(pid) == packageID {
-                collectPackage(
-                    at: offset, headerSize: chunkHeader, size: size,
-                    typeID: typeID, entryIndex: entryIndex, into: &result
-                )
-            }
-            offset += size
-        }
-        return result
-    }
-
-    private func collectPackage(at start: Int, headerSize: Int, size: Int, typeID: Int, entryIndex: Int, into result: inout [Value]) {
-        var offset = start + headerSize
-        let end = min(bytes.count, start + size)
-        while offset + 8 <= end {
-            guard let type = PackageZipReader.u16(bytes, offset),
-                  let chunkHeader = PackageZipReader.u16(bytes, offset + 2),
-                  let size64 = PackageZipReader.u32(bytes, offset + 4),
-                  size64 >= 8 else { break }
-            if type == 0x0201 {
-                collectType(
-                    at: offset, headerSize: chunkHeader,
-                    typeID: typeID, entryIndex: entryIndex, into: &result
-                )
-            }
-            offset += Int(size64)
-        }
-    }
-
-    private func collectType(at start: Int, headerSize: Int, typeID: Int, entryIndex: Int, into result: inout [Value]) {
-        guard start + 20 <= bytes.count,
-              Int(bytes[start + 8]) == typeID,
-              let entryCount64 = PackageZipReader.u32(bytes, start + 12),
-              let entriesStart = PackageZipReader.u32(bytes, start + 16),
-              entryIndex < Int(entryCount64) else {
-            return
-        }
-        let flags = bytes[start + 9]
-        // ResTable_config density: config begins at
-        // +20; density is the u16 at config+14.
-        let density = PackageZipReader.u16(bytes, start + 34) ?? 0
-        var entryOffset: Int?
-        if flags & 0x01 != 0 {
-            // Sparse: (index u16, offset u16 in 4-byte units).
-            let count = Int(entryCount64)
-            for i in 0..<count {
-                let p = start + headerSize + i * 4
-                guard let idx = PackageZipReader.u16(bytes, p),
-                      let off = PackageZipReader.u16(bytes, p + 2) else { break }
-                if idx == entryIndex {
-                    entryOffset = off * 4
-                    break
-                }
-            }
-        } else if flags & 0x02 != 0 {
-            // 16-bit offsets, 0xFFFF = absent.
-            if let v = PackageZipReader.u16(bytes, start + headerSize + entryIndex * 2), v != 0xFFFF {
-                entryOffset = v * 4
-            }
-        } else {
-            if let v = PackageZipReader.u32(bytes, start + headerSize + entryIndex * 4), v != 0xFFFF_FFFF {
-                entryOffset = Int(v)
-            }
-        }
-        guard let rel = entryOffset else { return }
-        let entry = start + Int(entriesStart) + rel
-        guard let entrySize = PackageZipReader.u16(bytes, entry),
-              let entryFlags = PackageZipReader.u16(bytes, entry + 2),
-              entryFlags & 0x0001 == 0 else {
-            return // complex (map) entries are not icons
-        }
-        let valueAt = entry + entrySize
-        guard valueAt + 8 <= bytes.count else { return }
-        let dataType = bytes[valueAt + 3]
-        guard let data = PackageZipReader.u32(bytes, valueAt + 4) else { return }
-        switch dataType {
-        case 0x03: // string in the global pool
-            if data >= 0, data < Int64(globalStrings.count) {
-                result.append(.string(density: density, value: globalStrings[Int(data)]))
-            }
-        case 0x01: // reference
-            result.append(.reference(density: density, id: UInt32(data)))
-        default:
-            break
-        }
-    }
-}
-
-/// APK icon: manifest android:icon (then roundIcon)
-/// resolved through resources.arsc to the highest
-/// density image; adaptive-icon XML resolves one more
-/// hop to its foreground. When the resource route
-/// fails, a bounded heuristic scan over mipmap/drawable
-/// entries named like launchers takes over.
-enum APKIconExtractor {
-    private static let iconAttr: UInt32 = 0x0101_0002
-    private static let roundIconAttr: UInt32 = 0x0101_052C
-    private static let drawableAttr: UInt32 = 0x0101_019B
-
-    static func icon(_ fileURL: URL) -> UIImage? {
-        guard let zip = PackageZipReader(fileURL) else { return nil }
-        return icon(zip)
-    }
-
-    /// XAPK: a zip of APKs — icon comes from the base
-    /// APK (largest .apk entry), extracted to a temp
-    /// file for the normal route.
-    static func xapkIcon(_ fileURL: URL) -> UIImage? {
-        guard let zip = PackageZipReader(fileURL) else { return nil }
-        let apks = zip.orderedNames.filter { $0.lowercased().hasSuffix(".apk") }
-        guard let base = apks.max(by: {
-            (zip.entries[$0]?.uncompressedSize ?? 0) < (zip.entries[$1]?.uncompressedSize ?? 0)
-        }), let data = zip.data(for: base, cap: 900 * 1024 * 1024) else {
-            return nil
-        }
-        let temp = FileManager.default.temporaryDirectory
-            .appending(path: "fluxgo-xapk-\(UUID().uuidString).apk", directoryHint: .notDirectory)
-        defer { try? FileManager.default.removeItem(at: temp) }
-        guard (try? data.write(to: temp, options: .atomic)) != nil else { return nil }
-        return icon(temp)
-    }
-
-    private static func icon(_ zip: PackageZipReader) -> UIImage? {
-        if let image = resourceIcon(zip) {
-            return image
-        }
-        return heuristicIcon(zip)
-    }
-
-    private static func resourceIcon(_ zip: PackageZipReader) -> UIImage? {
-        guard let manifestData = zip.data(for: "AndroidManifest.xml", cap: 16 * 1024 * 1024),
-              let manifest = AXMLDocument(manifestData),
-              let arscData = zip.data(for: "resources.arsc", cap: 128 * 1024 * 1024),
-              let arsc = ARSCDocument(arscData) else {
-            return nil
-        }
-        let candidates = [
-            manifest.referenceValue(element: "application", attrResID: iconAttr),
-            manifest.referenceValue(element: "application", attrResID: roundIconAttr),
-        ].compactMap { $0 }
-        for resID in candidates {
-            if let image = resolve(resID, zip: zip, arsc: arsc, depth: 0) {
-                return image
-            }
-        }
-        return nil
-    }
-
-    private static func resolve(_ resID: UInt32, zip: PackageZipReader, arsc: ARSCDocument, depth: Int) -> UIImage? {
-        guard depth <= 3 else { return nil }
-        var paths: [(density: Int, path: String)] = []
-        for value in arsc.values(for: resID) {
-            switch value {
-            case .string(let density, let path):
-                paths.append((density, path))
-            case .reference(_, let next):
-                if let image = resolve(next, zip: zip, arsc: arsc, depth: depth + 1) {
-                    return image
-                }
-            }
-        }
-        for candidate in ranked(paths) {
-            let path = candidate.path
-            guard let data = zip.data(for: path, cap: 16 * 1024 * 1024) else { continue }
-            if path.lowercased().hasSuffix(".xml") {
-                // Adaptive icon: foreground drawable is
-                // the visible artwork.
-                if let xml = AXMLDocument(data),
-                   let foreground = xml.referenceValue(element: "foreground", attrResID: drawableAttr),
-                   let image = resolve(foreground, zip: zip, arsc: arsc, depth: depth + 1) {
-                    return image
-                }
-                continue
-            }
-            if let image = UIImage(data: data) {
-                return image
-            }
-        }
-        return nil
-    }
-
-    /// Highest density first; nodpi (0xFFFF) ranks with
-    /// the top densities, default (0) as mdpi, anydpi
-    /// (0xFFFE, adaptive XML) last.
-    private static func ranked(_ paths: [(density: Int, path: String)]) -> [(density: Int, path: String)] {
-        func score(_ entry: (density: Int, path: String)) -> Int {
-            var value: Int
-            switch entry.density {
-            case 0xFFFF: value = 640
-            case 0xFFFE: value = 10
-            case 0: value = 160
-            default: value = entry.density
-            }
-            if entry.path.lowercased().hasSuffix(".xml") { value -= 1000 }
-            return value
-        }
-        return paths.sorted { score($0) > score($1) }
-    }
-
-    private static func heuristicIcon(_ zip: PackageZipReader) -> UIImage? {
-        let densities: [(String, Int)] = [
-            ("xxxhdpi", 640), ("xxhdpi", 480), ("xhdpi", 320),
-            ("hdpi", 240), ("mdpi", 160), ("nodpi", 640),
-        ]
-        var best: (score: Int, name: String)?
-        for name in zip.orderedNames {
-            let lower = name.lowercased()
-            guard lower.hasPrefix("res/"),
-                  lower.hasSuffix(".png") || lower.hasSuffix(".webp") || lower.hasSuffix(".jpg") else {
-                continue
-            }
-            let file = (lower as NSString).lastPathComponent
-            guard file.contains("ic_launcher") || file.contains("app_icon")
-                    || file.contains("launcher_icon") || file == "icon.png" || file == "icon.webp" else {
-                continue
-            }
-            var score = 0
-            for (tag, value) in densities where lower.contains(tag) {
-                score = max(score, value)
-            }
-            if file.contains("foreground") { score += 5 }
-            if file.contains("round") { score += 2 }
-            if best == nil || score > best!.score {
-                best = (score, name)
-            }
-        }
-        guard let best,
-              let data = zip.data(for: best.name, cap: 16 * 1024 * 1024) else {
-            return nil
-        }
-        return UIImage(data: data)
-    }
-}
 
 /// IPA icon: CFBundleIconFiles from the app bundle's
 /// Info.plist, best pixel size wins. Bundles whose

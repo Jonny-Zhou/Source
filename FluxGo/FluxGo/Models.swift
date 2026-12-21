@@ -65,7 +65,7 @@ enum FileKind: String, CaseIterable, Identifiable {
         case "jpg", "jpeg", "png", "gif", "heic", "webp", "bmp": return .image
         case "zip", "rar", "7z", "tar", "gz", "xz", "bz2": return .archive
         case "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "epub", "csv": return .document
-        case "apk", "dmg", "pkg", "exe", "msi", "deb", "iso": return .program
+        case "dmg", "pkg", "exe", "msi", "deb", "iso": return .program
         default: return .other
         }
     }
@@ -96,7 +96,6 @@ enum FileFormatStyle {
     static func color(fileName: String) -> Color {
         switch (fileName as NSString).pathExtension.lowercased() {
         case "ipa": return Color(red: 0.07, green: 0.68, blue: 0.65)
-        case "apk": return Color(red: 0.22, green: 0.72, blue: 0.28)
         case "mp4": return Color(red: 0.69, green: 0.32, blue: 0.87)
         case "mov", "m4v": return Color(red: 0.35, green: 0.34, blue: 0.84)
         case "mkv": return Color(red: 0.80, green: 0.25, blue: 0.65)
@@ -144,7 +143,7 @@ enum LinkRoute {
 enum SmartRouter {
     static let directExtensions: Set<String> = [
         "ipa", "zip", "rar", "7z", "tar", "gz", "xz", "bz2",
-        "apk", "dmg", "pkg", "exe", "msi", "deb", "iso",
+        "dmg", "pkg", "exe", "msi", "deb", "iso",
         "mp4", "mov", "mkv", "avi", "m4v", "webm", "flv", "ts",
         "mp3", "m4a", "wav", "flac", "aac", "ogg",
         "jpg", "jpeg", "png", "gif", "heic", "webp", "bmp",

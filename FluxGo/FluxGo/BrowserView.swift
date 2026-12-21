@@ -195,7 +195,7 @@ final class BrowserModel: ObservableObject {
 
     /// 拦截的下载扩展名（导航到这些地址直接转下载）。
     static let downloadExtensions: Set<String> = [
-        "ipa", "zip", "dmg", "pkg", "apk", "rar", "7z",
+        "ipa", "zip", "dmg", "pkg", "rar", "7z",
         "tar", "gz", "xz", "mobileconfig", "mp4", "mov",
         "mp3", "m4a", "deb", "exe", "msi", "iso"
     ]
@@ -204,7 +204,6 @@ final class BrowserModel: ObservableObject {
         "application/zip",
         "application/x-zip-compressed",
         "application/x-apple-aspen-config",
-        "application/vnd.android.package-archive",
         "application/x-apple-diskimage",
         "application/x-iso9660-image"
     ]

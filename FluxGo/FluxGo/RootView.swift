@@ -936,12 +936,12 @@ struct TaskCard: View {
 }
 
 /// File thumbnail: the format extension on its own
-/// color (IPA teal, APK green, MP4 purple, …). Names
+/// color (IPA teal, MP4 purple, …). Names
 /// without a usable extension keep the kind glyph.
 struct FileFormatBadge: View {
     let fileName: String
     var size: CGFloat = 38
-    /// Content-read format (APK/IPA/XAPK) overriding
+    /// Content-read format (IPA) overriding
     /// the name's suffix when the two disagree.
     var overrideText: String?
     var overrideColor: Color?

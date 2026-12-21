@@ -320,7 +320,7 @@ final class ShareViewController: UIViewController {
         }
         let directExtensions: Set<String> = [
             "ipa", "zip", "rar", "7z", "tar", "gz", "xz", "bz2",
-            "apk", "dmg", "pkg", "exe", "msi", "deb", "iso",
+            "dmg", "pkg", "exe", "msi", "deb", "iso",
             "mp4", "mov", "mkv", "avi", "m4v", "webm", "flv", "ts",
             "mp3", "m4a", "wav", "flac", "aac", "ogg",
             "jpg", "jpeg", "png", "gif", "heic", "webp", "bmp",
