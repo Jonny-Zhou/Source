@@ -13,6 +13,9 @@ struct DownloadedView: View {
     @State private var showShare = false
     @State private var openSet: DownloadedSet?
     @State private var lastLongPress = Date.distantPast
+    @State private var showSearch = false
+    @State private var toast: String?
+    @State private var savingToAlbum = false
 
     private var totalImages: Int { store.downloaded.reduce(0) { $0 + $1.downloadedCount } }
     private var totalBytes: Int64 { store.downloaded.reduce(0) { $0 + $1.totalBytes } }
@@ -38,13 +41,32 @@ struct DownloadedView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                if !store.downloaded.isEmpty {
-                    Button(selecting ? "完成" : "选择") {
-                        selecting.toggle()
-                        if !selecting { selection = [] }
+                HStack(spacing: 14) {
+                    Button { showSearch = true } label: {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundColor(XTheme.text)
                     }
-                    .foregroundColor(XTheme.text)
+                    if !store.downloaded.isEmpty {
+                        Button(selecting ? "完成" : "选择") {
+                            selecting.toggle()
+                            if !selecting { selection = [] }
+                        }
+                        .foregroundColor(XTheme.text)
+                    }
                 }
+            }
+        }
+        .sheet(isPresented: $showSearch) { SearchView() }
+        .overlay(alignment: .bottom) {
+            if let toast {
+                Text(toast)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Color.black.opacity(0.78))
+                    .clipShape(Capsule())
+                    .padding(.bottom, selecting ? 92 : 28)
+                    .transition(.opacity)
             }
         }
         .toolbarBackground(.ultraThinMaterial, for: .tabBar)
@@ -237,6 +259,23 @@ struct DownloadedView: View {
                 .foregroundColor(XTheme.text)
             Spacer()
             Button {
+                saveSelectedToAlbum()
+            } label: {
+                if savingToAlbum {
+                    ProgressView().tint(XTheme.text)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                } else {
+                    Label("存相册", systemImage: "photo.on.rectangle.angled")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(XTheme.text)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                }
+            }
+            .glassCapsule(radius: 20)
+            .disabled(selection.isEmpty || savingToAlbum)
+            .opacity(selection.isEmpty ? 0.4 : 1)
+
+            Button {
                 shareSets(store.downloaded.filter { selection.contains($0.id) })
             } label: {
                 Label("分享", systemImage: "square.and.arrow.up")
@@ -298,6 +337,37 @@ struct DownloadedView: View {
         if store.downloaded.isEmpty {
             selecting = false
             selection = []
+        }
+    }
+
+    /// 已下载图集事后补存进系统相册「秀人岛」相簿（与下载时选相册同一路径）
+    private func saveSelectedToAlbum() {
+        let sets = store.downloaded.filter { selection.contains($0.id) }
+        var files: [URL] = []
+        for set in sets {
+            files += DetailView.localFiles(in: store.folderURL(for: set))
+        }
+        guard !files.isEmpty else { showToast("没有可保存的图片"); return }
+        savingToAlbum = true
+        Task {
+            do {
+                let count = try await PhotoAlbumSaver.saveBatchToXiurenAlbum(fileURLs: files)
+                savingToAlbum = false
+                showToast("已保存 \(count) 张到相册「秀人岛」")
+            } catch PhotoAlbumSaver.SaveError.permissionDenied {
+                savingToAlbum = false
+                showToast("相册权限未开启，请在系统设置中允许")
+            } catch {
+                savingToAlbum = false
+                showToast("保存失败，请重试")
+            }
+        }
+    }
+
+    private func showToast(_ text: String) {
+        withAnimation { toast = text }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            withAnimation { if toast == text { toast = nil } }
         }
     }
 

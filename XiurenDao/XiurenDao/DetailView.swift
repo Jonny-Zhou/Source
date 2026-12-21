@@ -114,7 +114,7 @@ struct DetailView: View {
                 }
             }
         }
-        .navigationTitle(detailItem.model)
+        .navigationTitle(displayModel)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(showViewer ? .hidden : .visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
@@ -152,6 +152,8 @@ struct DetailView: View {
     // MARK: - 头部大图
 
     private var headerView: some View {
+        // 容器宽驱动：窗口宽与屏幕宽不一致时（容器小窗/iPad 分屏）不溢出
+        GeometryReader { geo in
         ZStack(alignment: .bottom) {
             TabView(selection: $headerIndex) {
                 ForEach(headerPaths.indices, id: \.self) { index in
@@ -160,21 +162,21 @@ struct DetailView: View {
                             LocalImageView(url: URL(fileURLWithPath: headerPaths[index]))
                         } else {
                             CachedImage(path: headerPaths[index],
-                                        targetSize: CGSize(width: screenWidth * 2, height: screenWidth * 1.5))
+                                        targetSize: CGSize(width: geo.size.width * 2, height: geo.size.width * 1.5))
                         }
                     }
-                    .frame(width: screenWidth, height: screenWidth * 0.75)
+                    .frame(width: geo.size.width, height: geo.size.width * 0.75)
                     .clipped()
                     .tag(index)
                     .onTapGesture { openViewer(at: index, slideshow: false) }
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: screenWidth * 0.75)
+            .frame(height: geo.size.width * 0.75)
 
             LinearGradient(colors: [.clear, .black.opacity(0.8)],
                            startPoint: .center, endPoint: .bottom)
-                .frame(height: screenWidth * 0.34)
+                .frame(height: geo.size.width * 0.34)
                 .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 8) {
@@ -205,15 +207,17 @@ struct DetailView: View {
             .padding(14)
             .allowsHitTesting(false)
         }
+        }
+        .aspectRatio(4.0 / 3.0, contentMode: .fit)
     }
 
     // MARK: - D 模特行
 
     private var modelRow: some View {
         HStack(spacing: 10) {
-            ModelAvatar(model: detailItem.model, size: 38)
+            ModelAvatar(model: displayModel, size: 38)
             VStack(alignment: .leading, spacing: 3) {
-                Text(detailItem.model)
+                Text(displayModel)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(XTheme.text)
                 Text("\(detailItem.categoryName) · \(detailItem.dateGroupTitle) · 共 \(totalCount) 张")
@@ -311,7 +315,7 @@ struct DetailView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 chip(detailItem.categoryName, icon: "tag.fill")
-                chip(detailItem.model, icon: "person.fill")
+                chip(displayModel, icon: "person.fill")
                 chip("No.\(detailItem.number)", icon: "number")
                 chip(detailItem.dateGroupTitle, icon: "calendar")
             }
@@ -422,8 +426,15 @@ struct DetailView: View {
 
     // MARK: - 同模特 / 同系列
 
+    /// 展示用模特名：标题解析不到模特（如 ROSI 无模特名）时用分类名兜底，不留空
+    private var displayModel: String {
+        detailItem.model.isEmpty ? detailItem.categoryName : detailItem.model
+    }
+
     /// 同模特：本地索引按模特名筛（站点搜索结果在 loadSameModel 里合并）
     private func computeSameModel() -> [GalleryItem] {
+        // 模特名为空时不分组：空名互等会把无关套图塞进「同模特更多」
+        guard !detailItem.model.isEmpty else { return [] }
         var pool: [GalleryItem] = store.downloaded.map(\.item)
         pool += store.cachedFeed(key: "home")
         for cat in CategoryCatalog.all {
@@ -442,6 +453,7 @@ struct DetailView: View {
 
     /// 同模特更多：站点按模特名搜索补全（严格同模特），与本地索引合并去重
     private func loadSameModel() async {
+        guard !detailItem.model.isEmpty else { sameModel = []; return }
         var merged = computeSameModel()
         if let result = try? await site.searchSite(keyword: detailItem.model, page: 1) {
             let seen = Set(merged.map(\.id))
@@ -515,7 +527,7 @@ struct DetailView: View {
     private var bottomBar: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(detailItem.model)
+                Text(displayModel)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(XTheme.text)
                     .lineLimit(1)

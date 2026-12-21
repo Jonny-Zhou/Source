@@ -7,6 +7,7 @@ struct CategoryView: View {
 
     @State private var selectedGroup = CategoryCatalog.groups[0]
     @State private var refreshingNames: Set<String> = []
+    @State private var showSearch = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -35,6 +36,15 @@ struct CategoryView: View {
         }
         .navigationTitle("分类")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { showSearch = true } label: {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundColor(XTheme.text)
+                }
+            }
+        }
+        .sheet(isPresented: $showSearch) { SearchView() }
         .toolbarBackground(.ultraThinMaterial, for: .tabBar)
         .toolbarColorScheme(.dark, for: .tabBar)
         .task(id: selectedGroup) {

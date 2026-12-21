@@ -261,11 +261,13 @@ struct FeedView: View {
                 skeletonView
             }
         } else {
+            // 容器宽驱动排版：窗口宽与屏幕宽不一致时（容器小窗/iPad 分屏）不溢出
+            GeometryReader { geo in
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(groups) { group in
-                            groupSection(group)
+                            groupSection(group, width: geo.size.width)
                         }
                         if isLoading {
                             HStack { Spacer(); ProgressView().tint(XTheme.secondary); Spacer() }
@@ -296,6 +298,7 @@ struct FeedView: View {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -344,7 +347,7 @@ struct FeedView: View {
     // MARK: - 分组渲染（B+C+D）
 
     @ViewBuilder
-    private func groupSection(_ group: DateGroup) -> some View {
+    private func groupSection(_ group: DateGroup, width: CGFloat) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(group.items.first?.dateGroupTitle ?? group.date)
                 .font(.system(size: 15, weight: .semibold))
@@ -360,7 +363,7 @@ struct FeedView: View {
 
         switch density {
         case .dense:
-            denseGroup(group.items)
+            denseGroup(group.items, width: width)
         case .card:
             cardGroup(group.items)
         case .large:
@@ -370,9 +373,9 @@ struct FeedView: View {
 
     /// 密排：组首全宽大卡（C）+ 其余 3 列方格带模特行（B+D）
     @ViewBuilder
-    private func denseGroup(_ groupItems: [GalleryItem]) -> some View {
+    private func denseGroup(_ groupItems: [GalleryItem], width: CGFloat) -> some View {
         if let first = groupItems.first {
-            bigCard(first, isGlobalFirst: items.first?.id == first.id && (itemPage[first.id] ?? 1) == 1)
+            bigCard(first, isGlobalFirst: items.first?.id == first.id && (itemPage[first.id] ?? 1) == 1, width: width)
         }
         if groupItems.count > 1 {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
@@ -383,19 +386,19 @@ struct FeedView: View {
         }
     }
 
-    private func bigCard(_ item: GalleryItem, isGlobalFirst: Bool) -> some View {
+    private func bigCard(_ item: GalleryItem, isGlobalFirst: Bool, width: CGFloat) -> some View {
         NavigationLink {
             DetailView(item: item)
         } label: {
             ZStack(alignment: .bottomLeading) {
                 CachedImage(path: item.coverPath,
-                            targetSize: CGSize(width: screenWidth * 2, height: screenWidth * 1.5))
+                            targetSize: CGSize(width: width * 2, height: width * 1.5))
                     .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                    .frame(width: screenWidth)
+                    .frame(width: width)
 
                 LinearGradient(colors: [.clear, .black.opacity(0.75)],
                                startPoint: .center, endPoint: .bottom)
-                    .frame(height: screenWidth * 0.32)
+                    .frame(height: width * 0.32)
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(item.title)
@@ -437,7 +440,7 @@ struct FeedView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(10)
             }
-            .frame(width: screenWidth, height: screenWidth * 0.75)
+            .frame(width: width, height: width * 0.75)
             .clipped()
         }
         .buttonStyle(.plain)
@@ -634,12 +637,15 @@ struct FeedView: View {
         let now = Date()
         guard now.timeIntervalSince(lastAnchorSave) > 0.6 else { return }
         lastAnchorSave = now
-        store.setAnchor(FeedAnchor(page: itemPage[item.id] ?? currentPage, itemID: item.id),
+        // 存最靠上的可见格而非刚出现的格：存出现格会让恢复位置下冲约一屏
+        let anchorID = topmostVisibleID() ?? item.id
+        store.setAnchor(FeedAnchor(page: itemPage[anchorID] ?? currentPage, itemID: anchorID),
                         for: effectiveFeedKey)
     }
 
     private func saveAnchorNow() {
-        guard let id = topmostVisibleID() ?? lastVisibleID else { return }
+        // 推进转场中可见集会被逐格清空，lastVisibleID 始终是最后确认的顶部格
+        guard let id = lastVisibleID ?? topmostVisibleID() else { return }
         store.setAnchor(FeedAnchor(page: itemPage[id] ?? currentPage, itemID: id),
                         for: effectiveFeedKey)
     }
