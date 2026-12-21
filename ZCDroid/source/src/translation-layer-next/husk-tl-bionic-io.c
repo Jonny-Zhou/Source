@@ -56,6 +56,7 @@ bool tl_ld_covers(const void *addr, size_t bytes);
 #include <libkern/OSCacheControl.h>
 #include <unistd.h>
 #include <utime.h>
+#include <zlib.h>
 
 /* ------------------------------------------------------------ path mapping */
 
@@ -107,6 +108,21 @@ static int synth_file_n(const void *content, size_t n)
     lseek(fd, 0, SEEK_SET);
     return fd;
 }
+
+/* memfd_create: an anonymous file the guest can mmap and share by descriptor -- an unlinked
+ * temporary in the app's own folder, as the synthetic files above are made. */
+static int b_memfd_create(const char *name, unsigned flags)
+{
+    (void)name;
+    int fd = synth_file_n("", 0);
+    if (fd < 0) { tl_set_guest_errno(24); return -1; }
+    if (flags & 1u /* MFD_CLOEXEC */) {
+        int fl = fcntl(fd, F_GETFD);
+        if (fl >= 0) fcntl(fd, F_SETFD, fl | FD_CLOEXEC);
+    }
+    return fd;
+}
+static int b_readahead(int fd, int64_t offset, size_t count) { (void)fd; (void)offset; (void)count; return 0; }
 
 /* The guest process's name (its package), as /proc reports it. Apps read /proc/<pid>/cmdline to learn
  * which process they are (Wandoujia's AFU log class splits it in <clinit>; WeChat and Woodbox gate
@@ -250,6 +266,87 @@ void tl_set_system_fonts_dir(const char *dir) { snprintf(g_sysfonts, sizeof(g_sy
 static char g_extrafonts[1024];
 void tl_set_extra_fonts_dir(const char *dir) { snprintf(g_extrafonts, sizeof(g_extrafonts), "%s", dir ? dir : ""); }
 
+/* A system library as a regular file, for loaders that parse files:
+ * SoLoader's MinElf and WeChat's cso graph builder list dependencies
+ * from it, and libnpth_dl resolves symbols from its sections. The file
+ * is the loader's own system image (1.0.44: sections and dynsym, the
+ * same render as the memory at the library's base); the 272-byte
+ * SONAME-only stub it replaces parsed as empty to section walkers. The
+ * file is never mapped as code -- dlopen and the loader answer system
+ * sonames from Husk's own tables. Returns whether a non-empty file is
+ * in place afterwards. */
+bool tl_write_system_lib_stub(const char *path, const char *soname)
+{
+    bool tl_ld_write_system_image(const char *path, const char *soname);
+    if (!tl_ld_write_system_image(path, soname)) return false;
+    struct stat st;
+    return stat(path, &st) == 0 && st.st_size > 0;
+}
+
+/* Lay the system-library stubs into the app's native library directory
+ * (1.0.42): loaders whose load paths are only that directory (WeChat's
+ * cso) then find liblog.so and friends as regular files. A file the app
+ * itself placed there is never overwritten; an empty stand-in is (it
+ * can only be one of ours). Writes are verified (1.0.44): the count
+ * used to report attempts, so a failed lay looked like success. */
+void tl_materialize_system_lib_stubs(const char *dir)
+{
+    if (!dir || !dir[0]) return;
+    static const char *const libs[] = {
+        "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so", "libEGL.so", "libGLESv1_CM.so",
+        "libGLESv2.so", "libGLESv3.so", "libz.so", "libmediandk.so", "libOpenSLES.so", "libaaudio.so",
+        "libvulkan.so", "libnativewindow.so", "libjnigraphics.so", "libcamera2ndk.so", "libstdc++.so",
+        "libOpenMAXAL.so", "libneuralnetworks.so", "libbinder_ndk.so", "libsync.so", "libamidi.so", NULL };
+    mkdir(dir, 0777);
+    int made = 0, failed = 0;
+    for (int i = 0; libs[i]; i++) {
+        char p[1100];
+        snprintf(p, sizeof(p), "%s/%s", dir, libs[i]);
+        struct stat st;
+        /* a real library the app placed is never this small; a pre-1.0.44
+           stub is 272 bytes and parses as empty to section walkers */
+        if (stat(p, &st) == 0 && st.st_size >= 2048) continue;
+        if (tl_write_system_lib_stub(p, libs[i])) made++;
+        else { failed++; tl_log_line("ld: system-library stub %s could not be laid (%s)", p, strerror(errno)); }
+    }
+    if (made) tl_log_line("ld: %d system-library stubs laid into %s", made, dir);
+    if (failed) tl_log_line("ld: %d system-library stubs FAILED to lay into %s", failed, dir);
+    /* and flat in the parent lib dir (1.0.43): loaders spelling the search
+       path data/lib/<soname> find the same stubs */
+    size_t dl = strlen(dir);
+    if (dl > 6 && !strcmp(dir + dl - 6, "/arm64")) {
+        char parent[1100];
+        snprintf(parent, sizeof(parent), "%.*s", (int)(dl - 6), dir);
+        int flat = 0;
+        for (int i = 0; libs[i]; i++) {
+            char p[1100];
+            snprintf(p, sizeof(p), "%s/%s", parent, libs[i]);
+            struct stat st;
+            if (stat(p, &st) == 0 && st.st_size >= 2048) continue;
+            if (tl_write_system_lib_stub(p, libs[i])) flat++;
+        }
+        if (flat) tl_log_line("ld: %d system-library stubs laid into %s", flat, parent);
+    }
+}
+
+/* A system soname reached through a guest path, logged once per
+ * (soname, route) pair (1.0.44): the next device log must show which
+ * spelling a file-graph loader actually used, and that it landed. */
+static void stub_hit(const char *soname, const char *route)
+{
+    static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
+    static char seen[64][80];
+    static int nseen;
+    char key[80];
+    snprintf(key, sizeof(key), "%s|%s", soname, route);
+    pthread_mutex_lock(&m);
+    bool again = false;
+    for (int i = 0; i < nseen; i++) if (!strcmp(seen[i], key)) again = true;
+    if (!again && nseen < 64) snprintf(seen[nseen++], sizeof(seen[0]), "%s", key);
+    pthread_mutex_unlock(&m);
+    if (!again) tl_log_line("ld: stub hit %s via %s", soname, route);
+}
+
 const char *tl_path_resolve(const char *path, char *buf, size_t n)
 {
     if (!path) return path;
@@ -296,40 +393,27 @@ const char *tl_path_resolve(const char *path, char *buf, size_t n)
         }
     }
     /* /system/lib64/libdl.so and the like: the libraries Husk provides itself are files there, as on a phone, so loaders that look
-     * for a dependency on disk before loading it (Facebook's SoLoader, in React Native apps) find them. Each is a small ELF stub;
+     * for a dependency on disk before loading it (Facebook's SoLoader, in React Native apps; WeChat's cso loader, which builds its
+     * dependency graph from files and gave up on liblog.so, 1.0.42) find them. Each is a small ELF stub carrying its own SONAME;
      * loading it by that path loads Husk's own. */
     {
         static const char *const libdirs[] = { "/system/lib64/", "/System/lib64/", "/vendor/lib64/", "/system/lib/" };
-        for (int i = 0; i < 4; i++) {
+        bool tl_bionic_is_system_lib(const char *soname);
+        const char *soname = NULL;
+        for (int i = 0; i < 4 && !soname; i++) {
             size_t l = strlen(libdirs[i]);
-            bool tl_bionic_is_system_lib(const char *soname);
-            if (!strncmp(path, libdirs[i], l) && !strchr(path + l, '/') && tl_bionic_is_system_lib(path + l)) {
-                snprintf(buf, n, "%s/.husk-system-lib2.so", tl_data_dir());
-                struct stat st;
-                if (stat(buf, &st) != 0) {
-                    /* a minimal arm64 shared object: a header, a load segment and a dynamic section (SONAME only), which ELF
-                     * readers such as SoLoader's MinElf parse to list a library's dependencies (none) */
-                    uint8_t elf[0x110]; memset(elf, 0, sizeof(elf));
-                    #define W16(o, v) do { elf[o] = (uint8_t)(v); elf[(o) + 1] = (uint8_t)((v) >> 8); } while (0)
-                    #define W32(o, v) do { W16(o, (v) & 0xffff); W16((o) + 2, ((uint32_t)(v)) >> 16); } while (0)
-                    #define W64(o, v) do { W32(o, (uint32_t)(v)); W32((o) + 4, (uint32_t)((uint64_t)(v) >> 32)); } while (0)
-                    static const uint8_t ident[16] = { 0x7f, 'E', 'L', 'F', 2, 1, 1, 0 };
-                    memcpy(elf, ident, 16);
-                    W16(16, 3); W16(18, 0xb7); W32(20, 1); W64(32, 64); W16(52, 64); W16(54, 56); W16(56, 2); W16(58, 64);
-                    W32(64, 1); W32(68, 4); W64(72, 0); W64(80, 0); W64(88, 0); W64(96, sizeof(elf)); W64(104, sizeof(elf)); W64(112, 0x1000);
-                    W32(120, 2); W32(124, 6); W64(128, 0xb0); W64(136, 0xb0); W64(144, 0xb0); W64(152, 64); W64(160, 64); W64(168, 8);
-                    W64(0xb0, 5); W64(0xb8, 0xf0);                  /* DT_STRTAB */
-                    W64(0xc0, 10); W64(0xc8, 0x20);                 /* DT_STRSZ */
-                    W64(0xd0, 14); W64(0xd8, 1);                    /* DT_SONAME */
-                    memcpy(elf + 0xf1, "libhusk-system.so", 17);
-                    #undef W64
-                    #undef W32
-                    #undef W16
-                    FILE *f = fopen(buf, "wb");
-                    if (f) { fwrite(elf, 1, sizeof(elf), f); fclose(f); }
-                }
-                return buf;
-            }
+            if (!strncmp(path, libdirs[i], l) && !strchr(path + l, '/') && tl_bionic_is_system_lib(path + l)) soname = path + l;
+        }
+        if (!soname && !strncmp(path, "/apex/", 6)) {
+            const char *base = strrchr(path, '/');
+            if (base && strstr(path, "/lib64/") && tl_bionic_is_system_lib(base + 1)) soname = base + 1;
+        }
+        if (soname) {
+            snprintf(buf, n, "%s/.husk-sys-%s", tl_data_dir(), soname);
+            struct stat st;
+            if (stat(buf, &st) != 0 || st.st_size < 2048) tl_write_system_lib_stub(buf, soname);
+            stub_hit(soname, !strncmp(path, "/apex/", 6) ? "apex path" : "system path");
+            return buf;
         }
     }
     /* /data/user/0/<package> and /data/data/<package>: the app's own folder, as Android names it -- short, where the real one on a
@@ -340,8 +424,19 @@ const char *tl_path_resolve(const char *path, char *buf, size_t n)
             size_t l = strlen(roots[i]);
             if (strncmp(path, roots[i], l) || !path[l] || path[l] == '/') continue;
             const char *rest = strchr(path + l, '/');
-            if (rest && (!strcmp(rest, "/lib/arm64") || !strncmp(rest, "/lib/arm64/", 11)))
-                snprintf(buf, n, "%s/lib%s", tl_data_dir(), rest + 10);
+            if (rest && (!strcmp(rest, "/lib/arm64") || !strncmp(rest, "/lib/arm64/", 11) ||
+                         !strcmp(rest, "/lib/arm64-v8a") || !strncmp(rest, "/lib/arm64-v8a/", 15))) {
+                /* the extracted libraries and the system stubs live in
+                   data/lib/arm64 (1.0.43: this used to drop the arm64
+                   component, so file-graph loaders -- WeChat's cso --
+                   looked one directory above the stubs; 1.0.44 also
+                   accepts the arm64-v8a spelling some loaders use) */
+                const char *tail = !strncmp(rest, "/lib/arm64-v8a", 14) ? rest + 14 : rest + 10;
+                snprintf(buf, n, "%s/lib/arm64%s", tl_data_dir(), tail);
+                { bool tl_bionic_is_system_lib(const char *soname);
+                  const char *leaf = strrchr(rest, '/');
+                  if (leaf && tl_bionic_is_system_lib(leaf + 1)) stub_hit(leaf + 1, "data/user lib path"); }
+            }
             else
                 snprintf(buf, n, "%s%s", tl_data_dir(), rest ? rest : "");
             return buf;
@@ -409,11 +504,28 @@ const char *tl_path_resolve(const char *path, char *buf, size_t n)
             const char *dash = memchr(pkg, '-', plen);
             if (dash) plen = (size_t)(dash - pkg);
             /* the running app's extracted libraries: /data/app/<pkg>/lib/arm64/<soname>
-               (the path maps and dl_iterate_phdr report) is the library directory's file */
+               (the path maps and dl_iterate_phdr report) is the library directory's file;
+               the legacy /data/app/lib/arm64/<soname> spelling (the nativeLibraryDir
+               cores before 1.0.43 reported) lands in the same place */
+            if (slash && plen == 3 && !strncmp(pkg, "lib", 3)
+                && (!strcmp(slash, "/arm64") || !strncmp(slash, "/arm64/", 7))) {
+                snprintf(buf, n, "%s/lib%s", dd, slash);
+                { bool tl_bionic_is_system_lib(const char *soname);
+                  const char *leaf = strrchr(slash, '/');
+                  if (leaf && tl_bionic_is_system_lib(leaf + 1)) stub_hit(leaf + 1, "legacy /data/app/lib path"); }
+                return buf;
+            }
             if (slash && g_proc_name[0] && plen == strlen(g_proc_name) && !strncmp(pkg, g_proc_name, plen)
                 && (!strcmp(slash, "/lib") || !strcmp(slash, "/lib/arm64") || !strncmp(slash, "/lib/", 5))) {
-                const char *f = !strncmp(slash, "/lib/arm64/", 11) ? slash + 10 : slash;
-                snprintf(buf, n, "%s%s", dd, f);
+                if (!strncmp(slash, "/lib/arm64/", 11) || !strcmp(slash, "/lib/arm64"))
+                    snprintf(buf, n, "%s/lib/arm64%s", dd, slash + 10);
+                else if (!strncmp(slash, "/lib/arm64-v8a/", 15) || !strcmp(slash, "/lib/arm64-v8a"))
+                    snprintf(buf, n, "%s/lib/arm64%s", dd, slash + 14);
+                else
+                    snprintf(buf, n, "%s%s", dd, slash);
+                { bool tl_bionic_is_system_lib(const char *soname);
+                  const char *leaf = strrchr(slash, '/');
+                  if (leaf && tl_bionic_is_system_lib(leaf + 1)) stub_hit(leaf + 1, "data/app lib path"); }
                 return buf;
             }
             snprintf(buf, n, "%.*s/%.*s%s", (int)al, dd, (int)plen, pkg, slash ? slash : "");
@@ -1441,6 +1553,27 @@ static void *b_readdir(void *dp)
     g->ent.d_ino = e->d_ino; g->ent.d_off = 0; g->ent.d_reclen = sizeof(guest_dirent); g->ent.d_type = e->d_type;
     snprintf(g->ent.d_name, sizeof(g->ent.d_name), "%s", e->d_name);
     return &g->ent;
+}
+static int b_readdir_r(void *dp, guest_dirent *entry, guest_dirent **result)
+{
+    guest_dirent *e = b_readdir(dp);
+    if (!e) { if (result) *result = NULL; return 0; }
+    *entry = *e;
+    if (result) *result = entry;
+    return 0;
+}
+
+/* The gz file family: gzopen crosses the path boundary, the rest work on the opaque host
+ * gzFile gzopen/gzdopen hand back, so they are the host's own. */
+/* Darwin zlib has no *64 names; off_t is 64-bit on arm64, so the plain calls are the 64-bit ones. */
+static long long b_gzseek64(gzFile file, long long offset, int whence) { return gzseek(file, (off_t)offset, whence); }
+static long long b_gztell64(gzFile file) { return gztell(file); }
+static long long b_gzoffset64(gzFile file) { return gzoffset(file); }
+static void *b_gzopen(const char *path, const char *mode)
+{
+    char b[1024];
+    TL_ERRNO_BEGIN(); void *f = gzopen(tl_path_resolve(path, b, sizeof(b)), mode); TL_ERRNO_END();
+    return f;
 }
 static int b_closedir(void *dp) { guest_dir *g = dp; int r = g->dir ? closedir(g->dir) : 0; for (size_t i = 0; i < g->n; i++) free(g->names[i]); free(g->names); free(g->types); free(g); return r; }
 
@@ -3121,15 +3254,73 @@ static int b_close_range(unsigned int first, unsigned int last, int flags)
     for (unsigned int fd = first; fd <= last; fd++) { vfd_release((int)fd); close((int)fd); }
     return 0;
 }
-/* No password/group database in the guest: lookups answer "not found" (MT管理器 and
- * Chromium probe getgrgid; a stub returning a garbage pointer would be worse). */
-static void *b_getgrgid(unsigned int gid) { (void)gid; tl_set_guest_errno(2); return NULL; }
-static int b_getgrgid_r(unsigned int gid, void *grp, char *buf, size_t len, void **result)
+/* The guest's group and protocol tables: the handful of entries Android itself answers with.
+ * Unknown names/ids are "not found", as before; a stub returning a garbage pointer would be worse. */
+typedef struct { char *gr_name; char *gr_passwd; unsigned gr_gid; char **gr_mem; } guest_group;
+typedef struct { char *p_name; char **p_aliases; int p_proto; } guest_protoent;
+static char *g_empty_names[] = { NULL };
+struct tl_group_ent { const char *name; unsigned gid; };
+static const struct tl_group_ent g_groups[] = {
+    { "root", 0 }, { "system", 1000 }, { "shell", 2000 }, { "u0_a100", TL_APP_UID },
+};
+static guest_group g_group_out;
+static void *group_by(unsigned gid, const char *name)
 {
-    (void)gid; (void)grp; (void)buf; (void)len;
-    if (result) *result = NULL;
-    return 2;
+    for (size_t i = 0; i < sizeof(g_groups) / sizeof(g_groups[0]); i++) {
+        if (name ? !strcmp(g_groups[i].name, name) : g_groups[i].gid == gid) {
+            g_group_out.gr_name = (char *)g_groups[i].name;
+            g_group_out.gr_passwd = (char *)"x";
+            g_group_out.gr_gid = g_groups[i].gid;
+            g_group_out.gr_mem = g_empty_names;
+            return &g_group_out;
+        }
+    }
+    tl_set_guest_errno(2);
+    return NULL;
 }
+static void *b_getgrgid(unsigned int gid) { return group_by(gid, NULL); }
+static void *b_getgrnam(const char *name) { return name ? group_by(0, name) : NULL; }
+static int group_r(unsigned gid, const char *name, void *grp, char *buf, size_t len, void **result)
+{
+    if (result) *result = NULL;
+    const struct tl_group_ent *found = NULL;
+    for (size_t i = 0; i < sizeof(g_groups) / sizeof(g_groups[0]); i++)
+        if (name ? !strcmp(g_groups[i].name, name) : g_groups[i].gid == gid) { found = &g_groups[i]; break; }
+    if (!found) return 0;
+    size_t nl = strlen(found->name) + 1;
+    size_t need = nl + 2 + sizeof(char *) + 8;
+    if (!buf || len < need) return 34;   /* ERANGE */
+    guest_group *g = grp;
+    char *p = buf;
+    g->gr_name = p; memcpy(p, found->name, nl); p += nl;
+    g->gr_passwd = p; *p++ = 'x'; *p++ = 0;
+    p = (char *)(((uintptr_t)p + 7) & ~(uintptr_t)7);
+    char **mem = (char **)p; mem[0] = NULL;
+    g->gr_mem = mem;
+    g->gr_gid = found->gid;
+    if (result) *result = g;
+    return 0;
+}
+static int b_getgrgid_r(unsigned int gid, void *grp, char *buf, size_t len, void **result) { return group_r(gid, NULL, grp, buf, len, result); }
+static int b_getgrnam_r(const char *name, void *grp, char *buf, size_t len, void **result) { return name ? group_r(0, name, grp, buf, len, result) : 22; }
+static const struct { const char *name; int proto; } g_protos[] = {
+    { "icmp", 1 }, { "tcp", 6 }, { "udp", 17 }, { "raw", 255 },
+};
+static guest_protoent g_proto_out;
+static void *proto_by(int proto, const char *name)
+{
+    for (size_t i = 0; i < sizeof(g_protos) / sizeof(g_protos[0]); i++) {
+        if (name ? !strcmp(g_protos[i].name, name) : g_protos[i].proto == proto) {
+            g_proto_out.p_name = (char *)g_protos[i].name;
+            g_proto_out.p_aliases = g_empty_names;
+            g_proto_out.p_proto = g_protos[i].proto;
+            return &g_proto_out;
+        }
+    }
+    return NULL;
+}
+static void *b_getprotobynumber(int proto) { return proto_by(proto, NULL); }
+static void *b_getprotobyname(const char *name) { return name ? proto_by(0, name) : NULL; }
 static void *b_getpwuid(unsigned int uid) { (void)uid; tl_set_guest_errno(2); return NULL; }
 static void *b_getpwnam(const char *name) { (void)name; tl_set_guest_errno(2); return NULL; }
 static int b_getpwuid_r(unsigned int uid, void *pwd, char *buf, size_t len, void **result)
@@ -3184,6 +3375,14 @@ const tl_bionic_entry tl_tab_io[] = {
     TL_WRAP("OPENSSL_memory_alloc", b_OPENSSL_memory_alloc), TL_WRAP("OPENSSL_memory_free", b_OPENSSL_memory_free), TL_WRAP("OPENSSL_memory_get_size", b_OPENSSL_memory_get_size),
     TL_WRAP("close_range", b_close_range),
     TL_WRAP("getgrgid", b_getgrgid), TL_WRAP("getgrgid_r", b_getgrgid_r),
+    TL_WRAP("getgrnam", b_getgrnam), TL_WRAP("getgrnam_r", b_getgrnam_r),
+    TL_WRAP("getprotobynumber", b_getprotobynumber), TL_WRAP("getprotobyname", b_getprotobyname),
+    TL_WRAP("memfd_create", b_memfd_create), TL_WRAP("readahead", b_readahead),
+    TL_WRAP("gzopen", b_gzopen), TL_WRAP("gzopen64", b_gzopen),
+    TL_DIRECT(gzdopen), TL_DIRECT(gzclose), TL_DIRECT(gzread), TL_DIRECT(gzwrite), TL_DIRECT(gzgets), TL_DIRECT(gzputs),
+    TL_DIRECT(gzputc), TL_DIRECT(gzgetc), TL_DIRECT(gzungetc), TL_DIRECT(gzeof), TL_DIRECT(gzrewind), TL_DIRECT(gzflush),
+    TL_DIRECT(gzseek), TL_WRAP("gzseek64", b_gzseek64), TL_DIRECT(gztell), TL_WRAP("gztell64", b_gztell64), TL_DIRECT(gzoffset), TL_WRAP("gzoffset64", b_gzoffset64),
+    TL_DIRECT(gzerror), TL_DIRECT(gzclearerr), TL_DIRECT(gzsetparams), TL_DIRECT(gzbuffer),
     TL_WRAP("getpwuid", b_getpwuid), TL_WRAP("getpwnam", b_getpwnam),
     TL_WRAP("getpwuid_r", b_getpwuid_r), TL_WRAP("getpwnam_r", b_getpwnam_r),
     TL_WRAP("execvpe", b_execvpe),
@@ -3199,7 +3398,7 @@ const tl_bionic_entry tl_tab_io[] = {
     TL_WRAP("mkfifo", b_mkfifo), TL_WRAP("mknod", b_mknod), TL_WRAP("mknodat", b_mknodat), TL_WRAP("mkfifoat", b_mkfifoat),
     TL_WRAP("eventfd_write", b_eventfd_write), TL_WRAP("eventfd_read", b_eventfd_read), TL_WRAP("setmntent", b_setmntent),
     TL_WRAP("getmntent", b_getmntent), TL_WRAP("getmntent_r", b_getmntent_r), TL_WRAP("endmntent", b_endmntent),
-    TL_WRAP("ftruncate", b_ftruncate), TL_WRAP("ftruncate64", b_ftruncate), TL_WRAP("truncate", b_truncate), TL_WRAP("isatty", b_isatty), TL_WRAP("flock", b_flock),
+    TL_WRAP("ftruncate", b_ftruncate), TL_WRAP("ftruncate64", b_ftruncate), TL_WRAP("truncate", b_truncate), TL_WRAP("truncate64", b_truncate), TL_WRAP("isatty", b_isatty), TL_WRAP("flock", b_flock),
     TL_WRAP("unlink", b_unlink), TL_WRAP("rmdir", b_rmdir), TL_WRAP("mkdir", b_mkdir), TL_WRAP("access", b_access),
     TL_WRAP("chmod", b_chmod), TL_WRAP("fchmod", b_fchmod), TL_WRAP("link", b_link), TL_WRAP("symlink", b_symlink),
     TL_WRAP("readlink", b_readlink), TL_WRAP("realpath", b_realpath), TL_WRAP("getcwd", b_getcwd), TL_WRAP("__getcwd_chk", b___getcwd_chk),
@@ -3207,7 +3406,7 @@ const tl_bionic_entry tl_tab_io[] = {
     TL_WRAP("__umask_chk", b___umask_chk), TL_WRAP("sendfile", b_sendfile), TL_WRAP("sendfile64", b_sendfile),
     TL_WRAP("stat", b_stat), TL_WRAP("fstatat", b_fstatat), TL_WRAP("fstatat64", b_fstatat), TL_WRAP("lstat", b_lstat), TL_WRAP("fstat", b_fstat), TL_WRAP("lstat64", b_lstat), TL_WRAP("fstat64", b_fstat), TL_WRAP("statfs", b_statfs), TL_WRAP("statfs64", b_statfs), TL_WRAP("fstatfs", b_fstatfs), TL_WRAP("fstatfs64", b_fstatfs),
     TL_WRAP("fcntl", b_fcntl), TL_WRAP("ioctl", b_ioctl),
-    TL_WRAP("scandir", b_scandir), TL_WRAP("alphasort", b_alphasort), TL_WRAP("versionsort", b_alphasort), TL_WRAP("opendir", b_opendir), TL_WRAP("fdopendir", b_fdopendir), TL_WRAP("dirfd", b_dirfd), TL_WRAP("rewinddir", b_rewinddir), TL_WRAP("readdir", b_readdir), TL_WRAP("closedir", b_closedir),
+    TL_WRAP("scandir", b_scandir), TL_WRAP("alphasort", b_alphasort), TL_WRAP("versionsort", b_alphasort), TL_WRAP("opendir", b_opendir), TL_WRAP("fdopendir", b_fdopendir), TL_WRAP("dirfd", b_dirfd), TL_WRAP("rewinddir", b_rewinddir), TL_WRAP("readdir", b_readdir), TL_WRAP("readdir_r", b_readdir_r), TL_WRAP("readdir64_r", b_readdir_r), TL_WRAP("closedir", b_closedir),
     TL_WRAP("mmap", b_mmap), TL_WRAP("mmap64", b_mmap), TL_WRAP("readdir64", b_readdir), TL_WRAP("munmap", b_munmap), TL_WRAP("mprotect", b_mprotect), TL_WRAP("madvise", b_madvise),
     TL_WRAP("mremap", b_mremap),
     TL_WRAP("clock_gettime", b_clock_gettime), TL_WRAP("clock_getres", b_clock_getres), TL_WRAP("gettimeofday", b_gettimeofday),

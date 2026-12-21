@@ -154,7 +154,19 @@ typedef struct tl_choreo { tl_looper *looper; int pipe[2]; pthread_mutex_t mu; c
 static __thread tl_choreo *t_choreo;
 static tl_choreo *g_choreos;
 static pthread_mutex_t g_choreo_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_choreo_cv = PTHREAD_COND_INITIALIZER;
 static atomic_llong g_vsync_time;
+static atomic_bool g_choreo_paused;   /* the guest is backgrounded: no ticks at all (1.0.42) */
+
+/* The host paused or resumed the guest: the vsync clock stops with it, so a
+ * backgrounded app costs no 60 Hz wakeups. */
+void tl_choreo_set_paused(bool paused)
+{
+    atomic_store(&g_choreo_paused, paused);
+    pthread_mutex_lock(&g_choreo_mu);
+    pthread_cond_broadcast(&g_choreo_cv);
+    pthread_mutex_unlock(&g_choreo_mu);
+}
 
 static int64_t mono_ns(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (int64_t)ts.tv_sec * 1000000000ll + ts.tv_nsec; }
 
@@ -218,6 +230,25 @@ static void *choreo_clock(void *arg)
     }
     int64_t next = mono_ns();
     for (;;) {
+        /* Demand-driven (1.0.42): with nothing pending anywhere, or while
+         * the guest is paused, the clock sleeps on the condvar instead of
+         * waking 60 times a second to find no work. choreo_post and
+         * tl_choreo_set_paused signal it; the tick phase re-anchors then. */
+        pthread_mutex_lock(&g_choreo_mu);
+        for (;;) {
+            if (!atomic_load(&g_choreo_paused)) {
+                bool any = false;
+                for (tl_choreo *c = g_choreos; c && !any; c = c->next) {
+                    pthread_mutex_lock(&c->mu);
+                    any = c->pending != NULL;
+                    pthread_mutex_unlock(&c->mu);
+                }
+                if (any) break;
+            }
+            pthread_cond_wait(&g_choreo_cv, &g_choreo_mu);
+            next = mono_ns();
+        }
+        pthread_mutex_unlock(&g_choreo_mu);
         next += VSYNC_NS;
         int64_t now = mono_ns();
         if (next > now) { struct timespec ts = { 0, (long)(next - now) }; nanosleep(&ts, NULL); } else next = now;
@@ -266,6 +297,9 @@ static void choreo_post(tl_choreo *c, int kind, void *fn, void *data, int64_t de
     pthread_mutex_lock(&c->mu);
     cb->next = c->pending; c->pending = cb;
     pthread_mutex_unlock(&c->mu);
+    pthread_mutex_lock(&g_choreo_mu);
+    pthread_cond_signal(&g_choreo_cv);
+    pthread_mutex_unlock(&g_choreo_mu);
 }
 static void b_AChoreographer_postFrameCallback(tl_choreo *c, void *fn, void *data) { choreo_post(c, 0, fn, data, 0); }
 static void b_AChoreographer_postFrameCallbackDelayed(tl_choreo *c, void *fn, void *data, long ms) { choreo_post(c, 0, fn, data, ms); }
@@ -331,6 +365,233 @@ static int b_AConfiguration_getKeyboard(tl_aconfig *c) { (void)c; return 1; }
 static int b_AConfiguration_getNavigation(tl_aconfig *c) { (void)c; return 1; }
 static int b_AConfiguration_getTouchscreen(tl_aconfig *c) { (void)c; return 3; }
 static int b_AConfiguration_getSdkVersion(tl_aconfig *c) { (void)c; return 34; }
+static int b_AConfiguration_getScreenWidthDp(tl_aconfig *c)
+{
+    int px = tl_surface_width();
+    int dpi = c && c->density ? c->density : 480;
+    if (px <= 0) px = 1080;
+    return px * 160 / dpi;
+}
+static int b_AConfiguration_getScreenHeightDp(tl_aconfig *c)
+{
+    int px = tl_surface_height();
+    int dpi = c && c->density ? c->density : 480;
+    if (px <= 0) px = 2400;
+    return px * 160 / dpi;
+}
+
+/* SurfaceTransaction stats: the two pure queries a weak-symbol guard may still call through.
+ * No latch has happened and no release fence exists, which is the defined empty answer. */
+static int64_t b_ASurfaceTransactionStats_getLatchTime(void *stats) { (void)stats; return 0; }
+static int b_ASurfaceTransactionStats_getPreviousReleaseFenceFd(void *stats) { (void)stats; return -1; }
+
+/* The NDK binder face (libbinder_ndk), as vendor libraries link it: there is no service manager
+ * here, so services answer "not found" and remote transactions fail cleanly, instead of the
+ * unresolved-import stub returning garbage into status checks. Local binders and parcels work. */
+typedef struct { int status; int exception; const char *message; } tl_astatus;
+static tl_astatus g_astatus_ok = { 0, 0, "" };
+static tl_astatus g_astatus_err = { -1, 0, "" };
+static void *b_AStatus_newOk(void) { return &g_astatus_ok; }
+static void *b_AStatus_fromStatus(int s) { return s == 0 ? (void *)&g_astatus_ok : (void *)&g_astatus_err; }
+static void b_AStatus_delete(void *s) { (void)s; }
+static int b_AStatus_isOk(void *s) { return s == (void *)&g_astatus_ok; }
+static int b_AStatus_getStatus(void *s) { return s == (void *)&g_astatus_ok ? 0 : -1; }
+static int b_AStatus_getExceptionCode(void *s) { (void)s; return 0; }
+static const char *b_AStatus_getMessage(void *s) { (void)s; return ""; }
+static void *b_AServiceManager_checkService(const char *name) { (void)name; return NULL; }
+static void *b_AServiceManager_getService(const char *name) { (void)name; return NULL; }
+
+typedef struct { void *on_create, *on_destroy, *on_transact; } tl_aibinder_class;
+typedef struct { tl_aibinder_class *cls; void *user; } tl_aibinder;
+typedef struct { tl_aibinder *binder; } tl_aibinder_weak;
+typedef struct { uint8_t *buf; size_t len, cap, pos; } tl_aparcel;
+
+static tl_aparcel *aparcel_new(void) { return calloc(1, sizeof(tl_aparcel)); }
+static void aparcel_put(tl_aparcel *p, const void *d, size_t n)
+{
+    if (p->len + n > p->cap) { size_t nc = (p->len + n) * 2 + 64; p->buf = realloc(p->buf, nc); p->cap = nc; }
+    memcpy(p->buf + p->len, d, n);
+    p->len += n;
+}
+static int aparcel_get(tl_aparcel *p, void *d, size_t n)
+{
+    if (!p || p->pos + n > p->len) return -1;
+    memcpy(d, p->buf + p->pos, n);
+    p->pos += n;
+    return 0;
+}
+static int aparcel_write_utf8(tl_aparcel *p, const char *s, int32_t len)
+{
+    if (!s) { int32_t n = -1; aparcel_put(p, &n, 4); return 0; }
+    size_t slen = len < 0 ? strlen(s) : (size_t)len;
+    uint16_t *u = malloc((slen + 1) * 2 * sizeof(uint16_t));
+    size_t un = 0;
+    for (size_t i = 0; i < slen; ) {
+        uint32_t cp; uint8_t c = (uint8_t)s[i];
+        if (c < 0x80) { cp = c; i += 1; }
+        else if ((c & 0xe0) == 0xc0 && i + 1 < slen) { cp = ((c & 0x1f) << 6) | ((uint8_t)s[i + 1] & 0x3f); i += 2; }
+        else if ((c & 0xf0) == 0xe0 && i + 2 < slen) { cp = ((c & 0x0f) << 12) | (((uint8_t)s[i + 1] & 0x3f) << 6) | ((uint8_t)s[i + 2] & 0x3f); i += 3; }
+        else if ((c & 0xf8) == 0xf0 && i + 3 < slen) { cp = ((c & 0x07) << 18) | (((uint8_t)s[i + 1] & 0x3f) << 12) | (((uint8_t)s[i + 2] & 0x3f) << 6) | ((uint8_t)s[i + 3] & 0x3f); i += 4; }
+        else { cp = 0xfffd; i += 1; }
+        if (cp >= 0x10000) { cp -= 0x10000; u[un++] = (uint16_t)(0xd800 + (cp >> 10)); u[un++] = (uint16_t)(0xdc00 + (cp & 0x3ff)); }
+        else u[un++] = (uint16_t)cp;
+    }
+    int32_t n = (int32_t)un;
+    aparcel_put(p, &n, 4);
+    aparcel_put(p, u, un * 2);
+    uint16_t z = 0;
+    aparcel_put(p, &z, 2);
+    free(u);
+    return 0;
+}
+static int aparcel_read_utf8(tl_aparcel *p, char **out)
+{
+    *out = NULL;
+    int32_t n;
+    if (aparcel_get(p, &n, 4)) return -1;
+    if (n < 0) return 0;
+    uint16_t *u = malloc(((size_t)n + 1) * 2);
+    if (aparcel_get(p, u, (size_t)n * 2)) { free(u); return -1; }
+    uint16_t z;
+    aparcel_get(p, &z, 2);
+    char *tmp = malloc((size_t)n * 3 + 1);
+    size_t tn = 0;
+    for (int32_t i = 0; i < n; ) {
+        uint32_t cp = u[i++];
+        if (cp >= 0xd800 && cp < 0xdc00 && i < n) { uint32_t lo = u[i]; if (lo >= 0xdc00 && lo < 0xe000) { cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00); i++; } }
+        if (cp < 0x80) tmp[tn++] = (char)cp;
+        else if (cp < 0x800) { tmp[tn++] = (char)(0xc0 | (cp >> 6)); tmp[tn++] = (char)(0x80 | (cp & 0x3f)); }
+        else if (cp < 0x10000) { tmp[tn++] = (char)(0xe0 | (cp >> 12)); tmp[tn++] = (char)(0x80 | ((cp >> 6) & 0x3f)); tmp[tn++] = (char)(0x80 | (cp & 0x3f)); }
+        else { tmp[tn++] = (char)(0xf0 | (cp >> 18)); tmp[tn++] = (char)(0x80 | ((cp >> 12) & 0x3f)); tmp[tn++] = (char)(0x80 | ((cp >> 6) & 0x3f)); tmp[tn++] = (char)(0x80 | (cp & 0x3f)); }
+    }
+    tmp[tn] = 0;
+    free(u);
+    *out = tmp;
+    return 0;
+}
+static void b_AParcel_delete(void *pv) { tl_aparcel *p = pv; if (p) { free(p->buf); free(p); } }
+static int b_AParcel_writeInt32(void *pv, int32_t v) { if (!pv) return -1; aparcel_put(pv, &v, 4); return 0; }
+static int b_AParcel_readInt32(void *pv, int32_t *v) { return aparcel_get(pv, v, 4); }
+static int b_AParcel_writeBool(void *pv, int v) { uint8_t b = v ? 1 : 0; if (!pv) return -1; aparcel_put(pv, &b, 1); return 0; }
+static int b_AParcel_readBool(void *pv, int *v) { uint8_t b; if (aparcel_get(pv, &b, 1)) return -1; *v = b ? 1 : 0; return 0; }
+static int b_AParcel_writeInt32Array(void *pv, const int32_t *a, int32_t n) { if (!pv) return -1; aparcel_put(pv, &n, 4); if (a && n > 0) aparcel_put(pv, a, (size_t)n * 4); return 0; }
+static int b_AParcel_readInt32Array(void *pv, int32_t *a, int32_t *n)
+{
+    int32_t cnt;
+    if (aparcel_get(pv, &cnt, 4)) return -1;
+    tl_aparcel *p = pv;
+    if (cnt > 0) {
+        if (p->pos + (size_t)cnt * 4 > p->len) return -1;
+        if (a && n && *n >= cnt) memcpy(a, p->buf + p->pos, (size_t)cnt * 4);
+        p->pos += (size_t)cnt * 4;
+    }
+    if (n) *n = cnt;
+    return 0;
+}
+static int b_AParcel_writeDoubleArray(void *pv, const double *a, int32_t n) { if (!pv) return -1; aparcel_put(pv, &n, 4); if (a && n > 0) aparcel_put(pv, a, (size_t)n * 8); return 0; }
+static int b_AParcel_readDoubleArray(void *pv, double *a, int32_t *n)
+{
+    int32_t cnt;
+    if (aparcel_get(pv, &cnt, 4)) return -1;
+    tl_aparcel *p = pv;
+    if (cnt > 0) {
+        if (p->pos + (size_t)cnt * 8 > p->len) return -1;
+        if (a && n && *n >= cnt) memcpy(a, p->buf + p->pos, (size_t)cnt * 8);
+        p->pos += (size_t)cnt * 8;
+    }
+    if (n) *n = cnt;
+    return 0;
+}
+static int b_AParcel_writeString(void *pv, const char *s, int32_t len) { if (!pv) return -1; return aparcel_write_utf8(pv, s, len); }
+static int b_AParcel_readString(void *pv, char **s, void *alloc)
+{
+    char *tmp = NULL;
+    if (aparcel_read_utf8(pv, &tmp)) return -1;
+    if (s) {
+        *s = NULL;
+        if (tmp) {
+            char *dst = alloc ? ((char *(*)(void *, int32_t))alloc)(s, (int32_t)strlen(tmp)) : NULL;
+            if (dst) { memcpy(dst, tmp, strlen(tmp) + 1); *s = dst; }
+        }
+    }
+    free(tmp);
+    return 0;
+}
+static int b_AParcel_writeStringArray(void *pv, const char *const *a, int32_t n)
+{
+    if (!pv) return -1;
+    aparcel_put(pv, &n, 4);
+    for (int32_t i = 0; i < n; i++) aparcel_write_utf8(pv, a ? a[i] : NULL, -1);
+    return 0;
+}
+static int b_AParcel_readStringArray(void *pv, void *array_data, void *alloc)
+{
+    int32_t n;
+    if (aparcel_get(pv, &n, 4)) return -1;
+    if (n < 0) return 0;
+    typedef char *(*arr_alloc)(void *, int32_t, int32_t);
+    for (int32_t i = 0; i < n; i++) {
+        char *tmp = NULL;
+        if (aparcel_read_utf8(pv, &tmp)) return -1;
+        if (alloc) {
+            char *dst = ((arr_alloc)alloc)(array_data, i, tmp ? (int32_t)strlen(tmp) : -1);
+            if (dst && tmp) memcpy(dst, tmp, strlen(tmp) + 1);
+        }
+        free(tmp);
+    }
+    return 0;
+}
+static int b_AParcel_writeStrongBinder(void *pv, void *binder) { if (!pv) return -1; int64_t v = (int64_t)(uintptr_t)binder; aparcel_put(pv, &v, 8); return 0; }
+static int b_AParcel_readStrongBinder(void *pv, void **binder) { int64_t v; if (aparcel_get(pv, &v, 8)) return -1; if (binder) *binder = (void *)(uintptr_t)v; return 0; }
+static int b_AParcel_writeStatusHeader(void *pv, void *status) { (void)status; int32_t ex = 0; if (!pv) return -1; aparcel_put(pv, &ex, 4); return 0; }
+static int b_AParcel_readStatusHeader(void *pv, void **status)
+{
+    int32_t ex;
+    if (aparcel_get(pv, &ex, 4)) return -1;
+    if (ex != 0) { char *tmp = NULL; aparcel_read_utf8(pv, &tmp); free(tmp); }
+    if (status) *status = ex == 0 ? (void *)&g_astatus_ok : (void *)&g_astatus_err;
+    return 0;
+}
+static void *b_AIBinder_Class_define(const char *name, void *on_create, void *on_destroy, void *on_transact)
+{
+    (void)name;
+    tl_aibinder_class *c = calloc(1, sizeof(*c));
+    c->on_create = on_create; c->on_destroy = on_destroy; c->on_transact = on_transact;
+    return c;
+}
+static void b_AIBinder_Class_setOnDump(void *c, void *fn) { (void)c; (void)fn; }
+static void b_AIBinder_associateClass(void *b, void *c) { if (b && c) ((tl_aibinder *)b)->cls = c; }
+static void *b_AIBinder_new(void *cls, void *args)
+{
+    tl_aibinder *b = calloc(1, sizeof(*b));
+    b->cls = cls;
+    b->user = args;
+    if (cls && ((tl_aibinder_class *)cls)->on_create) b->user = ((void *(*)(void *))((tl_aibinder_class *)cls)->on_create)(args);
+    return b;
+}
+static void *b_AIBinder_getUserData(void *b) { return b ? ((tl_aibinder *)b)->user : NULL; }
+static void b_AIBinder_incStrong(void *b) { (void)b; }
+static void b_AIBinder_decStrong(void *b) { (void)b; }
+static int b_AIBinder_isRemote(void *b) { (void)b; return 0; }
+static void *b_AIBinder_Weak_new(void *b) { tl_aibinder_weak *w = calloc(1, sizeof(*w)); w->binder = b; return w; }
+static void *b_AIBinder_Weak_promote(void *w) { return w ? (void *)((tl_aibinder_weak *)w)->binder : NULL; }
+static void b_AIBinder_Weak_delete(void *w) { free(w); }
+static void *b_AIBinder_DeathRecipient_new(void *fn) { (void)fn; return calloc(1, 8); }
+static void b_AIBinder_DeathRecipient_delete(void *r) { free(r); }
+static void *b_AIBinder_linkToDeath(void *b, void *r, void *cookie) { (void)b; (void)r; (void)cookie; return &g_astatus_ok; }
+static void *b_AIBinder_unlinkToDeath(void *b, void *r, void *cookie) { (void)b; (void)r; (void)cookie; return &g_astatus_ok; }
+static void *b_AIBinder_dump(void *b, int fd, const char **args, unsigned n) { (void)b; (void)fd; (void)args; (void)n; return &g_astatus_ok; }
+static void b_AIBinder_markVintfStability(void *b) { (void)b; }
+static void *b_AIBinder_toJavaBinder(void *env, void *b) { (void)env; (void)b; return NULL; }
+static void *b_AIBinder_prepareTransaction(void *b, void **out) { (void)b; if (out) *out = aparcel_new(); return &g_astatus_ok; }
+static void *b_AIBinder_transact(void *b, uint32_t code, void *in, void *out, uint32_t flags)
+{
+    (void)flags;
+    tl_aibinder *binder = b;
+    if (binder && binder->cls && binder->cls->on_transact)
+        return ((void *(*)(void *, uint32_t, void *, void *))binder->cls->on_transact)(b, code, in, out);
+    return &g_astatus_err;
+}
 
 /* ---------------------------------------------------------------- assets */
 
@@ -818,12 +1079,36 @@ static void b_ANativeActivity_flags(void *a, uint32_t add, uint32_t remove) { (v
 static void b_ANativeActivity_input(void *a, uint32_t flags) { (void)a; (void)flags; }
 
 
-typedef struct tl_nwindow { atomic_int refs; int width, height, format; void *layer; jobj *texture; void *bits; } tl_nwindow;
-static tl_nwindow g_window = { 1, 1080, 2400, 1, NULL, NULL, NULL };
+typedef struct tl_nwindow { atomic_int refs; int width, height, format; void *layer; jobj *texture; void *bits; void *reader; } tl_nwindow;
+static tl_nwindow g_window = { 1, 1080, 2400, 1, NULL, NULL, NULL, NULL };
 
 void tl_nwindow_configure(int w, int h, void *layer) { g_window.width = w; g_window.height = h; g_window.layer = layer; }
 void tl_nwindow_resize(int w, int h) { g_window.width = w; g_window.height = h; }
 void *tl_nwindow_get(void) { atomic_fetch_add(&g_window.refs, 1); return &g_window; }
+
+/* Reader windows (1.0.41): an AImageReader's ANativeWindow. The reader owns
+ * one reference; AImageReader_getWindow hands the guest another, so the
+ * guest's ANativeWindow_release balances its own. The reader pointer is
+ * cleared when the reader is deleted, so a leaked window reference can
+ * never reach a freed reader. */
+#include "husk-tl-ndk-media.h"
+void *tl_nwindow_new_reader(int w, int h, int format, void *reader)
+{
+    tl_nwindow *win = calloc(1, sizeof(*win));
+    if (!win) return NULL;
+    atomic_store(&win->refs, 1);
+    win->width = w; win->height = h; win->format = format; win->reader = reader;
+    return win;
+}
+void *tl_nwindow_reader(void *window) { return window ? ((tl_nwindow *)window)->reader : NULL; }
+void tl_nwindow_set_reader(void *window, void *reader) { if (window) ((tl_nwindow *)window)->reader = reader; }
+void tl_nwindow_acquire_ref(void *window) { if (window) atomic_fetch_add(&((tl_nwindow *)window)->refs, 1); }
+void tl_nwindow_release_ref(void *window)
+{
+    tl_nwindow *w = window;
+    if (!w) return;
+    if (atomic_fetch_sub(&w->refs, 1) == 1 && w != &g_window) { free(w->bits); free(w); }
+}
 void *tl_nwindow_native(void *window) { return window ? ((tl_nwindow *)window)->layer : NULL; }
 int tl_nwindow_width(void *window) { return window ? ((tl_nwindow *)window)->width : 0; }
 int tl_nwindow_height(void *window) { return window ? ((tl_nwindow *)window)->height : 0; }
@@ -868,12 +1153,34 @@ static void b_ANativeWindow_release(tl_nwindow *w)
     if (!w) return;
     if (atomic_fetch_sub(&w->refs, 1) == 1 && w != &g_window) { free(w->bits); free(w); }
 }
-/* software drawing (ANativeWindow_lock): only texture windows have a buffer the app can write */
+/* software drawing (ANativeWindow_lock): texture windows draw into a buffer
+ * the app writes; reader windows with a packed format do the same and post
+ * into their AImageReader (1.0.41). YUV/JPEG reader windows are produced by
+ * the camera and the codec, never locked. */
 typedef struct { int32_t width, height, stride, format; void *bits; uint32_t reserved[6]; } tl_nwbuffer;
+static int nw_bpp(int format)
+{
+    switch (format) {
+    case 1: case 2: return 4;    /* RGBA_8888 / RGBX_8888 */
+    case 3: return 3;            /* RGB_888 */
+    case 4: return 2;            /* RGB_565 */
+    case 0x16: return 8;         /* RGBA_FP16 */
+    default: return 0;
+    }
+}
 static int b_ANativeWindow_lock(tl_nwindow *w, tl_nwbuffer *out, void *dirty)
 {
     (void)dirty;
-    if (!w || !w->texture || !out) return -22;
+    if (!w || !out) return -22;
+    if (w->reader) {
+        int bpp = nw_bpp(w->format);
+        if (!bpp) return -22;
+        if (!w->bits) w->bits = calloc((size_t)w->width * w->height, (size_t)bpp);
+        if (!w->bits) return -12;
+        out->width = w->width; out->height = w->height; out->stride = w->width; out->format = w->format; out->bits = w->bits;
+        return 0;
+    }
+    if (!w->texture) return -22;
     if (!w->bits) w->bits = calloc((size_t)w->width * w->height, 4);
     if (!w->bits) return -12;
     out->width = w->width; out->height = w->height; out->stride = w->width; out->format = 1; out->bits = w->bits;
@@ -881,7 +1188,14 @@ static int b_ANativeWindow_lock(tl_nwindow *w, tl_nwbuffer *out, void *dirty)
 }
 static int b_ANativeWindow_unlockAndPost(tl_nwindow *w)
 {
-    if (!w || !w->texture || !w->bits) return -22;
+    if (!w || !w->bits) return -22;
+    if (w->reader) {
+        struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+        tl_ndkmedia_offer_packed(w->reader, w->bits, w->width, w->height, w->format,
+                                 (int64_t)ts.tv_sec * 1000000000ll + ts.tv_nsec);
+        return 0;
+    }
+    if (!w->texture) return -22;
     tl_nwindow_post(w, w->bits, w->width, w->height, false);
     return 0;
 }
@@ -890,8 +1204,8 @@ static int b_ANativeWindow_getHeight(tl_nwindow *w) { return w ? w->height : 0; 
 static int b_ANativeWindow_getFormat(tl_nwindow *w) { return w ? w->format : 0; }
 static int b_ANativeWindow_setBuffersGeometry(tl_nwindow *w, int width, int height, int format)
 {
-    (void)format;
     if (w && w != &g_window && width > 0 && height > 0 && (width != w->width || height != w->height)) { w->width = width; w->height = height; free(w->bits); w->bits = NULL; }
+    if (w && w->reader && format > 0 && format != w->format) { w->format = format; free(w->bits); w->bits = NULL; }
     return 0;
 }
 static void *b_ANativeWindow_toSurface(void *env, void *w) { (void)env; (void)w; return NULL; }
@@ -1018,6 +1332,12 @@ static void *b_AMediaCodec_createDecoderByType(const char *mime)
     for (int i = 0; i < 4; i++) c->inbuf[i] = malloc(c->incap);
     tl_log_line("amediacodec: decoder for %s", mime);
     return c;
+}
+static void *b_AMediaCodec_createEncoderByType(const char *mime)
+{
+    (void)mime;
+    tl_note_once("AMediaCodec: no encoder here");
+    return NULL;
 }
 static void *b_AMediaCodec_createCodecByName(const char *name)
 {
@@ -1420,6 +1740,11 @@ __attribute__((weak)) void tl_javaapp_app_pixels(const void *px, int w, int h);
 static void mrender(mcodec *c, mframe *f)
 {
     if (!f->pb || !c->window) return;
+    /* a codec rendering into an AImageReader's window feeds the reader (1.0.41) */
+    if (tl_nwindow_reader(c->window)) {
+        tl_ndkmedia_offer_pixelbuffer(tl_nwindow_reader(c->window), f->pb, f->pts * 1000);
+        return;
+    }
     size_t sw = CVPixelBufferGetWidth(f->pb), sh = CVPixelBufferGetHeight(f->pb);
     int dw = tl_nwindow_width(c->window), dh = tl_nwindow_height(c->window);
     if (dw <= 0 || dh <= 0) { dw = (int)sw; dh = (int)sh; }
@@ -1503,6 +1828,360 @@ static int b_AMediaCodec_setOutputSurface(mcodec *c, void *window)
     return 0;
 }
 
+/* signalEndOfInputStream: queue an EOS input buffer, waiting for a free slot like dequeueInputBuffer. */
+static int b_AMediaCodec_signalEndOfInputStream(mcodec *c)
+{
+    if (!c) return MEDIA_ERR;
+    pthread_mutex_lock(&c->lock);
+    int slot = -1;
+    for (int i = 0; i < 4; i++) if (!c->inused[i]) { slot = i; c->inused[i] = true; break; }
+    pthread_mutex_unlock(&c->lock);
+    if (slot < 0) slot = 0;
+    return b_AMediaCodec_queueInputBuffer(c, (size_t)slot, 0, 0, 0, 4 /* END_OF_STREAM */);
+}
+
+/* createInputSurface: hand back a window over a fresh SurfaceTexture. There is no encoder behind it
+ * (createEncoderByType returns NULL), so frames posted here are dropped; the surface exists so
+ * recorder setup code that only needs a valid window proceeds instead of failing on a missing symbol. */
+static int b_AMediaCodec_createInputSurface(mcodec *c, void **outWindow)
+{
+    if (!c || !outWindow) return MEDIA_ERR;
+    tl_jclass *cls = tl_jni_class("android/graphics/SurfaceTexture");
+    jobj *tex = cls ? tl_jni_new_object(cls) : NULL;
+    if (tex) {
+        jvalue a[1]; a[0].i = 0;
+        tl_jni_call(tex, "<init>", "(I)V", a);
+        if (tl_jni_pending()) { tl_jni_clear(); tex = NULL; }
+    }
+    if (!tex) return MEDIA_ERR;
+    tl_nwindow *w = calloc(1, sizeof(*w));
+    atomic_store(&w->refs, 1); w->format = 1; w->texture = tl_jni_ref(tex);
+    w->width = c->width > 0 ? c->width : 1280; w->height = c->height > 0 ? c->height : 720;
+    *outWindow = w;
+    return 0;
+}
+
+/* ---------------------------------------------------------------- ASurfaceTexture (NDK) */
+
+typedef struct { jobj *tex; } tl_ast;
+static void *b_ASurfaceTexture_fromSurfaceTexture(void *env, void *texObj)
+{
+    (void)env;
+    if (!texObj) return NULL;
+    tl_ast *a = calloc(1, sizeof(*a));
+    a->tex = tl_jni_ref((jobj *)texObj);
+    return a;
+}
+static void b_ASurfaceTexture_release(tl_ast *a) { if (!a) return; if (a->tex) tl_jni_unref(a->tex); free(a); }
+static void b_ASurfaceTexture_updateTexImage(tl_ast *a) { if (a && a->tex) { tl_jni_call(a->tex, "updateTexImage", "()V", NULL); if (tl_jni_pending()) tl_jni_clear(); } }
+static int64_t b_ASurfaceTexture_getTimestamp(tl_ast *a)
+{
+    if (!a || !a->tex) return 0;
+    int64_t ts = tl_jni_call(a->tex, "getTimestamp", "()J", NULL).j;
+    if (tl_jni_pending()) { tl_jni_clear(); return 0; }
+    return ts;
+}
+static void b_ASurfaceTexture_attachToGLContext(tl_ast *a, uint32_t texName)
+{
+    if (!a || !a->tex) return;
+    jvalue v[1]; v[0].i = (int32_t)texName;
+    tl_jni_call(a->tex, "attachToGLContext", "(I)V", v);
+    if (tl_jni_pending()) tl_jni_clear();
+}
+static void b_ASurfaceTexture_detachFromGLContext(tl_ast *a) { if (a && a->tex) { tl_jni_call(a->tex, "detachFromGLContext", "()V", NULL); if (tl_jni_pending()) tl_jni_clear(); } }
+
+/* ---------------------------------------------------------------- AMediaMuxer (NDK): minimal MP4 writer */
+
+typedef struct { uint8_t *d; size_t n; int64_t pts; uint32_t flags; } mmux_sample;
+typedef struct {
+    bool is_video;
+    int width, height, sample_rate, channels;
+    uint8_t *csd; size_t csd_len;         /* csd-0 (AVC SPS/PPS Annex-B or AAC AudioSpecificConfig) */
+    mmux_sample *samples; size_t nsamples, cap;
+} mmux_track;
+typedef struct {
+    int fd; bool started;
+    mmux_track tracks[4]; int ntracks;
+} mmux;
+
+static void *b_AMediaMuxer_new(int fd, int format)
+{
+    (void)format;   /* 0 = MPEG_4; the only container written here */
+    if (fd < 0) return NULL;
+    mmux *m = calloc(1, sizeof(*m));
+    m->fd = dup(fd);
+    return m;
+}
+static int b_AMediaMuxer_addTrack(mmux *m, mfmt *fmt)
+{
+    if (!m || !fmt || m->ntracks >= 4) return -1;
+    mmux_track *t = &m->tracks[m->ntracks];
+    const char *mime = NULL;
+    b_AMediaFormat_getString(fmt, "mime", &mime);
+    t->is_video = mime && strstr(mime, "video") != NULL;
+    int32_t v;
+    if (b_AMediaFormat_getInt32(fmt, "width", &v)) t->width = v;
+    if (b_AMediaFormat_getInt32(fmt, "height", &v)) t->height = v;
+    if (b_AMediaFormat_getInt32(fmt, "sample-rate", &v)) t->sample_rate = v;
+    if (b_AMediaFormat_getInt32(fmt, "channel-count", &v)) t->channels = v;
+    void *csd; size_t csd_len;
+    if (b_AMediaFormat_getBuffer(fmt, "csd-0", &csd, &csd_len)) { t->csd = malloc(csd_len); memcpy(t->csd, csd, csd_len); t->csd_len = csd_len; }
+    return m->ntracks++;
+}
+static int b_AMediaMuxer_start(mmux *m) { if (!m) return MEDIA_ERR; m->started = true; return 0; }
+static int b_AMediaMuxer_writeSampleData(mmux *m, size_t trackIdx, const uint8_t *data, mbufinfo *info)
+{
+    if (!m || !data || !info || trackIdx >= (size_t)m->ntracks) return MEDIA_ERR;
+    mmux_track *t = &m->tracks[trackIdx];
+    if (t->nsamples == t->cap) { t->cap = t->cap ? t->cap * 2 : 64; t->samples = realloc(t->samples, t->cap * sizeof(*t->samples)); }
+    mmux_sample *s = &t->samples[t->nsamples++];
+    s->n = (size_t)info->size; s->d = malloc(s->n ? s->n : 1); memcpy(s->d, data + info->offset, s->n);
+    s->pts = info->presentationTimeUs; s->flags = info->flags;
+    return 0;
+}
+
+static void mmux_put32(uint8_t **p, uint32_t v) { (*p)[0] = v >> 24; (*p)[1] = v >> 16; (*p)[2] = v >> 8; (*p)[3] = v; *p += 4; }
+static void mmux_put16(uint8_t **p, uint16_t v) { (*p)[0] = v >> 8; (*p)[1] = v; *p += 2; }
+static void mmux_puttag(uint8_t **p, const char *tag) { memcpy(*p, tag, 4); *p += 4; }
+static void mmux_putbytes(uint8_t **p, const void *d, size_t n) { memcpy(*p, d, n); *p += n; }
+
+/* Annex-B -> length-prefixed, returns new buffer (caller frees); SPS/PPS extraction for avcC. */
+static uint8_t *mmux_annexb_to_avcc(const uint8_t *d, size_t n, size_t *out_n)
+{
+    uint8_t *out = malloc(n + 4 * 64); size_t o = 0, i = 0;
+    while (i + 3 < n) {
+        size_t sc = 0;
+        if (d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 1) sc = 3;
+        else if (i + 4 < n && d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 0 && d[i + 3] == 1) sc = 4;
+        if (!sc) { i++; continue; }
+        size_t start = i + sc, end = start;
+        while (end + 3 < n && !(d[end] == 0 && d[end + 1] == 0 && (d[end + 2] == 1 || (end + 4 < n && d[end + 2] == 0 && d[end + 3] == 1)))) end++;
+        if (end + 3 >= n) end = n;
+        uint32_t len = (uint32_t)(end - start);
+        out[o++] = len >> 24; out[o++] = len >> 16; out[o++] = len >> 8; out[o++] = len;
+        memcpy(out + o, d + start, len); o += len;
+        i = end;
+    }
+    *out_n = o;
+    return out;
+}
+static bool mmux_find_nal(const uint8_t *d, size_t n, int type, const uint8_t **out, size_t *out_n)
+{
+    size_t i = 0;
+    while (i + 3 < n) {
+        size_t sc = 0;
+        if (d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 1) sc = 3;
+        else if (i + 4 < n && d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 0 && d[i + 3] == 1) sc = 4;
+        if (!sc) { i++; continue; }
+        size_t start = i + sc, end = start;
+        while (end + 3 < n && !(d[end] == 0 && d[end + 1] == 0 && (d[end + 2] == 1 || (end + 4 < n && d[end + 2] == 0 && d[end + 3] == 1)))) end++;
+        if (end + 3 >= n) end = n;
+        if (start < end && (d[start] & 0x1f) == type) { *out = d + start; *out_n = end - start; return true; }
+        i = end;
+    }
+    return false;
+}
+
+static int b_AMediaMuxer_stop(mmux *m)
+{
+    if (!m || !m->started) return MEDIA_ERR;
+    m->started = false;
+    /* Convert video samples to length-prefixed form and note keyframes. */
+    for (int t = 0; t < m->ntracks; t++) {
+        mmux_track *tr = &m->tracks[t];
+        if (!tr->is_video) continue;
+        for (size_t i = 0; i < tr->nsamples; i++) {
+            size_t nn; uint8_t *conv = mmux_annexb_to_avcc(tr->samples[i].d, tr->samples[i].n, &nn);
+            if (nn > 0) { free(tr->samples[i].d); tr->samples[i].d = conv; tr->samples[i].n = nn; } else free(conv);
+        }
+    }
+    /* Layout: ftyp, mdat (samples interleaved by pts), moov. */
+    uint64_t ftyp_len = 32;
+    uint64_t mdat_header = 8;
+    uint64_t total_samples = 0;
+    for (int t = 0; t < m->ntracks; t++) for (size_t i = 0; i < m->tracks[t].nsamples; i++) total_samples += m->tracks[t].samples[i].n;
+    uint64_t mdat_start = ftyp_len + mdat_header;
+    /* Per-track sample offsets in interleaved order. */
+    uint64_t *offsets[4] = {0};
+    for (int t = 0; t < m->ntracks; t++) offsets[t] = calloc(m->tracks[t].nsamples ? m->tracks[t].nsamples : 1, sizeof(uint64_t));
+    size_t idx[4] = {0};
+    uint64_t pos = mdat_start;
+    for (;;) {
+        int best = -1; int64_t best_pts = INT64_MAX;
+        for (int t = 0; t < m->ntracks; t++) if (idx[t] < m->tracks[t].nsamples && m->tracks[t].samples[idx[t]].pts < best_pts) { best_pts = m->tracks[t].samples[idx[t]].pts; best = t; }
+        if (best < 0) break;
+        offsets[best][idx[best]] = pos;
+        pos += m->tracks[best].samples[idx[best]].n;
+        idx[best]++;
+    }
+    uint64_t moov_start = pos;
+    /* Build moov in memory (bounded: sample tables only). */
+    size_t moov_cap = 1 << 20;
+    for (int t = 0; t < m->ntracks; t++) moov_cap += m->tracks[t].nsamples * 24 + 4096;
+    uint8_t *moov = malloc(moov_cap); uint8_t *p = moov + 8;   /* size+tag patched later */
+    mmux_put32(&p, 108); mmux_puttag(&p, "mvhd"); mmux_put32(&p, 0); mmux_put32(&p, 0); mmux_put32(&p, 0);
+    mmux_put32(&p, 1000);   /* timescale */
+    int64_t max_dur_ms = 0;
+    for (int t = 0; t < m->ntracks; t++) { mmux_track *tr = &m->tracks[t]; if (tr->nsamples) { int64_t d = tr->samples[tr->nsamples - 1].pts / 1000 + 33; if (d > max_dur_ms) max_dur_ms = d; } }
+    mmux_put32(&p, (uint32_t)max_dur_ms);
+    mmux_put32(&p, 0x00010000); mmux_put16(&p, 0x0100); mmux_put16(&p, 0);
+    mmux_put32(&p, 0); mmux_put32(&p, 0);
+    mmux_put32(&p, 0x00010000); mmux_put32(&p, 0); mmux_put32(&p, 0);
+    mmux_put32(&p, 0); mmux_put32(&p, 0x00010000); mmux_put32(&p, 0);
+    mmux_put32(&p, 0); mmux_put32(&p, 0); mmux_put32(&p, 0x40000000);
+    for (int i = 0; i < 6; i++) mmux_put32(&p, 0);
+    mmux_put32(&p, (uint32_t)m->ntracks + 1);
+    for (int t = 0; t < m->ntracks; t++) {
+        mmux_track *tr = &m->tracks[t];
+        int timescale = tr->is_video ? 90000 : (tr->sample_rate > 0 ? tr->sample_rate : 44100);
+        int64_t dur = 0;
+        if (tr->nsamples) {
+            int64_t last = tr->samples[tr->nsamples - 1].pts;
+            int64_t step = tr->nsamples > 1 ? (last - tr->samples[0].pts) / (int64_t)(tr->nsamples - 1) : 33333;
+            dur = (last + step) * timescale / 1000000;
+        }
+        uint8_t *trak = p; p += 8;
+        mmux_put32(&p, 92); mmux_puttag(&p, "tkhd"); mmux_put32(&p, 0x00000003); mmux_put32(&p, 0); mmux_put32(&p, 0);
+        mmux_put32(&p, (uint32_t)t + 1); mmux_put32(&p, 0); mmux_put32(&p, (uint32_t)(dur * 1000 / timescale));
+        mmux_put32(&p, 0); mmux_put32(&p, 0);
+        mmux_put16(&p, 0); mmux_put16(&p, 0); mmux_put16(&p, tr->is_video ? 0 : 0x0100); mmux_put16(&p, 0);
+        mmux_put32(&p, 0x00010000); mmux_put32(&p, 0); mmux_put32(&p, 0);
+        mmux_put32(&p, 0); mmux_put32(&p, 0x00010000); mmux_put32(&p, 0);
+        mmux_put32(&p, 0); mmux_put32(&p, 0); mmux_put32(&p, 0x40000000);
+        mmux_put32(&p, (uint32_t)(tr->width << 16)); mmux_put32(&p, (uint32_t)(tr->height << 16));
+        uint8_t *mdia = p; p += 8;
+        mmux_put32(&p, 32); mmux_puttag(&p, "mdhd"); mmux_put32(&p, 0); mmux_put32(&p, 0); mmux_put32(&p, 0);
+        mmux_put32(&p, (uint32_t)timescale); mmux_put32(&p, (uint32_t)dur);
+        mmux_put16(&p, 0x55c4); mmux_put16(&p, 0);
+        { const char *hn0 = tr->is_video ? "VideoHandle" : "SoundHandle"; mmux_put32(&p, (uint32_t)(33 + strlen(hn0))); } mmux_puttag(&p, "hdlr"); mmux_put32(&p, 0); mmux_put32(&p, 0);
+        mmux_puttag(&p, tr->is_video ? "vide" : "soun");
+        mmux_put32(&p, 0); mmux_put32(&p, 0); mmux_put32(&p, 0);
+        const char *hn = tr->is_video ? "VideoHandle" : "SoundHandle";
+        mmux_putbytes(&p, hn, strlen(hn) + 1);
+        uint8_t *minf = p; p += 8;
+        if (tr->is_video) { mmux_put32(&p, 20); mmux_puttag(&p, "vmhd"); mmux_put32(&p, 1); mmux_put16(&p, 0); mmux_put16(&p, 0); mmux_put16(&p, 0); mmux_put16(&p, 0); }
+        else { mmux_put32(&p, 16); mmux_puttag(&p, "smhd"); mmux_put32(&p, 0); mmux_put16(&p, 0); mmux_put16(&p, 0); }
+        mmux_put32(&p, 36); mmux_puttag(&p, "dinf"); mmux_put32(&p, 28); mmux_puttag(&p, "dref"); mmux_put32(&p, 0); mmux_put32(&p, 1);
+        mmux_put32(&p, 12); mmux_puttag(&p, "url "); mmux_put32(&p, 1);
+        uint8_t *stbl = p; p += 8;
+        /* stsd */
+        uint8_t *stsd = p; p += 8;
+        mmux_put32(&p, 0); mmux_put32(&p, 1);
+        if (tr->is_video) {
+            uint8_t *avc1 = p; p += 8;
+            for (int i = 0; i < 6; i++) *p++ = 0; mmux_put16(&p, 1);
+            mmux_put16(&p, 0); mmux_put16(&p, 0); mmux_put32(&p, 0); mmux_put32(&p, 0); mmux_put32(&p, 0);
+            mmux_put16(&p, (uint16_t)tr->width); mmux_put16(&p, (uint16_t)tr->height);
+            mmux_put32(&p, 0x00480000); mmux_put32(&p, 0x00480000); mmux_put32(&p, 0);
+            mmux_put16(&p, 1); for (int i = 0; i < 32; i++) *p++ = 0; mmux_put16(&p, 0x0018); mmux_put16(&p, 0xffff);
+            const uint8_t *sps = NULL, *pps = NULL; size_t sps_n = 0, pps_n = 0;
+            if (tr->csd) { mmux_find_nal(tr->csd, tr->csd_len, 7, &sps, &sps_n); mmux_find_nal(tr->csd, tr->csd_len, 8, &pps, &pps_n); }
+            uint8_t *avcc = p; p += 8;
+            *p++ = 1; *p++ = sps_n > 1 ? sps[1] : 0x64; *p++ = sps_n > 2 ? sps[2] : 0; *p++ = sps_n > 3 ? sps[3] : 0x1f;
+            *p++ = 0xff; *p++ = 0xe1;
+            mmux_put16(&p, (uint16_t)sps_n); if (sps) mmux_putbytes(&p, sps, sps_n);
+            *p++ = 1; mmux_put16(&p, (uint16_t)pps_n); if (pps) mmux_putbytes(&p, pps, pps_n);
+            uint8_t *q = avcc; mmux_put32(&q, (uint32_t)(p - avcc)); mmux_puttag(&q, "avcC");
+            q = avc1; mmux_put32(&q, (uint32_t)(p - avc1)); mmux_puttag(&q, "avc1");
+        } else {
+            uint8_t *mp4a = p; p += 8;
+            for (int i = 0; i < 6; i++) *p++ = 0; mmux_put16(&p, 1);
+            mmux_put32(&p, 0); mmux_put32(&p, 0);
+            mmux_put16(&p, (uint16_t)(tr->channels > 0 ? tr->channels : 2)); mmux_put16(&p, 16);
+            mmux_put16(&p, 0); mmux_put16(&p, 0);
+            mmux_put32(&p, (uint32_t)((tr->sample_rate > 0 ? tr->sample_rate : 44100) << 16));
+            uint8_t *esds = p; p += 8;
+            mmux_put32(&p, 0);
+            *p++ = 0x03; *p++ = 0x19; mmux_put16(&p, 0); *p++ = 0;
+            *p++ = 0x04; *p++ = 0x11; *p++ = 0x40; *p++ = 0x15;
+            mmux_put32(&p, 0); mmux_put32(&p, 0); mmux_put32(&p, 0);
+            *p++ = 0x05; *p++ = (uint8_t)(tr->csd_len > 0 ? tr->csd_len : 2);
+            if (tr->csd) mmux_putbytes(&p, tr->csd, tr->csd_len); else { *p++ = 0x12; *p++ = 0x10; }
+            *p++ = 0x06; *p++ = 0x01; *p++ = 0x02;
+            uint8_t *q = esds; mmux_put32(&q, (uint32_t)(p - esds)); mmux_puttag(&q, "esds");
+            q = mp4a; mmux_put32(&q, (uint32_t)(p - mp4a)); mmux_puttag(&q, "mp4a");
+        }
+        { uint8_t *q = stsd; mmux_put32(&q, (uint32_t)(p - stsd)); mmux_puttag(&q, "stsd"); }
+        /* stts */
+        uint8_t *stts = p; p += 8; mmux_put32(&p, 0);
+        uint32_t nentries = 0; uint8_t *count_at = p; p += 4;
+        for (size_t i = 0; i < tr->nsamples;) {
+            int64_t delta;
+            if (i + 1 < tr->nsamples) delta = (tr->samples[i + 1].pts - tr->samples[i].pts) * timescale / 1000000;
+            else delta = tr->nsamples > 1 ? (tr->samples[i].pts - tr->samples[i - 1].pts) * timescale / 1000000 : timescale / 30;
+            if (delta <= 0) delta = 1;
+            size_t j = i + 1;
+            while (j < tr->nsamples) {
+                int64_t d2 = j + 1 < tr->nsamples ? (tr->samples[j + 1].pts - tr->samples[j].pts) * timescale / 1000000 : delta;
+                if (d2 != delta) break;
+                j++;
+            }
+            mmux_put32(&p, (uint32_t)(j - i)); mmux_put32(&p, (uint32_t)delta); nentries++;
+            i = j;
+        }
+        { uint8_t *q = count_at; mmux_put32(&q, nentries); q = stts; mmux_put32(&q, (uint32_t)(p - stts)); mmux_puttag(&q, "stts"); }
+        /* stss (video keyframes) */
+        if (tr->is_video) {
+            uint8_t *stss = p; p += 8; mmux_put32(&p, 0);
+            uint8_t *cnt = p; p += 4; uint32_t nk = 0;
+            for (size_t i = 0; i < tr->nsamples; i++) if (tr->samples[i].flags & 1) { mmux_put32(&p, (uint32_t)i + 1); nk++; }
+            if (nk == 0 && tr->nsamples) { mmux_put32(&p, 1); nk = 1; }
+            uint8_t *q = cnt; mmux_put32(&q, nk); q = stss; mmux_put32(&q, (uint32_t)(p - stss)); mmux_puttag(&q, "stss");
+        }
+        /* stsc: one chunk per sample */
+        { uint8_t *stsc = p; p += 8; mmux_put32(&p, 0); mmux_put32(&p, 1); mmux_put32(&p, 1); mmux_put32(&p, 1); mmux_put32(&p, 1);
+          uint8_t *q = stsc; mmux_put32(&q, (uint32_t)(p - stsc)); mmux_puttag(&q, "stsc"); }
+        /* stsz */
+        { uint8_t *stsz = p; p += 8; mmux_put32(&p, 0); mmux_put32(&p, 0); mmux_put32(&p, (uint32_t)tr->nsamples);
+          for (size_t i = 0; i < tr->nsamples; i++) mmux_put32(&p, (uint32_t)tr->samples[i].n);
+          uint8_t *q = stsz; mmux_put32(&q, (uint32_t)(p - stsz)); mmux_puttag(&q, "stsz"); }
+        /* stco */
+        { uint8_t *stco = p; p += 8; mmux_put32(&p, 0); mmux_put32(&p, (uint32_t)tr->nsamples);
+          for (size_t i = 0; i < tr->nsamples; i++) mmux_put32(&p, (uint32_t)offsets[t][i]);
+          uint8_t *q = stco; mmux_put32(&q, (uint32_t)(p - stco)); mmux_puttag(&q, "stco"); }
+        { uint8_t *q = stbl; mmux_put32(&q, (uint32_t)(p - stbl)); mmux_puttag(&q, "stbl"); }
+        { uint8_t *q = minf; mmux_put32(&q, (uint32_t)(p - minf)); mmux_puttag(&q, "minf"); }
+        { uint8_t *q = mdia; mmux_put32(&q, (uint32_t)(p - mdia)); mmux_puttag(&q, "mdia"); }
+        { uint8_t *q = trak; mmux_put32(&q, (uint32_t)(p - trak)); mmux_puttag(&q, "trak"); }
+    }
+    size_t moov_len = (size_t)(p - moov);
+    { uint8_t *q = moov; mmux_put32(&q, (uint32_t)moov_len); mmux_puttag(&q, "moov"); }
+    /* Write out. */
+    uint8_t ftyp[32]; uint8_t *fp = ftyp;
+    mmux_put32(&fp, 32); mmux_puttag(&fp, "ftyp"); mmux_puttag(&fp, "isom"); mmux_put32(&fp, 0x200);
+    mmux_puttag(&fp, "isom"); mmux_puttag(&fp, "iso2"); mmux_puttag(&fp, "avc1"); mmux_puttag(&fp, "mp41");
+    int rc = 0;
+    if (write(m->fd, ftyp, 32) != 32) rc = MEDIA_ERR;
+    uint8_t mh[8]; uint8_t *mp = mh; mmux_put32(&mp, (uint32_t)(mdat_header + total_samples)); mmux_puttag(&mp, "mdat");
+    if (write(m->fd, mh, 8) != 8) rc = MEDIA_ERR;
+    size_t widx[4] = {0};
+    for (;;) {
+        int best = -1; int64_t best_pts = INT64_MAX;
+        for (int t = 0; t < m->ntracks; t++) if (widx[t] < m->tracks[t].nsamples && m->tracks[t].samples[widx[t]].pts < best_pts) { best_pts = m->tracks[t].samples[widx[t]].pts; best = t; }
+        if (best < 0) break;
+        mmux_sample *s = &m->tracks[best].samples[widx[best]++];
+        if (write(m->fd, s->d, s->n) != (ssize_t)s->n) rc = MEDIA_ERR;
+    }
+    if (write(m->fd, moov, moov_len) != (ssize_t)moov_len) rc = MEDIA_ERR;
+    (void)moov_start;
+    free(moov);
+    for (int t = 0; t < m->ntracks; t++) free(offsets[t]);
+    return rc;
+}
+static int b_AMediaMuxer_delete(mmux *m)
+{
+    if (!m) return MEDIA_ERR;
+    if (m->started) b_AMediaMuxer_stop(m);
+    for (int t = 0; t < m->ntracks; t++) {
+        free(m->tracks[t].csd);
+        for (size_t i = 0; i < m->tracks[t].nsamples; i++) free(m->tracks[t].samples[i].d);
+        free(m->tracks[t].samples);
+    }
+    close(m->fd);
+    free(m);
+    return 0;
+}
+
 #define KEY(sym, text) static const char *g_##sym = text;
 KEY(AMEDIAFORMAT_KEY_CHANNEL_COUNT, "channel-count") KEY(AMEDIAFORMAT_KEY_COLOR_FORMAT, "color-format")
 KEY(AMEDIAFORMAT_KEY_COLOR_RANGE, "color-range") KEY(AMEDIAFORMAT_KEY_COLOR_STANDARD, "color-standard")
@@ -1518,6 +2197,7 @@ KEY(AMEDIAFORMAT_KEY_MAX_INPUT_SIZE, "max-input-size")
 KEY(AMEDIAFORMAT_KEY_PROFILE, "profile")
 KEY(AMEDIAFORMAT_KEY_LEVEL, "level")
 KEY(AMEDIAFORMAT_KEY_BITRATE_MODE, "bitrate-mode")
+KEY(AMEDIAFORMAT_KEY_AAC_PROFILE, "aac-profile")
 
 /* ---------------------------------------------------------------- system fonts (API 29) */
 
@@ -1612,6 +2292,7 @@ const tl_bionic_entry tl_tab_ndk[] = {
     TL_DIRECT(inflate), TL_DIRECT(inflateEnd), TL_DIRECT(inflateInit2_), TL_DIRECT(inflateInit_), TL_DIRECT(zError),
     TL_DIRECT(compressBound), TL_DIRECT(zlibVersion), TL_DIRECT(compress), TL_DIRECT(compress2), TL_DIRECT(uncompress), TL_DIRECT(crc32), TL_DIRECT(adler32),
     TL_DIRECT(inflateReset), TL_DIRECT(inflateReset2), TL_DIRECT(deflateReset), TL_DIRECT(inflateSync), TL_DIRECT(deflateParams), TL_DIRECT(deflateSetDictionary), TL_DIRECT(inflateSetDictionary),
+    TL_DIRECT(get_crc_table), TL_DIRECT(zlibCompileFlags), TL_DIRECT(deflateSetHeader),
     /* system fonts */
     TL_WRAP("ASystemFontIterator_open", b_ASystemFontIterator_open), TL_WRAP("ASystemFontIterator_next", b_ASystemFontIterator_next),
     TL_WRAP("ASystemFontIterator_close", b_ASystemFontIterator_close), TL_WRAP("AFont_close", b_AFont_close),
@@ -1650,6 +2331,27 @@ const tl_bionic_entry tl_tab_ndk[] = {
     TL_WRAP("AConfiguration_getUiModeNight", b_AConfiguration_getUiModeNight), TL_WRAP("AConfiguration_getKeyboard", b_AConfiguration_getKeyboard),
     TL_WRAP("AConfiguration_getNavigation", b_AConfiguration_getNavigation), TL_WRAP("AConfiguration_getTouchscreen", b_AConfiguration_getTouchscreen),
     TL_WRAP("AConfiguration_getSdkVersion", b_AConfiguration_getSdkVersion),
+    TL_WRAP("AConfiguration_getScreenWidthDp", b_AConfiguration_getScreenWidthDp), TL_WRAP("AConfiguration_getScreenHeightDp", b_AConfiguration_getScreenHeightDp),
+    TL_WRAP("ASurfaceTransactionStats_getLatchTime", b_ASurfaceTransactionStats_getLatchTime), TL_WRAP("ASurfaceTransactionStats_getPreviousReleaseFenceFd", b_ASurfaceTransactionStats_getPreviousReleaseFenceFd),
+    TL_WRAP("AStatus_newOk", b_AStatus_newOk), TL_WRAP("AStatus_fromStatus", b_AStatus_fromStatus), TL_WRAP("AStatus_delete", b_AStatus_delete),
+    TL_WRAP("AStatus_isOk", b_AStatus_isOk), TL_WRAP("AStatus_getStatus", b_AStatus_getStatus), TL_WRAP("AStatus_getExceptionCode", b_AStatus_getExceptionCode), TL_WRAP("AStatus_getMessage", b_AStatus_getMessage),
+    TL_WRAP("AServiceManager_checkService", b_AServiceManager_checkService), TL_WRAP("AServiceManager_getService", b_AServiceManager_getService),
+    TL_WRAP("AParcel_delete", b_AParcel_delete), TL_WRAP("AParcel_writeInt32", b_AParcel_writeInt32), TL_WRAP("AParcel_readInt32", b_AParcel_readInt32),
+    TL_WRAP("AParcel_writeBool", b_AParcel_writeBool), TL_WRAP("AParcel_readBool", b_AParcel_readBool),
+    TL_WRAP("AParcel_writeInt32Array", b_AParcel_writeInt32Array), TL_WRAP("AParcel_readInt32Array", b_AParcel_readInt32Array),
+    TL_WRAP("AParcel_writeDoubleArray", b_AParcel_writeDoubleArray), TL_WRAP("AParcel_readDoubleArray", b_AParcel_readDoubleArray),
+    TL_WRAP("AParcel_writeString", b_AParcel_writeString), TL_WRAP("AParcel_readString", b_AParcel_readString),
+    TL_WRAP("AParcel_writeStringArray", b_AParcel_writeStringArray), TL_WRAP("AParcel_readStringArray", b_AParcel_readStringArray),
+    TL_WRAP("AParcel_writeStrongBinder", b_AParcel_writeStrongBinder), TL_WRAP("AParcel_readStrongBinder", b_AParcel_readStrongBinder),
+    TL_WRAP("AParcel_writeStatusHeader", b_AParcel_writeStatusHeader), TL_WRAP("AParcel_readStatusHeader", b_AParcel_readStatusHeader),
+    TL_WRAP("AIBinder_Class_define", b_AIBinder_Class_define), TL_WRAP("AIBinder_Class_setOnDump", b_AIBinder_Class_setOnDump), TL_WRAP("AIBinder_associateClass", b_AIBinder_associateClass),
+    TL_WRAP("AIBinder_new", b_AIBinder_new), TL_WRAP("AIBinder_getUserData", b_AIBinder_getUserData),
+    TL_WRAP("AIBinder_incStrong", b_AIBinder_incStrong), TL_WRAP("AIBinder_decStrong", b_AIBinder_decStrong), TL_WRAP("AIBinder_isRemote", b_AIBinder_isRemote),
+    TL_WRAP("AIBinder_Weak_new", b_AIBinder_Weak_new), TL_WRAP("AIBinder_Weak_promote", b_AIBinder_Weak_promote), TL_WRAP("AIBinder_Weak_delete", b_AIBinder_Weak_delete),
+    TL_WRAP("AIBinder_DeathRecipient_new", b_AIBinder_DeathRecipient_new), TL_WRAP("AIBinder_DeathRecipient_delete", b_AIBinder_DeathRecipient_delete),
+    TL_WRAP("AIBinder_linkToDeath", b_AIBinder_linkToDeath), TL_WRAP("AIBinder_unlinkToDeath", b_AIBinder_unlinkToDeath),
+    TL_WRAP("AIBinder_dump", b_AIBinder_dump), TL_WRAP("AIBinder_markVintfStability", b_AIBinder_markVintfStability), TL_WRAP("AIBinder_toJavaBinder", b_AIBinder_toJavaBinder),
+    TL_WRAP("AIBinder_prepareTransaction", b_AIBinder_prepareTransaction), TL_WRAP("AIBinder_transact", b_AIBinder_transact),
     /* assets */
     TL_WRAP("AAudio_createStreamBuilder", b_AAudio_createStreamBuilder), TL_WRAP("AAudio_convertResultToText", b_AAudio_convertResultToText),
     TL_WRAP("AAudioStreamBuilder_delete", b_AAudioStreamBuilder_delete), TL_WRAP("AAudioStreamBuilder_setDataCallback", b_AAudioStreamBuilder_setDataCallback),
@@ -1746,7 +2448,7 @@ const tl_bionic_entry tl_tab_ndk[] = {
     TL_WRAP("ASensor_getName", b_ASensor_getName), TL_WRAP("ASensor_getVendor", b_ASensor_getVendor), TL_WRAP("ASensor_getType", b_ASensor_getType),
     TL_WRAP("ASensor_getResolution", b_ASensor_getResolution), TL_WRAP("ASensor_getMinDelay", b_ASensor_getMinDelay),
     /* media */
-    TL_WRAP("AMediaCodec_createDecoderByType", b_AMediaCodec_createDecoderByType), MEDIA_NULL("AMediaExtractor_new"), TL_WRAP("AMediaCodec_getOutputFormat", b_AMediaCodec_getOutputFormat),
+    TL_WRAP("AMediaCodec_createDecoderByType", b_AMediaCodec_createDecoderByType), TL_WRAP("AMediaCodec_createEncoderByType", b_AMediaCodec_createEncoderByType), MEDIA_NULL("AMediaExtractor_new"), TL_WRAP("AMediaCodec_getOutputFormat", b_AMediaCodec_getOutputFormat),
     MEDIA_NULL("AMediaExtractor_getTrackFormat"), TL_WRAP("AMediaCodec_getInputBuffer", b_AMediaCodec_getInputBuffer), TL_WRAP("AMediaCodec_getOutputBuffer", b_AMediaCodec_getOutputBuffer),
     TL_WRAP("AMediaCodec_configure", b_AMediaCodec_configure), TL_WRAP("AMediaCodec_start", b_AMediaCodec_start), TL_WRAP("AMediaCodec_stop", b_AMediaCodec_stop), TL_WRAP("AMediaCodec_flush", b_AMediaCodec_flush),
     TL_WRAP("AMediaCodec_delete", b_AMediaCodec_delete), TL_WRAP("AMediaCodec_dequeueInputBuffer", b_AMediaCodec_dequeueInputBuffer), TL_WRAP("AMediaCodec_dequeueOutputBuffer", b_AMediaCodec_dequeueOutputBuffer),
@@ -1760,10 +2462,17 @@ const tl_bionic_entry tl_tab_ndk[] = {
     TL_WRAP("AMediaFormat_setFloat", b_AMediaFormat_setFloat), TL_WRAP("AMediaFormat_setDouble", b_AMediaFormat_setDouble), TL_WRAP("AMediaFormat_setString", b_AMediaFormat_setString),
     TL_WRAP("AMediaFormat_setBuffer", b_AMediaFormat_setBuffer), TL_WRAP("AMediaFormat_setSize", b_media_noop),
     TL_WRAP("AMediaCodec_createCodecByName", b_AMediaCodec_createCodecByName), TL_WRAP("AMediaCodec_releaseOutputBufferAtTime", b_AMediaCodec_releaseOutputBufferAtTime),
+    TL_WRAP("AMediaCodec_signalEndOfInputStream", b_AMediaCodec_signalEndOfInputStream), TL_WRAP("AMediaCodec_createInputSurface", b_AMediaCodec_createInputSurface),
+    TL_WRAP("AMediaExtractor_getSampleFlags", b_media_zero),
+    TL_WRAP("AMediaMuxer_new", b_AMediaMuxer_new), TL_WRAP("AMediaMuxer_addTrack", b_AMediaMuxer_addTrack), TL_WRAP("AMediaMuxer_start", b_AMediaMuxer_start),
+    TL_WRAP("AMediaMuxer_stop", b_AMediaMuxer_stop), TL_WRAP("AMediaMuxer_delete", b_AMediaMuxer_delete), TL_WRAP("AMediaMuxer_writeSampleData", b_AMediaMuxer_writeSampleData),
+    TL_WRAP("ASurfaceTexture_fromSurfaceTexture", b_ASurfaceTexture_fromSurfaceTexture), TL_WRAP("ASurfaceTexture_release", b_ASurfaceTexture_release),
+    TL_WRAP("ASurfaceTexture_updateTexImage", b_ASurfaceTexture_updateTexImage), TL_WRAP("ASurfaceTexture_getTimestamp", b_ASurfaceTexture_getTimestamp),
+    TL_WRAP("ASurfaceTexture_attachToGLContext", b_ASurfaceTexture_attachToGLContext), TL_WRAP("ASurfaceTexture_detachFromGLContext", b_ASurfaceTexture_detachFromGLContext),
     TL_WRAP("AMediaCodec_getName", b_AMediaCodec_getName), TL_WRAP("AMediaCodec_setOutputSurface", b_AMediaCodec_setOutputSurface),
     TL_WRAP("AMediaFormat_getBuffer", b_AMediaFormat_getBuffer), TL_WRAP("AMediaFormat_toString", b_AMediaFormat_toString),
     MEDIA_DATA(AMEDIAFORMAT_KEY_BIT_RATE), MEDIA_DATA(AMEDIAFORMAT_KEY_I_FRAME_INTERVAL), MEDIA_DATA(AMEDIAFORMAT_KEY_MAX_INPUT_SIZE),
-    MEDIA_DATA(AMEDIAFORMAT_KEY_PROFILE), MEDIA_DATA(AMEDIAFORMAT_KEY_LEVEL), MEDIA_DATA(AMEDIAFORMAT_KEY_BITRATE_MODE),
+    MEDIA_DATA(AMEDIAFORMAT_KEY_PROFILE), MEDIA_DATA(AMEDIAFORMAT_KEY_LEVEL), MEDIA_DATA(AMEDIAFORMAT_KEY_BITRATE_MODE), MEDIA_DATA(AMEDIAFORMAT_KEY_AAC_PROFILE),
     MEDIA_DATA(AMEDIAFORMAT_KEY_CHANNEL_COUNT), MEDIA_DATA(AMEDIAFORMAT_KEY_COLOR_FORMAT), MEDIA_DATA(AMEDIAFORMAT_KEY_COLOR_RANGE),
     MEDIA_DATA(AMEDIAFORMAT_KEY_COLOR_STANDARD), MEDIA_DATA(AMEDIAFORMAT_KEY_DURATION), MEDIA_DATA(AMEDIAFORMAT_KEY_ENCODER_DELAY),
     MEDIA_DATA(AMEDIAFORMAT_KEY_FRAME_RATE), MEDIA_DATA(AMEDIAFORMAT_KEY_HEIGHT), MEDIA_DATA(AMEDIAFORMAT_KEY_LANGUAGE),

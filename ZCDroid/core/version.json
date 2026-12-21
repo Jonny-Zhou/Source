@@ -6,5 +6,7 @@
   "recommendedHostVersion": "2.0.0.68",
   "ipa": "ZCDroid-1.0.45.ipa",
   "size": 55751426,
-  "sha256": "d3534251007a7a89edd4323724f6a1612ed48e02c3d6d2aeeb0f7e269f0bfcaa"
+  "sha256": "d3534251007a7a89edd4323724f6a1612ed48e02c3d6d2aeeb0f7e269f0bfcaa",
+  "archived": true,
+  "archiveNote": "ZC Droid 已于 2026-12-21 停开发封存，1.0.45 为最终版，不再发布新核心。封存说明见 ../ARCHIVE.md"
 }

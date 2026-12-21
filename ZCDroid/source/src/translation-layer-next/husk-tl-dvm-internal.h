@@ -33,6 +33,8 @@ struct dvm_dex {
     jobj **scache;                  /* interned constant strings, by string_idx */
     struct proto_cache *pcache;     /* built "(...)R" signatures, by proto_idx, published as ONE pointer (1.0.32: the three-array publish let a CAS loser free arrays d->pshorty still pointed at) */
     char name[96];
+    void *defs_arena;               /* the cdef array + name buffer this dex's index entries live in (1.0.42) */
+    void *names_arena;
     int ns;                         /* 0: the boot class path and the app; else the namespace of a DexFile opened at run time */
     jobj *loader;                   /* a run-time dex: the class loader its classes were first defined through (Class.getClassLoader) */
 };
@@ -134,5 +136,22 @@ extern _Thread_local int t_depth;
 /* ---- the natives (husk-tl-dvm-natives.c) */
 dvm_native_fn dvm_intrinsic(const char *cls, const char *name, const char *sig);
 void dvm_natives_init(void);
+
+#ifdef __OBJC__
+/* NSString from a guest C string, never nil: invalid UTF-8 falls back to Latin-1
+ * (byte-preserving) instead of stringWithUTF8String's nil, which crashed
+ * stringByAppendingString: in N_post (1.0.41). NULL yields @"". */
+static inline NSString *tl_nsstring(const char *s) {
+    if (!s) return @"";
+    NSString *r = [NSString stringWithUTF8String:s];
+    if (r) return r;
+    r = [[NSString alloc] initWithBytes:s length:strlen(s) encoding:NSISOLatin1StringEncoding];
+    return r ?: @"";
+}
+/* Append with a nil-safe right side (nil counts as empty). */
+static inline NSString *tl_nsappend(NSString *a, NSString *b) {
+    return [(a ?: @"") stringByAppendingString:(b ?: @"")];
+}
+#endif
 
 #endif

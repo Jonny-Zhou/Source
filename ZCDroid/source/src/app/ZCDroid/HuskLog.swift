@@ -203,9 +203,33 @@ enum HuskLog {
         }
     }
 
+    /// Flush core-buffered guest data before the process goes
+    /// (1.0.41): SharedPreferences apply() writes still queued
+    /// and a sync(), so the host's staging writeback -- which
+    /// retires the container copy into Android/data and
+    /// Android/Shared Storage when the core stops -- copies
+    /// complete data. Every deliberate _exit passes through
+    /// markCleanExit/markFatalExit, so the flush lives here
+    /// rather than at each exit site. Bounded at 2.5 s: a
+    /// wedged guest (the unload-timeout and stuck-engine exits
+    /// are exactly that case) must not hold the exit open; the
+    /// native flush waits 2 s internally and the semaphore
+    /// covers a DVM entry blocked by stuck guest code.
+    private static func flushGuestDataForExit(_ why: String) {
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            husk_native_flush_for_exit()
+            done.signal()
+        }
+        if done.wait(timeout: .now() + 2.5) == .timedOut {
+            log("boot", "flush for exit (\(why)) timed out at 2.5s; exiting anyway")
+        }
+    }
+
     /// Record an orderly exit so the next boot does not report a phantom
     /// SIGKILL. Called before deliberate exit(0) paths and on willTerminate.
     static func markCleanExit(_ why: String) {
+        flushGuestDataForExit(why)
         log("boot", "clean exit (\(why))")
         flushNow()
         writeMarker("clean \(why)")
@@ -216,6 +240,7 @@ enum HuskLog {
     /// is the host's signal to stop relaunching this app instead of
     /// loop-restarting a crasher. The caller exits right after.
     static func markFatalExit(_ why: String) {
+        flushGuestDataForExit(why)
         log("boot", "fatal exit (\(why))")
         flushNow()
         writeMarker("fatal \(why)")
@@ -449,12 +474,16 @@ enum HuskLog {
 
     /// Turn "the app vanished with no crash log" into a labelled last line.
     ///
-    /// Deliberately does NOT touch SIGTRAP or SIGBUS: those belong to the JIT trap
+    /// Deliberately does NOT touch SIGTRAP: it belongs to the JIT trap
     /// guard in husk-ios-jit.c, which needs to step over an unserviced brk rather
-    /// than treat it as fatal. Stealing them here would break JIT detection.
+    /// than treat it as fatal. Stealing it here would break JIT detection.
+    /// SIGBUS is handled here but installed first (1.0.44): the trap guard
+    /// chains to it after logging, so a protection fault (Darwin's SIGBUS)
+    /// leaves the same FATAL line and death marker as a segfault instead
+    /// of dying silent.
     /// SIGPIPE is already set to SIG_IGN in start() and must stay that way.
     private static func installCrashHandlers() {
-        let fatal: [Int32] = [SIGSEGV, SIGABRT, SIGILL, SIGFPE, SIGSYS]
+        let fatal: [Int32] = [SIGSEGV, SIGABRT, SIGILL, SIGFPE, SIGSYS, SIGBUS]
         for sig in fatal {
             signal(sig) { received in
                 // Async-signal-safe only: write(2) straight to the fds, no
@@ -538,8 +567,8 @@ enum HuskLog {
             HuskLog.log("crash", ex.callStackSymbols.prefix(20).joined(separator: " | "))
             HuskLog.flushNow()
         }
-        log("boot", "crash handlers installed (SEGV/ABRT/ILL/FPE/SYS; "
-                  + "TRAP+BUS left to the JIT guard; SIGPIPE ignored)")
+        log("boot", "crash handlers installed (SEGV/ABRT/ILL/FPE/SYS/BUS; "
+                  + "TRAP left to the JIT guard, BUS chained after it; SIGPIPE ignored)")
     }
 
     // MARK: - Emitting
