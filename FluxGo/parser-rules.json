@@ -238,6 +238,32 @@
         "playUrl"
       ]
     },
+    "tiktok": {
+      "cookieDomain": "tiktok.com",
+      "enabled": true,
+      "endpoints": {
+        "awemeFeed": "https://api16-normal-c-useast1a.tiktokv.com/aweme/v1/feed/?aweme_id={id}&aid={aid}&version_code=290100&device_platform=web",
+        "photoPage": "https://www.tiktok.com/photo/{id}",
+        "videoPage": "https://www.tiktok.com/video/{id}"
+      },
+      "headers": {
+        "Referer": "https://www.tiktok.com/"
+      },
+      "hosts": [
+        "tiktok.com",
+        "www.tiktok.com",
+        "m.tiktok.com",
+        "vm.tiktok.com",
+        "vt.tiktok.com"
+      ],
+      "markers": [
+        "__UNIVERSAL_DATA_FOR_REHYDRATION__",
+        "SIGI_STATE"
+      ],
+      "params": {
+        "aid": "1988"
+      }
+    },
     "twitter": {
       "enabled": true,
       "endpoints": {
@@ -447,5 +473,5 @@
     "douyin": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
     "mobile": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
   },
-  "version": 6
+  "version": 7
 }

@@ -590,6 +590,11 @@ struct BrowserWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        // Login flows (Tencent captcha, QQ/WeChat web
+        // OAuth) call window.open from async callbacks;
+        // the default (false) silently swallows them
+        // and the login button looks dead.
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         let webView = WKWebView(frame: .zero, configuration: config)
@@ -688,10 +693,22 @@ struct BrowserWebView: UIViewRepresentable {
                 decisionHandler(.allow)
                 return
             }
-            // 其他 App 链接：能打开就交给系统，打不开就忽略。
+            // App 外跳：交给系统打开对应 App。不能用
+            // canOpenURL 把关——未声明的 scheme 会被
+            // 静默吞掉，登录按钮看起来没反应。
             decisionHandler(.cancel)
-            if UIApplication.shared.canOpenURL(url) {
-                UIApplication.shared.open(url)
+            if Self.isLoginSDKWake(url) {
+                // QQ/微信 SDK 唤醒（opensdk/oauth）从
+                // 第三方 WebView 发起必被对方 App 按
+                // 包名拒绝（「当前应用不支持」/「环境
+                // 不支持」）。拦下后页面自动回退到
+                // 扫码/账号/短信网页登录，Cookie 正常落盘。
+                FluxLog.write("browser scheme blocked login-sdk-wake: \(scheme)")
+                return
+            }
+            FluxLog.write("browser scheme open: \(scheme)")
+            UIApplication.shared.open(url, options: [:]) { ok in
+                FluxLog.write("browser scheme open result scheme=\(scheme) ok=\(ok)")
             }
         }
 
@@ -732,6 +749,13 @@ struct BrowserWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if let host = webView.url?.host?.lowercased(),
+               host.contains("tencent.com") || host.contains("qq.com") || host.contains("weixin") {
+                Task { @MainActor in
+                    let cookies = await MediaHTTP.browserCookies(for: "tencent.com")
+                    FluxLog.write("browser login cookies host=\(host) count=\(cookies.count) hy_token=\(cookies["hy_token"] != nil)")
+                }
+            }
             Task { @MainActor in
                 model.hasPage = true
                 if let url = webView.url, url.scheme == "http" || url.scheme == "https" {
@@ -782,10 +806,55 @@ struct BrowserWebView: UIViewRepresentable {
                      createWebViewWith configuration: WKWebViewConfiguration,
                      for navigationAction: WKNavigationAction,
                      windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if let url = navigationAction.request.url {
-                webView.load(URLRequest(url: url))
+            // Real popup: OAuth/captcha flows talk back
+            // through window.opener and close themselves
+            // with window.close — loading the popup in
+            // the opener view breaks that chain and the
+            // login hangs. The child shares the default
+            // data store, so login cookies land where
+            // the parsers read them.
+            let child = WKWebView(frame: .zero, configuration: configuration)
+            child.navigationDelegate = self
+            child.uiDelegate = self
+            child.allowsBackForwardNavigationGestures = true
+            let popup = PopupViewController(webView: child)
+            popup.modalPresentationStyle = .fullScreen
+            popup.onClose = { [weak popup] in popup?.dismiss(animated: true) }
+            popupWebView = child
+            Self.topViewController()?.present(popup, animated: true)
+            if let url = navigationAction.request.url,
+               url.scheme == "http" || url.scheme == "https" {
+                DispatchQueue.main.async {
+                    if child.url == nil { child.load(URLRequest(url: url)) }
+                }
             }
-            return nil
+            FluxLog.write("browser popup opened: \(navigationAction.request.url?.host ?? "-")")
+            return child
+        }
+
+        func webViewDidClose(_ webView: WKWebView) {
+            guard webView === popupWebView else { return }
+            popupWebView = nil
+            Self.topViewController()?.dismiss(animated: true)
+            FluxLog.write("browser popup closed by page")
+        }
+
+        private var popupWebView: WKWebView?
+
+        /// QQ/WeChat SDK wake schemes fired by web
+        /// login pages. The target apps reject SDK
+        /// wakes whose source bundle is not the
+        /// registered app, so these must not leave
+        /// the WebView; the page then falls back to
+        /// QR / account / SMS web login.
+        private static func isLoginSDKWake(_ url: URL) -> Bool {
+            let scheme = url.scheme?.lowercased() ?? ""
+            if scheme.hasPrefix("mqqopensdk") { return true }
+            let text = url.absoluteString.lowercased()
+            if scheme == "mqqapi" && text.contains("opensdk") { return true }
+            if (scheme == "weixin" || scheme == "wechat" || scheme.hasPrefix("wx"))
+                && text.contains("oauth") { return true }
+            return false
         }
 
         func webView(_ webView: WKWebView,
@@ -883,6 +952,55 @@ struct BrowserWebView: UIViewRepresentable {
             }
             return top
         }
+    }
+}
+
+
+/// Hosts a window.open popup web view (OAuth /
+/// captcha). Full-screen with a close bar; the page
+/// can also dismiss itself via window.close.
+private final class PopupViewController: UIViewController {
+    private let webView: WKWebView
+    var onClose: (() -> Void)?
+
+    init(webView: WKWebView) {
+        self.webView = webView
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        let bar = UIView()
+        bar.backgroundColor = .secondarySystemBackground
+        let close = UIButton(type: .system)
+        close.setTitle("完成", for: .normal)
+        close.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+        close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        bar.addSubview(close)
+        view.addSubview(bar)
+        view.addSubview(webView)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        close.translatesAutoresizingMaskIntoConstraints = false
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 44),
+            close.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -16),
+            close.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            webView.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+    }
+
+    @objc private func closeTapped() {
+        if let onClose { onClose() } else { dismiss(animated: true) }
     }
 }
 

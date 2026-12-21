@@ -37,6 +37,12 @@
 	<array>
 		<string>zcontainer</string>
 		<string>livecontainer</string>
+		<string>mqq</string>
+		<string>mqqapi</string>
+		<string>weixin</string>
+		<string>wechat</string>
+		<string>alipays</string>
+		<string>alipay</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>把下载好的软件发送给本机容器安装时需要本地网络</string>

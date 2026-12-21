@@ -21,11 +21,12 @@ import UniformTypeIdentifiers
 // behaviour; code written independently.
 
 enum MediaPlatform: String, CaseIterable {
-    case douyin, kuaishou, xiaohongshu, bilibili, weibo, twitter, instagram, youtube, xigua, weishi, wechatChannels
+    case douyin, tiktok, kuaishou, xiaohongshu, bilibili, weibo, twitter, instagram, youtube, xigua, weishi, wechatChannels
 
     var label: String {
         switch self {
         case .douyin: return "抖音"
+        case .tiktok: return "TikTok"
         case .kuaishou: return "快手"
         case .xiaohongshu: return "小红书"
         case .bilibili: return "哔哩哔哩"
@@ -60,6 +61,8 @@ enum MediaPlatform: String, CaseIterable {
         switch host {
         case "v.douyin.com", "www.douyin.com", "douyin.com", "www.iesdouyin.com", "iesdouyin.com":
             return .douyin
+        case "tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com":
+            return .tiktok
         case "v.kuaishou.com", "www.kuaishou.com", "kuaishou.com", "m.gifshow.com", "www.gifshow.com":
             return .kuaishou
         case "xhslink.cn", "xhslink.com", "www.xiaohongshu.com", "xiaohongshu.com":
@@ -461,6 +464,7 @@ enum MediaResolver {
         case .xigua: return try await resolveXigua(url)
         case .weishi: return try await resolveWeishi(url)
         case .wechatChannels: return try await resolveWechatChannels(url)
+        case .tiktok: return try await resolveTikTok(url)
         }
     }
 
@@ -508,13 +512,13 @@ enum MediaResolver {
             return try await instagramAuthorMedia(target)
         case .youtube:
             return try await youtubeAuthorMedia(target)
-        case .xigua, .weishi, .wechatChannels:
+        case .xigua, .weishi, .wechatChannels, .tiktok:
             throw MediaResolveError.unsupported("\(platform.label)作者主页批量下载暂不支持，请粘贴单个作品链接")
         }
     }
 
     private static func isShortLinkHost(_ host: String) -> Bool {
-        ["b23.tv", "t.co", "xhslink.cn", "xhslink.com", "v.kuaishou.com", "v.douyin.com", "m.gifshow.com"].contains(host)
+        ["b23.tv", "t.co", "xhslink.cn", "xhslink.com", "v.kuaishou.com", "v.douyin.com", "m.gifshow.com", "vm.tiktok.com", "vt.tiktok.com"].contains(host)
     }
 
     /// Pure path-shape author detection (no network):
@@ -553,6 +557,8 @@ enum MediaResolver {
         case .youtube:
             guard let first = parts.first else { return false }
             return first.hasPrefix("@") || first == "channel" || first == "c" || first == "user"
+        case .tiktok:
+            return parts.count == 1 && (parts.first?.hasPrefix("@") ?? false)
         case .xigua, .weishi, .wechatChannels:
             return false
         }
@@ -2615,6 +2621,226 @@ enum MediaResolver {
         let author = JSONWalk.str(JSONWalk.dict(feed["poster"])["nick"]) ?? ""
         return ResolvedMedia(platform: .weishi, title: title, author: author, options: options,
                              headers: ParserRulesStore.shared.headers("weishi", fallback: ["Referer": "https://h5.weishi.qq.com/"]))
+    }
+
+
+    // MARK: TikTok
+
+    /// TikTok local parse (1.4.32): the web page's
+    /// embedded universal-data JSON carries the
+    /// itemStruct with watermark-free playAddr tiers
+    /// (bitrateInfo) and photo-post images. The
+    /// aweme feed API is the fallback when the page
+    /// ships no item data (region/login walls).
+    /// Browser login cookies are reused when present.
+    /// Endpoints, hosts and markers ride
+    /// parser-rules.json ("tiktok" section).
+    private static func resolveTikTok(_ url: URL) async throws -> ResolvedMedia {
+        let store = ParserRulesStore.shared
+        var landing = url
+        let host = (url.host ?? "").lowercased()
+        if host == "vm.tiktok.com" || host == "vt.tiktok.com" || url.path.hasPrefix("/t/") {
+            landing = (try? await MediaHTTP.expand(url)) ?? url
+        }
+        let awemeId = tiktokAwemeId(landing)
+        var pageHeaders = store.headers("tiktok", fallback: ["Referer": "https://www.tiktok.com/"])
+        let cookies = await MediaHTTP.browserCookies(
+            for: store.cookieDomain("tiktok", fallback: "tiktok.com"))
+        if !cookies.isEmpty { pageHeaders["Cookie"] = MediaHTTP.cookieHeader(cookies) }
+        // TikTok's CDN checks UA/cookie consistency
+        // with the page fetch; downloads carry the
+        // same header set.
+        var downloadHeaders = pageHeaders
+        downloadHeaders["User-Agent"] = MediaHTTP.desktopUA
+
+        // Route 1: video/photo page embedded JSON.
+        // Photo posts embed their itemStruct on the
+        // /video/<id> page too (the /photo/ page ships
+        // no video-detail scope) — always fetch the
+        // video page shape. Locally verified 1.4.32.
+        let pageURL: URL
+        if let awemeId {
+            pageURL = store.endpointURL("tiktok", "videoPage",
+                                        fallback: "https://www.tiktok.com/video/{id}",
+                                        replacing: ["id": awemeId])
+        } else {
+            pageURL = landing
+        }
+        if let htmlData = try? await MediaHTTP.get(pageURL, headers: pageHeaders) {
+            let html = String(decoding: htmlData, as: UTF8.self)
+            if let media = tiktokMediaFromPage(html, awemeId: awemeId, headers: downloadHeaders) {
+                FluxLog.write("tiktok resolved via page id=\(awemeId ?? "-") options=\(media.options.count)")
+                return media
+            }
+            if tiktokLooksBlocked(html) {
+                throw MediaResolveError.needsLogin("TikTok 当前网络不可用或需登录：可在浏览器打开 TikTok 登录后重试")
+            }
+        }
+        // Route 2: aweme feed API by id.
+        guard let awemeId else {
+            throw MediaResolveError.unsupported("无法识别的 TikTok 链接：请粘贴作品分享链接")
+        }
+        let api = store.endpointURL("tiktok", "awemeFeed",
+                                    fallback: "https://api16-normal-c-useast1a.tiktokv.com/aweme/v1/feed/?aweme_id={id}&aid={aid}&version_code=290100&device_platform=web",
+                                    replacing: ["id": awemeId,
+                                                "aid": store.param("tiktok", "aid", fallback: "1988")])
+        let json = try await MediaHTTP.getJSON(api, headers: pageHeaders)
+        if let media = tiktokMediaFromAweme(json, headers: downloadHeaders) {
+            FluxLog.write("tiktok resolved via api id=\(awemeId) options=\(media.options.count)")
+            return media
+        }
+        throw MediaResolveError.notFound("TikTok 解析失败：未找到可下载的媒体（可能被风控或需登录）")
+    }
+
+    private static func tiktokAwemeId(_ url: URL) -> String? {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        for (i, part) in parts.enumerated() where (part == "video" || part == "photo") && i + 1 < parts.count {
+            let id = parts[i + 1]
+            if !id.isEmpty, id.allSatisfy(\.isNumber) { return id }
+        }
+        // Bare numeric tail (redirect remnants).
+        if let last = parts.last, last.count >= 15, last.allSatisfy(\.isNumber) { return last }
+        return nil
+    }
+
+    private static func tiktokLooksBlocked(_ html: String) -> Bool {
+        html.contains("verifyFp") && !html.contains("itemStruct")
+            || html.contains("not available in your region")
+            || html.contains("Please log in")
+    }
+
+    /// Parses __UNIVERSAL_DATA_FOR_REHYDRATION__
+    /// (fallback SIGI_STATE) into a ResolvedMedia.
+    private static func tiktokMediaFromPage(_ html: String, awemeId: String?, headers: [String: String]) -> ResolvedMedia? {
+        let markers = ParserRulesStore.shared.markers(
+            "tiktok", fallback: ["__UNIVERSAL_DATA_FOR_REHYDRATION__", "SIGI_STATE"])
+        var item: [String: Any]?
+        for marker in markers {
+            guard let root = JSONWalk.extractObject(from: html, marker: marker) else { continue }
+            let structs = JSONWalk.deepCollect(root, key: "itemStruct")
+                .map { JSONWalk.dict($0["itemStruct"]) }
+                .filter { !$0.isEmpty }
+            item = structs.first(where: { JSONWalk.str($0["id"]) == awemeId }) ?? structs.first
+            if item != nil { break }
+        }
+        guard let item else { return nil }
+        return tiktokMedia(fromItemStruct: item, headers: headers)
+    }
+
+    private static func tiktokMedia(fromItemStruct item: [String: Any], headers: [String: String]) -> ResolvedMedia? {
+        let title = JSONWalk.str(item["desc"]) ?? "TikTok 作品"
+        let author = JSONWalk.str(JSONWalk.dict(item["author"])["nickname"])
+            ?? JSONWalk.str(JSONWalk.dict(item["author"])["uniqueId"]) ?? ""
+        // Photo post: image set (+ soundtrack).
+        let imagePost = JSONWalk.dict(item["imagePost"])
+        let images = JSONWalk.arr(imagePost["images"]).map { JSONWalk.dict($0) }
+        if !images.isEmpty {
+            var options: [MediaOption] = []
+            for (i, image) in images.enumerated() {
+                let urls = JSONWalk.arr(JSONWalk.dict(image["imageURL"])["urlList"])
+                    .compactMap { JSONWalk.str($0) }
+                guard let s = urls.first(where: { $0.hasPrefix("https://") }) ?? urls.first,
+                      let u = URL(string: s) else { continue }
+                options.append(MediaOption(label: "原图 \(i + 1)", kind: .image, url: u,
+                                           audioURL: nil, fileExtension: "jpg", sizeHint: nil,
+                                           previewURL: u))
+            }
+            if let music = JSONWalk.str(JSONWalk.dict(item["music"])["playUrl"]),
+               let u = URL(string: music) {
+                options.append(MediaOption(label: "配乐 · MP3", kind: .audio, url: u,
+                                           audioURL: nil, fileExtension: "mp3", sizeHint: nil))
+            }
+            guard !options.isEmpty else { return nil }
+            return ResolvedMedia(platform: .tiktok, title: title, author: author,
+                                 options: options, headers: headers,
+                                 multiItem: options.count > 1)
+        }
+
+        // Video: bitrateInfo tiers are watermark-free
+        // playAddr streams; downloadAddr (watermarked)
+        // is only a last resort.
+        let video = JSONWalk.dict(item["video"])
+        var options: [MediaOption] = []
+        var seen = Set<String>()
+        let tiers = JSONWalk.arr(video["bitrateInfo"]).map { JSONWalk.dict($0) }
+            .sorted { (JSONWalk.int($0["Bitrate"]) ?? 0) > (JSONWalk.int($1["Bitrate"]) ?? 0) }
+        for tier in tiers {
+            let play = JSONWalk.dict(tier["PlayAddr"])
+            let urls = JSONWalk.arr(play["UrlList"]).compactMap { JSONWalk.str($0) }
+            guard let s = urls.first(where: { $0.hasPrefix("https://") }) ?? urls.first,
+                  let u = URL(string: s), !seen.contains(u.path) else { continue }
+            seen.insert(u.path)
+            let h = JSONWalk.int(play["Height"]) ?? JSONWalk.int(video["height"]) ?? 0
+            options.append(MediaOption(label: h > 0 ? "\(h)P · MP4 无水印" : "MP4 无水印",
+                                       kind: .video, url: u, audioURL: nil,
+                                       fileExtension: "mp4",
+                                       sizeHint: JSONWalk.int(play["DataSize"])))
+        }
+        if options.isEmpty, let s = JSONWalk.str(video["playAddr"]), let u = URL(string: s) {
+            let h = JSONWalk.int(video["height"]) ?? 0
+            options.append(MediaOption(label: h > 0 ? "\(h)P · MP4 无水印" : "MP4 无水印",
+                                       kind: .video, url: u, audioURL: nil,
+                                       fileExtension: "mp4",
+                                       sizeHint: JSONWalk.int(video["size"])))
+        }
+        if options.isEmpty, let s = JSONWalk.str(video["downloadAddr"]), let u = URL(string: s) {
+            options.append(MediaOption(label: "MP4 带水印", kind: .video, url: u,
+                                       audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+        }
+        guard !options.isEmpty else { return nil }
+        return ResolvedMedia(platform: .tiktok, title: title, author: author,
+                             options: options, headers: headers)
+    }
+
+    /// aweme/v1/feed fallback shape.
+    private static func tiktokMediaFromAweme(_ json: Any, headers: [String: String]) -> ResolvedMedia? {
+        let aweme = JSONWalk.arr(JSONWalk.dict(json)["aweme_list"]).map { JSONWalk.dict($0) }.first ?? [:]
+        guard !aweme.isEmpty else { return nil }
+        let title = JSONWalk.str(aweme["desc"]) ?? "TikTok 作品"
+        let author = JSONWalk.str(JSONWalk.dict(aweme["author"])["nickname"]) ?? ""
+        let video = JSONWalk.dict(aweme["video"])
+        var options: [MediaOption] = []
+        var seen = Set<String>()
+        let tiers = JSONWalk.arr(video["bit_rate"]).map { JSONWalk.dict($0) }
+            .sorted { (JSONWalk.int($0["bit_rate"]) ?? 0) > (JSONWalk.int($1["bit_rate"]) ?? 0) }
+        for tier in tiers {
+            let play = JSONWalk.dict(tier["play_addr"])
+            let urls = JSONWalk.arr(play["url_list"]).compactMap { JSONWalk.str($0) }
+            guard let s = urls.first(where: { $0.hasPrefix("https://") }) ?? urls.first,
+                  let u = URL(string: s), !seen.contains(u.path) else { continue }
+            seen.insert(u.path)
+            let h = JSONWalk.int(play["height"]) ?? 0
+            options.append(MediaOption(label: h > 0 ? "\(h)P · MP4 无水印" : "MP4 无水印",
+                                       kind: .video, url: u, audioURL: nil,
+                                       fileExtension: "mp4",
+                                       sizeHint: JSONWalk.int(play["data_size"])))
+        }
+        if options.isEmpty {
+            let play = JSONWalk.dict(video["play_addr"])
+            let urls = JSONWalk.arr(play["url_list"]).compactMap { JSONWalk.str($0) }
+            if let s = urls.first, let u = URL(string: s) {
+                options.append(MediaOption(label: "MP4 无水印", kind: .video, url: u,
+                                           audioURL: nil, fileExtension: "mp4", sizeHint: nil))
+            }
+        }
+        // Photo post via API: images[].url_list.
+        if options.isEmpty {
+            let images = JSONWalk.arr(aweme["images"]).map { JSONWalk.dict($0) }
+            for (i, image) in images.enumerated() {
+                let urls = JSONWalk.arr(image["url_list"]).compactMap { JSONWalk.str($0) }
+                guard let s = urls.first, let u = URL(string: s) else { continue }
+                options.append(MediaOption(label: "原图 \(i + 1)", kind: .image, url: u,
+                                           audioURL: nil, fileExtension: "jpg",
+                                           sizeHint: nil, previewURL: u))
+            }
+            if !options.isEmpty {
+                return ResolvedMedia(platform: .tiktok, title: title, author: author,
+                                     options: options, headers: headers, multiItem: options.count > 1)
+            }
+        }
+        guard !options.isEmpty else { return nil }
+        return ResolvedMedia(platform: .tiktok, title: title, author: author,
+                             options: options, headers: headers)
     }
 
     // MARK: WeChat Channels （视频号）

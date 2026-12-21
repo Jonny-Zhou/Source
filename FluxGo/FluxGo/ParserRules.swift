@@ -186,8 +186,11 @@ final class ParserRulesStore: @unchecked Sendable {
       "cookieDomain": "bilibili.com",
       "enabled": true,
       "endpoints": {
+        "arcSearch": "https://api.bilibili.com/x/space/wbi/arc/search",
+        "card": "https://api.bilibili.com/x/web-interface/card",
         "nav": "https://api.bilibili.com/x/web-interface/nav",
         "playurl": "https://api.bilibili.com/x/player/wbi/playurl",
+        "spi": "https://api.bilibili.com/x/frontend/finger/spi",
         "view": "https://api.bilibili.com/x/web-interface/view"
       },
       "headers": {
@@ -197,7 +200,8 @@ final class ParserRulesStore: @unchecked Sendable {
         "b23.tv",
         "www.bilibili.com",
         "bilibili.com",
-        "m.bilibili.com"
+        "m.bilibili.com",
+        "space.bilibili.com"
       ],
       "params": {
         "fnval": "4048",
@@ -352,7 +356,8 @@ final class ParserRulesStore: @unchecked Sendable {
       "enabled": true,
       "endpoints": {
         "api": "https://i.instagram.com/api/v1/media/{pk}/info/",
-        "embed": "https://www.instagram.com/p/{code}/embed/captioned/"
+        "embed": "https://www.instagram.com/p/{code}/embed/captioned/",
+        "post": "https://www.instagram.com/p/{code}/"
       },
       "headers": {
         "Origin": "https://www.instagram.com",
@@ -369,6 +374,9 @@ final class ParserRulesStore: @unchecked Sendable {
         "\"contextJSON\":",
         "contextJSON"
       ],
+      "params": {
+        "crawlerUA": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+      },
       "pathMarkers": [
         "p",
         "reel",
@@ -410,11 +418,37 @@ final class ParserRulesStore: @unchecked Sendable {
         "playUrl"
       ]
     },
+    "tiktok": {
+      "cookieDomain": "tiktok.com",
+      "enabled": true,
+      "endpoints": {
+        "awemeFeed": "https://api16-normal-c-useast1a.tiktokv.com/aweme/v1/feed/?aweme_id={id}&aid={aid}&version_code=290100&device_platform=web",
+        "photoPage": "https://www.tiktok.com/photo/{id}",
+        "videoPage": "https://www.tiktok.com/video/{id}"
+      },
+      "headers": {
+        "Referer": "https://www.tiktok.com/"
+      },
+      "hosts": [
+        "tiktok.com",
+        "www.tiktok.com",
+        "m.tiktok.com",
+        "vm.tiktok.com",
+        "vt.tiktok.com"
+      ],
+      "markers": [
+        "__UNIVERSAL_DATA_FOR_REHYDRATION__",
+        "SIGI_STATE"
+      ],
+      "params": {
+        "aid": "1988"
+      }
+    },
     "twitter": {
       "enabled": true,
       "endpoints": {
-        "guestActivate": "https://api.twitter.com/1.1/guest/activate.json",
         "graphqlBase": "https://x.com/i/api/graphql",
+        "guestActivate": "https://api.twitter.com/1.1/guest/activate.json",
         "syndication": "https://cdn.syndication.twimg.com/tweet-result"
       },
       "hosts": [
@@ -428,7 +462,9 @@ final class ParserRulesStore: @unchecked Sendable {
       "params": {
         "bearer": "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
         "lang": "en",
-        "tweetDetailQueryId": "dQDdKtt882nl-Km98FJGSQ"
+        "tweetDetailQueryId": "dQDdKtt882nl-Km98FJGSQ",
+        "userByScreenNameQueryId": "IGgvgiOx4QZndDHuD3x9TQ",
+        "userTweetsQueryId": "E3opETHurmVJflFsUBVuUQ"
       }
     },
     "wechatChannels": {
@@ -477,6 +513,7 @@ final class ParserRulesStore: @unchecked Sendable {
       "cookieDomain": "weibo.com",
       "enabled": true,
       "endpoints": {
+        "mshow": "https://m.weibo.cn/api/statuses/show",
         "show": "https://weibo.com/ajax/statuses/show",
         "tv": "https://weibo.com/tv/api/component"
       },
@@ -559,17 +596,6 @@ final class ParserRulesStore: @unchecked Sendable {
         {
           "extra": {
             "deviceMake": "Apple",
-            "deviceModel": "RealityDevice17,1",
-            "osName": "visionOS",
-            "osVersion": "1.0.0.22N301"
-          },
-          "name": "VISIONOS",
-          "ua": "com.google.VisionPro/1.02 (Vision Pro; U; CPU OS 1_0 like Mac OS X)",
-          "version": "1.02"
-        },
-        {
-          "extra": {
-            "deviceMake": "Apple",
             "deviceModel": "iPhone16,2",
             "osName": "iOS",
             "osVersion": "17.5.1.21F90"
@@ -577,6 +603,28 @@ final class ParserRulesStore: @unchecked Sendable {
           "name": "IOS",
           "ua": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 17_5 like Mac OS X)",
           "version": "20.10.4"
+        },
+        {
+          "extra": {
+            "deviceMake": "Oculus",
+            "deviceModel": "Quest 3",
+            "osName": "Android",
+            "osVersion": "12L"
+          },
+          "name": "ANDROID_VR",
+          "ua": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+          "version": "1.65.10"
+        },
+        {
+          "extra": {
+            "deviceMake": "Apple",
+            "deviceModel": "RealityDevice17,1",
+            "osName": "visionOS",
+            "osVersion": "1.0.0.22N301"
+          },
+          "name": "VISIONOS",
+          "ua": "com.google.VisionPro/1.02 (Vision Pro; U; CPU OS 1_0 like Mac OS X)",
+          "version": "1.02"
         },
         {
           "extra": {},
@@ -605,7 +653,7 @@ final class ParserRulesStore: @unchecked Sendable {
     "douyin": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
     "mobile": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
   },
-  "version": 6
+  "version": 7
 }
 """#
 }

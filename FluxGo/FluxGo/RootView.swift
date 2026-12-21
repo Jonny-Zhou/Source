@@ -387,6 +387,7 @@ struct DownloadsView: View {
 
     private static let supportedPlatforms: [SupportedPlatform] = [
         .init(name: "抖音", asset: "PlatformDouyin"),
+        .init(name: "TikTok", asset: "PlatformTikTok"),
         .init(name: "快手", asset: "PlatformKuaishou"),
         .init(name: "小红书", asset: "PlatformXiaohongshu"),
         .init(name: "B站", asset: "PlatformBilibili"),
