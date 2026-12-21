@@ -222,10 +222,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity)
             .frame(height: 52)
             .background(
-                Capsule()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Capsule().fill(Color.accentColor.opacity(0.14)))
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.10), lineWidth: 1))
+                JonnyGlassBackground(cornerRadius: 26)
                     .shadow(color: Color.black.opacity(0.08), radius: 10, y: 4)
             )
         }
@@ -270,10 +267,7 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
-            )
+            .background(JonnyGlassBackground(cornerRadius: 24))
         }
         .buttonStyle(.plain)
         .disabled(busy)
@@ -301,10 +295,7 @@ struct ContentView: View {
 
     private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
-            )
+            .background(JonnyGlassBackground(cornerRadius: 24))
     }
 
     private func daysText(_ days: Int) -> String {
