@@ -1,9 +1,26 @@
 import Foundation
 
+/// 折射模式：径向弯曲（卡片向中心拉）、边缘折射（斜面带内沿法线折）、关闭（只磨砂染色）
+enum RefractionMode: Int, Codable, CaseIterable {
+    case radial = 0
+    case edge = 1
+    case off = 2
+
+    var title: String {
+        switch self {
+        case .radial: return "径向弯曲"
+        case .edge: return "边缘折射"
+        case .off: return "关闭"
+        }
+    }
+}
+
 /// 玻璃全部可调参数。默认值来自 bilalgursen/liquid-glass（MIT，源自 Glass-HQ）
 /// 的卡片/控件配方与 Atrium 简报，按报告 §7 组合：卡片=径向弯曲+磨砂+饱和1.2+染色0.4+迟滞字色。
 struct GlassParams: Codable, Equatable {
-    /// 径向弯曲量（边缘向中心拉力，0...0.6）
+    /// 折射模式（径向弯曲/边缘折射/关闭）
+    var refractionMode: RefractionMode = .radial
+    /// 弯曲量（边缘向中心拉力，0...0.6）
     var bend: Double = 0.22
     /// 弯曲衰减指数（越大越贴边）
     var decay: Double = 12
@@ -44,10 +61,14 @@ struct GlassParams: Codable, Equatable {
     /// 全局圆角值（pt）
     var radiusValue: Double = 24
 
-    // MARK: 预设
+    // MARK: 预设（液态/磨砂/纯透/控件）
+
+    /// 推荐起步：卡片配方（径向弯曲+磨砂+饱和1.2+染色0.4），默认值即此档
+    static var recommended: GlassParams { card }
 
     static var card: GlassParams {
         var p = GlassParams()
+        p.refractionMode = .radial
         p.bend = 0.22; p.decay = 12; p.frost = 1.2; p.saturation = 1.2; p.tint = 0.4
         p.rim = 0.25; p.innerShadow = 0.2; p.topRefl = 0.1; p.caustic = 0.04
         p.dispersion = 0.4; p.mirrorGain = 0.8; p.fresnel = 0.15; p.shadow = 0.25
@@ -56,6 +77,7 @@ struct GlassParams: Codable, Equatable {
 
     static var control: GlassParams {
         var p = GlassParams()
+        p.refractionMode = .edge
         p.bend = 0.3; p.decay = 8; p.frost = 0.6; p.saturation = 1.15; p.tint = 0.25
         p.rim = 0.55; p.innerShadow = 0.35; p.topRefl = 0.3; p.caustic = 0.08
         p.dispersion = 0.5; p.mirrorGain = 1.8; p.fresnel = 0.3; p.shadow = 0.2
@@ -64,6 +86,7 @@ struct GlassParams: Codable, Equatable {
 
     static var liquid: GlassParams {
         var p = GlassParams()
+        p.refractionMode = .edge
         p.bend = 0.35; p.decay = 6; p.frost = 0.3; p.saturation = 1.25; p.tint = 0.12
         p.rim = 0.8; p.innerShadow = 0.3; p.topRefl = 0.35; p.caustic = 0.1
         p.dispersion = 0.7; p.mirrorGain = 2.2; p.fresnel = 0.45; p.shadow = 0.2
@@ -72,10 +95,51 @@ struct GlassParams: Codable, Equatable {
 
     static var frosted: GlassParams {
         var p = GlassParams()
+        p.refractionMode = .radial
         p.bend = 0.06; p.decay = 12; p.frost = 2.6; p.saturation = 1.1; p.tint = 0.5
         p.rim = 0.2; p.innerShadow = 0.15; p.topRefl = 0.08; p.caustic = 0.03
         p.dispersion = 0.15; p.mirrorGain = 0.4; p.fresnel = 0.1; p.shadow = 0.25
         return p
+    }
+
+    /// 纯透：不磨砂、极淡染色，只留边缘光与轻折射，壁纸细节全透
+    static var clear: GlassParams {
+        var p = GlassParams()
+        p.refractionMode = .radial
+        p.bend = 0.15; p.decay = 12; p.frost = 0; p.saturation = 1.1; p.tint = 0.05
+        p.rim = 0.5; p.innerShadow = 0.2; p.topRefl = 0.25; p.caustic = 0.05
+        p.dispersion = 0.3; p.mirrorGain = 1.2; p.fresnel = 0.3; p.shadow = 0.2
+        return p
+    }
+
+    // MARK: 兼容旧版 JSON（缺新键时用默认值）
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = GlassParams()
+        refractionMode = try c.decodeIfPresent(RefractionMode.self, forKey: .refractionMode) ?? d.refractionMode
+        bend = try c.decodeIfPresent(Double.self, forKey: .bend) ?? d.bend
+        decay = try c.decodeIfPresent(Double.self, forKey: .decay) ?? d.decay
+        frost = try c.decodeIfPresent(Double.self, forKey: .frost) ?? d.frost
+        saturation = try c.decodeIfPresent(Double.self, forKey: .saturation) ?? d.saturation
+        tint = try c.decodeIfPresent(Double.self, forKey: .tint) ?? d.tint
+        rim = try c.decodeIfPresent(Double.self, forKey: .rim) ?? d.rim
+        innerShadow = try c.decodeIfPresent(Double.self, forKey: .innerShadow) ?? d.innerShadow
+        topRefl = try c.decodeIfPresent(Double.self, forKey: .topRefl) ?? d.topRefl
+        caustic = try c.decodeIfPresent(Double.self, forKey: .caustic) ?? d.caustic
+        dispersion = try c.decodeIfPresent(Double.self, forKey: .dispersion) ?? d.dispersion
+        mirrorGain = try c.decodeIfPresent(Double.self, forKey: .mirrorGain) ?? d.mirrorGain
+        mirrorReach = try c.decodeIfPresent(Double.self, forKey: .mirrorReach) ?? d.mirrorReach
+        fresnel = try c.decodeIfPresent(Double.self, forKey: .fresnel) ?? d.fresnel
+        shadow = try c.decodeIfPresent(Double.self, forKey: .shadow) ?? d.shadow
+        bevel = try c.decodeIfPresent(Double.self, forKey: .bevel) ?? d.bevel
+        hiThresh = try c.decodeIfPresent(Double.self, forKey: .hiThresh) ?? d.hiThresh
+        loThresh = try c.decodeIfPresent(Double.self, forKey: .loThresh) ?? d.loThresh
+        halo = try c.decodeIfPresent(Double.self, forKey: .halo) ?? d.halo
+        radiusOverride = try c.decodeIfPresent(Bool.self, forKey: .radiusOverride) ?? d.radiusOverride
+        radiusValue = try c.decodeIfPresent(Double.self, forKey: .radiusValue) ?? d.radiusValue
     }
 
     // MARK: JSON 导出/导入

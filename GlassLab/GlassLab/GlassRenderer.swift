@@ -27,7 +27,7 @@ struct GlassUniforms {
     var bevel: Float = 0
     var darkMode: Float = 0
     var moduleCount: Int32 = 0
-    var _pad: Float = 0
+    var refractionMode: Float = 0
 }
 
 struct ModuleUniform {
@@ -114,7 +114,11 @@ struct GlassMetalView: UIViewRepresentable {
                                                    name: .NSProcessInfoPowerStateDidChange, object: nil)
         }
 
-        func attach(_ v: MTKView) { view = v }
+        func attach(_ v: MTKView) {
+            view = v
+            // 手势实时矩形变化时同帧重绘（不经 SwiftUI 发布通道）
+            state.onLiveRectChange = { [weak v] in v?.setNeedsDisplay() }
+        }
 
         private func buildPipeline() {
             guard let lib = device.makeDefaultLibrary(),
@@ -133,6 +137,7 @@ struct GlassMetalView: UIViewRepresentable {
                   dark: Bool, wallpaperKind: WallpaperKind, wallpaperVersion: Int, sceneActive: Bool) {
             self.params = params
             self.modules = modules
+            state.liveRectBox.clearMatching(modules: modules)
             self.radiusFn = radius
             self.sceneActive = sceneActive
             let darkChanged = dark != self.dark
@@ -331,6 +336,8 @@ struct GlassMetalView: UIViewRepresentable {
         }
 
         private func recomputeLuminance() {
+            // 拖动中跳过亮度重算（避免中途字色翻转引起重渲染抖动），提交后 sync 会重算
+            guard state.liveRectBox.snapshot().isEmpty else { return }
             guard !luminanceGrid.isEmpty, let view, view.bounds.width > 0 else { return }
             let bw = Double(view.bounds.width), bh = Double(view.bounds.height)
             var result: [UUID: Double] = [:]
@@ -410,11 +417,15 @@ struct GlassMetalView: UIViewRepresentable {
             u.shadow = Float(params.shadow)
             u.bevel = Float(params.bevel)
             u.darkMode = dark ? 1 : 0
+            u.refractionMode = Float(params.refractionMode.rawValue)
             let capped = Array(modules.prefix(32))
             u.moduleCount = Int32(capped.count)
+            // 拖动/拉伸中以实时矩形盒为准，与覆盖层 offset 同帧对齐
+            let liveRects = state.liveRectBox.snapshot()
             var mods = capped.map { m -> ModuleUniform in
                 var mu = ModuleUniform()
-                mu.rect = SIMD4(Float(m.x), Float(m.y), Float(m.w), Float(m.h))
+                let r = liveRects[m.id] ?? m.rect
+                mu.rect = SIMD4(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height))
                 mu.radius = Float(radiusFn(m))
                 return mu
             }

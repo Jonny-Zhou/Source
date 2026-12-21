@@ -11,8 +11,9 @@ struct ContentView: View {
     @State private var showPicker = false
 
     var body: some View {
+        // 全屏坐标系：GeometryReader 忽略安全区，模块坐标与玻璃着色器（全屏 MTKView）严格一致
         GeometryReader { geo in
-            ZStack {
+            ZStack(alignment: .topLeading) {
                 GlassMetalView()
                     .ignoresSafeArea()
 
@@ -46,26 +47,38 @@ struct ContentView: View {
                             .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
                         }
                         capsuleButton(title: "调试", icon: "slider.horizontal.3") {
-                            showDebug = true
+                            showDebug.toggle()
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, geo.safeAreaInsets.top + 8)
                     Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+                // 调试面板：底部半透明浮层，模块保持可见，参数实时生效
+                if showDebug {
+                    VStack {
+                        Spacer()
+                        DebugPanel(isPresented: $showDebug, maxHeight: geo.size.height * 0.78)
+                            .environmentObject(state)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .contentShape(Rectangle())
             .onTapGesture { state.selectedID = nil }
+            .onAppear {
+                state.migrateCoordinates(topInset: Double(geo.safeAreaInsets.top))
+            }
         }
+        .ignoresSafeArea()
         .photosPicker(isPresented: $showPicker, selection: $pickerItem,
                       matching: .any(of: [.images, .videos]))
         .onChange(of: pickerItem) { item in
             guard let item else { return }
             Task { await importWallpaper(item) }
-        }
-        .sheet(isPresented: $showDebug) {
-            DebugPanel()
-                .environmentObject(state)
         }
         .sheet(item: Binding(get: { editingID.map { IDBox(id: $0) } },
                              set: { editingID = $0?.id })) { box in

@@ -44,6 +44,31 @@ struct PersistedState: Codable {
     var modules: [GlassModule] = []
     var params: GlassParams = GlassParams()
     var wallpaperKind: WallpaperKind = .system
+    /// 坐标系版本：0=安全区坐标（1.0.0），1=全屏坐标（1.0.1 起，与玻璃着色器一致）
+    var coordVersion: Int = 0
+}
+
+/// 拖动/拉伸中的实时矩形盒：不走 @Published，渲染器 draw 时直接读，
+/// 避免手势每帧触发 SwiftUI 全量更新与写盘（抖动根源之一）。
+final class LiveRectBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var rects: [UUID: CGRect] = [:]
+
+    func set(_ rect: CGRect?, for id: UUID) {
+        lock.lock(); rects[id] = rect; lock.unlock()
+    }
+
+    func snapshot() -> [UUID: CGRect] {
+        lock.lock(); defer { lock.unlock() }
+        return rects
+    }
+
+    /// 已提交的模块矩形与盒中一致时清掉盒中条目（提交后渲染器同步时调用）
+    func clearMatching(modules: [GlassModule]) {
+        lock.lock()
+        for m in modules where rects[m.id] == m.rect { rects[m.id] = nil }
+        lock.unlock()
+    }
 }
 
 let presetIcons: [(asset: String, name: String)] = [
@@ -67,6 +92,14 @@ final class AppState: ObservableObject {
     private var darkTextState: [UUID: Bool] = [:]
     /// 壁纸版本计数：变化时渲染器重载纹理
     @Published var wallpaperVersion: Int = 0
+    /// 拖动/拉伸实时矩形（非发布通道，渲染器直读）
+    nonisolated let liveRectBox = LiveRectBox()
+    /// 实时矩形变化回调：渲染器挂 setNeedsDisplay，与手势同帧重绘（仅主线程读写）
+    nonisolated(unsafe) var onLiveRectChange: (() -> Void)?
+    /// 持久化坐标系版本（见 PersistedState.coordVersion）
+    private var coordVersion: Int = 1
+    /// 旧坐标系数据待迁移（ContentView 拿到安全区后调用 migrateCoordinates）
+    private(set) var needsCoordMigration = false
 
     private var saveTask: Task<Void, Never>?
 
@@ -124,6 +157,23 @@ final class AppState: ObservableObject {
         save()
     }
 
+    /// 拖动/拉伸中更新实时矩形：只写盒并通知渲染器同帧重绘，不发布、不写盘
+    func setLiveRect(_ rect: CGRect?, for id: UUID) {
+        liveRectBox.set(rect, for: id)
+        onLiveRectChange?()
+    }
+
+    /// 1.0.0 安全区坐标 → 全屏坐标：所有模块 y 加上安全区顶高，一次性迁移
+    func migrateCoordinates(topInset: Double) {
+        guard needsCoordMigration else { return }
+        needsCoordMigration = false
+        coordVersion = 1
+        if topInset > 0 {
+            modules = modules.map { var m = $0; m.y += topInset; return m }
+        }
+        save()
+    }
+
     func deleteModule(_ id: UUID) {
         modules.removeAll { $0.id == id }
         if selectedID == id { selectedID = nil }
@@ -160,7 +210,7 @@ final class AppState: ObservableObject {
         saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard let self, !Task.isCancelled else { return }
-            let snapshot = PersistedState(modules: self.modules, params: self.params, wallpaperKind: self.wallpaperKind)
+            let snapshot = PersistedState(modules: self.modules, params: self.params, wallpaperKind: self.wallpaperKind, coordVersion: self.coordVersion)
             if let data = try? JSONEncoder().encode(snapshot) {
                 try? data.write(to: self.stateURL, options: .atomic)
             }
@@ -173,6 +223,8 @@ final class AppState: ObservableObject {
         modules = decoded.modules
         params = decoded.params
         wallpaperKind = decoded.wallpaperKind
+        coordVersion = decoded.coordVersion
+        needsCoordMigration = decoded.coordVersion < 1
     }
 }
 

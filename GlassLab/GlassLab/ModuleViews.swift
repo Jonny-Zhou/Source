@@ -9,26 +9,32 @@ struct ModuleOverlay: View {
     let screenSize: CGSize
     let onEdit: () -> Void
 
-    @State private var dragStart: GlassModule? = nil
-    @State private var resizeStart: GlassModule? = nil
+    /// 拖动/拉伸中的实时矩形（本地状态 + 渲染器直读盒，不经 @Published）
+    @State private var liveRect: CGRect? = nil
+    @State private var dragStartRect: CGRect? = nil
+    @State private var resizeStartRect: CGRect? = nil
 
     private var selected: Bool { state.selectedID == module.id }
     private var live: GlassModule { state.module(with: module.id) ?? module }
+    private var rect: CGRect { liveRect ?? live.rect }
 
     var body: some View {
         let m = live
+        let r = rect
+        let radius = state.effectiveRadius(m)
         ZStack(alignment: .topLeading) {
-            content(m)
-                .frame(width: m.w, height: m.h, alignment: .topLeading)
-                .clipped()
+            content(m, width: r.width)
+                .frame(width: r.width, height: r.height, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                 .contentShape(Rectangle())
                 .gesture(moveGesture)
                 .onTapGesture { state.selectedID = m.id }
 
             if selected {
-                RoundedRectangle(cornerRadius: state.effectiveRadius(m), style: .continuous)
+                // 选中框与玻璃框同矩形同圆角，严格重合
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: 1.5)
-                    .frame(width: m.w, height: m.h)
+                    .frame(width: r.width, height: r.height)
                     .allowsHitTesting(false)
 
                 HStack(spacing: 8) {
@@ -42,12 +48,13 @@ struct ModuleOverlay: View {
                     .frame(width: 26, height: 26)
                     .overlay(Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 11, weight: .bold)).foregroundColor(.white))
-                    .position(x: m.w, y: m.h)
+                    .position(x: r.width, y: r.height)
                     .gesture(resizeGesture)
             }
         }
-        .frame(width: m.w, height: m.h)
-        .position(x: m.x + m.w / 2, y: m.y + m.h / 2)
+        .frame(width: r.width, height: r.height, alignment: .topLeading)
+        // 位置走 offset 变换（不触发布局重算），与玻璃着色器矩形同帧对齐
+        .offset(x: r.minX, y: r.minY)
     }
 
     private func handleButton(icon: String, action: @escaping () -> Void) -> some View {
@@ -62,12 +69,15 @@ struct ModuleOverlay: View {
     }
 
     @ViewBuilder
-    private func content(_ m: GlassModule) -> some View {
+    private func content(_ m: GlassModule, width: CGFloat) -> some View {
         let icons = m.items.filter { $0.kind == .icon }
         let texts = m.items.filter { $0.kind == .text }
+        // 固定列数（按宽度算），拉伸时不自适应重排，避免布局反馈抖动
+        let cols = max(1, Int((width - 28 + 10) / 56))
         VStack(alignment: .leading, spacing: 10) {
             if !icons.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(46), spacing: 10), count: cols),
+                          alignment: .leading, spacing: 10) {
                     ForEach(icons) { item in
                         if let name = item.iconName {
                             Image(name)
@@ -97,33 +107,51 @@ struct ModuleOverlay: View {
         .padding(14)
     }
 
+    // 全局坐标系手势：位移不随视图自身移动漂移，无布局反馈环
     private var moveGesture: some Gesture {
-        DragGesture(minimumDistance: 4)
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
             .onChanged { v in
-                if dragStart == nil {
-                    dragStart = live
+                if dragStartRect == nil {
+                    dragStartRect = live.rect
                     state.selectedID = module.id
                 }
-                guard let s = dragStart else { return }
-                var m = s
-                m.x = min(max(0, s.x + v.translation.width), screenSize.width - 40)
-                m.y = min(max(0, s.y + v.translation.height), screenSize.height - 40)
-                state.updateModule(m)
+                guard let s = dragStartRect else { return }
+                var r = s
+                r.origin.x = min(max(0, s.minX + v.translation.width), screenSize.width - 40)
+                r.origin.y = min(max(0, s.minY + v.translation.height), screenSize.height - 40)
+                liveRect = r
+                state.setLiveRect(r, for: module.id)
             }
-            .onEnded { _ in dragStart = nil }
+            .onEnded { _ in
+                commitLiveRect()
+                dragStartRect = nil
+            }
     }
 
     private var resizeGesture: some Gesture {
-        DragGesture(minimumDistance: 1)
+        DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { v in
-                if resizeStart == nil { resizeStart = live }
-                guard let s = resizeStart else { return }
-                var m = s
-                m.w = min(max(90, s.w + v.translation.width), screenSize.width - s.x)
-                m.h = min(max(70, s.h + v.translation.height), screenSize.height - s.y)
-                state.updateModule(m)
+                if resizeStartRect == nil { resizeStartRect = live.rect }
+                guard let s = resizeStartRect else { return }
+                var r = s
+                r.size.width = min(max(90, s.width + v.translation.width), screenSize.width - s.minX)
+                r.size.height = min(max(70, s.height + v.translation.height), screenSize.height - s.minY)
+                liveRect = r
+                state.setLiveRect(r, for: module.id)
             }
-            .onEnded { _ in resizeStart = nil }
+            .onEnded { _ in
+                commitLiveRect()
+                resizeStartRect = nil
+            }
+    }
+
+    /// 松手提交：一次发布 + 写盘；实时矩形盒由渲染器同步时清理，无跳帧
+    private func commitLiveRect() {
+        guard let r = liveRect else { return }
+        var m = live
+        m.x = r.minX; m.y = r.minY; m.w = r.width; m.h = r.height
+        state.updateModule(m)
+        liveRect = nil
     }
 }
 
