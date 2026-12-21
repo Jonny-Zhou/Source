@@ -2,7 +2,14 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-// 桌面（0.3.32）：壁纸、分页桌面、页点/搜索胶囊、悬浮 Dock、
+// 桌面（0.3.37）：壁纸、分页桌面、页点/搜索胶囊、悬浮 Dock、
+// 0.3.37：Dock 玻璃换自研 Metal 玻璃（GlassLab 同款着色器，
+// 参数为 Jonny 在 GlassLab 调定的一组：边缘折射/无磨砂/强
+// 边缘光）；Dock 尺寸与圆角不变（iOS 实测表，15 Pro Max
+// 边距 14pt/高 106pt/圆角 41pt）。壁纸/外观/尺寸变化时离屏
+// 静态渲染一次（与模拟玻璃快照同刷新键），失败回退模拟玻璃；
+// 页点/搜索胶囊保持模拟玻璃。实现见 DockGlassMetal.swift。
+// 0.3.32 起桌面构成：
 // 0.3.32：修复从图标起手滑动误入编辑模式——长按菜单出现前手指
 // 移动超过静止阈值即取消长按追踪并让位给分页滚动，菜单出现后
 // 移动超过拖动阈值才转编辑拾起；首次安装与重置布局改为 Dock
@@ -830,6 +837,10 @@ struct DesktopView: View {
     /// 模拟玻璃的壁纸模糊快照（0.3.31）：壁纸/外观/尺寸变化时
     /// 预渲染一次，文件夹贴片、Dock、胶囊按自身帧裁切贴用。
     @State private var glassBackdrop: SimulatedGlassBackdrop?
+    /// Dock 自研玻璃的 Metal 静态渲染帧（0.3.37）：与壁纸模糊
+    /// 快照同一刷新键预渲染，Dock 按自身帧裁切贴用；nil 时
+    /// Dock 回退模拟玻璃。
+    @State private var dockGlassBackdrop: SimulatedGlassBackdrop?
     /// 文件夹打开背景：打开瞬间捕获的桌面模糊快照（静态纹理，
     /// morph 期间只做缩放/淡入，不再实时模糊整屏）。
     @State private var folderBackdrop: SimulatedGlassBackdrop?
@@ -900,6 +911,7 @@ struct DesktopView: View {
             .coordinateSpace(name: Self.rootSpace)
             // 模拟玻璃壁纸快照注入环境：各玻璃面按自身帧裁切。
             .environment(\.simulatedGlassBackdrop, glassBackdrop)
+            .environment(\.dockGlassBackdrop, dockGlassBackdrop)
             .task(id: GlassBackdropKey(
                 wallpaperID: store.wallpaperImage.map { ObjectIdentifier($0) },
                 width: Int(geo.size.width.rounded()),
@@ -1022,11 +1034,24 @@ struct DesktopView: View {
         let source = store.wallpaperImage ?? WallpaperImageProvider.defaultImage
         guard let source else { return }
         let dark = colorScheme == .dark
+        let safeArea = windowSafeArea ?? EdgeInsets()
         let rendered = await Task.detached(priority: .userInitiated) {
             SimulatedGlassRenderer.blurredWallpaper(source: source, size: size, dark: dark)
         }.value
         guard !Task.isCancelled, let rendered else { return }
         glassBackdrop = SimulatedGlassBackdrop(image: rendered, size: size)
+        // Dock 自研玻璃帧（0.3.37）：同一刷新键离屏渲染一次，
+        // Dock 几何取 HomeLayout 实测表（尺寸/圆角与系统一致）。
+        let dockLayout = HomeLayout(size: size, safeArea: safeArea)
+        let dockFrame = dockLayout.dockFrame
+        let dockRadius = dockLayout.dockCornerRadius
+        let dockRendered = await Task.detached(priority: .userInitiated) {
+            DockGlassMetalRenderer.render(wallpaper: source, size: size,
+                                          dockFrame: dockFrame, cornerRadius: dockRadius,
+                                          dark: dark)
+        }.value
+        guard !Task.isCancelled else { return }
+        dockGlassBackdrop = dockRendered.map { SimulatedGlassBackdrop(image: $0, size: size) }
     }
 
     /// 捕获当前窗口画面并降采样模糊（文件夹打开背景、菜单卡
@@ -4058,9 +4083,14 @@ struct DockGlass: ViewModifier {
     var capsule = false
 
     func body(content: Content) -> some View {
-        // 模拟玻璃（壁纸快照裁切）：Dock、页点胶囊、搜索胶囊共用。
+        // Dock 本体（0.3.37）：自研 Metal 玻璃静态帧裁切，
+        // 帧未就绪时回退模拟玻璃；页点/搜索胶囊保持模拟玻璃。
         content.background {
-            SimulatedGlassBackground(cornerRadius: cornerRadius, capsule: capsule, style: .dock)
+            if capsule {
+                SimulatedGlassBackground(cornerRadius: cornerRadius, capsule: true, style: .dock)
+            } else {
+                DockMetalGlassBackground(cornerRadius: cornerRadius)
+            }
         }
     }
 }

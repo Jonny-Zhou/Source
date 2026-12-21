@@ -11,6 +11,8 @@
 		000000000000000000000012 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000002 /* Models.swift */; };
 		000000000000000000000013 /* DesktopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000003 /* DesktopView.swift */; };
 		000000000000000000000014 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000004 /* SettingsView.swift */; };
+		0000000000000000000000F2 /* DockGlassMetal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000F0 /* DockGlassMetal.swift */; };
+		0000000000000000000000F3 /* Shaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000F1 /* Shaders.metal */; };
 		000000000000000000000200 /* alipay.heic in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000100 /* alipay.heic */; };
 		000000000000000000000201 /* amap.heic in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000101 /* amap.heic */; };
 		000000000000000000000202 /* bilibili.heic in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000102 /* bilibili.heic */; };
@@ -65,6 +67,8 @@
 		000000000000000000000002 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		000000000000000000000003 /* DesktopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopView.swift; sourceTree = "<group>"; };
 		000000000000000000000004 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		0000000000000000000000F0 /* DockGlassMetal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockGlassMetal.swift; sourceTree = "<group>"; };
+		0000000000000000000000F1 /* Shaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders.metal; sourceTree = "<group>"; };
 		000000000000000000000100 /* alipay.heic */ = {isa = PBXFileReference; lastKnownFileType = image.heic; path = SeedIcons/alipay.heic; sourceTree = "<group>"; };
 		000000000000000000000101 /* amap.heic */ = {isa = PBXFileReference; lastKnownFileType = image.heic; path = SeedIcons/amap.heic; sourceTree = "<group>"; };
 		000000000000000000000102 /* bilibili.heic */ = {isa = PBXFileReference; lastKnownFileType = image.heic; path = SeedIcons/bilibili.heic; sourceTree = "<group>"; };
@@ -141,6 +145,8 @@
 				000000000000000000000002 /* Models.swift */,
 				000000000000000000000003 /* DesktopView.swift */,
 				000000000000000000000004 /* SettingsView.swift */,
+				0000000000000000000000F0 /* DockGlassMetal.swift */,
+				0000000000000000000000F1 /* Shaders.metal */,
 				000000000000000000000100 /* alipay.heic */,
 				000000000000000000000101 /* amap.heic */,
 				000000000000000000000102 /* bilibili.heic */,
@@ -317,6 +323,8 @@
 				000000000000000000000012 /* Models.swift in Sources */,
 				000000000000000000000013 /* DesktopView.swift in Sources */,
 				000000000000000000000014 /* SettingsView.swift in Sources */,
+				0000000000000000000000F2 /* DockGlassMetal.swift in Sources */,
+				0000000000000000000000F3 /* Shaders.metal in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -374,7 +382,7 @@
 				CODE_SIGN_ENTITLEMENTS = MimicStore/MimicStore.entitlements;
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 0.3.36;
+				CURRENT_PROJECT_VERSION = 0.3.37;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -383,7 +391,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.36;
+				MARKETING_VERSION = 0.3.37;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.mimicstore;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -399,7 +407,7 @@
 				CODE_SIGN_ENTITLEMENTS = MimicStore/MimicStore.entitlements;
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 0.3.36;
+				CURRENT_PROJECT_VERSION = 0.3.37;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -408,7 +416,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.36;
+				MARKETING_VERSION = 0.3.37;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonny.mimicstore;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
