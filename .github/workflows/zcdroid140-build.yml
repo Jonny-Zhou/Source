@@ -172,15 +172,19 @@ jobs:
             husk/build/zcdroid-version.json
 
       - name: Publish GitHub release zcdroid-1.0.40
+        working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: Jonny-Zhou/Source
         run: |
           if ! gh release view zcdroid-1.0.40 >/dev/null 2>&1; then
-            gh release create zcdroid-1.0.40 --title "ZC Droid core 1.0.40" --notes-file notes.md
+            gh release create zcdroid-1.0.40 --title "ZC Droid core 1.0.40" --notes-file husk/notes.md
           fi
-          gh release upload zcdroid-1.0.40 ZCDroid-1.0.40.ipa build/zcdroid-report.txt --clobber
-          gh release edit zcdroid-1.0.40 --notes-file notes.md
+          gh release upload zcdroid-1.0.40 husk/ZCDroid-1.0.40.ipa husk/build/zcdroid-report.txt --clobber
+          gh release edit zcdroid-1.0.40 --notes-file husk/notes.md
           gh release view zcdroid-1.0.40 --json url,assets
+          shasum -a 256 husk/ZCDroid-1.0.40.ipa
+          ls -l husk/ZCDroid-1.0.40.ipa
 
 # 1.0.40 rebuild
 
