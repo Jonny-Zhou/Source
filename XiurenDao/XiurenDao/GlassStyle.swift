@@ -1,0 +1,132 @@
+// 秀人岛 — 玻璃质感与主题
+// 玻璃参数（Jonny 2026-12-22 02:45 CST 自己摸索的径向套）：
+//   refractionMode 0, bend 0.2667, bevel 30, decay 12, frost 2.5397,
+//   rim 1.5, innerShadow 0.3619, fresnel 0.35, saturation 0.9961,
+//   shadow 0.3079, sharpFrac 0.29, veilLight 0, veilDark 0.28,
+//   wideFrost 0, peakDisp 16, profileP 2.2, radius 24
+// 回退近似映射（iOS 16–25）：
+//   frost 2.5397      -> 系统 ultraThinMaterial 打底（模糊+饱和近似）
+//   veilDark 0.28     -> material 上叠黑色 0.28 深色罩
+//   rim 1.5           -> 1.5pt 上下 rim 高光线（上强下弱，decay 12 近似为渐变衰减）
+//   bevel 30          -> rim 高光集中于边缘带，渐变中段快速衰减（sharpFrac 0.29）
+//   innerShadow 0.3619-> 内侧黑色 0.3619 模糊描边
+//   shadow 0.3079     -> 外投影黑色 0.3079
+//   radius 24         -> 圆角 24（胶囊取高度一半时由调用方传入）
+//   refractionMode 0 / bend / peakDisp / profileP / fresnel：径向折射项，
+//   系统 material 无对应通道，回退路径不模拟；iOS 26+ 走系统 glassEffect。
+import SwiftUI
+
+/// 玻璃参数常量（Jonny 径向套，见文件头注释）
+struct GlassParams {
+    static let refractionMode: Double = 0
+    static let bend: Double = 0.2667
+    static let bevel: Double = 30
+    static let decay: Double = 12
+    static let frost: Double = 2.5397
+    static let rim: Double = 1.5
+    static let innerShadow: Double = 0.3619
+    static let fresnel: Double = 0.35
+    static let saturation: Double = 0.9961
+    static let shadow: Double = 0.3079
+    static let sharpFrac: Double = 0.29
+    static let veilLight: Double = 0
+    static let veilDark: Double = 0.28
+    static let wideFrost: Double = 0
+    static let peakDisp: Double = 16
+    static let profileP: Double = 2.2
+    static let radius: CGFloat = 24
+}
+
+/// 深色主题色板
+enum XTheme {
+    static let bg = Color(red: 10.0 / 255.0, green: 10.0 / 255.0, blue: 12.0 / 255.0)        // #0A0A0C
+    static let card = Color(red: 22.0 / 255.0, green: 22.0 / 255.0, blue: 26.0 / 255.0)      // #16161A
+    static let elevated = Color(red: 31.0 / 255.0, green: 31.0 / 255.0, blue: 36.0 / 255.0)  // #1F1F24
+    static let text = Color(red: 242.0 / 255.0, green: 242.0 / 255.0, blue: 244.0 / 255.0)   // #F2F2F4
+    static let secondary = Color.white.opacity(0.6)
+    static let accent = Color(red: 232.0 / 255.0, green: 106.0 / 255.0, blue: 146.0 / 255.0) // #E86A92 秀人粉
+    static let hairline = Color.white.opacity(0.08)
+}
+
+/// 玻璃胶囊修饰器：iOS 26+ 优先系统 glassEffect，低版本用参数近似
+struct GlassCapsuleModifier: ViewModifier {
+    var radius: CGFloat = GlassParams.radius
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else {
+            content
+                .background(
+                    ZStack {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .fill(.ultraThinMaterial)
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .fill(Color.black.opacity(GlassParams.veilDark))
+                    }
+                )
+                .overlay(
+                    // 内阴影 0.3619
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .stroke(Color.black.opacity(GlassParams.innerShadow), lineWidth: 8)
+                        .blur(radius: 6)
+                        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                )
+                .overlay(
+                    // rim 1.5：上沿强高光、下沿弱回光，中段按 decay 衰减
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.white.opacity(0.55), location: 0),
+                                    .init(color: Color.white.opacity(0.55 * (1.0 - GlassParams.sharpFrac)), location: 0.18),
+                                    .init(color: Color.white.opacity(0.06), location: 0.5),
+                                    .init(color: Color.white.opacity(0.22), location: 1)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: GlassParams.rim
+                        )
+                )
+                .shadow(color: Color.black.opacity(GlassParams.shadow), radius: 12, x: 0, y: 6)
+        }
+    }
+}
+
+extension View {
+    /// 玻璃胶囊（默认圆角 24）
+    func glassCapsule(radius: CGFloat = GlassParams.radius) -> some View {
+        modifier(GlassCapsuleModifier(radius: radius))
+    }
+
+    /// 玻璃底栏（大圆角浮层）
+    func glassBar(radius: CGFloat = GlassParams.radius) -> some View {
+        modifier(GlassCapsuleModifier(radius: radius))
+    }
+}
+
+/// 模特首字圆头像
+struct ModelAvatar: View {
+    let model: String
+    var size: CGFloat = 22
+
+    var body: some View {
+        ZStack {
+            Circle().fill(XTheme.accent.opacity(0.85))
+            Text(String(model.prefix(1)))
+                .font(.system(size: size * 0.48, weight: .semibold))
+                .foregroundColor(.white)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// 字节数格式化
+func formatBytes(_ bytes: Int64) -> String {
+    let f = ByteCountFormatter()
+    f.countStyle = .file
+    f.allowedUnits = [.useKB, .useMB, .useGB]
+    return f.string(fromByteCount: bytes)
+}

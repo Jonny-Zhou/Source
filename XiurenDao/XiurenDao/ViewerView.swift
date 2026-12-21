@@ -1,0 +1,422 @@
+// 秀人岛 — 全屏查看器（翻页 / 缩放平移 / 下滑关闭 / 幻灯片 / matchedGeometry 放大）
+import SwiftUI
+import UIKit
+
+struct ViewerView: View {
+    let item: GalleryItem
+    let imagePaths: [String]
+    let localURLs: [URL]?
+    @Binding var selectedIndex: Int
+    let namespace: Namespace.ID
+    var startSlideshow: Bool = false
+    let onClose: () -> Void
+
+    @EnvironmentObject private var site: SiteClient
+    @EnvironmentObject private var store: Store
+    @EnvironmentObject private var downloads: DownloadManager
+    @AppStorage("slideshowInterval") private var slideshowInterval: Int = 5
+
+    @State private var showChrome = true
+    @State private var isSlideshow = false
+    @State private var slideshowPaused = false
+    @State private var dismissOffset: CGFloat = 0
+    @State private var toast: String?
+    @State private var shareItems: [Any]?
+    @State private var showShare = false
+    @State private var saving = false
+
+    private var count: Int { localURLs?.count ?? imagePaths.count }
+    private var bgOpacity: Double { 1.0 - min(abs(dismissOffset) / 260.0, 0.65) }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(bgOpacity).ignoresSafeArea()
+
+            Group {
+                if count == 0 {
+                    Text("暂无图片").foregroundColor(XTheme.secondary)
+                } else if isSlideshow {
+                    slideshowContent
+                } else {
+                    pagingContent
+                }
+            }
+            .offset(y: dismissOffset)
+
+            if showChrome {
+                chrome
+                    .transition(.opacity)
+            }
+
+            if let toast {
+                VStack {
+                    Spacer()
+                    Text(toast)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .glassCapsule(radius: 20)
+                        .padding(.bottom, 110)
+                }
+                .transition(.opacity)
+            }
+        }
+        .statusBarHidden(!showChrome)
+        .onAppear { if startSlideshow { isSlideshow = true } }
+        .task(id: isSlideshow) {
+            guard isSlideshow else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(max(slideshowInterval, 1)) * 1_000_000_000)
+                if Task.isCancelled { break }
+                if !slideshowPaused && count > 0 {
+                    withAnimation(.easeInOut(duration: 0.6)) {
+                        selectedIndex = (selectedIndex + 1) % count
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showShare) {
+            if let shareItems { ShareSheet(items: shareItems) }
+        }
+    }
+
+    // MARK: - 内容
+
+    private var pagingContent: some View {
+        TabView(selection: $selectedIndex) {
+            ForEach(0..<count, id: \.self) { index in
+                pageView(index: index)
+                    .tag(index)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+    }
+
+    private var slideshowContent: some View {
+        pageView(index: selectedIndex)
+            .id(selectedIndex)
+            .transition(.opacity)
+    }
+
+    @ViewBuilder
+    private func pageView(index: Int) -> some View {
+        ZoomablePage(
+            isCurrent: index == selectedIndex,
+            onSingleTap: { handleSingleTap() },
+            onDismissDrag: { offset in dismissOffset = offset },
+            onDismissEnd: { shouldClose in
+                if shouldClose {
+                    onClose()
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { dismissOffset = 0 }
+                }
+            }
+        ) {
+            Group {
+                if let localURLs, index < localURLs.count {
+                    LocalImageView(url: localURLs[index], contentMode: .fit, placeholderColor: .black)
+                } else if index < imagePaths.count {
+                    CachedImage(path: imagePaths[index],
+                                targetSize: CGSize(width: UIScreen.main.bounds.width * 2.5,
+                                                   height: UIScreen.main.bounds.height * 2.5),
+                                contentMode: .fit,
+                                placeholderColor: .black)
+                } else {
+                    Color.black
+                }
+            }
+            .modifier(MatchedModifier(active: index == selectedIndex, index: index, namespace: namespace))
+        }
+        .contextMenu {
+            Button {
+                Task { await saveCurrent() }
+            } label: { Label("保存单图", systemImage: "square.and.arrow.down") }
+            Button {
+                Task { await shareCurrent() }
+            } label: { Label("分享", systemImage: "square.and.arrow.up") }
+        }
+    }
+
+    private func handleSingleTap() {
+        if isSlideshow {
+            slideshowPaused.toggle()
+            withAnimation(.easeInOut(duration: 0.2)) { showChrome = true }
+            showToast(slideshowPaused ? "已暂停" : "继续播放")
+        } else {
+            withAnimation(.easeInOut(duration: 0.2)) { showChrome.toggle() }
+        }
+    }
+
+    // MARK: - Chrome（玻璃控件）
+
+    private var chrome: some View {
+        VStack {
+            HStack(spacing: 10) {
+                Button { onClose() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 40, height: 40)
+                }
+                .glassCapsule(radius: 20)
+
+                Spacer()
+
+                downloadAllButton
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+
+            Spacer()
+
+            HStack(spacing: 6) {
+                Text("\(selectedIndex + 1) / \(count)")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+
+                chromeButton(icon: saving ? "hourglass" : "square.and.arrow.down", label: "保存") {
+                    Task { await saveCurrent() }
+                }
+                chromeButton(icon: "square.and.arrow.up", label: "分享") {
+                    Task { await shareCurrent() }
+                }
+                chromeButton(icon: isSlideshow ? "pause.fill" : "play.fill",
+                             label: isSlideshow ? (slideshowPaused ? "继续" : "暂停") : "幻灯片") {
+                    if isSlideshow {
+                        slideshowPaused.toggle()
+                    } else {
+                        isSlideshow = true
+                        slideshowPaused = false
+                    }
+                }
+                if isSlideshow {
+                    chromeButton(icon: "stop.fill", label: "停止") {
+                        isSlideshow = false
+                        slideshowPaused = false
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .glassBar(radius: 24)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
+        }
+    }
+
+    private func chromeButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 16, weight: .medium))
+                Text(label).font(.system(size: 10))
+            }
+            .foregroundColor(.white)
+            .frame(width: 56, height: 44)
+        }
+    }
+
+    @ViewBuilder
+    private var downloadAllButton: some View {
+        if store.isFullyDownloaded(id: item.id) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                Text("已下载").font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .glassCapsule(radius: 20)
+        } else if downloads.activeIDs.contains(item.id) {
+            HStack(spacing: 6) {
+                ProgressView().scaleEffect(0.75).tint(.white)
+                Text("\(Int((downloads.progress[item.id] ?? 0) * 100))%")
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .glassCapsule(radius: 20)
+        } else {
+            Button {
+                Task { await downloads.downloadSet(item: item, site: site, store: store) }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.circle.fill")
+                    Text("下载整套").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+            .glassCapsule(radius: 20)
+        }
+    }
+
+    // MARK: - 保存 / 分享单图
+
+    private func currentFileURL() async throws -> URL {
+        if let localURLs, selectedIndex < localURLs.count {
+            return localURLs[selectedIndex]
+        }
+        return try await downloads.downloadSingle(item: item, index: selectedIndex, site: site, store: store)
+    }
+
+    private func saveCurrent() async {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            // 隐私：只存 app 沙盒（已下载文件夹），不进系统相册
+            _ = try await currentFileURL()
+            showToast("已保存到已下载")
+        } catch {
+            showToast("下载失败，请重试")
+        }
+    }
+
+    private func shareCurrent() async {
+        do {
+            let url = try await currentFileURL()
+            shareItems = [url]
+            showShare = true
+        } catch {
+            showToast("图片获取失败")
+        }
+    }
+
+    private func showToast(_ message: String) {
+        withAnimation { toast = message }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            withAnimation { toast = nil }
+        }
+    }
+}
+
+/// matchedGeometry 条件修饰（仅当前页参与放大动画）
+struct MatchedModifier: ViewModifier {
+    let active: Bool
+    let index: Int
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if active {
+            content.matchedGeometryEffect(id: "viewer-\(index)", in: namespace)
+        } else {
+            content
+        }
+    }
+}
+
+/// 可缩放页：双击 2.5× 锚点缩放、捏合缩放、放大平移、未放大下滑关闭
+struct ZoomablePage<Content: View>: View {
+    let isCurrent: Bool
+    let onSingleTap: () -> Void
+    let onDismissDrag: (CGFloat) -> Void
+    let onDismissEnd: (Bool) -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var scale: CGFloat = 1
+    @State private var lastScale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var lastOffset: CGSize = .zero
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            content()
+                .frame(width: size.width, height: size.height)
+                .scaleEffect(scale)
+                .offset(offset)
+                .gesture(tapGestures(size: size))
+                .simultaneousGesture(magnification(size: size))
+                .simultaneousGesture(drag(size: size))
+        }
+        .onChange(of: isCurrent) { current in
+            if !current { resetZoom() }
+        }
+    }
+
+    private func resetZoom() {
+        scale = 1
+        lastScale = 1
+        offset = .zero
+        lastOffset = .zero
+    }
+
+    private func clampedOffset(_ o: CGSize, scale s: CGFloat, size: CGSize) -> CGSize {
+        let maxX = max(0, (s - 1) * size.width / 2)
+        let maxY = max(0, (s - 1) * size.height / 2)
+        return CGSize(width: min(max(o.width, -maxX), maxX),
+                      height: min(max(o.height, -maxY), maxY))
+    }
+
+    private func tapGestures(size: CGSize) -> some Gesture {
+        let doubleTap = SpatialTapGesture(count: 2)
+        let singleTap = SpatialTapGesture(count: 1)
+        return doubleTap.exclusively(before: singleTap)
+            .onEnded { value in
+                switch value {
+                case .first(let v):
+                    toggleZoom(at: v.location, size: size)
+                case .second:
+                    onSingleTap()
+                }
+            }
+    }
+
+    private func toggleZoom(at location: CGPoint, size: CGSize) {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            if scale > 1.01 {
+                resetZoom()
+            } else {
+                let target: CGFloat = 2.5
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let anchored = CGSize(width: (location.x - center.x) * (1 - target),
+                                      height: (location.y - center.y) * (1 - target))
+                scale = target
+                lastScale = target
+                offset = clampedOffset(anchored, scale: target, size: size)
+                lastOffset = offset
+            }
+        }
+    }
+
+    private func magnification(size: CGSize) -> some Gesture {
+        MagnificationGesture()
+            .onChanged { value in
+                scale = min(max(lastScale * value, 1), 4.5)
+                offset = clampedOffset(lastOffset, scale: scale, size: size)
+            }
+            .onEnded { _ in
+                lastScale = scale
+                lastOffset = offset
+                if scale < 1.05 {
+                    withAnimation(.easeInOut(duration: 0.2)) { resetZoom() }
+                }
+            }
+    }
+
+    private func drag(size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                if scale > 1.01 {
+                    let moved = CGSize(width: lastOffset.width + value.translation.width,
+                                       height: lastOffset.height + value.translation.height)
+                    offset = clampedOffset(moved, scale: scale, size: size)
+                } else if abs(value.translation.height) > abs(value.translation.width) {
+                    onDismissDrag(value.translation.height)
+                }
+            }
+            .onEnded { value in
+                if scale > 1.01 {
+                    lastOffset = offset
+                } else if abs(value.translation.height) > abs(value.translation.width) {
+                    onDismissEnd(value.translation.height > 120)
+                }
+            }
+    }
+}
+

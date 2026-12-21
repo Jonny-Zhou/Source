@@ -1,0 +1,302 @@
+name: Build XiurenDao
+
+# 构建秀人岛并发布到 release 分支（AltStore 源「Jonny's Apps」）。
+# 未签名归档 → ad-hoc 签名 → 校验 → IPA。下限 iOS 16.0 硬校验。
+# 发布说明三行：提交正文写「更新版本/更新时间」两行，本工作流补第三行文件大小。
+
+on:
+  push:
+    paths:
+      - "XiurenDao/**"
+      - ".github/workflows/build-xiurendao.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build IPA (Xcode)
+    runs-on: xcode-27
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      build: ${{ steps.meta.outputs.build }}
+      description: ${{ steps.meta.outputs.description }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Archive (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project XiurenDao/XiurenDao.xcodeproj \
+            -scheme XiurenDao \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            -archivePath archive \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            2>&1 | tee xcodebuild.log | tail -n 60
+
+      - name: Show compile errors
+        if: failure()
+        run: |
+          echo "===== Swift/compile errors ====="
+          grep -E ": error:" xcodebuild.log | head -n 120 || true
+          echo "===== tail of xcodebuild.log ====="
+          tail -n 120 xcodebuild.log
+
+      - name: Stage app
+        run: |
+          APP_SRC=$(find archive.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -1)
+          echo "Built app: $APP_SRC"
+          mkdir -p Payload
+          cp -R "$APP_SRC" Payload/XiurenDao.app
+          ls Payload/XiurenDao.app
+
+      # LiveContainer 等容器按 CFBundleIconFiles 读散装图标，只靠 Assets.car 会显示空白。
+      - name: Add loose icon PNGs
+        run: |
+          APP=Payload/XiurenDao.app
+          SRC=XiurenDao/XiurenDao/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+          sips -z 180 180 "$SRC" --out "$APP/AppIcon60x60@3x.png" >/dev/null
+          sips -z 120 120 "$SRC" --out "$APP/AppIcon60x60@2x.png" >/dev/null
+          sips -z 167 167 "$SRC" --out "$APP/AppIcon83.5x83.5@2x~ipad.png" >/dev/null
+          sips -z 152 152 "$SRC" --out "$APP/AppIcon76x76@2x~ipad.png" >/dev/null
+          sips -z 120 120 "$SRC" --out "$APP/AppIcon40x40@3x.png" >/dev/null
+          sips -z 80 80 "$SRC" --out "$APP/AppIcon40x40@2x.png" >/dev/null
+          sips -z 87 87 "$SRC" --out "$APP/AppIcon29x29@3x.png" >/dev/null
+          sips -z 58 58 "$SRC" --out "$APP/AppIcon29x29@2x.png" >/dev/null
+          sips -z 60 60 "$SRC" --out "$APP/AppIcon20x20@3x.png" >/dev/null
+          sips -z 40 40 "$SRC" --out "$APP/AppIcon20x20@2x.png" >/dev/null
+          PLIST="$APP/Info.plist"
+          for ROOT in CFBundleIcons "CFBundleIcons~ipad"; do
+            /usr/libexec/PlistBuddy -c "Delete :$ROOT:CFBundlePrimaryIcon:CFBundleIconFiles" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :$ROOT:CFBundlePrimaryIcon:CFBundleIconFiles array" "$PLIST"
+            for F in AppIcon60x60 AppIcon40x40 AppIcon29x29 AppIcon20x20 AppIcon76x76 AppIcon83.5x83.5; do
+              /usr/libexec/PlistBuddy -c "Add :$ROOT:CFBundlePrimaryIcon:CFBundleIconFiles: string $F" "$PLIST"
+            done
+          done
+          ls "$APP" | grep AppIcon
+
+      - name: Ad-hoc sign
+        run: |
+          codesign --force --sign - --timestamp=none Payload/XiurenDao.app
+          codesign --verify --strict Payload/XiurenDao.app
+          codesign -dv Payload/XiurenDao.app 2>&1 | head -n 12
+
+      - name: Verify bundle
+        id: meta
+        run: |
+          APP=Payload/XiurenDao.app
+          PLIST="$APP/Info.plist"
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
+          BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
+          echo "version=$VERSION build=$BUILD bundle=$BID"
+          [ "$BID" = "com.jonny.xiurendao" ] || { echo "::error::Unexpected bundle ID $BID"; exit 1; }
+          DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
+          [ "$DISPLAY_NAME" = "秀人岛" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
+          [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }
+          xcrun assetutil --info "$APP/Assets.car" > /tmp/assets-info.txt
+          grep -qi "AppIcon" /tmp/assets-info.txt || { echo "::error::Assets.car has no AppIcon"; exit 1; }
+          [ -f "$APP/AppIcon60x60@3x.png" ] || { echo "::error::Missing loose AppIcon60x60@3x.png"; exit 1; }
+          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
+          file "$APP/$EXEC"
+          MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
+          [ "$MIN_OS" = "16.0" ] || { echo "::error::MinimumOSVersion is $MIN_OS, expected 16.0"; exit 1; }
+          DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
+          [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
+          case "$DESC" in
+            更新版本：*) ;;
+            *) echo "::error::release notes must start with 更新版本 (write them in the commit body)"; exit 1 ;;
+          esac
+          if printf '%s' "$DESC" | grep -qE "欲火|一个木函"; then echo "::error::banned app name in release notes"; exit 1; fi
+          {
+            echo "version=$VERSION"
+            echo "build=$BUILD"
+            echo "description<<EOF_DESC"
+            echo "$DESC"
+            echo "EOF_DESC"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Package IPA
+        run: |
+          zip -qrX -y XiurenDao.ipa Payload
+          ls -lh XiurenDao.ipa
+          shasum -a 256 XiurenDao.ipa
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiurendao-artifacts
+          path: |
+            XiurenDao.ipa
+            XiurenDao/XiurenDao/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+
+  publish:
+    name: Publish to release
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: write
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: xiurendao-artifacts
+
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: repo
+
+      - name: Prepare release branch
+        working-directory: repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin release >/dev/null 2>&1; then
+            git checkout release
+          else
+            git checkout --orphan release
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+      - name: Update source and IPA
+        working-directory: repo
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          BUILD: ${{ needs.build.outputs.build }}
+          DESCRIPTION: ${{ needs.build.outputs.description }}
+        run: |
+          cp ../XiurenDao.ipa XiurenDao.ipa
+          cp ../XiurenDao/XiurenDao/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png xiurendao-icon.png
+          python3 - <<'PY'
+          import json, os, datetime
+
+          version = os.environ["VERSION"]
+          build = os.environ["BUILD"]
+          desc = os.environ["DESCRIPTION"].strip()
+          size = os.path.getsize("XiurenDao.ipa")
+          now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          base = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release"
+          url = base + "/XiurenDao.ipa"
+          icon = base + "/xiurendao-icon.png"
+
+          if os.path.exists("apps.json"):
+              with open("apps.json", encoding="utf-8") as f:
+                  src = json.load(f)
+          else:
+              src = {
+                  "name": "Jonny's Apps",
+                  "identifier": "com.jonny.appidmanager.source",
+                  "website": "https://github.com/Jonny-Zhou/Source",
+                  "subtitle": "Jonny 的自有 App 源",
+                  "description": "Jonny 自有 App 的构建源：GitHub Actions 自动构建发布。",
+                  "tintColor": "#7A5CFF",
+                  "apps": [],
+                  "news": [],
+              }
+          src["name"] = "Jonny's Apps"
+          src["identifier"] = "com.jonny.appidmanager.source"
+
+          permissions = {
+              "entitlements": [],
+              "privacy": {"FaceID": "应用锁解锁"},
+          }
+
+          lines = desc.split("\n")
+          prev_size = None
+          for a in src.get("apps", []):
+              if a.get("bundleIdentifier") == "com.jonny.xiurendao" and a.get("versions"):
+                  prev_size = a["versions"][0].get("size")
+          if prev_size:
+              delta = size - prev_size
+              sign = "+" if delta >= 0 else "-"
+              ad = abs(delta)
+              dtext = f"{sign}{ad/1048576:.1f} MB"
+              sizeline = f"文件大小：{size/1048576:.1f} MB（较上版 {dtext}）"
+          else:
+              sizeline = f"文件大小：{size/1048576:.1f} MB"
+          lines.insert(2, sizeline)
+          desc = "\n".join(lines)
+
+          entry = {
+              "version": version,
+              "buildVersion": build,
+              "date": now,
+              "localizedDescription": desc,
+              "downloadURL": url,
+              "size": size,
+              "minOSVersion": "16.0",
+              "appPermissions": permissions,
+          }
+
+          apps = src.get("apps", [])
+          app = None
+          for candidate in apps:
+              if candidate.get("bundleIdentifier") == "com.jonny.xiurendao":
+                  app = candidate
+                  break
+          if app is None:
+              app = {
+                  "bundleIdentifier": "com.jonny.xiurendao",
+                  "developerName": "Jonny",
+                  "localizedDescription": "图集相册。",
+                  "tintColor": "#0A84FF",
+                  "screenshotURLs": [],
+                  "category": "utilities",
+                  "versions": [],
+              }
+              apps.append(app)
+
+          src["apps"] = apps
+          app["name"] = "秀人岛"
+          app["subtitle"] = "图集相册"
+          app["localizedDescription"] = "图集相册。"
+          app["appPermissions"] = permissions
+
+          versions = app.get("versions", [])
+          if versions and versions[0].get("version") == version and versions[0].get("buildVersion") == build:
+              versions[0] = entry
+          else:
+              versions.insert(0, entry)
+          app["versions"] = versions
+          app["version"] = version
+          app["versionDate"] = now
+          app["versionDescription"] = desc
+          app["downloadURL"] = url
+          app["size"] = size
+          app["iconURL"] = icon
+
+          with open("apps.json", "w", encoding="utf-8") as f:
+              json.dump(src, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          print(f"apps.json updated: XiurenDao {version} ({build}), size {size}, date {now}")
+          PY
+
+      - name: Commit and push
+        working-directory: repo
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          BUILD: ${{ needs.build.outputs.build }}
+        run: |
+          git add XiurenDao.ipa apps.json xiurendao-icon.png
+          git commit -m "秀人岛 $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
+          git push origin release
