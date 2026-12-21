@@ -221,7 +221,7 @@ final class WidgetGlassEngine {
         let size = view.bounds.size
         guard size.width > 0, size.height > 0 else { return }
         let (scale, offset) = fillTransform(viewSize: size)
-        let g = modules.first?.params ?? .liquidGlass9
+        let g = modules.first?.params ?? WidgetGlassParams()
         var u = WidgetGlassUniforms()
         u.resolution = SIMD2(Float(size.width), Float(size.height))
         u.uvScale = SIMD2(Float(scale.x), Float(scale.y))
@@ -303,7 +303,7 @@ final class WidgetGlassEngine {
         guard let cmd = queue.makeCommandBuffer(),
               let enc = cmd.makeRenderCommandEncoder(descriptor: rpd) else { return nil }
         let (uvScale, uvOffset) = fillTransform(viewSize: size)
-        let g = modules.first?.params ?? .liquidGlass9
+        let g = modules.first?.params ?? WidgetGlassParams()
         var u = WidgetGlassUniforms()
         u.resolution = SIMD2(Float(size.width), Float(size.height))
         u.uvScale = SIMD2(Float(uvScale.x), Float(uvScale.y))
@@ -405,7 +405,7 @@ struct WidgetPageMetalView: UIViewRepresentable {
     final class Coordinator: NSObject, MTKViewDelegate {
         weak var view: MTKView?
         var modules: [WidgetModule] = []
-        var globalParams: WidgetGlassParams = .liquidGlass9
+        var globalParams: WidgetGlassParams = WidgetGlassParams()
         var dark = false
         var liveRectBox: WidgetLiveRectBox?
         var radiusFor: (WidgetModule) -> Double = { $0.cornerRadius }
@@ -560,7 +560,7 @@ struct DockLiveMetalView: UIViewRepresentable {
     final class Coordinator: NSObject, MTKViewDelegate {
         var dockFrame: CGRect = .zero
         var cornerRadius: Double = 41
-        var params: WidgetGlassParams = .liquidGlass9
+        var params: WidgetGlassParams = WidgetGlassParams()
         var dark = false
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {

@@ -119,7 +119,7 @@ struct WidgetModule: Identifiable, Codable, Equatable {
 }
 
 /// 可调玻璃的桌面表面（0.3.39：能换的玻璃面全换自研；
-/// 0.3.45 默认液态玻璃9号，预设只留九档）
+/// 默认与复位目标为结构体默认值，预设已全删）
 enum GlassSurface: String, Codable, CaseIterable {
     case dock
     case folder
@@ -137,8 +137,8 @@ enum GlassSurface: String, Codable, CaseIterable {
         }
     }
 
-    /// 该表面的默认组（复位目标）：液态玻璃9号
-    var defaultParams: WidgetGlassParams { .liquidGlass9 }
+    /// 该表面的默认组（复位目标）：结构体默认值
+    var defaultParams: WidgetGlassParams { WidgetGlassParams() }
 
     /// 参数码标识
     var exportID: String { rawValue }
@@ -146,10 +146,10 @@ enum GlassSurface: String, Codable, CaseIterable {
 
 struct WidgetPersistedState: Codable {
     var modules: [WidgetModule] = []
-    var params: WidgetGlassParams = .liquidGlass9
+    var params: WidgetGlassParams = WidgetGlassParams()
     /// Dock 玻璃参数（尺寸圆角不走参数，走 HomeLayout 实测表）
-    var dockParams: WidgetGlassParams = .liquidGlass9
-    /// 各表面玻璃参数（0.3.39）；旧数据缺键时取9号默认
+    var dockParams: WidgetGlassParams = WidgetGlassParams()
+    /// 各表面玻璃参数（0.3.39）；旧数据缺键时取复位基准
     var surfaceParams: [String: WidgetGlassParams] = [:]
 
     init() {}
@@ -157,8 +157,8 @@ struct WidgetPersistedState: Codable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         modules = try c.decodeIfPresent([WidgetModule].self, forKey: .modules) ?? []
-        params = try c.decodeIfPresent(WidgetGlassParams.self, forKey: .params) ?? .liquidGlass9
-        dockParams = try c.decodeIfPresent(WidgetGlassParams.self, forKey: .dockParams) ?? .liquidGlass9
+        params = try c.decodeIfPresent(WidgetGlassParams.self, forKey: .params) ?? WidgetGlassParams()
+        dockParams = try c.decodeIfPresent(WidgetGlassParams.self, forKey: .dockParams) ?? WidgetGlassParams()
         surfaceParams = try c.decodeIfPresent([String: WidgetGlassParams].self, forKey: .surfaceParams) ?? [:]
     }
 }
@@ -273,9 +273,9 @@ enum WidgetSnapEngine {
 final class WidgetStore: ObservableObject {
     @Published var modules: [WidgetModule] = []
     /// 全局参数模板（新模块与旧数据回退用；0.3.39 默认微调·小组件）
-    @Published var params: WidgetGlassParams = .liquidGlass9
+    @Published var params: WidgetGlassParams = WidgetGlassParams()
     /// Dock 玻璃参数（编辑器可调；尺寸圆角不动；默认微调·Dock）
-    @Published var dockParams: WidgetGlassParams = .liquidGlass9
+    @Published var dockParams: WidgetGlassParams = WidgetGlassParams()
     /// 各表面玻璃参数（文件夹/搜索胶囊/编辑面板/弹窗）
     @Published var surfaceParams: [GlassSurface: WidgetGlassParams] = [:]
     @Published var selectedID: UUID? = nil
@@ -527,20 +527,20 @@ final class WidgetStore: ObservableObject {
         surfaceParams = Dictionary(uniqueKeysWithValues: decoded.surfaceParams.compactMap { k, v in
             GlassSurface(rawValue: k).map { ($0, v) }
         })
-        // 0.3.45 迁移：命中旧预设签名的存档切到液态玻璃9号
+        // 0.3.45 迁移：命中旧预设签名的存档切到复位基准
         // （旧预设已全删；用户手调过的参数不命中，原样保留，
-        // v2 新键已在解码时取9号基准）
+        // v2 新键已在解码时取复位基准）
         var migrated = false
-        if params.isLegacyPreset { params = .liquidGlass9; migrated = true }
-        if dockParams.isLegacyPreset { dockParams = .liquidGlass9; migrated = true }
+        if params.isLegacyPreset { params = WidgetGlassParams(); migrated = true }
+        if dockParams.isLegacyPreset { dockParams = WidgetGlassParams(); migrated = true }
         for surface in GlassSurface.allCases {
             if let sp = surfaceParams[surface], sp.isLegacyPreset {
-                surfaceParams[surface] = .liquidGlass9; migrated = true
+                surfaceParams[surface] = WidgetGlassParams(); migrated = true
             }
         }
         modules = modules.map { m in
             var m = m
-            if let mp = m.params, mp.isLegacyPreset { m.params = .liquidGlass9; migrated = true }
+            if let mp = m.params, mp.isLegacyPreset { m.params = WidgetGlassParams(); migrated = true }
             return m
         }
         if migrated { save() }

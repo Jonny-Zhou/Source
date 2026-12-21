@@ -1,22 +1,17 @@
 import Foundation
 import SwiftUI
 
-// MARK: - 小组件玻璃参数（0.3.45 液态玻璃九档）
+// MARK: - 小组件玻璃参数
 //
 // 与 GlassLab（玻璃实验室）同构：参数组、参数码导出/导入
-// 完全互通。着色器已换 v2 模型（iOS 27 真机实测对齐，
+// 完全互通。着色器为 v2 模型（iOS 27 真机实测对齐，
 // 深研二轮）：内向采样幂曲线折叠、双路磨砂、上下双瓣
-// 边缘光、轮廓外侧暗线、染色罩。预设只留液态玻璃
-// 1–9 号九档（2026-12-22 定版），旧预设全删：
-// 三组投影（1/2/3 无投影、4/5/6 轻投影 0.10、
-// 7/8/9 小组件档投影 0.3）× 三档透度
-// （1/4/7 透度 100% 最透、2/5/8 透度 50%、
-// 3/6/9 透度 0% 最不透）。透度按深度滑杆公式落档：
-// 透度 100%→染色罩浅 0.30/深 0.28、锐利路 0.38、
-// 宽模糊 4.6；透度 0%→浅 0.52/深 0.41、锐利路
-// 0.29、宽模糊 5.2（与 S 仓 LiquidGlass/params
-// 九档 JSON 的基准值一致）；50% 取中点。
-// 默认与复位目标为液态玻璃9号（色调端实测基准）。
+// 边缘光、轮廓外侧暗线、染色罩。预设已全删
+// （2026-12-22），只留手动调参；深度滑杆联动染色罩/
+// 锐利路/宽模糊（透明端浅 0.30/深 0.28、锐利路 0.38、
+// 宽模糊 4.6；色调端浅 0.52/深 0.41、锐利路 0.29、
+// 宽模糊 5.2）。默认与复位目标为结构体默认值
+// （色调端实测基准）。
 
 /// 折射模式：径向弯曲（旧，卡片向中心拉）、边缘折射（v2 模型）、关闭（只磨砂染色）
 enum WidgetRefractionMode: Int, Codable, CaseIterable {
@@ -34,7 +29,7 @@ enum WidgetRefractionMode: Int, Codable, CaseIterable {
 }
 
 /// 玻璃全部可调参数（与 GlassLab GlassParams 同构，JSON 互通）。
-/// 默认值即液态玻璃9号（iOS 27 真机实测模型，色调端基准）。
+/// 默认值即复位基准（iOS 27 真机实测模型，色调端基准）。
 struct WidgetGlassParams: Codable, Equatable {
     /// 折射模式（径向弯曲/边缘折射/关闭）
     var refractionMode: WidgetRefractionMode = .radial
@@ -97,87 +92,16 @@ struct WidgetGlassParams: Codable, Equatable {
     /// 轮廓外侧暗线强度（iOS 27 深色边，1=实测值）
     var contour: Double = 1.0
 
-    // MARK: 预设（液态玻璃1–9号，2026-12-22 定版；旧预设全删）
+    // MARK: 复位基准（预设已全删，2026-12-22；只留手动调参）
 
-    /// 推荐起步与复位目标：液态玻璃9号（色调端实测基准）
-    static var recommended: WidgetGlassParams { liquidGlass9 }
+    /// 复位基准即结构体默认值（色调端实测基准）
+    static var recommended: WidgetGlassParams { WidgetGlassParams() }
 
-    /// 九档同源基底（iOS 27 真机实测模型，深研二轮小组件档），
-    /// 仅投影强度与透度不同。透度 t：0=透度 100%（最透）、
-    /// 0.5=透度 50%、1=透度 0%（最不透，色调端基准，
-    /// 与 LiquidGlass/params 九档 JSON 一致）。
-    private static func liquidGlassBase(shadow: Double, depth t: Double) -> WidgetGlassParams {
-        var p = WidgetGlassParams()
-        p.refractionMode = .radial
-        p.bevel = 30
-        p.peakDisp = 16
-        p.bend = 16.0 / 60.0
-        p.profileP = 2.2
-        p.decay = 12
-        p.frost = 0
-        p.sharpFrac = 0.38 - 0.09 * t
-        p.wideFrost = 4.6 + 0.6 * t
-        p.saturation = 1.09
-        p.tint = 0
-        p.veilLight = 0.30 + 0.22 * t
-        p.veilDark = 0.28 + 0.13 * t
-        p.rim = 0.52
-        p.innerShadow = 0.16
-        p.topRefl = 0.10
-        p.caustic = 0
-        p.dispersion = 0
-        p.mirrorGain = 0
-        p.mirrorReach = 0.55
-        p.fresnel = 0.35
-        p.shadow = shadow
-        p.contour = 1.0
-        p.hiThresh = 0.52
-        p.loThresh = 0.42
-        p.halo = 0.35
-        p.radiusOverride = false
-        p.radiusValue = 24
-        return p
-    }
-
-    /// 液态玻璃1号（无投影 · 透度100%）
-    static var liquidGlass1: WidgetGlassParams { liquidGlassBase(shadow: 0, depth: 0) }
-    /// 液态玻璃2号（无投影 · 透度50%）
-    static var liquidGlass2: WidgetGlassParams { liquidGlassBase(shadow: 0, depth: 0.5) }
-    /// 液态玻璃3号（无投影 · 透度0%）
-    static var liquidGlass3: WidgetGlassParams { liquidGlassBase(shadow: 0, depth: 1) }
-    /// 液态玻璃4号（轻投影 · 透度100%）
-    static var liquidGlass4: WidgetGlassParams { liquidGlassBase(shadow: 0.10, depth: 0) }
-    /// 液态玻璃5号（轻投影 · 透度50%）
-    static var liquidGlass5: WidgetGlassParams { liquidGlassBase(shadow: 0.10, depth: 0.5) }
-    /// 液态玻璃6号（轻投影 · 透度0%）
-    static var liquidGlass6: WidgetGlassParams { liquidGlassBase(shadow: 0.10, depth: 1) }
-    /// 液态玻璃7号（小组件档 · 透度100%）
-    static var liquidGlass7: WidgetGlassParams { liquidGlassBase(shadow: 0.3, depth: 0) }
-    /// 液态玻璃8号（小组件档 · 透度50%）
-    static var liquidGlass8: WidgetGlassParams { liquidGlassBase(shadow: 0.3, depth: 0.5) }
-    /// 液态玻璃9号（小组件档 · 透度0%，色调端基准）
-    static var liquidGlass9: WidgetGlassParams { liquidGlassBase(shadow: 0.3, depth: 1) }
-
-    /// 九档列表（调试面板预设行用）：名、副标、参数
-    static var liquidGlassPresets: [(name: String, sub: String, params: WidgetGlassParams)] {
-        [
-            ("液态玻璃1号", "无投影·透100%", .liquidGlass1),
-            ("液态玻璃2号", "无投影·透50%", .liquidGlass2),
-            ("液态玻璃3号", "无投影·透0%", .liquidGlass3),
-            ("液态玻璃4号", "轻投影·透100%", .liquidGlass4),
-            ("液态玻璃5号", "轻投影·透50%", .liquidGlass5),
-            ("液态玻璃6号", "轻投影·透0%", .liquidGlass6),
-            ("液态玻璃7号", "小组件·透100%", .liquidGlass7),
-            ("液态玻璃8号", "小组件·透50%", .liquidGlass8),
-            ("液态玻璃9号", "小组件·透0%", .liquidGlass9),
-        ]
-    }
-
-    // MARK: 旧预设迁移识别（0.3.45 前的预设存档切到9号）
+    // MARK: 旧预设迁移识别（0.3.45 前的预设存档切到复位基准）
 
     /// 是否命中 0.3.45 前的旧预设签名（Jonny/微调三档/液态/磨砂/纯透/控件/卡片）。
     /// 旧存档缺 v2 新键，解码时新键取默认值，故只比旧字段签名；
-    /// 用户手调过的参数不命中，原样保留（新键取9号基准）。
+    /// 用户手调过的参数不命中，原样保留（新键取复位基准）。
     var isLegacyPreset: Bool {
         // (模式, bend, bevel, dispersion, mirrorGain, tint, frost)
         let signatures: [(Int, Double, Double, Double, Double, Double, Double)] = [
@@ -199,7 +123,7 @@ struct WidgetGlassParams: Codable, Equatable {
         }
     }
 
-    // MARK: 兼容旧版 JSON（缺新键时用9号基准）
+    // MARK: 兼容旧版 JSON（缺新键时用复位基准）
 
     init() {}
 
@@ -238,14 +162,11 @@ struct WidgetGlassParams: Codable, Equatable {
         contour = try c.decodeIfPresent(Double.self, forKey: .contour) ?? d.contour
     }
 
-    // MARK: 预设识别（参数标签用）
+    // MARK: 参数标签
 
-    /// 与九档之一完全一致时返回档名，否则「自定义」
+    /// 与复位基准完全一致时返回「默认」，否则「自定义」
     var presetName: String {
-        for preset in Self.liquidGlassPresets where self == preset.params {
-            return preset.name
-        }
-        return "自定义"
+        self == .recommended ? "默认" : "自定义"
     }
 
     /// 关键参数一行摘要（选中标签用）

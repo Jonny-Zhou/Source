@@ -66,8 +66,8 @@ struct WidgetDebugPanel: View {
         }
     }
 
-    /// 复位目标：液态玻璃9号（单项复位与全部复位都回到这档）
-    private var defaults: WidgetGlassParams { .liquidGlass9 }
+    /// 复位目标：结构体默认值（单项复位与全部复位都回到这组值）
+    private var defaults: WidgetGlassParams { WidgetGlassParams() }
 
     /// 参数绑定到当前目标（表面参数 / Dock 参数 / 模块独立快照），实时生效
     private var p: Binding<WidgetGlassParams> {
@@ -151,7 +151,7 @@ struct WidgetDebugPanel: View {
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("点哪个调哪一个：点模块调模块、点 Dock/文件夹/胶囊调对应表面，也可在下面直接选目标。滑杆一动立刻变；每个参数右侧的复位键只把该项恢复液态玻璃9号。")
+                        Text("点哪个调哪一个：点模块调模块、点 Dock/文件夹/胶囊调对应表面，也可在下面直接选目标。滑杆一动立刻变；每个参数右侧的复位键只把该项恢复默认值。")
                             .font(.system(size: 11)).foregroundColor(.secondary)
                         targetSection
                         presetSection
@@ -279,27 +279,17 @@ struct WidgetDebugPanel: View {
         }
     }
 
-    // MARK: 预设一键
+    // MARK: 复位与应用（预设已全删，只留手动调参）
 
     private var presetSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("预设（液态玻璃1–9号，点一下直接套用）").font(.system(size: 13, weight: .semibold))
-            ForEach(0..<3, id: \.self) { row in
-                HStack(spacing: 8) {
-                    ForEach(0..<3, id: \.self) { col in
-                        let preset = WidgetGlassParams.liquidGlassPresets[row * 3 + col]
-                        presetButton(preset.name, preset.sub) { p.wrappedValue = preset.params }
-                    }
-                }
-            }
-            Text("三组投影：1–3 无投影、4–6 轻投影、7–9 小组件档；每组内透度 100% / 50% / 0%（最透→最不透）。")
-                .font(.system(size: 11)).foregroundColor(.secondary)
+            Text("复位与应用").font(.system(size: 13, weight: .semibold))
             Button {
                 p.wrappedValue = defaults
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.counterclockwise").font(.system(size: 11))
-                    Text("全部复位（恢复液态玻璃9号）")
+                    Text("全部复位（恢复默认值）")
                         .font(.system(size: 13, weight: .medium))
                 }
                 .frame(maxWidth: .infinity)
@@ -325,22 +315,9 @@ struct WidgetDebugPanel: View {
         }
     }
 
-    private func presetButton(_ title: String, _ sub: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Text(title).font(.system(size: 14, weight: .semibold))
-                Text(sub).font(.system(size: 10)).foregroundColor(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-        }
-        .buttonStyle(.plain)
-    }
-
     /// 深度滑杆（仿 iOS 27 液态玻璃设置：左「透明」更通透、右「色调」更不透明）
     /// 联动染色罩/锐利路/宽模糊：透明端 veil 0.30/0.28、sharpFrac 0.38、wideFrost 4.6；
-    /// 色调端 veil 0.52/0.41、sharpFrac 0.29、wideFrost 5.2（9号基准）。
+    /// 色调端 veil 0.52/0.41、sharpFrac 0.29、wideFrost 5.2（复位基准）。
     private var depthBinding: Binding<Double> {
         Binding(
             get: { min(1, max(0, (p.veilLight.wrappedValue - 0.30) / 0.22)) },
@@ -543,7 +520,7 @@ struct WidgetDebugPanel: View {
         }
     }
 
-    /// 单项复位键：点一下只把该参数恢复液态玻璃9号值；已是默认值时变淡禁用
+    /// 单项复位键：点一下只把该参数恢复默认值；已是默认值时变淡禁用
     private func resetButton(isDefault: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: "arrow.counterclockwise")

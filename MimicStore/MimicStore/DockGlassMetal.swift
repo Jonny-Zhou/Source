@@ -5,7 +5,7 @@ import CoreImage
 // MARK: - Dock 自研玻璃（0.3.37，0.3.45 换 v2 模型）
 //
 // GlassLab 同款 Metal 着色器 v2（Shaders.metal，iOS 27
-// 真机实测模型）移植到 Dock：静态帧参数为液态玻璃9号
+// 真机实测模型）移植到 Dock：静态帧参数为复位基准
 // （色调端实测基准）；编辑调参走 WidgetGlassParams
 // 实时层。Dock 尺寸与圆角不走
 // 参数里的 radiusValue，继续用 HomeLayout 的 iOS 实测表
@@ -16,11 +16,11 @@ import CoreImage
 // 贴用；日常翻页/抖动只变换静态纹理，零逐帧 GPU 开销。
 // Metal 不可用或渲染失败时回退 0.3.34 模拟玻璃。
 
-/// Dock 玻璃参数（液态玻璃9号，iOS 27 实测基准，2026-12-22 定版）。
+/// Dock 玻璃参数（复位基准，iOS 27 实测基准）。
 /// halo/hiThresh/loThresh 是 GlassLab 的字色迟滞参数，
 /// Dock 无文字，不参与渲染，仅随参数组一并记录。
 struct DockGlassParams {
-    var refractionMode: Double = 0      // 径向弯曲（2026-12-22 九档定版）
+    var refractionMode: Double = 0      // 径向弯曲
     var bend: Double = 16.0 / 60.0
     var decay: Double = 12
     var frost: Double = 0
@@ -47,7 +47,6 @@ struct DockGlassParams {
     var veilDark: Double = 0.41
     var contour: Double = 1.0
 
-    static let liquidGlass9 = DockGlassParams()
 }
 
 // MARK: - 与着色器对齐的结构体（与 GlassLab 同布局）
@@ -97,7 +96,7 @@ enum DockGlassMetalRenderer {
     /// 返回图与屏幕同尺寸（pt），scale 2。失败返回 nil（走回退）。
     static func render(wallpaper: UIImage, size: CGSize, dockFrame: CGRect,
                        cornerRadius: Double, dark: Bool,
-                       params: DockGlassParams = .liquidGlass9) -> UIImage? {
+                       params: DockGlassParams = DockGlassParams()) -> UIImage? {
         guard size.width > 0, size.height > 0,
               let device = MTLCreateSystemDefaultDevice(),
               let queue = device.makeCommandQueue(),
