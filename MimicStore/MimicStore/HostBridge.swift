@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 import Security
 
-// MARK: - zContainer 宿主桥（0.3.39 引入，0.3.40 停用）
+// MARK: - zContainer 宿主桥（0.3.39 引入，0.3.40 停用，0.3.42 说明格式修正）
 //
 // 0.3.40 起 Mimic 是独立真桌面，不再依赖 ZC 桌面接口
 // （Jonny 2026-12-21 16:49 CST「没这个必要」）：不拉宿主
