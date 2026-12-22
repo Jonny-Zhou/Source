@@ -50,6 +50,7 @@ struct ViewerView: View {
     // 显式转场状态（不用 SwiftUI transition：matchedGeometry 会冲掉它）
     @State private var incomingOpacity: Double = 1
     @State private var incomingOffsetX: CGFloat = 0
+    @State private var outgoingOffsetX: CGFloat = 0
     @State private var incomingAngle: Double = 0
     @State private var isTransitioning = false
     @State private var matchedEnabled = true
@@ -57,7 +58,9 @@ struct ViewerView: View {
     private enum DragAxis { case horizontal, vertical }
 
     private var count: Int { localURLs?.count ?? imagePaths.count }
-    private var bgOpacity: Double { 1.0 - min(abs(dismissOffset) / 260.0, 0.65) }
+    /// 背景保持不透明黑：上下滑时不透出图集页，避免残影/重影
+    private var bgOpacity: Double { 1.0 }
+    private var dismissScale: CGFloat { 1.0 - min(abs(dismissOffset) / 1400.0, 0.10) }
 
     var body: some View {
         ZStack {
@@ -70,10 +73,12 @@ struct ViewerView: View {
                     pagingContent
                 }
             }
+            .scaleEffect(dismissScale)
             .offset(y: dismissOffset)
 
             if showChrome {
                 chrome
+                    .opacity(1.0 - min(abs(dismissOffset) / 110.0, 1.0))
                     .transition(.opacity)
             }
 
@@ -179,6 +184,7 @@ struct ViewerView: View {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             outgoingIndex = previous
+            outgoingOffsetX = 0
             switch style {
             case .fade, .kenBurns:
                 incomingOpacity = 0
@@ -203,6 +209,12 @@ struct ViewerView: View {
                 incomingOpacity = 1
                 incomingOffsetX = 0
                 incomingAngle = 0
+                // 滑动转场旧图同步滑出，不整屏垫底被新图盖（残影来源）
+                if style == .slide {
+                    outgoingOffsetX = (fromOffsetX ?? 1) >= 0
+                        ? -UIScreen.main.bounds.width
+                        : UIScreen.main.bounds.width
+                }
             }
             if style == .kenBurns { startKenBurnsIfNeeded() }
             try? await Task.sleep(nanoseconds: UInt64((duration + 0.15) * 1_000_000_000))
@@ -232,12 +244,24 @@ struct ViewerView: View {
         }
     }
 
-    /// 舞台：出场层垫底 + 入场层显式变换（淡入/滑动/翻页/Ken Burns）
+    /// 舞台：手动拖动时邻页跟手并排（真分页），幻灯片时出场层 + 入场层显式变换。
+    /// 旧实现拖动只移当前页、邻页不渲染，松手后旧页整屏弹回垫底新图滑入盖上 = 残影。
     private func slideshowStage(width: CGFloat, height: CGFloat) -> some View {
         ZStack {
-            if let outgoingIndex, outgoingIndex != selectedIndex, outgoingIndex < count {
+            if pageDragOffset != 0 {
+                // 手动翻页：邻页紧贴当前页跟手移动
+                let neighbor = pageDragOffset < 0 ? selectedIndex + 1 : selectedIndex - 1
+                if neighbor >= 0, neighbor < count {
+                    pageView(index: neighbor)
+                        .frame(width: width, height: height)
+                        .offset(x: pageDragOffset + (pageDragOffset < 0 ? width : -width))
+                        .allowsHitTesting(false)
+                        .id("neighbor-\(neighbor)")
+                }
+            } else if let outgoingIndex, outgoingIndex != selectedIndex, outgoingIndex < count {
                 pageView(index: outgoingIndex)
                     .frame(width: width, height: height)
+                    .offset(x: outgoingOffsetX)
                     .allowsHitTesting(false)
             }
             pageView(index: selectedIndex)
@@ -247,7 +271,7 @@ struct ViewerView: View {
                                            index: selectedIndex))
                 .rotation3DEffect(.degrees(incomingAngle), axis: (x: 0, y: 1, z: 0),
                                   anchor: .leading, perspective: 0.55)
-                .offset(x: incomingOffsetX)
+                .offset(x: pageDragOffset != 0 ? pageDragOffset : incomingOffsetX)
                 .opacity(incomingOpacity)
                 .id(selectedIndex)
         }
@@ -255,23 +279,23 @@ struct ViewerView: View {
     }
 
     private func pagerDrag(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12)
+        DragGesture(minimumDistance: 10)
             .onChanged { value in
-                guard !currentZoomed else { return }
+                guard !currentZoomed, !isTransitioning else { return }
                 if dragAxis == nil {
                     dragAxis = abs(value.translation.width) >= abs(value.translation.height)
                         ? .horizontal : .vertical
+                    // 一拖就关 matchedGeometry，避免与图集缩略图之间拉出残影
+                    matchedEnabled = false
                 }
                 switch dragAxis {
                 case .horizontal:
-                    // 跟手滑动：当前页随手指移动，松手滑入下一页
-                    if !isTransitioning {
-                        var x = value.translation.width
-                        if (selectedIndex == 0 && x > 0) || (selectedIndex == count - 1 && x < 0) {
-                            x *= 0.35
-                        }
-                        incomingOffsetX = x
+                    // 跟手滑动：当前页 + 邻页并排随手指移动
+                    var x = value.translation.width
+                    if (selectedIndex == 0 && x > 0) || (selectedIndex == count - 1 && x < 0) {
+                        x *= 0.35
                     }
+                    pageDragOffset = x
                 case .vertical:
                     dismissOffset = value.translation.height
                 case .none:
@@ -280,29 +304,35 @@ struct ViewerView: View {
             }
             .onEnded { value in
                 defer { dragAxis = nil }
-                guard !currentZoomed else { return }
+                guard !currentZoomed, !isTransitioning else { return }
                 switch dragAxis {
                 case .horizontal:
-                    let threshold = width * 0.22
+                    let threshold = width * 0.18
                     let velocity = value.predictedEndTranslation.width - value.translation.width
                     var target = selectedIndex
-                    if value.translation.width < -threshold || velocity < -width * 0.4 {
+                    if value.translation.width < -threshold || velocity < -width * 0.35 {
                         target = min(selectedIndex + 1, count - 1)
-                    } else if value.translation.width > threshold || velocity > width * 0.4 {
+                    } else if value.translation.width > threshold || velocity > width * 0.35 {
                         target = max(selectedIndex - 1, 0)
                     }
                     if target != selectedIndex {
-                        // 从手指松开的位置继续滑入，不跳回重演
-                        let startX = value.translation.width < 0
-                            ? width + value.translation.width
-                            : -width + value.translation.width
-                        advance(to: target, style: .slide, duration: 0.32, fromOffsetX: startX)
+                        commitPageDrag(to: target, width: width)
                     } else {
-                        withAnimation(.easeOut(duration: 0.25)) { incomingOffsetX = 0 }
+                        withAnimation(.easeOut(duration: 0.22)) { pageDragOffset = 0 }
                     }
                 case .vertical:
-                    if value.translation.height > 120 {
-                        onClose()
+                    // 上滑和下滑都关闭回图集
+                    let dy = value.translation.height
+                    let velocity = value.predictedEndTranslation.height - dy
+                    if abs(dy) > 90 || abs(velocity) > 220 {
+                        let direction: CGFloat = (dy != 0 ? dy : velocity) > 0 ? 1 : -1
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            dismissOffset = direction * UIScreen.main.bounds.height * 0.55
+                        }
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 180_000_000)
+                            onClose()
+                        }
                     } else {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { dismissOffset = 0 }
                     }
@@ -310,6 +340,28 @@ struct ViewerView: View {
                     break
                 }
             }
+    }
+
+    /// 手动翻页提交：当前页与邻页从手指位置连续滑到目标位，再无动画换页，不重演不跳变
+    private func commitPageDrag(to target: Int, width: CGFloat) {
+        isTransitioning = true
+        let endOffset: CGFloat = target > selectedIndex ? -width : width
+        withAnimation(.easeOut(duration: 0.26)) {
+            pageDragOffset = endOffset
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 270_000_000)
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                selectedIndex = target
+                pageDragOffset = 0
+                incomingOffsetX = 0
+                incomingOpacity = 1
+                outgoingIndex = nil
+                isTransitioning = false
+            }
+        }
     }
 
     @ViewBuilder
