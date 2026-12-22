@@ -3,7 +3,7 @@ name: Build XiurenDao
 # 构建秀人岛并发布到 release 分支（AltStore 源「Jonny's Apps」）。
 # 未签名归档 → ad-hoc 签名 → 校验 → IPA。下限 iOS 16.0 硬校验。
 # 发布说明三行：提交正文写「更新版本/更新时间」两行，本工作流补第三行文件大小。
-# 秀人岛与美人图同走一个私密源 xiurendao.json（Jonny 2026-12-23 合并，源名 Jonny's Gallery），不进合并源。
+# 秀人岛与美人图同走一个私密源 xiurendao.json（Jonny 2026-12-23 合并，源名 茶余饭后），不进合并源。
 
 on:
   push:
@@ -202,7 +202,7 @@ jobs:
                   src = json.load(f)
           else:
               src = {
-                  "name": "Jonny's Gallery",
+                  "name": "茶余饭后",
                   "identifier": "com.jonny.xiurendao.source",
                   "website": "https://github.com/Jonny-Zhou/Source",
                   "subtitle": "",
@@ -212,7 +212,7 @@ jobs:
                   "apps": [],
                   "news": [],
               }
-          src["name"] = "Jonny's Gallery"
+          src["name"] = "茶余饭后"
           src["subtitle"] = ""
           src["description"] = ""
           src["identifier"] = "com.jonny.xiurendao.source"
@@ -223,6 +223,11 @@ jobs:
           }
 
           lines = desc.split("\n")
+          # Guard: a workflow-only push can trigger the other app's build
+          # with this app's commit message; never publish mismatched notes.
+          if not lines or lines[0].strip() != f"更新版本：{version}":
+              cst = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
+              lines = [f"更新版本：{version}", "更新时间：" + cst.strftime("%Y-%m-%d %H:%M")]
           prev_size = None
           for a in src.get("apps", []):
               if a.get("bundleIdentifier") == "com.jonny.xiurendao" and a.get("versions"):
