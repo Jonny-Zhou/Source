@@ -266,6 +266,7 @@ struct FeedView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
+                        Color.clear.frame(height: 1).id("feed-top")
                         ForEach(groups) { group in
                             groupSection(group, width: geo.size.width)
                         }
@@ -282,6 +283,9 @@ struct FeedView: View {
                     }
                 }
                 .refreshable { await refresh() }
+                .onReceive(NotificationCenter.default.publisher(for: .xiurenHomeDoubleTap)) { _ in
+                    if isHome { pendingScrollID = "feed-top" }
+                }
                 .onChange(of: pendingScrollID) { id in
                     guard let id else { return }
                     // 嵌套 LazyVGrid 远端格子需等布局实现：多次无动画对齐到目标格，命中即停
