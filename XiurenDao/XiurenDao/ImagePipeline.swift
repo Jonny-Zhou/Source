@@ -1,5 +1,5 @@
 // 秀人岛 — 图片两级缓存：内存 NSCache（降采样）→ 磁盘 Caches/ImageCache（原始字节）→ 网络
-// 图片单流 URLSession（小图不走 DownCore 分段，整套下载走 DownCore 队列）；
+// 图片单流 URLSession；
 // 同 path+尺寸档请求合并；预取走多并发队列；失败自动测速切线重试。
 import Foundation
 import UIKit
@@ -269,9 +269,9 @@ final class ImagePipeline {
         return data
     }
 
-    /// 图片单流下载：小图（几十 KB）不走 DownCore 分段任务——
+    /// 图片单流下载：小图（几十 KB）单连接——
     /// 每图一个分段任务 4 连接起步，详情网格并发时几十条连接打图床被限流，
-    /// 只剩已缓存封面能出（1.0.16 真机实锤）。整套下载仍走 DownCore 队列。
+    /// 只剩已缓存封面能出（1.0.16 真机实锤）。
     /// 失败测速切线全局节流：30 秒内只测一次，不逐图触发。
     private static let imageSession: URLSession = {
         let config = URLSessionConfiguration.default

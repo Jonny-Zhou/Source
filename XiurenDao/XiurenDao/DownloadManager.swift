@@ -1,4 +1,4 @@
-// 秀人岛 — 整套下载：详情补全 → 建文件夹 → DownCore 多并发队列（立即开始/连接爬坡/续传/停滞重试）→ 进度与索引回填
+// 秀人岛 — 整套下载：详情补全 → 建文件夹 → 普通多并发队列（立即开始/并发爬坡/失败重试）→ 进度与索引回填
 import Foundation
 import Combine
 
@@ -28,9 +28,9 @@ final class DownloadManager: ObservableObject {
     private var tasks: [String: Task<Void, Never>] = [:]
     private var cancelledIDs: Set<String> = []
 
-    /// DownCore 队列：4 条起步爬坡到 12，快连接抢下一张（work-stealing）
+    /// 普通队列：4 条起步爬坡到 8，快连接抢下一张（work-stealing）
     private static let initialWorkers = 4
-    private static let maxWorkers = 12
+    private static let maxWorkers = 8
     private static let maxRetries = 2
 
     // MARK: 对外接口
@@ -179,7 +179,7 @@ final class DownloadManager: ObservableObject {
         setProgress(Double(scan.count) / Double(paths.count), for: itemID)
         XRDLog.write("下载开始 \(itemID) 已有 \(scan.count)/\(paths.count)")
 
-        // DownCore 多并发队列：立即开始，worker 从 4 爬坡到 12，空闲 worker 抢下一张
+        // 普通多并发队列：立即开始，worker 从 4 爬坡到 8，空闲 worker 抢下一张
         let pending = paths.filter { fileSize(at: folder.appendingPathComponent(($0 as NSString).lastPathComponent)) <= 0 }
         if !pending.isEmpty && !isCancelled(itemID) {
             await runDownloadQueue(pending: pending, folder: folder, itemID: itemID, site: site) { [weak self] in
@@ -230,7 +230,7 @@ final class DownloadManager: ObservableObject {
                 if !success { failures += 1 }
                 onProgress()
                 if isCancelled(itemID) { continue }
-                // 爬坡：吞吐健康时加连接（DownCore 方案：边下边加，失败多则回滚）
+                // 爬坡：吞吐健康时加并发，失败多则回滚
                 let targetWorkers = failures * 3 > completed
                     ? DownloadManager.initialWorkers
                     : min(DownloadManager.initialWorkers + completed / 6, DownloadManager.maxWorkers)
@@ -244,7 +244,16 @@ final class DownloadManager: ObservableObject {
         }
     }
 
-    /// 单图下载：DownCore 直达目标文件（引擎内续传/停滞重试）；失败测速切线后重试
+    /// 普通下载会话：单流直连，不走下载核心
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 60
+        config.httpMaximumConnectionsPerHost = 8
+        return URLSession(configuration: config)
+    }()
+
+    /// 单图下载：普通 URLSession 单流落盘；失败测速切线后重试
     private func downloadOne(path: String, folder: URL, itemID: String, site: SiteClient) async -> Bool {
         let fileName = (path as NSString).lastPathComponent
         guard !fileName.isEmpty else { return false }
@@ -269,7 +278,14 @@ final class DownloadManager: ObservableObject {
                     "Accept": "image/webp,image/*,*/*;q=0.8",
                     "Accept-Language": "zh-CN,zh;q=0.9"
                 ]
-                try await DownloadEngine.shared.download(from: url, to: destination, headers: headers)
+                var request = URLRequest(url: url)
+                for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
+                let (data, response) = try await Self.session.data(for: request)
+                if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                    throw URLError(.badServerResponse)
+                }
+                guard data.count > 100 else { throw URLError(.zeroByteResource) }
+                try data.write(to: destination, options: .atomic)
                 return fileSize(at: destination) > 0
             } catch {
                 XRDLog.write("下载图片失败 \(path) attempt=\(attempt): \(error.localizedDescription)")
