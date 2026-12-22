@@ -385,11 +385,6 @@ struct ViewerView: View {
 
                 Spacer()
 
-                if isSlideshow {
-                    slideshowControls
-                        .padding(.bottom, 10)
-                }
-
                 HStack(spacing: 6) {
                 Text("\(selectedIndex + 1) / \(count)")
                     .font(.system(size: 13, weight: .semibold))
@@ -416,6 +411,7 @@ struct ViewerView: View {
                         isSlideshow = false
                         slideshowPaused = false
                     }
+                    slideshowSettingsButton
                 }
             }
                 .padding(.horizontal, 8)
@@ -441,9 +437,9 @@ struct ViewerView: View {
         }
     }
 
-    /// 幻灯片播放控制：转场效果 + 间隔时间，播放中直接改（与设置同步）
-    private var slideshowControls: some View {
-        HStack(spacing: 8) {
+    /// 幻灯片设置（底栏）：转场效果 + 间隔时间，播放中直接改（与设置同步）
+    private var slideshowSettingsButton: some View {
+        Menu {
             Menu {
                 ForEach(SlideshowStyle.allCases) { style in
                     Button {
@@ -453,17 +449,8 @@ struct ViewerView: View {
                     }
                 }
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: slideshowStyle.icon).font(.system(size: 13, weight: .medium))
-                    Text(slideshowStyle.label).font(.system(size: 13, weight: .medium))
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
+                Label("翻页效果：\(slideshowStyle.label)", systemImage: slideshowStyle.icon)
             }
-            .glassCapsule(radius: 20)
-
             Menu {
                 ForEach(1...5, id: \.self) { seconds in
                     Button {
@@ -473,16 +460,15 @@ struct ViewerView: View {
                     }
                 }
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "timer").font(.system(size: 13, weight: .medium))
-                    Text("\(effectiveInterval) 秒").font(.system(size: 13, weight: .medium))
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
+                Label("翻页时间：\(effectiveInterval) 秒", systemImage: "timer")
             }
-            .glassCapsule(radius: 20)
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: "gearshape.fill").font(.system(size: 16, weight: .medium))
+                Text("设置").font(.system(size: 10))
+            }
+            .foregroundColor(.white)
+            .frame(width: 56, height: 44)
         }
     }
 
