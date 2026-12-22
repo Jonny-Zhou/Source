@@ -60,14 +60,14 @@ struct HomeTabDoubleTapInstaller: UIViewRepresentable {
               let tabBar = findTabBar(in: window) else { return }
         let alreadyInstalled = tabBar.gestureRecognizers?.contains {
             ($0 as? UITapGestureRecognizer)?.numberOfTapsRequired == 2
-                && $0.delegate === Coordinator.shared
+                && $0.delegate === TapHandler.shared
         } ?? false
         if alreadyInstalled { return }
-        let tap = UITapGestureRecognizer(target: Coordinator.shared,
-                                         action: #selector(Coordinator.handle(_:)))
+        let tap = UITapGestureRecognizer(target: TapHandler.shared,
+                                         action: #selector(TapHandler.handle(_:)))
         tap.numberOfTapsRequired = 2
         tap.cancelsTouchesInView = false
-        tap.delegate = Coordinator.shared
+        tap.delegate = TapHandler.shared
         tabBar.addGestureRecognizer(tap)
     }
 
@@ -79,8 +79,8 @@ struct HomeTabDoubleTapInstaller: UIViewRepresentable {
         return nil
     }
 
-    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        static let shared = Coordinator()
+    @MainActor final class TapHandler: NSObject, UIGestureRecognizerDelegate {
+        static let shared = TapHandler()
 
         @objc func handle(_ gesture: UITapGestureRecognizer) {
             guard let tabBar = gesture.view else { return }
