@@ -160,12 +160,6 @@ enum SaveDestination: String, CaseIterable, Identifiable {
     }
 }
 
-/// 分页进度记忆（内容锚点）
-struct FeedAnchor: Codable {
-    var page: Int
-    var itemID: String
-}
-
 /// 线路探针结果
 struct MirrorProbe: Identifiable, Codable {
     var id: String { host }

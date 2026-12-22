@@ -1,4 +1,4 @@
-// 秀人岛 — 通用图集流（B+C+D 混搭 / 三档密度 / 分页跳页 / 分类锚点记忆 / 本地索引秒开；热点打开回顶部）
+// 秀人岛 — 通用图集流（B+C+D 混搭 / 三档密度 / 分页跳页 / 本地索引秒开；打开回顶部，会话内原生保留位置）
 import SwiftUI
 
 enum Density: String, CaseIterable {
@@ -52,12 +52,9 @@ struct FeedView: View {
     @State private var loadError: String?
     @State private var lastVisibleID: String?
     @State private var visibleIDs: Set<String> = []
-    @State private var isRestoringScroll = false
     @State private var pendingScrollID: String?
     @State private var showSearch = false
-    @State private var showAnchorBanner = false
     @State private var showJumpPanel = false
-    @State private var lastAnchorSave = Date.distantPast
     @State private var didInitialLoad = false
 
     private var screenWidth: CGFloat { UIScreen.main.bounds.width }
@@ -87,7 +84,6 @@ struct FeedView: View {
 
             VStack(spacing: 0) {
                 header
-                if showAnchorBanner { anchorBanner }
                 content
             }
 
@@ -124,7 +120,6 @@ struct FeedView: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .onDisappear { saveAnchorNow() }
     }
 
     // MARK: - 头部：线路胶囊 + 首页 chips
@@ -187,6 +182,7 @@ struct FeedView: View {
                         if homeChipSlug != chip.slug {
                             homeChipSlug = chip.slug
                             didInitialLoad = false
+                            pendingScrollID = "feed-top"
                         }
                     } label: {
                         Text(chip.name)
@@ -200,27 +196,6 @@ struct FeedView: View {
                 }
             }
         }
-    }
-
-    private var anchorBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "bookmark.fill").font(.system(size: 12))
-            Text("已回到上次位置")
-                .font(.system(size: 13, weight: .medium))
-            Spacer()
-            Button("回到最新") {
-                showAnchorBanner = false
-                Task { await jumpToPage(1) }
-            }
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundColor(XTheme.accent)
-        }
-        .foregroundColor(XTheme.text)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .glassCapsule(radius: 16)
-        .padding(.horizontal, 14)
-        .padding(.bottom, 8)
     }
 
     private var densityMenu: some View {
@@ -288,17 +263,12 @@ struct FeedView: View {
                 }
                 .onChange(of: pendingScrollID) { id in
                     guard let id else { return }
-                    // 嵌套 LazyVGrid 远端格子需等布局实现：多次无动画对齐到目标格，命中即停
-                    isRestoringScroll = true
-                    for delay in [0.05, 0.2, 0.5, 1.0] {
+                    // 跳页/回顶部：等一帧布局后对齐，远端懒加载再补一次，不反复拽用户滚动
+                    for delay in [0.05, 0.35] {
                         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                             guard pendingScrollID == id else { return }
                             proxy.scrollTo(id, anchor: .top)
-                            if visibleIDs.contains(id) || delay >= 1.0 {
-                                pendingScrollID = nil
-                                isRestoringScroll = false
-                                lastVisibleID = topmostVisibleID() ?? id
-                            }
+                            if delay >= 0.35 { pendingScrollID = nil }
                         }
                     }
                 }
@@ -618,10 +588,6 @@ struct FeedView: View {
     private func cellAppeared(_ item: GalleryItem) {
         visibleIDs.insert(item.id)
         lastVisibleID = topmostVisibleID() ?? item.id
-        // 程序化恢复滚动期间不覆盖锚点（防中间格把位置写偏）
-        if !isRestoringScroll {
-            scheduleAnchorSave(item)
-        }
         if let idx = items.firstIndex(where: { $0.id == item.id }), idx >= items.count - 6 {
             Task { await loadNext() }
         }
@@ -637,35 +603,10 @@ struct FeedView: View {
         items.first(where: { visibleIDs.contains($0.id) })?.id
     }
 
-    private func scheduleAnchorSave(_ item: GalleryItem) {
-        guard !isHome else { return }
-        let now = Date()
-        guard now.timeIntervalSince(lastAnchorSave) > 0.6 else { return }
-        lastAnchorSave = now
-        // 存最靠上的可见格而非刚出现的格：存出现格会让恢复位置下冲约一屏
-        let anchorID = topmostVisibleID() ?? item.id
-        store.setAnchor(FeedAnchor(page: itemPage[anchorID] ?? currentPage, itemID: anchorID),
-                        for: effectiveFeedKey)
-    }
-
-    private func saveAnchorNow() {
-        guard !isHome else { return }
-        // 推进转场中可见集会被逐格清空，lastVisibleID 始终是最后确认的顶部格
-        guard let id = lastVisibleID ?? topmostVisibleID() else { return }
-        store.setAnchor(FeedAnchor(page: itemPage[id] ?? currentPage, itemID: id),
-                        for: effectiveFeedKey)
-    }
-
     private func loadInitial(force: Bool = false) async {
         let key = effectiveFeedKey
-        // 从详情返回：数据与分页状态都在，只把滚动精确对回离开时的锚点格
-        if !force && didInitialLoad && !items.isEmpty {
-            if let target = topmostVisibleID() ?? lastVisibleID ?? store.anchor(for: key)?.itemID,
-               items.contains(where: { $0.id == target }) {
-                pendingScrollID = target
-            }
-            return
-        }
+        // 会话内返回（详情/页签）：数据与滚动位置都由原生保留，不强制对齐、不跳格
+        if !force && didInitialLoad && !items.isEmpty { return }
         if !force {
             let cached = store.cachedFeed(key: key)
             if !cached.isEmpty {
@@ -679,28 +620,14 @@ struct FeedView: View {
         loadError = nil
         currentPage = 1
         itemPage = [:]
-        showAnchorBanner = false
-
-        if isHome {
-            // 热点打开就是首页顶部：清掉旧锚点存档，不恢复记忆位置
-            store.setAnchor(nil, for: key)
-            await refreshFirstPage()
-        } else if let anchor = store.anchor(for: key) {
-            await loadPagesUpTo(anchor.page)
-            if items.contains(where: { $0.id == anchor.itemID }) {
-                pendingScrollID = anchor.itemID
-                showAnchorBanner = true
-                lastVisibleID = anchor.itemID
-            }
-        } else {
-            await refreshFirstPage()
-        }
+        // 打开就是顶部：不恢复跨会话记忆位置
+        await refreshFirstPage()
         didInitialLoad = true
     }
 
     private func refresh() async {
-        showAnchorBanner = false
         await refreshFirstPage()
+        pendingScrollID = "feed-top"
     }
 
     private func refreshFirstPage() async {
@@ -711,44 +638,12 @@ struct FeedView: View {
             let result = try await site.fetchList(path: effectiveListPath, page: 1)
             totalPages = result.totalPages
             currentPage = 1
-            let freshIDs = Set(result.items.map(\.id))
-            for it in result.items { itemPage[it.id] = 1 }
-            items = result.items + items.filter { !freshIDs.contains($0.id) }
+            itemPage = Dictionary(result.items.map { ($0.id, 1) }, uniquingKeysWith: { first, _ in first })
+            items = result.items
+            lastVisibleID = result.items.first?.id
             prefetchCovers(result.items)
             store.cacheFeed(key: effectiveFeedKey, items: items)
             loadError = nil
-        } catch {
-            if items.isEmpty { loadError = "加载失败，请检查线路后重试" }
-        }
-    }
-
-    private func loadPagesUpTo(_ targetPage: Int) async {
-        guard !isLoading else { return }
-        isLoading = true
-        defer { isLoading = false; isFirstLoad = false }
-        let capped = min(max(targetPage, 1), 40)
-        var collected: [GalleryItem] = []
-        var seen = Set<String>()
-        var pages: [String: Int] = [:]
-        do {
-            for page in 1...capped {
-                let result = try await site.fetchList(path: effectiveListPath, page: page)
-                totalPages = result.totalPages
-                for it in result.items where !seen.contains(it.id) {
-                    seen.insert(it.id)
-                    collected.append(it)
-                    pages[it.id] = page
-                }
-                currentPage = page
-                if page >= result.totalPages { break }
-            }
-            if !collected.isEmpty {
-                items = collected
-                itemPage = pages
-                prefetchCovers(collected)
-                store.cacheFeed(key: effectiveFeedKey, items: items)
-                loadError = nil
-            }
         } catch {
             if items.isEmpty { loadError = "加载失败，请检查线路后重试" }
         }
@@ -797,9 +692,6 @@ struct FeedView: View {
             prefetchCovers(result.items)
             if let first = result.items.first {
                 pendingScrollID = first.id
-                if !isHome {
-                    store.setAnchor(FeedAnchor(page: page, itemID: first.id), for: effectiveFeedKey)
-                }
             }
             store.cacheFeed(key: effectiveFeedKey, items: items)
             loadError = nil
@@ -815,7 +707,7 @@ struct FeedView: View {
     }
 
     private func prefetchCovers(_ list: [GalleryItem]) {
-        // 只预热首屏附近封面：整表预取（锚点恢复可达数百套）是发热大头
+        // 只预热首屏附近封面：整表预取是发热大头
         let size = CGSize(width: denseCell * 2, height: denseCell * 2)
         ImagePipeline.shared.prefetch(paths: list.prefix(24).map(\.coverPath), targetSize: size)
     }

@@ -1,5 +1,5 @@
 // 秀人岛 — 本地索引：Documents/Index/store.json + Documents/Galleries/
-// 持久化结构：categoriesResolved / anchors / downloaded / feedCache（每 feed 只留最近 3 页 ≈ 60 条）
+// 持久化结构：categoriesResolved / downloaded / feedCache（每 feed 只留最近 3 页 ≈ 60 条）
 import Foundation
 import Combine
 
@@ -10,7 +10,6 @@ final class Store: ObservableObject {
 
     private struct PersistedState: Codable {
         var categoriesResolved: [String: String] = [:]
-        var anchors: [String: FeedAnchor] = [:]
         var downloaded: [DownloadedSet] = []
         var feedCache: [String: [GalleryItem]] = [:]
         var categorySummaries: [String: CategorySummary] = [:]
@@ -21,7 +20,6 @@ final class Store: ObservableObject {
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             categoriesResolved = try container.decodeIfPresent([String: String].self, forKey: .categoriesResolved) ?? [:]
-            anchors = try container.decodeIfPresent([String: FeedAnchor].self, forKey: .anchors) ?? [:]
             downloaded = try container.decodeIfPresent([DownloadedSet].self, forKey: .downloaded) ?? []
             feedCache = try container.decodeIfPresent([String: [GalleryItem]].self, forKey: .feedCache) ?? [:]
             categorySummaries = try container.decodeIfPresent([String: CategorySummary].self, forKey: .categorySummaries) ?? [:]
@@ -34,7 +32,6 @@ final class Store: ObservableObject {
     private var pendingSave: DispatchWorkItem?
 
     private var categoriesResolvedStorage: [String: String] = [:]
-    private var anchorsStorage: [String: FeedAnchor] = [:]
     private var downloadedStorage: [DownloadedSet] = []
     private var feedCacheStorage: [String: [GalleryItem]] = [:]
     private var categorySummariesStorage: [String: CategorySummary] = [:]
@@ -98,7 +95,6 @@ final class Store: ObservableObject {
             let state = try decoder.decode(PersistedState.self, from: data)
             lock.xrdLocked {
                 categoriesResolvedStorage = state.categoriesResolved
-                anchorsStorage = state.anchors
                 downloadedStorage = state.downloaded.sorted { $0.updatedAt > $1.updatedAt }
                 feedCacheStorage = state.feedCache
                 categorySummariesStorage = state.categorySummaries
@@ -107,7 +103,7 @@ final class Store: ObservableObject {
             publishDownloaded()
             publishCategoriesResolved()
             publishCategorySummaries()
-            XRDLog.write("Store 加载完成 downloaded=\(state.downloaded.count) anchors=\(state.anchors.count) feeds=\(state.feedCache.count)")
+            XRDLog.write("Store 加载完成 downloaded=\(state.downloaded.count) feeds=\(state.feedCache.count)")
         } catch {
             XRDLog.write("Store 索引损坏，备份后重建: \(error.localizedDescription)")
             let backupURL = indexDirectory.appendingPathComponent("store.corrupt.json")
@@ -144,7 +140,6 @@ final class Store: ObservableObject {
         let state: PersistedState = lock.xrdLocked {
             var snapshot = PersistedState()
             snapshot.categoriesResolved = categoriesResolvedStorage
-            snapshot.anchors = anchorsStorage
             snapshot.downloaded = downloadedStorage
             snapshot.feedCache = feedCacheStorage
             snapshot.categorySummaries = categorySummariesStorage
@@ -214,23 +209,6 @@ final class Store: ObservableObject {
     /// 是否已完整下载
     func isFullyDownloaded(id: String) -> Bool {
         downloadedSet(id: id)?.complete ?? false
-    }
-
-    // MARK: 分页锚点
-
-    func anchor(for feedKey: String) -> FeedAnchor? {
-        lock.xrdLocked { anchorsStorage[feedKey] }
-    }
-
-    func setAnchor(_ anchor: FeedAnchor?, for feedKey: String) {
-        lock.xrdLocked {
-            if let anchor = anchor {
-                anchorsStorage[feedKey] = anchor
-            } else {
-                anchorsStorage[feedKey] = nil
-            }
-        }
-        save()
     }
 
     // MARK: Feed 缓存（每 feed 只留最近 3 页条目）
