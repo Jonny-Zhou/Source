@@ -15,6 +15,22 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.26",
+          "buildVersion": "27",
+          "date": "2026-12-22T07:57:39Z",
+          "localizedDescription": "更新版本：1.0.26\n更新时间：2026-12-22 15:56\n文件大小：0.7 MB（较上版 -0.0 MB）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.26.ipa",
+          "size": 770167,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "FaceID": "应用锁解锁",
+              "PhotoLibrary": "保存图片到「秀人岛」相簿"
+            }
+          }
+        },
+        {
           "version": "1.0.25",
           "buildVersion": "26",
           "date": "2026-12-22T07:53:00Z",
@@ -404,11 +420,11 @@
           "PhotoLibrary": "保存图片到「秀人岛」相簿"
         }
       },
-      "version": "1.0.25",
-      "versionDate": "2026-12-22T07:53:00Z",
-      "versionDescription": "更新版本：1.0.25\n更新时间：2026-12-22 15:51\n文件大小：0.7 MB（较上版 -0.1 MB）",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.25.ipa",
-      "size": 770174,
+      "version": "1.0.26",
+      "versionDate": "2026-12-22T07:57:39Z",
+      "versionDescription": "更新版本：1.0.26\n更新时间：2026-12-22 15:56\n文件大小：0.7 MB（较上版 -0.0 MB）",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.26.ipa",
+      "size": 770167,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/xiurendao-icon.png"
     }
   ],
