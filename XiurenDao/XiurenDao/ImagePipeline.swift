@@ -310,7 +310,6 @@ final class ImagePipeline {
                 let data: Data
                 do {
                     let (body, response) = try await Self.imageSession.data(for: request)
-                    await downloadGate.release()
                     if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                         throw ImagePipelineError.http(status: http.statusCode)
                     }
@@ -319,6 +318,7 @@ final class ImagePipeline {
                     await downloadGate.release()
                     throw error
                 }
+                await downloadGate.release()
                 guard data.count > 100 else { throw ImagePipelineError.emptyData }
                 try? data.write(to: fileURL, options: .atomic)
                 return data
@@ -339,6 +339,10 @@ final class ImagePipeline {
             return URL(string: path)
         }
         var normalized = path
+        if normalized.hasPrefix("//"), let url = URL(string: "https:" + normalized) {
+            // //host/path 残留只留 path 走当前线路，拼双 host 必 404
+            normalized = url.path
+        }
         if !normalized.hasPrefix("/") { normalized = "/" + normalized }
         let encoded = normalized.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? normalized
         return URL(string: "https://\(host)\(encoded)")

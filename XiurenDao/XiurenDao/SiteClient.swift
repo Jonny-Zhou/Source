@@ -378,6 +378,9 @@ final class SiteClient: ObservableObject {
             if let absolute = URL(string: path) { return absolute }
         }
         var normalized = path
+        if normalized.hasPrefix("//"), let stripped = relativePath(from: normalized) {
+            normalized = stripped
+        }
         if !normalized.hasPrefix("/") { normalized = "/" + normalized }
         let encoded = normalized.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? normalized
         return URL(string: "https://\(host)\(encoded)") ?? URL(string: "https://\(host)/")!
@@ -389,6 +392,12 @@ final class SiteClient: ObservableObject {
         if value.isEmpty || value.hasPrefix("data:") { return nil }
         if value.hasPrefix("https://") || value.hasPrefix("http://") {
             if let url = URL(string: value) {
+                value = url.path
+            }
+        } else if value.hasPrefix("//") {
+            // 协议相对/被正则截断的绝对 URL（//host/path）：只留 path，
+            // 否则拼成 https://当前线路//host/path 必 404（1.0.19 详情网格黑格根源）
+            if let url = URL(string: "https:" + value) {
                 value = url.path
             }
         }
@@ -653,7 +662,9 @@ final class SiteClient: ObservableObject {
         var paths: [String] = []
         var seen = Set<String>()
         for match in RX.matches("(/[^\"'\\s]+?\\.(?:webp|jpe?g|png))", in: html) {
-            guard let raw = RX.group(match, 1, in: html) else { continue }
+            // 详情页 img src 是绝对 URL，正则只截到 //host/path，必须归一化为相对路径
+            guard let captured = RX.group(match, 1, in: html),
+                  let raw = relativePath(from: captured) else { continue }
             let fileName = (raw as NSString).lastPathComponent
             guard RX.firstMatch("^\\d+\\.(?:webp|jpe?g|png)$", in: fileName) != nil else { continue }
             if seen.insert(raw).inserted {
