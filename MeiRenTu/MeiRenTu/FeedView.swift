@@ -1,4 +1,5 @@
-// 美人图 — 列表页（首页/精选/合集/搜索同构）：照片风日期分组网格
+// 美人图 — 列表页（首页/精选/合集分组/搜索同构）：照片风平铺网格，不按日期分组
+// 合集页：精品全集的机构分组列表，点进去是该机构的图集列表。
 import SwiftUI
 
 @MainActor
@@ -6,7 +7,8 @@ final class FeedModel: ObservableObject {
     @Published var items: [GalleryItem] = []
     @Published var loading = false
     @Published var errorText: String?
-    @Published var hotWords: [String] = []
+    @Published var hotTags: [String] = []
+    @Published var tagsLoading = false
     private var nextPath: String?
     private var started = false
     let kind: Kind
@@ -14,23 +16,17 @@ final class FeedModel: ObservableObject {
     enum Kind {
         case home
         case featured
-        case collections
+        case group(GroupRoute)
         case search(String)
     }
 
     init(kind: Kind) { self.kind = kind }
 
-    private func firstPath() async -> String {
+    private var firstPath: String {
         switch kind {
         case .home: return "/"
-        case .featured:
-            return await SiteClient.shared.discoverCategoryPath(
-                keywords: ["精选"],
-                fallbacks: ["/jingxuan/", "/meitu-jingxuan/", "/category/jingxuan/", "/jingpin/"])
-        case .collections:
-            return await SiteClient.shared.discoverCategoryPath(
-                keywords: ["合集"],
-                fallbacks: ["/heji/", "/jingpin-heji/", "/category/heji/", "/collections/"])
+        case .featured: return "/hots.html"          // 美图精选（实测）
+        case .group(let g): return g.path
         case .search: return ""
         }
     }
@@ -45,19 +41,23 @@ final class FeedModel: ObservableObject {
             if case .search(let kw) = kind {
                 page = try await SiteClient.shared.search(keyword: kw)
             } else {
-                page = try await SiteClient.shared.fetchList(path: await firstPath())
+                page = try await SiteClient.shared.fetchList(path: firstPath)
             }
             items = page.items
             nextPath = page.nextPath
-            if case .home = kind {
-                hotWords = await SiteClient.shared.hotKeywords(from: page.items)
-            }
             if items.isEmpty { errorText = "没有解析到图集，站点结构可能变了" }
         } catch {
             errorText = "加载失败：\(error.localizedDescription)"
             AppLog.shared.log("feed load fail \(error)")
         }
         loading = false
+    }
+
+    func loadTags() async {
+        guard hotTags.isEmpty, !tagsLoading else { return }
+        tagsLoading = true
+        hotTags = await SiteClient.shared.hotTags()
+        tagsLoading = false
     }
 
     func loadMoreIfNeeded(current item: GalleryItem) async {
@@ -75,69 +75,77 @@ final class FeedModel: ObservableObject {
             AppLog.shared.log("feed more fail \(error)")
         }
     }
-
-    var grouped: [(String, [GalleryItem])] {
-        var order: [String] = []
-        var map: [String: [GalleryItem]] = [:]
-        for item in items {
-            let key = item.dateGroupTitle
-            if map[key] == nil { order.append(key) }
-            map[key, default: []].append(item)
-        }
-        return order.map { ($0, map[$0] ?? []) }
-    }
 }
 
 struct FeedView: View {
     @StateObject private var model: FeedModel
     let title: String
     var showSearch: Bool = false
+    var scrollTopToken: Int = 0
+    @Binding var path: NavigationPath
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
-    @State private var searchFocused = false
-    @State private var searchKeyword: String?
+    @State private var searchExpanded = false
     @FocusState private var fieldFocused: Bool
 
-    init(kind: FeedModel.Kind, title: String, showSearch: Bool = false) {
+    init(kind: FeedModel.Kind, title: String, showSearch: Bool = false,
+         scrollTopToken: Int = 0, path: Binding<NavigationPath>) {
         _model = StateObject(wrappedValue: FeedModel(kind: kind))
         self.title = title
         self.showSearch = showSearch
+        self.scrollTopToken = scrollTopToken
+        _path = path
     }
 
+    private var isRoot: Bool { showSearch || title == "精选" }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 3)
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                header
-                if showSearch { searchBar }
-                if searchFocused && showSearch { hotWordsView }
-                content
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    header.id("feedTop")
+                    if showSearch { searchBar }
+                    if showSearch && searchExpanded { hotTagsView }
+                    content
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 120)
+                .background(ScrollOffsetReporter())
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 110)
-            .background(ScrollOffsetReporter())
+            .onChange(of: scrollTopToken) { _ in
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    proxy.scrollTo("feedTop", anchor: .top)
+                }
+            }
         }
         .coordinateSpace(name: "feedScroll")
         .background(MTheme.bg(scheme).ignoresSafeArea())
-        .navigationBarHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .edgeSwipeBack()
         .task { await model.loadFirst() }
         .refreshable { await model.loadFirst(force: true) }
-        .navigationDestination(isPresented: Binding(
-            get: { searchKeyword != nil },
-            set: { if !$0 { searchKeyword = nil } })) {
-            if let kw = searchKeyword {
-                FeedView(kind: .search(kw), title: kw)
-            }
-        }
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center, spacing: 10) {
+            if !isRoot {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(MTheme.text(scheme))
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                        .glassCapsule()
+                }
+                .buttonStyle(.plain)
+            }
             Text(title)
                 .font(.system(size: 34, weight: .bold))
                 .foregroundColor(MTheme.text(scheme))
+                .lineLimit(1)
             Spacer()
             if model.loading && !model.items.isEmpty {
                 ProgressView().tint(MTheme.text(scheme))
@@ -145,47 +153,84 @@ struct FeedView: View {
         }
     }
 
+    /// 搜索框默认不弹键盘：点一下只展开热门搜索；要打字再点展开区里的输入框
     private var searchBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundColor(MTheme.text(scheme))
-            TextField("搜索模特、图集", text: $searchText)
-                .foregroundColor(MTheme.text(scheme))
-                .submitLabel(.search)
-                .focused($fieldFocused)
-                .onSubmit { submitSearch(searchText) }
-            if !searchText.isEmpty {
-                Button {
-                    searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(MTheme.text(scheme).opacity(0.5))
-                }
-            }
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 44)
-        .glass(radius: 22)
-        .onChange(of: fieldFocused) { focused in
+        Button {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                searchFocused = focused
+                searchExpanded.toggle()
             }
+            if searchExpanded { Task { await model.loadTags() } }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                Text(searchText.isEmpty ? "搜索模特、图集" : searchText)
+                    .lineLimit(1)
+                Spacer()
+                Image(systemName: searchExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 12, weight: .bold))
+            }
+            .foregroundColor(MTheme.text(scheme).opacity(0.75))
+            .padding(.horizontal, 14)
+            .frame(height: 46)
+            .contentShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+            .glass(radius: 23)
         }
+        .buttonStyle(.plain)
     }
 
-    private var hotWordsView: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private var hotTagsView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundColor(MTheme.text(scheme))
+                TextField("输入关键词搜索", text: $searchText)
+                    .foregroundColor(MTheme.text(scheme))
+                    .submitLabel(.search)
+                    .focused($fieldFocused)
+                    .onSubmit { submitSearch(searchText) }
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(MTheme.text(scheme).opacity(0.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .glass(radius: 22)
+
             Text("热门搜索")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(MTheme.text(scheme))
-            if model.hotWords.isEmpty {
+            if model.tagsLoading && model.hotTags.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView().tint(MTheme.text(scheme))
+                    Text("加载热门搜索…")
+                        .font(.system(size: 14))
+                        .foregroundColor(MTheme.text(scheme).opacity(0.6))
+                }
+            } else if model.hotTags.isEmpty {
                 Text("暂无")
                     .font(.system(size: 14))
                     .foregroundColor(MTheme.text(scheme).opacity(0.55))
             } else {
-                FlowChips(words: model.hotWords) { word in
-                    fieldFocused = false
-                    submitSearch(word)
+                // 站点 tags.html 的全部热门标签，点一个跳该标签的图集列表
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4),
+                          alignment: .leading, spacing: 8) {
+                    ForEach(model.hotTags, id: \.self) { word in
+                        NavigationLink(value: word) {
+                            Text(word)
+                                .font(.system(size: 13))
+                                .foregroundColor(MTheme.text(scheme))
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .glass(radius: 14)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         }
@@ -195,7 +240,8 @@ struct FeedView: View {
     private func submitSearch(_ raw: String) {
         let kw = raw.trimmingCharacters(in: .whitespaces)
         guard !kw.isEmpty else { return }
-        searchKeyword = kw
+        fieldFocused = false
+        path.append(kw)
     }
 
     @ViewBuilder
@@ -220,25 +266,106 @@ struct FeedView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 80)
         } else {
-            ForEach(model.grouped, id: \.0) { group in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(group.0)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(MTheme.text(scheme))
-                    LazyVGrid(columns: columns, spacing: 3) {
-                        ForEach(group.1) { item in
-                            NavigationLink {
-                                DetailView(item: item)
-                            } label: {
-                                GalleryCell(item: item)
-                            }
-                            .buttonStyle(.plain)
-                            .onAppear { Task { await model.loadMoreIfNeeded(current: item) } }
-                        }
+            // 平铺一整片，不按日期分组
+            LazyVGrid(columns: columns, spacing: 3) {
+                ForEach(model.items) { item in
+                    NavigationLink(value: item) {
+                        GalleryCell(item: item)
                     }
+                    .buttonStyle(.plain)
+                    .onAppear { Task { await model.loadMoreIfNeeded(current: item) } }
                 }
             }
         }
+    }
+}
+
+/// 合集页：精品全集的机构分组
+struct CollectionsView: View {
+    var scrollTopToken: Int = 0
+    @Environment(\.colorScheme) private var scheme
+    @State private var groups: [GroupRoute] = []
+    @State private var loading = true
+    @State private var errorText: String?
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("合集")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundColor(MTheme.text(scheme))
+                        .id("collectionsTop")
+                    if loading && groups.isEmpty {
+                        VStack(spacing: 12) {
+                            ProgressView().tint(MTheme.text(scheme))
+                            Text("加载中…").foregroundColor(MTheme.text(scheme).opacity(0.6))
+                        }
+                        .frame(maxWidth: .infinity).padding(.top, 80)
+                    } else if groups.isEmpty {
+                        VStack(spacing: 12) {
+                            Text(errorText ?? "暂无内容")
+                                .foregroundColor(MTheme.text(scheme).opacity(0.65))
+                                .multilineTextAlignment(.center)
+                            Button("重试") { Task { await load(force: true) } }
+                                .foregroundColor(MTheme.text(scheme))
+                                .padding(.horizontal, 20).padding(.vertical, 10)
+                                .glassCapsule()
+                        }
+                        .frame(maxWidth: .infinity).padding(.top, 80)
+                    } else {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2),
+                                  spacing: 10) {
+                            ForEach(groups) { group in
+                                NavigationLink(value: group) {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "square.stack")
+                                            .font(.system(size: 17))
+                                        Text(group.name)
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .opacity(0.45)
+                                    }
+                                    .foregroundColor(MTheme.text(scheme))
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 58)
+                                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .glass(radius: 18)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 120)
+                .background(ScrollOffsetReporter())
+            }
+            .onChange(of: scrollTopToken) { _ in
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    proxy.scrollTo("collectionsTop", anchor: .top)
+                }
+            }
+        }
+        .coordinateSpace(name: "feedScroll")
+        .background(MTheme.bg(scheme).ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .edgeSwipeBack()
+        .task { await load() }
+        .refreshable { await load(force: true) }
+    }
+
+    private func load(force: Bool = false) async {
+        if !groups.isEmpty && !force { return }
+        loading = true
+        errorText = nil
+        groups = await SiteClient.shared.fetchGroups()
+        if groups.isEmpty { errorText = "合集加载失败，检查网络后重试" }
+        loading = false
     }
 }
 
@@ -281,32 +408,7 @@ struct GalleryCell: View {
                     .foregroundColor(MTheme.text(scheme).opacity(0.55))
             }
         }
-    }
-}
-
-/// 热门词流式标签
-struct FlowChips: View {
-    let words: [String]
-    var onTap: (String) -> Void
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        // 简单三列网格代替流式布局，iOS 16 稳
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
-                  alignment: .leading, spacing: 8) {
-            ForEach(words, id: \.self) { word in
-                Button { onTap(word) } label: {
-                    Text(word)
-                        .font(.system(size: 14))
-                        .foregroundColor(MTheme.text(scheme))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .glass(radius: 16)
-                }
-                .buttonStyle(.plain)
-            }
-        }
+        .contentShape(Rectangle())
     }
 }
 

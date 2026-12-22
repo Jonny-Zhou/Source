@@ -29,16 +29,15 @@ struct ViewerView: View {
             Color.black.ignoresSafeArea()
             TabView(selection: $index) {
                 ForEach(0..<source.count, id: \.self) { i in
-                    ZoomablePage {
+                    ZoomablePage(onSingleTap: {
+                        withAnimation(.easeInOut(duration: 0.2)) { showChrome.toggle() }
+                    }) {
                         pageImage(i)
                     }
                     .tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .onTapGesture {
-                withAnimation(.easeInOut(duration: 0.2)) { showChrome.toggle() }
-            }
             if showChrome {
                 VStack {
                     HStack {
@@ -93,7 +92,7 @@ struct ViewerView: View {
                     .transition(.opacity)
             }
         }
-        .navigationBarHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!showChrome)
         .onReceive(timer) { _ in
             guard slideshow, source.count > 1 else { return }
@@ -147,15 +146,35 @@ struct ViewerView: View {
 /// 双指缩放 + 双击缩放
 struct ZoomablePage<Content: View>: View {
     @ViewBuilder var content: Content
+    var onSingleTap: () -> Void = {}
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
 
+    init(onSingleTap: @escaping () -> Void = {}, @ViewBuilder content: () -> Content) {
+        self.onSingleTap = onSingleTap
+        self.content = content()
+    }
+
     var body: some View {
+        // 未放大时不挂拖动手势，左右滑动交给 TabView 翻页；
+        // 放大后才挂平移拖动（之前常挂 DragGesture 把翻页全吞了）
+        Group {
+            if scale > 1.01 {
+                page.simultaneousGesture(panGesture)
+            } else {
+                page
+            }
+        }
+    }
+
+    private var page: some View {
         content
             .scaleEffect(scale)
             .offset(offset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
             .gesture(
                 MagnificationGesture()
                     .onChanged { v in scale = min(4, max(1, lastScale * v)) }
@@ -164,20 +183,21 @@ struct ZoomablePage<Content: View>: View {
                         if scale <= 1.01 { reset() }
                     }
             )
-            .simultaneousGesture(
-                DragGesture()
-                    .onChanged { v in
-                        guard scale > 1 else { return }
-                        offset = CGSize(width: lastOffset.width + v.translation.width,
-                                        height: lastOffset.height + v.translation.height)
-                    }
-                    .onEnded { _ in lastOffset = offset }
-            )
             .onTapGesture(count: 2) {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                     if scale > 1 { reset() } else { scale = 2.2; lastScale = 2.2 }
                 }
             }
+            .onTapGesture { onSingleTap() }
+    }
+
+    private var panGesture: some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { v in
+                offset = CGSize(width: lastOffset.width + v.translation.width,
+                                height: lastOffset.height + v.translation.height)
+            }
+            .onEnded { _ in lastOffset = offset }
     }
 
     private func reset() {

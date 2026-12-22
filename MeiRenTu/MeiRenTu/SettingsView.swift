@@ -2,17 +2,20 @@
 import SwiftUI
 
 struct SettingsView: View {
+    var scrollTopToken: Int = 0
     @Environment(\.colorScheme) private var scheme
     @ObservedObject private var store = Store.shared
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("privacyLock") private var privacyLock = false
+    @AppStorage("privacyBlur") private var privacyBlur = true
     @State private var cacheBytes: Int64 = 0
     @State private var clearedTip = false
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("设置")
+                Text("设置").id("settingsTop")
                     .font(.system(size: 34, weight: .bold))
                     .foregroundColor(MTheme.text(scheme))
 
@@ -25,6 +28,12 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.menu)
                         .tint(MTheme.text(scheme))
+                    }
+                    divider
+                    row(icon: "eye.slash.fill", title: "后台模糊") {
+                        Toggle("", isOn: $privacyBlur)
+                            .labelsHidden()
+                            .tint(MTheme.text(scheme))
                     }
                     divider
                     row(icon: "faceid", title: "隐私锁") {
@@ -45,13 +54,16 @@ struct SettingsView: View {
                         cacheBytes = 0
                         clearedTip = true
                     } label: {
-                        HStack {
+                        HStack(spacing: 12) {
                             Image(systemName: "trash")
+                                .font(.system(size: 17))
+                                .frame(width: 26)
                             Text(clearedTip ? "已清理" : "清理缓存")
+                                .font(.system(size: 16))
                             Spacer()
                         }
                         .foregroundColor(MTheme.text(scheme))
-                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     divider
@@ -70,12 +82,19 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 110)
+            .padding(.bottom, 120)
             .background(ScrollOffsetReporter())
+        }
+        .onChange(of: scrollTopToken) { _ in
+            withAnimation(.easeInOut(duration: 0.3)) {
+                proxy.scrollTo("settingsTop", anchor: .top)
+            }
+        }
         }
         .coordinateSpace(name: "feedScroll")
         .background(MTheme.bg(scheme).ignoresSafeArea())
-        .navigationBarHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .edgeSwipeBack()
         .onAppear { cacheBytes = ImagePipeline.shared.cacheBytes() }
     }
 

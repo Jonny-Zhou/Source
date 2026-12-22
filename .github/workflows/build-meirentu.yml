@@ -2,7 +2,9 @@ name: Build MeiRenTu
 
 # 构建美人图并发布到 release 分支（AltStore 源「Jonny's Apps」）。
 # 未签名归档 → ad-hoc 签名 → 校验 → IPA。下限 iOS 16.0 硬校验。
-# 发布说明三行：提交正文写「更新版本/更新时间」两行，本工作流补第三行文件大小。美人图只走自有源 meirentu.json，不进合并源。
+# 发布说明三行：提交正文写「更新版本/更新时间」两行，本工作流补第三行文件大小。
+# 美人图与秀人岛同走一个私密源 xiurendao.json（Jonny 2026-12-23 合并，源名 Jonny's Gallery），
+# 不进合并源；旧 meirentu.json 在发布时删除。
 
 on:
   push:
@@ -194,15 +196,16 @@ jobs:
           url = base + f"/MeiRenTu-{version}.ipa"
           icon = base + "/meirentu-icon.png"
 
-          # MeiRenTu ships only via its own source (Jonny, 2026-12-22
-          # 03:00 CST: keep it off the merged Apps source).
-          if os.path.exists("meirentu.json"):
-              with open("meirentu.json", encoding="utf-8") as f:
+          # MeiRenTu + XiurenDao share one private source xiurendao.json
+          # (Jonny, 2026-12-23: merge sources, delete meirentu.json,
+          # rename the source). Keep it off the merged Apps source.
+          if os.path.exists("xiurendao.json"):
+              with open("xiurendao.json", encoding="utf-8") as f:
                   src = json.load(f)
           else:
               src = {
-                  "name": "美人图",
-                  "identifier": "com.jonny.meirentu.source",
+                  "name": "Jonny's Gallery",
+                  "identifier": "com.jonny.xiurendao.source",
                   "website": "https://github.com/Jonny-Zhou/Source",
                   "subtitle": "",
                   "description": "",
@@ -211,8 +214,24 @@ jobs:
                   "apps": [],
                   "news": [],
               }
-          src["name"] = "美人图"
-          src["identifier"] = "com.jonny.meirentu.source"
+          src["name"] = "Jonny's Gallery"
+          src["identifier"] = "com.jonny.xiurendao.source"
+          src["subtitle"] = ""
+          src["description"] = ""
+
+          # Carry MeiRenTu version history over from the old own source,
+          # then delete it (merged into xiurendao.json).
+          old_versions = []
+          if os.path.exists("meirentu.json"):
+              try:
+                  with open("meirentu.json", encoding="utf-8") as f:
+                      old = json.load(f)
+                  for a in old.get("apps", []):
+                      if a.get("bundleIdentifier") == "com.jonny.meirentu":
+                          old_versions = a.get("versions", [])
+              except Exception:
+                  old_versions = []
+              os.remove("meirentu.json")
 
           permissions = {
               "entitlements": [],
@@ -224,6 +243,8 @@ jobs:
           for a in src.get("apps", []):
               if a.get("bundleIdentifier") == "com.jonny.meirentu" and a.get("versions"):
                   prev_size = a["versions"][0].get("size")
+          if prev_size is None and old_versions:
+              prev_size = old_versions[0].get("size")
           if prev_size:
               delta = size - prev_size
               sign = "+" if delta >= 0 else "-"
@@ -270,7 +291,7 @@ jobs:
           app["localizedDescription"] = ""
           app["appPermissions"] = permissions
 
-          versions = app.get("versions", [])
+          versions = app.get("versions", []) or old_versions
           if versions and versions[0].get("version") == version and versions[0].get("buildVersion") == build:
               versions[0] = entry
           else:
@@ -283,10 +304,10 @@ jobs:
           app["size"] = size
           app["iconURL"] = icon
 
-          with open("meirentu.json", "w", encoding="utf-8") as f:
+          with open("xiurendao.json", "w", encoding="utf-8") as f:
               json.dump(src, f, ensure_ascii=False, indent=2)
               f.write("\n")
-          print(f"meirentu.json updated: MeiRenTu {version} ({build}), size {size}, date {now}")
+          print(f"xiurendao.json updated: MeiRenTu {version} ({build}), size {size}, date {now}")
           PY
 
       - name: Commit and push
@@ -295,6 +316,8 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           BUILD: ${{ needs.build.outputs.build }}
         run: |
-          git add MeiRenTu.ipa "MeiRenTu-$VERSION.ipa" meirentu.json meirentu-icon.png
+          git add MeiRenTu.ipa "MeiRenTu-$VERSION.ipa" xiurendao.json meirentu-icon.png
+          git rm --ignore-unmatch --cached meirentu.json >/dev/null 2>&1 || true
+          git add -u meirentu.json 2>/dev/null || true
           git commit -m "美人图 $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
           git push origin release

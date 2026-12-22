@@ -17,9 +17,15 @@ struct DetailPage {
     var nextPath: String?
 }
 
-enum SiteError: Error {
+enum SiteError: Error, LocalizedError {
     case badResponse(Int)
     case empty
+    var errorDescription: String? {
+        switch self {
+        case .badResponse(let code): return "站点返回错误（\(code)）"
+        case .empty: return "站点没有返回内容"
+        }
+    }
 }
 
 final class SiteClient {
@@ -46,7 +52,8 @@ final class SiteClient {
 
     func fetchHTML(_ pathOrURL: String) async throws -> String {
         let urlString = absolute(pathOrURL)
-        guard let url = URL(string: urlString) else { throw SiteError.empty }
+        let encoded = urlString.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? urlString
+        guard let url = URL(string: encoded) else { throw SiteError.empty }
         var req = URLRequest(url: url)
         req.setValue(base + "/", forHTTPHeaderField: "Referer")
         let (data, resp) = try await session.data(for: req)
@@ -66,19 +73,63 @@ final class SiteClient {
         return ListPage(items: items, nextPath: Self.nextPagePath(html: html))
     }
 
-    /// 首页导航里发现精选/合集真实链接，找不到用候选路径逐个试
-    func discoverCategoryPath(keywords: [String], fallbacks: [String]) async -> String {
+    /// 合集分组：首页导航「精品全集」下的机构链接（/group/<slug>.html）
+    func fetchGroups() async -> [GroupRoute] {
+        if let cached = Self.cachedGroups { return cached }
+        var groups: [GroupRoute] = []
         if let html = try? await fetchHTML("/") {
-            for a in Self.anchors(html: html) where keywords.contains(where: { a.text.contains($0) }) {
-                if !a.href.isEmpty, a.href != "/", !a.href.contains("/pic/") {
-                    return a.href
-                }
+            var seen = Set<String>()
+            for a in Self.anchors(html: html) where a.href.contains("/group/") {
+                let name = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty, !seen.contains(a.href) else { continue }
+                seen.insert(a.href)
+                groups.append(GroupRoute(name: name, path: a.href))
             }
         }
-        for f in fallbacks {
-            if let page = try? await fetchList(path: f), !page.items.isEmpty { return f }
+        if groups.isEmpty {
+            groups = Self.fallbackGroups
+        } else {
+            Self.cachedGroups = groups
         }
-        return fallbacks.first ?? "/"
+        AppLog.shared.log("groups count=\(groups.count)")
+        return groups
+    }
+
+    private static var cachedGroups: [GroupRoute]?
+    private static var cachedTags: [String]?
+
+    /// 导航抓不到时的兜底分组（slug 按站点规律，秀人/模范/魅妍/美媛/爱蜜/兔几/尤物已实测）
+    static let fallbackGroups: [GroupRoute] = [
+        ("XiuRen秀人网", "/group/xiuren.html"), ("MFStar模范学院", "/group/mfstar.html"),
+        ("MiStar魅妍社", "/group/mistar.html"), ("MyGirl美媛馆", "/group/mygirl.html"),
+        ("Imiss爱蜜社", "/group/imiss.html"), ("BoLoli兔几盟", "/group/bololi.html"),
+        ("YouWu尤物馆", "/group/youwu.html"), ("Uxing优星馆", "/group/uxing.html"),
+        ("MiiTao蜜桃社", "/group/miitao.html"), ("FeiLin嗲囡囡", "/group/feilin.html"),
+        ("WingS影私荟", "/group/wings.html"), ("Taste顽味生活", "/group/taste.html"),
+        ("LeYuan星乐园", "/group/leyuan.html"), ("HuaYan花の颜", "/group/huayan.html"),
+        ("DKGirl御女郎", "/group/dkgirl.html"), ("MintYe薄荷叶", "/group/mintye.html"),
+        ("YouMi尤蜜荟", "/group/youmi.html"), ("Candy糖果画报", "/group/candy.html"),
+        ("MTMeng模特联盟", "/group/mtmeng.html"), ("Micat猫萌榜", "/group/micat.html"),
+        ("HuaYang花漾", "/group/huayang.html"), ("XingYan星颜社", "/group/xingyan.html"),
+        ("XiaoYu画语界", "/group/xiaoyu.html"),
+    ].map { GroupRoute(name: $0.0, path: $0.1) }
+
+    /// 热门搜索：站点 tags.html 的全部标签（点标签走 /tag/<词>.html）
+    func hotTags() async -> [String] {
+        if let cached = Self.cachedTags { return cached }
+        var words: [String] = []
+        if let html = try? await fetchHTML("/tags.html") {
+            var seen = Set<String>()
+            for a in Self.anchors(html: html) where a.href.contains("/tag/") {
+                let t = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !t.isEmpty, t.count <= 12, !seen.contains(t) else { continue }
+                seen.insert(t)
+                words.append(t)
+            }
+        }
+        if !words.isEmpty { Self.cachedTags = words }
+        AppLog.shared.log("hotTags count=\(words.count)")
+        return words
     }
 
     /// 搜索：候选接口逐个试，第一个出结果的为准并记住
@@ -106,29 +157,6 @@ final class SiteClient {
         }
         if let lastError { throw lastError }
         return ListPage(items: [], nextPath: nil)
-    }
-
-    /// 热门搜索词：站内有现成热门区就取，没有就用最近图集模特名拼
-    func hotKeywords(from items: [GalleryItem]) async -> [String] {
-        if let html = try? await fetchHTML("/") {
-            var words: [String] = []
-            for a in Self.anchors(html: html) {
-                let t = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if (a.href.contains("search") || a.href.contains("keyword") || a.href.contains("tag")),
-                   (2...8).contains(t.count), !words.contains(t) {
-                    words.append(t)
-                }
-            }
-            if words.count >= 4 { return Array(words.prefix(12)) }
-        }
-        var seen = Set<String>()
-        var out: [String] = []
-        for item in items {
-            let m = item.modelName
-            if m.count >= 2, !seen.contains(m) { seen.insert(m); out.append(m) }
-            if out.count >= 12 { break }
-        }
-        return out
     }
 
     // MARK: - 详情拼图集

@@ -12,13 +12,6 @@ struct GalleryItem: Identifiable, Codable, Hashable {
     var imageCount: Int?            // 总张数（详情解析后回填）
     var intro: String?              // 简介（详情解析后回填）
 
-    var dateGroupTitle: String {
-        let p = date.split(separator: "-")
-        guard p.count == 3, let m = Int(p[1]), let d = Int(p[2]) else {
-            return date.isEmpty ? "图集" : date
-        }
-        return "\(p[0])年\(m)月\(d)日"
-    }
 
     /// 标题里的模特名粗提取：[秀人付费] <模特> ... 取 ] 后第一个词
     var modelName: String {
@@ -30,7 +23,7 @@ struct GalleryItem: Identifiable, Codable, Hashable {
 }
 
 /// 已下载图集记录
-struct DownloadedSet: Identifiable, Codable {
+struct DownloadedSet: Identifiable, Codable, Hashable {
     var id: String { item.id }
     var item: GalleryItem
     var imageFiles: [String]        // Downloads/<id>/ 下文件名，按序
@@ -64,4 +57,11 @@ enum AppTab: Int, CaseIterable, Identifiable {
         case .settings: return "gearshape"
         }
     }
+}
+
+/// 合集分组（精品全集下的机构，如 XiuRen秀人网 -> /group/xiuren.html）
+struct GroupRoute: Identifiable, Hashable {
+    var name: String
+    var path: String
+    var id: String { path }
 }

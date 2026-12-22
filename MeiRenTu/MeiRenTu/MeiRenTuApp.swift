@@ -6,6 +6,7 @@ import LocalAuthentication
 struct MeiRenTuApp: App {
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("privacyLock") private var privacyLock = false
+    @AppStorage("privacyBlur") private var privacyBlur = true
     @Environment(\.scenePhase) private var scenePhase
     @State private var locked = false
     @State private var covered = false
@@ -14,7 +15,13 @@ struct MeiRenTuApp: App {
         WindowGroup {
             ZStack {
                 ContentView()
-                if covered || locked {
+                if covered && privacyBlur && !locked {
+                    // 后台模糊：毛玻璃盖住界面，不露出内容
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .ignoresSafeArea()
+                }
+                if locked {
                     ZStack {
                         Color.black.ignoresSafeArea()
                         VStack(spacing: 14) {

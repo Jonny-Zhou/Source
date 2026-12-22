@@ -2,6 +2,7 @@
 // iOS 26+ 走系统 glassEffect；低系统给系统磨砂材质回退，不自绘仿玻璃。
 // 字体非黑即白：浅色全黑、深色全白，次要信息只靠字号字重。
 import SwiftUI
+import UIKit
 
 enum MTheme {
     static func text(_ scheme: ColorScheme) -> Color { scheme == .dark ? .white : .black }
@@ -47,4 +48,57 @@ func formatBytes(_ bytes: Int64) -> String {
     f.countStyle = .file
     f.allowedUnits = [.useKB, .useMB, .useGB]
     return f.string(fromByteCount: bytes)
+}
+
+
+// MARK: - 屏幕边缘返回
+// 自定义顶栏隐藏系统导航栏后，系统边缘返回手势会被关掉；
+// 这里把 UINavigationController 的 interactivePopGestureRecognizer 重新打开。
+extension UINavigationController: UIGestureRecognizerDelegate {
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        viewControllers.count > 1
+    }
+}
+
+struct EdgeSwipeBackModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content.background(EdgeSwipeBackEnabler().frame(width: 0, height: 0))
+    }
+}
+
+private struct EdgeSwipeBackEnabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
+    func updateUIViewController(_ vc: UIViewController, context: Context) {
+        DispatchQueue.main.async {
+            var responder: UIResponder? = vc
+            while let r = responder {
+                if let nav = r as? UINavigationController {
+                    nav.interactivePopGestureRecognizer?.isEnabled = true
+                    nav.interactivePopGestureRecognizer?.delegate = nav
+                    return
+                }
+                responder = r.next
+            }
+            // SwiftUI 的导航控制器不在 responder 链上时，从窗口里找
+            if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+               let window = scene.windows.first(where: { $0.isKeyWindow }) {
+                func findNav(_ vc: UIViewController?) -> UINavigationController? {
+                    guard let vc else { return nil }
+                    if let nav = vc as? UINavigationController { return nav }
+                    for child in vc.children {
+                        if let nav = findNav(child) { return nav }
+                    }
+                    return findNav(vc.presentedViewController)
+                }
+                if let nav = findNav(window.rootViewController) {
+                    nav.interactivePopGestureRecognizer?.isEnabled = true
+                    nav.interactivePopGestureRecognizer?.delegate = nav
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func edgeSwipeBack() -> some View { modifier(EdgeSwipeBackModifier()) }
 }

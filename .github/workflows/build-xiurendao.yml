@@ -2,7 +2,8 @@ name: Build XiurenDao
 
 # 构建秀人岛并发布到 release 分支（AltStore 源「Jonny's Apps」）。
 # 未签名归档 → ad-hoc 签名 → 校验 → IPA。下限 iOS 16.0 硬校验。
-# 发布说明三行：提交正文写「更新版本/更新时间」两行，本工作流补第三行文件大小。秀人岛只走自有源 xiurendao.json，不进合并源。
+# 发布说明三行：提交正文写「更新版本/更新时间」两行，本工作流补第三行文件大小。
+# 秀人岛与美人图同走一个私密源 xiurendao.json（Jonny 2026-12-23 合并，源名 Jonny's Gallery），不进合并源。
 
 on:
   push:
@@ -201,17 +202,19 @@ jobs:
                   src = json.load(f)
           else:
               src = {
-                  "name": "秀人岛",
+                  "name": "Jonny's Gallery",
                   "identifier": "com.jonny.xiurendao.source",
                   "website": "https://github.com/Jonny-Zhou/Source",
-                  "subtitle": "图集相册",
+                  "subtitle": "",
                   "description": "",
                   "tintColor": "#0A84FF",
                   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
                   "apps": [],
                   "news": [],
               }
-          src["name"] = "秀人岛"
+          src["name"] = "Jonny's Gallery"
+          src["subtitle"] = ""
+          src["description"] = ""
           src["identifier"] = "com.jonny.xiurendao.source"
 
           permissions = {
@@ -266,7 +269,7 @@ jobs:
 
           src["apps"] = apps
           app["name"] = "秀人岛"
-          app["subtitle"] = "图集相册"
+          app["subtitle"] = ""
           app["localizedDescription"] = ""
           app["appPermissions"] = permissions
 
@@ -296,5 +299,6 @@ jobs:
           BUILD: ${{ needs.build.outputs.build }}
         run: |
           git add XiurenDao.ipa "XiurenDao-$VERSION.ipa" xiurendao.json xiurendao-icon.png
+          git rm --ignore-unmatch meirentu.json >/dev/null 2>&1 || true
           git commit -m "秀人岛 $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
           git push origin release

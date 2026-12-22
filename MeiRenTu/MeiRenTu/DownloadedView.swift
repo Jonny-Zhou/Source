@@ -2,14 +2,16 @@
 import SwiftUI
 
 struct DownloadedView: View {
+    var scrollTopToken: Int = 0
     @Environment(\.colorScheme) private var scheme
     @ObservedObject private var store = Store.shared
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("下载")
+                    Text("下载").id("downloadsTop")
                         .font(.system(size: 34, weight: .bold))
                         .foregroundColor(MTheme.text(scheme))
                     Spacer()
@@ -31,9 +33,7 @@ struct DownloadedView: View {
                     .padding(.top, 90)
                 } else {
                     ForEach(store.downloads) { set in
-                        NavigationLink {
-                            LocalDetailView(set: set)
-                        } label: {
+                        NavigationLink(value: set) {
                             HStack(spacing: 12) {
                                 if let first = store.localImageURLs(for: set).first {
                                     LocalImageView(url: first, maxPixel: 300)
@@ -71,12 +71,19 @@ struct DownloadedView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 110)
+            .padding(.bottom, 120)
             .background(ScrollOffsetReporter())
+        }
+        .onChange(of: scrollTopToken) { _ in
+            withAnimation(.easeInOut(duration: 0.3)) {
+                proxy.scrollTo("downloadsTop", anchor: .top)
+            }
+        }
         }
         .coordinateSpace(name: "feedScroll")
         .background(MTheme.bg(scheme).ignoresSafeArea())
-        .navigationBarHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .edgeSwipeBack()
     }
 }
 
@@ -123,12 +130,13 @@ struct LocalDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 40)
+            .padding(.bottom, 120)
             .background(ScrollOffsetReporter())
         }
         .coordinateSpace(name: "feedScroll")
         .background(MTheme.bg(scheme).ignoresSafeArea())
-        .navigationBarHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .edgeSwipeBack()
         .fullScreenCover(item: Binding(
             get: { viewerIndex.map { ViewerIndex(value: $0) } },
             set: { viewerIndex = $0?.value })) { wrapped in
