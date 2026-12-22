@@ -580,7 +580,7 @@ struct DetailView: View {
                     loaded = !(fetched.imagePaths ?? []).isEmpty
                     if let paths = fetched.imagePaths, !paths.isEmpty {
                         ImagePipeline.shared.prefetch(
-                            paths: Array(paths.prefix(9)),
+                            paths: Array(paths.prefix(24)),
                             targetSize: CGSize(width: gridCell * 2, height: gridCell * 2))
                     }
                     if loaded { break }

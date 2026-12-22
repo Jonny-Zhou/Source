@@ -12,6 +12,18 @@ struct CachedImage: View {
     @State private var image: UIImage?
     @State private var loadedPath: String?
 
+    init(path: String, targetSize: CGSize, contentMode: ContentMode = .fill,
+         placeholderColor: Color = XTheme.card) {
+        self.path = path
+        self.targetSize = targetSize
+        self.contentMode = contentMode
+        self.placeholderColor = placeholderColor
+        // 内存命中同步上图：转场/复用时不先黑一下
+        let hit = ImagePipeline.shared.memoryImage(for: path, targetSize: targetSize)
+        _image = State(initialValue: hit)
+        _loadedPath = State(initialValue: hit == nil ? nil : path)
+    }
+
     var body: some View {
         // Color.clear 定框：fill 图只在框内裁切，横竖图都不撑爆格子
         placeholderColor
@@ -54,7 +66,24 @@ struct LocalImageView: View {
     var contentMode: ContentMode = .fill
     var placeholderColor: Color = XTheme.card
 
+    private static let cache = NSCache<NSString, UIImage>()
     @State private var image: UIImage?
+
+    init(url: URL, contentMode: ContentMode = .fill, placeholderColor: Color = XTheme.card) {
+        self.url = url
+        self.contentMode = contentMode
+        self.placeholderColor = placeholderColor
+        _image = State(initialValue: Self.cache.object(forKey: url.path as NSString))
+    }
+
+    static func preload(_ url: URL) {
+        guard cache.object(forKey: url.path as NSString) == nil else { return }
+        Task.detached(priority: .userInitiated) {
+            if let img = UIImage(contentsOfFile: url.path)?.preparingForDisplay() {
+                cache.setObject(img, forKey: url.path as NSString)
+            }
+        }
+    }
 
     var body: some View {
         placeholderColor
@@ -69,8 +98,9 @@ struct LocalImageView: View {
             .clipped()
         .task(id: url.path) {
             let loaded = await Task.detached(priority: .userInitiated) {
-                UIImage(contentsOfFile: url.path)
+                UIImage(contentsOfFile: url.path)?.preparingForDisplay()
             }.value
+            if let loaded { Self.cache.setObject(loaded, forKey: url.path as NSString) }
             if let loaded {
                 withAnimation(.easeIn(duration: 0.2)) { image = loaded }
             }

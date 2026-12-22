@@ -177,6 +177,7 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.menu)
+                .labelsHidden()
                 .tint(XTheme.accent)
             }
             .listRowBackground(XTheme.card)
@@ -213,7 +214,7 @@ struct SettingsView: View {
                 Label("整套下载默认位置", systemImage: "photo.stack")
                     .foregroundColor(XTheme.text)
                 Spacer()
-                Picker("整套下载默认位置", selection: $setDestinationRaw) {
+                Picker("", selection: $setDestinationRaw) {
                     ForEach(SaveDestination.allCases) { destination in
                         Text(destination.label).tag(destination.rawValue)
                     }

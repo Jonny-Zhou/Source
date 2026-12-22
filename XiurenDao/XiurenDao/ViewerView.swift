@@ -98,7 +98,9 @@ struct ViewerView: View {
             currentZoomed = false
             pageDragOffset = 0
             dragAxis = nil
+            preloadNeighbors()
         }
+        .onAppear { preloadNeighbors() }
         .sheet(isPresented: $showShare) {
             if let shareItems { ShareSheet(items: shareItems) }
         }
@@ -291,8 +293,7 @@ struct ViewerView: View {
                     LocalImageView(url: localURLs[index], contentMode: .fit, placeholderColor: .black)
                 } else if index < imagePaths.count {
                     CachedImage(path: imagePaths[index],
-                                targetSize: CGSize(width: UIScreen.main.bounds.width * 2.5,
-                                                   height: UIScreen.main.bounds.height * 2.5),
+                                targetSize: CGSize(width: 1400, height: 2000),
                                 contentMode: .fit,
                                 placeholderColor: .black)
                 } else {
@@ -308,6 +309,31 @@ struct ViewerView: View {
             Button {
                 Task { await shareCurrent() }
             } label: { Label("分享", systemImage: "square.and.arrow.up") }
+        }
+    }
+
+    /// 预载前后页：转场开始前下一张已解码在内存，转场才生效、翻页不卡
+    private func preloadNeighbors() {
+        for offset in [1, 2, -1] {
+            let i = selectedIndex + offset
+            guard i >= 0, i < count else { continue }
+            if let localURLs, i < localURLs.count {
+                LocalImageView.preload(localURLs[i])
+            } else if i < imagePaths.count {
+                let path = imagePaths[i]
+                Task.detached(priority: .userInitiated) {
+                    _ = await ImagePipeline.shared.image(for: path, targetSize: CGSize(width: 1400, height: 2000))
+                }
+            }
+        }
+        if isSlideshow, count > 0 {
+            let next = (selectedIndex + 1) % count
+            if next < imagePaths.count, localURLs == nil {
+                let path = imagePaths[next]
+                Task.detached(priority: .userInitiated) {
+                    _ = await ImagePipeline.shared.image(for: path, targetSize: CGSize(width: 1400, height: 2000))
+                }
+            }
         }
     }
 

@@ -64,7 +64,7 @@ final class ImagePipeline {
             if let existing = imageInFlight[key] {
                 return existing
             }
-            let created = Task<UIImage?, Never> { [weak self] in
+            let created = Task.detached(priority: .userInitiated) { [weak self] in
                 guard let self = self else { return nil }
                 return await self.loadImage(path: path, bucket: bucket)
             }
@@ -106,7 +106,7 @@ final class ImagePipeline {
     private func runPrefetch(paths: [String], targetSize: CGSize) async {
         let pending = paths.filter { memoryImage(for: $0, targetSize: targetSize) == nil }
         guard !pending.isEmpty else { return }
-        let workers = min(2, pending.count)
+        let workers = min(4, pending.count)
         await withTaskGroup(of: Void.self) { group in
             var nextIndex = 0
             func enqueueNext() {
@@ -214,7 +214,8 @@ final class ImagePipeline {
                 kCGImageSourceThumbnailMaxPixelSize: maxPixel
             ]
             if let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
-                return UIImage(cgImage: cgImage)
+                // 后台强制解码，避免首次上屏在主线程解 webp 掉帧
+                return UIImage(cgImage: cgImage).preparingForDisplay() ?? UIImage(cgImage: cgImage)
             }
         }
         if let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) {
@@ -225,8 +226,9 @@ final class ImagePipeline {
 
     /// 尺寸档（像素）：targetSize 点 × 屏幕倍率后向上取档；0 = 原图
     private func bucketPixels(for targetSize: CGSize) -> Int {
-        let scale = UIScreen.main.scale
-        let pixels = max(targetSize.width, targetSize.height) * scale
+        // 调用方传的 targetSize 已是像素档（多为点宽×2），不再乘屏幕倍率，
+        // 否则网格图也解到 1200、查看器超档变原图全解码，翻页掉帧
+        let pixels = max(targetSize.width, targetSize.height)
         guard pixels > 0 else { return 0 }
         let buckets = [200, 400, 800, 1200, 2000, 3000]
         return buckets.first(where: { pixels <= CGFloat($0) }) ?? 0
@@ -243,7 +245,7 @@ final class ImagePipeline {
             if let existing = dataInFlight[path] {
                 return existing
             }
-            let created = Task<Data, Error> { [weak self] in
+            let created = Task.detached(priority: .userInitiated) { [weak self] in
                 guard let self = self else { throw ImagePipelineError.emptyData }
                 return try await self.downloadData(path: path, fileURL: fileURL)
             }
