@@ -102,3 +102,16 @@ private struct EdgeSwipeBackEnabler: UIViewControllerRepresentable {
 extension View {
     func edgeSwipeBack() -> some View { modifier(EdgeSwipeBackModifier()) }
 }
+
+extension Color {
+    /// "#RRGGBB" / "#RGB" 站点颜色
+    init?(hex: String?) {
+        guard var h = hex?.trimmingCharacters(in: .whitespaces), h.hasPrefix("#") else { return nil }
+        h.removeFirst()
+        if h.count == 3 { h = h.map { "\($0)\($0)" }.joined() }
+        guard h.count == 6, let v = UInt64(h, radix: 16) else { return nil }
+        self.init(red: Double((v >> 16) & 0xFF) / 255,
+                  green: Double((v >> 8) & 0xFF) / 255,
+                  blue: Double(v & 0xFF) / 255)
+    }
+}

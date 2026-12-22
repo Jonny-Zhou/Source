@@ -7,7 +7,7 @@ final class FeedModel: ObservableObject {
     @Published var items: [GalleryItem] = []
     @Published var loading = false
     @Published var errorText: String?
-    @Published var hotTags: [String] = []
+    @Published var hotTags: [HotTag] = []
     @Published var tagsLoading = false
     private var nextPath: String?
     private var started = false
@@ -112,7 +112,7 @@ struct FeedView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .padding(.bottom, 120)
+                .padding(.bottom, 24)
                 .background(ScrollOffsetReporter())
             }
             .onChange(of: scrollTopToken) { _ in
@@ -218,11 +218,12 @@ struct FeedView: View {
                 // 站点 tags.html 的全部热门标签，点一个跳该标签的图集列表
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4),
                           alignment: .leading, spacing: 8) {
-                    ForEach(model.hotTags, id: \.self) { word in
-                        NavigationLink(value: word) {
-                            Text(word)
+                    ForEach(model.hotTags) { tag in
+                        NavigationLink(value: tag.word) {
+                            Text(tag.word)
                                 .font(.system(size: 13))
-                                .foregroundColor(MTheme.text(scheme))
+                                // 字体颜色跟站点 tags 页一致
+                                .foregroundColor(Color(hex: tag.colorHex) ?? MTheme.text(scheme))
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
@@ -342,7 +343,7 @@ struct CollectionsView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .padding(.bottom, 120)
+                .padding(.bottom, 24)
                 .background(ScrollOffsetReporter())
             }
             .onChange(of: scrollTopToken) { _ in

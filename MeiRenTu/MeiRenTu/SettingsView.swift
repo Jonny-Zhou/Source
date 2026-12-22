@@ -1,5 +1,6 @@
 // 美人图 — 设置（骨架：外观/隐私锁/缓存/关于，等 Jonny 定细项）
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     var scrollTopToken: Int = 0
@@ -33,13 +34,13 @@ struct SettingsView: View {
                     row(icon: "eye.slash.fill", title: "后台模糊") {
                         Toggle("", isOn: $privacyBlur)
                             .labelsHidden()
-                            .tint(MTheme.text(scheme))
+                            .tint(Color(uiColor: .systemGreen))
                     }
                     divider
                     row(icon: "faceid", title: "隐私锁") {
                         Toggle("", isOn: $privacyLock)
                             .labelsHidden()
-                            .tint(MTheme.text(scheme))
+                            .tint(Color(uiColor: .systemGreen))
                     }
                 }
 
@@ -82,7 +83,7 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 120)
+            .padding(.bottom, 24)
             .background(ScrollOffsetReporter())
         }
         .onChange(of: scrollTopToken) { _ in

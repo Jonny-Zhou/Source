@@ -65,3 +65,30 @@ struct GroupRoute: Identifiable, Hashable {
     var path: String
     var id: String { path }
 }
+
+/// 热门搜索标签（带站点字体颜色）
+struct HotTag: Identifiable, Hashable {
+    var word: String
+    var colorHex: String?
+    var id: String { word }
+}
+
+/// 幻灯片转场（看图界面设置，参考秀人岛）
+enum SlideshowStyle: String, CaseIterable, Identifiable {
+    case fade, slide, kenBurns
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .fade: return "淡入淡出"
+        case .slide: return "左右滑动"
+        case .kenBurns: return "Ken Burns"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .fade: return "circle.lefthalf.filled"
+        case .slide: return "arrow.left.arrow.right"
+        case .kenBurns: return "arrow.up.left.and.arrow.down.right"
+        }
+    }
+}

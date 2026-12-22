@@ -96,7 +96,7 @@ final class SiteClient {
     }
 
     private static var cachedGroups: [GroupRoute]?
-    private static var cachedTags: [String]?
+    private static var cachedTags: [HotTag]?
 
     /// 导航抓不到时的兜底分组（slug 按站点规律，秀人/模范/魅妍/美媛/爱蜜/兔几/尤物已实测）
     static let fallbackGroups: [GroupRoute] = [
@@ -114,22 +114,33 @@ final class SiteClient {
         ("XiaoYu画语界", "/group/xiaoyu.html"),
     ].map { GroupRoute(name: $0.0, path: $0.1) }
 
-    /// 热门搜索：站点 tags.html 的全部标签（点标签走 /tag/<词>.html）
-    func hotTags() async -> [String] {
+    /// 热门搜索：站点 tags.html 的全部标签（带站点字体颜色，点标签走 /tag/<词>.html）
+    func hotTags() async -> [HotTag] {
         if let cached = Self.cachedTags { return cached }
-        var words: [String] = []
+        var tags: [HotTag] = []
         if let html = try? await fetchHTML("/tags.html") {
             var seen = Set<String>()
             for a in Self.anchors(html: html) where a.href.contains("/tag/") {
                 let t = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !t.isEmpty, t.count <= 12, !seen.contains(t) else { continue }
                 seen.insert(t)
-                words.append(t)
+                tags.append(HotTag(word: t, colorHex: Self.colorHex(in: a.attrs + a.inner)))
             }
         }
-        if !words.isEmpty { Self.cachedTags = words }
-        AppLog.shared.log("hotTags count=\(words.count)")
-        return words
+        if !tags.isEmpty { Self.cachedTags = tags }
+        AppLog.shared.log("hotTags count=\(tags.count) colored=\(tags.filter { $0.colorHex != nil }.count)")
+        return tags
+    }
+
+    /// 从标签的 style 里取字体颜色（站点 tags 页每个标签自带 color）
+    static func colorHex(in html: String) -> String? {
+        if let c = firstMatch(#"color\s*:\s*(#[0-9a-fA-F]{3,8})"#, in: html) { return c }
+        if let rgb = firstMatch(#"color\s*:\s*rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)"#,
+                                in: html, groups: 3),
+           let r = Int(rgb[0]), let g = Int(rgb[1]), let b = Int(rgb[2]) {
+            return String(format: "#%02X%02X%02X", r, g, b)
+        }
+        return nil
     }
 
     /// 搜索：候选接口逐个试，第一个出结果的为准并记住
@@ -191,57 +202,71 @@ final class SiteClient {
 
     // MARK: - 解析
 
-    struct Anchor { var href: String; var text: String; var inner: String }
+    struct Anchor { var href: String; var text: String; var inner: String; var attrs: String = "" }
 
     static func anchors(html: String) -> [Anchor] {
         var out: [Anchor] = []
-        let pattern = #"<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>"#
+        let pattern = #"<a\b([^>]*)href\s*=\s*["']([^"']+)["']([^>]*)>(.*?)</a>"#
         guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return out }
         let ns = html as NSString
         for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
-            let href = ns.substring(with: m.range(at: 1))
-            let inner = ns.substring(with: m.range(at: 2))
-            out.append(Anchor(href: href, text: stripTags(inner), inner: inner))
+            let href = ns.substring(with: m.range(at: 2))
+            let inner = ns.substring(with: m.range(at: 4))
+            let attrs = ns.substring(with: m.range(at: 1)) + ns.substring(with: m.range(at: 3))
+            out.append(Anchor(href: href, text: stripTags(inner).replacingOccurrences(of: "\n", with: " "), inner: inner, attrs: attrs))
         }
         return out
     }
 
+    /// 占位/广告卡片屏蔽（Jonny 2026-12-23：模特联盟美图是占位，网站上并没有）
+    static let blockedTitles = ["模特联盟美图", "Copyright"]
+
     static func parseList(html: String, base: String) -> [GalleryItem] {
-        var seen = Set<String>()
-        var items: [GalleryItem] = []
-        // 以详情链接为锚，向后取一段上下文找封面/标题/日期
+        // 以每个图集自己的详情链接为界切段：段内取封面/标题/日期。
+        // 旧版向链接前取 600 字上下文，第一张图/标题/日期全是上一张卡的，
+        // 造成卡片是 A、点开是 B（Jonny 2026-12-23 实测）。
         let pattern = #"href\s*=\s*["']([^"']*?/pic/(\d+)\.html)["']"#
-        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return items }
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
         let ns = html as NSString
         let matches = re.matches(in: html, range: NSRange(location: 0, length: ns.length))
-        for (i, m) in matches.enumerated() {
+        // 同一图集常有封面链接 + 标题链接两个锚点，按首次出现切段
+        var starts: [(id: String, loc: Int)] = []
+        var seen = Set<String>()
+        for m in matches {
             let id = ns.substring(with: m.range(at: 2))
-            if seen.contains(id) { continue }
-            let start = max(0, m.range.location - 600)
-            let end = i + 1 < matches.count ? matches[i + 1].range.location : min(ns.length, m.range.location + 1600)
-            let ctx = ns.substring(with: NSRange(location: start, length: max(0, end - start)))
-            let cover = firstImageURL(in: ctx) ?? ""
-            var title = firstMatch(#"title\s*=\s*["']([^"']{4,})["']"#, in: ctx)
-                ?? firstMatch(#"alt\s*=\s*["']([^"']{4,})["']"#, in: ctx)
-                ?? ""
-            if title.isEmpty {
-                // 链接内文本
-                let tail = ns.substring(with: NSRange(location: m.range.location,
-                                                      length: min(800, ns.length - m.range.location)))
-                if let t = firstMatch(#">([^<>]{6,120})</a>"#, in: tail) { title = t }
+            if seen.insert(id).inserted { starts.append((id, m.range.location)) }
+        }
+        var items: [GalleryItem] = []
+        for (i, start) in starts.enumerated() {
+            let end = min(i + 1 < starts.count ? starts[i + 1].loc : ns.length, start.loc + 1600)
+            let seg = ns.substring(with: NSRange(location: start.loc, length: max(0, end - start.loc)))
+            let cover = firstImageURL(in: seg) ?? ""
+            // 标题候选：链接 title 属性 / 段内文本行 / img alt，取最长的一条
+            // （alt 往往只有模特名，完整标题在段内文本里）
+            var candidates: [String] = []
+            if let t = firstMatch(#"title\s*=\s*["']([^"']{4,})["']"#, in: seg) { candidates.append(t) }
+            if let t = firstMatch(#"alt\s*=\s*["']([^"']{2,})["']"#, in: seg) { candidates.append(t) }
+            for line in stripTags(seg).components(separatedBy: "\n") {
+                let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if t.count >= 4 { candidates.append(t) }
             }
+            // 日期/浏览数不是标题
+            candidates.removeAll { $0.count > 90
+                || $0.range(of: #"^20\d{2}[-/]\d{1,2}[-/]\d{1,2}"#,
+                            options: .regularExpression) != nil }
+            var title = candidates.max(by: { $0.count < $1.count }) ?? ""
             title = decodeEntities(title).trimmingCharacters(in: .whitespacesAndNewlines)
             if title.isEmpty { continue }
-            let date = firstMatch(#"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})"#, in: ctx, groups: 3)
+            if blockedTitles.contains(where: { title.contains($0) }) { continue }
+            let date = firstMatch(#"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})"#, in: seg, groups: 3)
                 .map { "\($0[0])-\(pad($0[1]))-\(pad($0[2]))" } ?? ""
-            let views = firstMatch(#"(?:浏览|阅读|人气)\s*[:：]?\s*([\d,]+)"#, in: ctx)
-                ?? firstMatch(#"20\d{2}[-/]\d{1,2}[-/]\d{1,2}\s+([\d,]+)"#, in: ctx) ?? ""
-            seen.insert(id)
+            let views = firstMatch(#"(?:浏览|阅读|人气)\s*[:：]?\s*([\d,]+)"#, in: seg)
+                ?? firstMatch(#"20\d{2}[-/]\d{1,2}[-/]\d{1,2}\s+([\d,]+)"#, in: seg) ?? ""
             items.append(GalleryItem(
-                id: id, title: title,
+                id: start.id, title: title,
                 coverURL: cover.isEmpty ? "" : absolutize(cover, base: base),
                 date: date, views: views,
-                detailPath: "/pic/\(id).html",
+                detailPath: "/pic/\(start.id).html",
                 imageCount: countFromTitle(title), intro: nil))
         }
         return items
@@ -250,7 +275,7 @@ final class SiteClient {
     static func parseDetail(html: String, base: String) -> DetailPage {
         var title = firstMatch(#"<h1[^>]*>(.*?)</h1>"#, in: html) ?? ""
         if title.isEmpty { title = firstMatch(#"<title>(.*?)</title>"#, in: html) ?? "" }
-        title = decodeEntities(stripTags(title)).trimmingCharacters(in: .whitespacesAndNewlines)
+        title = decodeEntities(stripTags(title)).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         // 去掉站点后缀
         for sep in [" - 美人图", "_美人图", " | 美人图"] {
             if let r = title.range(of: sep) { title = String(title[..<r.lowerBound]) }
@@ -349,8 +374,11 @@ final class SiteClient {
     }
 
     static func stripTags(_ s: String) -> String {
-        s.replacingOccurrences(of: #"<[^>]+>"#, with: " ", options: .regularExpression)
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        // 标签换成换行，保留文本分段（标题候选按段取）；空格折叠
+        var out = s.replacingOccurrences(of: #"<[^>]+>"#, with: "\n", options: .regularExpression)
+        out = out.replacingOccurrences(of: #"[ \t\r]+"#, with: " ", options: .regularExpression)
+        out = out.replacingOccurrences(of: #"\n[ \n]*"#, with: "\n", options: .regularExpression)
+        return out
     }
 
     static func decodeEntities(_ s: String) -> String {

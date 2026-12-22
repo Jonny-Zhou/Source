@@ -1,62 +1,29 @@
-// 美人图 — 根视图：五页 + 悬浮 Dock（上滑缩成标签，下滑/点击恢复）
-// Dock 参考 LinkPass888 LC 的可收起悬浮形态：滚动上滑收成当前页标签，
-// 下滑或点标签展开；也可以直接在 Dock 上下滑收起、上滑展开。
-// 点当前页图标 = 返回该页根目录并回到顶部。
+// 美人图 — 根视图：五页系统 TabView（Dock 参考秀人岛，系统液态玻璃悬浮栏，
+// iOS 26+ 滚动时自动收起）。重点击当前页图标：多级页面逐级返回，
+// 到达该页首页后再点击回到顶部；单级页面点击回到顶部（Jonny 2026-12-23）。
 import SwiftUI
-
-@MainActor
-final class DockState: ObservableObject {
-    @Published var collapsed = false
-    private var lastOffset: CGFloat = 0
-    private var accumulated: CGFloat = 0
-
-    /// offset = 内容顶部相对滚动视口的 minY：上滑变小（负方向），下滑变大
-    func report(offset: CGFloat) {
-        let delta = offset - lastOffset
-        lastOffset = offset
-        if offset > -60 {
-            accumulated = 0
-            if collapsed { setCollapsed(false) }
-            return
-        }
-        if (delta < 0 && accumulated > 0) || (delta > 0 && accumulated < 0) {
-            accumulated = 0
-        }
-        accumulated += delta
-        if accumulated < -45, !collapsed {
-            accumulated = 0
-            setCollapsed(true)
-        } else if accumulated > 35, collapsed {
-            accumulated = 0
-            setCollapsed(false)
-        }
-    }
-
-    func setCollapsed(_ value: Bool) {
-        accumulated = 0
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.85)) { collapsed = value }
-    }
-
-    func expand() { setCollapsed(false) }
-}
+import UIKit
 
 struct ContentView: View {
     @State private var tab: AppTab = .home
-    @StateObject private var dock = DockState()
     @State private var paths: [AppTab: NavigationPath] = [:]
     @State private var scrollTokens: [AppTab: Int] = [:]
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            stack(for: tab)
-                .onPreferenceChange(ScrollOffsetKey.self) { offset in
-                    dock.report(offset: offset)
-                }
-            dockView
-                .padding(.bottom, 8)
+        TabView(selection: $tab) {
+            ForEach(AppTab.allCases) { t in
+                stack(for: t)
+                    .tabItem { Label(t.title, systemImage: t.icon) }
+                    .tag(t)
+            }
         }
-        .background(MTheme.bg(scheme).ignoresSafeArea())
+        .tint(MTheme.text(scheme))
+        .background(TabRetapInstaller { retap($0) })
+        .onChange(of: tab) { newValue in
+            TabRetapInstaller.TapHandler.shared.currentTab = newValue.rawValue
+        }
+        .modifier(TabBarMinimizeModifier())
     }
 
     private func pathBinding(for t: AppTab) -> Binding<NavigationPath> {
@@ -102,74 +69,120 @@ struct ContentView: View {
         }
     }
 
-    private func tapTab(_ t: AppTab) {
-        if tab == t {
-            // 点当前页：返回根目录 + 回到顶部
-            paths[t] = NavigationPath()
-            scrollTokens[t, default: 0] += 1
+    /// 重点击当前页图标：有下级页面先逐级返回，到首页后再点回顶部
+    private func retap(_ raw: Int) {
+        guard let t = AppTab(rawValue: raw), t == tab else { return }
+        if var path = paths[t], !path.isEmpty {
+            path.removeLast()
+            paths[t] = path
         } else {
-            tab = t
+            scrollTokens[t, default: 0] += 1
         }
-        dock.expand()
+    }
+}
+
+/// iOS 26+ 系统悬浮栏滚动收起（液态玻璃 Dock 的收起形态）
+struct TabBarMinimizeModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
+        }
+    }
+}
+
+/// SwiftUI TabView 没有「重点击已选中页签」事件：给底层 UITabBar 挂单击手势
+/// （照搬秀人岛 HomeTabRetapInstaller，推广到全部页签）。
+/// 触摸落下时记录选中页与命中按钮，两者一致才算重点击。
+struct TabRetapInstaller: UIViewRepresentable {
+    var onRetap: (Int) -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = InstallerView()
+        view.isUserInteractionEnabled = false
+        TapHandler.shared.onRetap = onRetap
+        return view
     }
 
-    @ViewBuilder
-    private var dockView: some View {
-        if dock.collapsed {
-            Button { dock.expand() } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: tab.icon)
-                        .font(.system(size: 16, weight: .semibold))
-                    Text(tab.title)
-                        .font(.system(size: 15, weight: .semibold))
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 12, weight: .bold))
-                }
-                .foregroundColor(MTheme.text(scheme))
-                .padding(.horizontal, 20)
-                .frame(height: 48)
-                .contentShape(Capsule())
-                .glassCapsule()
+    func updateUIView(_ uiView: UIView, context: Context) {
+        TapHandler.shared.onRetap = onRetap
+        DispatchQueue.main.async { Self.install(from: uiView) }
+    }
+
+    final class InstallerView: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { TabRetapInstaller.install(from: self) }
+        }
+    }
+
+    static func install(from view: UIView) {
+        guard let window = view.window,
+              let tabBar = findTabBar(in: window) else { return }
+        let alreadyInstalled = tabBar.gestureRecognizers?.contains {
+            ($0 as? UITapGestureRecognizer)?.numberOfTapsRequired == 1
+                && $0.delegate === TapHandler.shared
+        } ?? false
+        if alreadyInstalled { return }
+        let tap = UITapGestureRecognizer(target: TapHandler.shared,
+                                         action: #selector(TapHandler.handle(_:)))
+        tap.numberOfTapsRequired = 1
+        tap.cancelsTouchesInView = false
+        tap.delegate = TapHandler.shared
+        tabBar.addGestureRecognizer(tap)
+    }
+
+    private static func findTabBar(in view: UIView) -> UITabBar? {
+        if let tabBar = view as? UITabBar { return tabBar }
+        for sub in view.subviews {
+            if let found = findTabBar(in: sub) { return found }
+        }
+        return nil
+    }
+
+    @MainActor final class TapHandler: NSObject, UIGestureRecognizerDelegate {
+        static let shared = TapHandler()
+
+        /// SwiftUI 侧当前选中页签（ContentView onChange 同步），触摸落下时读切换前的值
+        var currentTab = 0
+        var onRetap: ((Int) -> Void)?
+        private var retapCandidate: Int?
+
+        private func buttonIndex(_ point: CGPoint, in tabBar: UITabBar) -> Int? {
+            let buttons = tabBar.subviews
+                .filter { String(describing: type(of: $0)).contains("TabBarButton") }
+                .sorted { $0.frame.minX < $1.frame.minX }
+            if let idx = buttons.firstIndex(where: { $0.frame.contains(point) }) {
+                return idx
             }
-            .buttonStyle(.plain)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 14).onEnded { v in
-                    if v.translation.height < -18 { dock.expand() }
-                })
-            .transition(.scale(scale: 0.7).combined(with: .opacity))
-        } else {
-            HStack(spacing: 2) {
-                ForEach(AppTab.allCases) { t in
-                    Button { tapTab(t) } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: t.icon)
-                                .font(.system(size: 22, weight: tab == t ? .semibold : .regular))
-                            Text(t.title)
-                                .font(.system(size: 11, weight: tab == t ? .semibold : .regular))
-                        }
-                        .foregroundColor(MTheme.text(scheme).opacity(tab == t ? 1 : 0.5))
-                        .frame(width: 66, height: 60)
-                        .contentShape(Rectangle())
-                        .background {
-                            if tab == t {
-                                RoundedRectangle(cornerRadius: 30, style: .continuous)
-                                    .fill(MTheme.text(scheme).opacity(scheme == .dark ? 0.16 : 0.08))
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
+            let count = max(buttons.count, 5)
+            let idx = Int(point.x / max(tabBar.bounds.width, 1) * CGFloat(count))
+            return min(max(idx, 0), count - 1)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldReceive touch: UITouch) -> Bool {
+            guard let tabBar = gestureRecognizer.view as? UITabBar else { return true }
+            let point = touch.location(in: tabBar)
+            if let idx = buttonIndex(point, in: tabBar), idx == currentTab {
+                retapCandidate = idx
+            } else {
+                retapCandidate = nil
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .contentShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
-            .glass(radius: 36)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 16).onEnded { v in
-                    // 在 Dock 上往下滑 = 收起成标签
-                    if v.translation.height > 22 { dock.setCollapsed(true) }
-                })
-            .transition(.scale(scale: 0.85).combined(with: .opacity))
+            return true
+        }
+
+        @objc func handle(_ gesture: UITapGestureRecognizer) {
+            guard let idx = retapCandidate else { return }
+            retapCandidate = nil
+            onRetap?(idx)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
         }
     }
 }

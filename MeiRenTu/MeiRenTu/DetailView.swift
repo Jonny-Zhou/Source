@@ -42,12 +42,13 @@ struct DetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 120)
+            .padding(.bottom, 24)
             .background(ScrollOffsetReporter())
         }
         .coordinateSpace(name: "feedScroll")
         .background(MTheme.bg(scheme).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .edgeSwipeBack()
         .task { await load() }
         .fullScreenCover(item: Binding(

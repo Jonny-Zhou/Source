@@ -6,21 +6,25 @@ struct CachedImage: View {
     let url: String
     var maxPixel: Int = 600
     var contentMode: ContentMode = .fill
+    /// 看图界面关掉占位底色，背景纯白/纯黑（Jonny 2026-12-23）
+    var showsPlaceholder: Bool = true
     @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?
     @State private var loadedURL: String?
 
-    init(url: String, maxPixel: Int = 600, contentMode: ContentMode = .fill) {
+    init(url: String, maxPixel: Int = 600, contentMode: ContentMode = .fill,
+         showsPlaceholder: Bool = true) {
         self.url = url
         self.maxPixel = maxPixel
         self.contentMode = contentMode
+        self.showsPlaceholder = showsPlaceholder
         let hit = ImagePipeline.shared.memoryImage(for: url, maxPixel: maxPixel)
         _image = State(initialValue: hit)
         _loadedURL = State(initialValue: hit == nil ? nil : url)
     }
 
     var body: some View {
-        MTheme.placeholder(scheme)
+        (showsPlaceholder ? MTheme.placeholder(scheme) : Color.clear)
             .overlay {
                 if let image, loadedURL == url {
                     Image(uiImage: image)
@@ -53,11 +57,12 @@ struct LocalImageView: View {
     let url: URL
     var maxPixel: Int = 600
     var contentMode: ContentMode = .fill
+    var showsPlaceholder: Bool = true
     @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?
 
     var body: some View {
-        MTheme.placeholder(scheme)
+        (showsPlaceholder ? MTheme.placeholder(scheme) : Color.clear)
             .overlay {
                 if let image {
                     Image(uiImage: image)
