@@ -69,11 +69,11 @@ jobs:
       - name: Add loose icon PNGs
         run: |
           APP=Payload/XiurenDao.app
-          SRC=XiurenDao/XiurenDao/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
-          sips -z 180 180 "$SRC" --out "$APP/AppIcon60x60@3x.png" >/dev/null
-          sips -z 120 120 "$SRC" --out "$APP/AppIcon60x60@2x.png" >/dev/null
-          sips -z 167 167 "$SRC" --out "$APP/AppIcon83.5x83.5@2x~ipad.png" >/dev/null
-          sips -z 152 152 "$SRC" --out "$APP/AppIcon76x76@2x~ipad.png" >/dev/null
+          SRC=XiurenDao/XiurenDao/Assets.xcassets/AppIcon.appiconset
+          cp "$SRC/AppIcon180.png" "$APP/AppIcon60x60@3x.png"
+          cp "$SRC/AppIcon120.png" "$APP/AppIcon60x60@2x.png"
+          cp "$SRC/AppIcon167.png" "$APP/AppIcon83.5x83.5@2x~ipad.png"
+          cp "$SRC/AppIcon152.png" "$APP/AppIcon76x76@2x~ipad.png"
           PLIST="$APP/Info.plist"
           for ROOT in CFBundleIcons "CFBundleIcons~ipad"; do
             /usr/libexec/PlistBuddy -c "Delete :$ROOT:CFBundlePrimaryIcon:CFBundleIconFiles" "$PLIST" 2>/dev/null || true
