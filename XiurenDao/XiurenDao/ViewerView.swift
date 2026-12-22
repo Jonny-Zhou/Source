@@ -17,15 +17,11 @@ struct ViewerView: View {
     @EnvironmentObject private var downloads: DownloadManager
     @AppStorage("slideshowInterval") private var slideshowInterval: Int = 3
     @AppStorage("slideshowStyle") private var slideshowStyleRaw: String = SlideshowStyle.fade.rawValue
-    @AppStorage("singleSaveDestination") private var singleDestinationRaw: String = SaveDestination.photos.rawValue
     @AppStorage("setSaveDestination") private var setDestinationRaw: String = SaveDestination.app.rawValue
     @AppStorage("askSaveDestination") private var askSaveDestination = true
-    @State private var showSingleDestinationDialog = false
+    @State private var showDownloadedSaveDialog = false
     @State private var showSetDestinationDialog = false
 
-    private var singleDestination: SaveDestination {
-        SaveDestination(rawValue: singleDestinationRaw) ?? .photos
-    }
     private var setDestination: SaveDestination {
         SaveDestination(rawValue: setDestinationRaw) ?? .app
     }
@@ -106,11 +102,15 @@ struct ViewerView: View {
         .sheet(isPresented: $showShare) {
             if let shareItems { ShareSheet(items: shareItems) }
         }
-        .confirmationDialog("保存到", isPresented: $showSingleDestinationDialog, titleVisibility: .visible) {
-            ForEach(SaveDestination.allCases) { destination in
-                Button(destination == singleDestination ? "\(destination.label)（默认）" : destination.label) {
-                    Task { await saveCurrent(destination: destination) }
-                }
+        .confirmationDialog("保存", isPresented: $showDownloadedSaveDialog, titleVisibility: .visible) {
+            Button("单张保存到相册") {
+                Task { await saveCurrentToAlbum() }
+            }
+            Button("批量保存到相册") {
+                Task { await saveBatchToAlbum() }
+            }
+            Button("保存到文件") {
+                saveBatchToFiles()
             }
             Button("取消", role: .cancel) {}
         }
@@ -303,8 +303,8 @@ struct ViewerView: View {
         }
         .contextMenu {
             Button {
-                requestSaveCurrent()
-            } label: { Label("保存单图", systemImage: "square.and.arrow.down") }
+                Task { await saveCurrentToAlbum() }
+            } label: { Label("保存到相册", systemImage: "square.and.arrow.down") }
             Button {
                 Task { await shareCurrent() }
             } label: { Label("分享", systemImage: "square.and.arrow.up") }
@@ -461,11 +461,13 @@ struct ViewerView: View {
         return try await downloads.downloadSingle(item: item, index: selectedIndex, site: site, store: store)
     }
 
+    /// 底部保存：在线查看直接存当前一张到相册「秀人岛」不弹菜单；
+    /// 已下载图集里弹菜单（单张 / 批量按标题建相册 / 保存到文件）
     private func requestSaveCurrent() {
-        if askSaveDestination {
-            showSingleDestinationDialog = true
+        if localURLs != nil {
+            showDownloadedSaveDialog = true
         } else {
-            Task { await saveCurrent(destination: singleDestination) }
+            Task { await saveCurrentToAlbum() }
         }
     }
 
@@ -477,27 +479,44 @@ struct ViewerView: View {
         }
     }
 
-    private func saveCurrent(destination: SaveDestination) async {
+    /// 单张保存：直接进系统相册「秀人岛」相簿，不问位置
+    private func saveCurrentToAlbum() async {
         guard !saving else { return }
         saving = true
         defer { saving = false }
         do {
             let url = try await currentFileURL()
-            switch destination {
-            case .photos:
-                try await PhotoAlbumSaver.saveToXiurenAlbum(fileURL: url)
-                showToast("已保存到相册「秀人岛」")
-            case .app:
-                showToast("已保存到已下载")
-            case .files:
-                shareItems = [url]
-                showShare = true
-            }
+            try await PhotoAlbumSaver.saveToXiurenAlbum(fileURL: url)
+            showToast("已保存到相册「秀人岛」")
         } catch PhotoAlbumSaver.SaveError.permissionDenied {
             showToast("相册权限未开启，请在设置中允许访问照片")
         } catch {
             showToast("保存失败，请重试")
         }
+    }
+
+    /// 已下载批量保存：整套进「秀人岛」文件夹下按标题建的相册
+    private func saveBatchToAlbum() async {
+        guard !saving, let localURLs, !localURLs.isEmpty else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            let saved = try await PhotoAlbumSaver.saveBatch(fileURLs: localURLs, albumTitle: item.title)
+            showToast(saved == localURLs.count
+                      ? "已保存 \(saved) 张到相册「\(item.title)」"
+                      : "已保存 \(saved)/\(localURLs.count) 张到相册")
+        } catch PhotoAlbumSaver.SaveError.permissionDenied {
+            showToast("相册权限未开启，请在设置中允许访问照片")
+        } catch {
+            showToast("保存失败，请重试")
+        }
+    }
+
+    /// 已下载保存到文件：整套走系统导出，可存到「文件」App
+    private func saveBatchToFiles() {
+        guard let localURLs, !localURLs.isEmpty else { return }
+        shareItems = localURLs
+        showShare = true
     }
 
     private func shareCurrent() async {
@@ -543,6 +562,22 @@ enum PhotoAlbumSaver {
             throw SaveError.permissionDenied
         }
         let album = try await fetchOrCreateAlbum(named: "秀人岛")
+        return try await saveBatch(fileURLs: fileURLs, to: album)
+    }
+
+    /// 已下载整套保存：「秀人岛」文件夹下按图集标题建相册，整套存入
+    static func saveBatch(fileURLs: [URL], albumTitle: String) async throws -> Int {
+        let status = await requestReadWriteAuthorization()
+        guard status == .authorized || status == .limited else {
+            throw SaveError.permissionDenied
+        }
+        let title = albumTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let album = try await fetchOrCreateAlbum(named: title.isEmpty ? "秀人岛" : title,
+                                                 inFolderNamed: "秀人岛")
+        return try await saveBatch(fileURLs: fileURLs, to: album)
+    }
+
+    private static func saveBatch(fileURLs: [URL], to album: PHAssetCollection) async throws -> Int {
         var saved = 0
         for chunk in fileURLs.xrdChunked(into: 40) {
             do {
@@ -594,6 +629,76 @@ enum PhotoAlbumSaver {
         }
         if let existing = fetchAlbum(named: title) { return existing }
         throw SaveError.albumUnavailable
+    }
+
+    /// 在「秀人岛」文件夹下找/建标题相册；文件夹建不了时回退顶层同名相册
+    private static func fetchOrCreateAlbum(named title: String,
+                                           inFolderNamed folderTitle: String) async throws -> PHAssetCollection {
+        if title == folderTitle {
+            return try await fetchOrCreateAlbum(named: title)
+        }
+        guard let folder = try? await fetchOrCreateFolder(named: folderTitle) else {
+            return try await fetchOrCreateAlbum(named: title)
+        }
+        if let existing = fetchAlbum(named: title, in: folder) { return existing }
+        var placeholder: PHObjectPlaceholder?
+        try await performChanges {
+            let creation = PHAssetCollectionChangeRequest
+                .creationRequestForAssetCollection(withTitle: title)
+            placeholder = creation.placeholderForCreatedAssetCollection
+            if let placeholder,
+               let folderRequest = PHCollectionListChangeRequest(for: folder) {
+                folderRequest.addChildCollections([placeholder] as NSArray)
+            }
+        }
+        if let identifier = placeholder?.localIdentifier,
+           let created = PHAssetCollection.fetchAssetCollections(
+               withLocalIdentifiers: [identifier], options: nil).firstObject {
+            return created
+        }
+        if let existing = fetchAlbum(named: title, in: folder) { return existing }
+        throw SaveError.albumUnavailable
+    }
+
+    private static func fetchAlbum(named title: String, in folder: PHCollectionList) -> PHAssetCollection? {
+        let children = PHCollection.fetchCollections(in: folder, options: nil)
+        var found: PHAssetCollection?
+        children.enumerateObjects { collection, _, stop in
+            if let album = collection as? PHAssetCollection, album.localizedTitle == title {
+                found = album
+                stop.pointee = true
+            }
+        }
+        return found
+    }
+
+    private static func fetchOrCreateFolder(named title: String) async throws -> PHCollectionList {
+        if let existing = fetchFolder(named: title) { return existing }
+        var placeholder: PHObjectPlaceholder?
+        try await performChanges {
+            placeholder = PHCollectionListChangeRequest
+                .creationRequestForCollectionList(withTitle: title)
+                .placeholderForCreatedCollectionList
+        }
+        if let identifier = placeholder?.localIdentifier,
+           let created = PHCollectionList.fetchCollectionLists(
+               withLocalIdentifiers: [identifier], options: nil).firstObject {
+            return created
+        }
+        if let existing = fetchFolder(named: title) { return existing }
+        throw SaveError.albumUnavailable
+    }
+
+    private static func fetchFolder(named title: String) -> PHCollectionList? {
+        let topLevel = PHCollectionList.fetchTopLevelUserCollections(with: nil)
+        var found: PHCollectionList?
+        topLevel.enumerateObjects { collection, _, stop in
+            if let folder = collection as? PHCollectionList, folder.localizedTitle == title {
+                found = folder
+                stop.pointee = true
+            }
+        }
+        return found
     }
 
     private static func fetchAlbum(named title: String) -> PHAssetCollection? {

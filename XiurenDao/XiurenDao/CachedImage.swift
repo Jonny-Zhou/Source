@@ -30,10 +30,20 @@ struct CachedImage: View {
                 image = nil
             }
             let targetPath = path
-            let loaded = await ImagePipeline.shared.image(for: targetPath, targetSize: targetSize)
-            guard !Task.isCancelled, targetPath == path, let loaded else { return }
-            loadedPath = targetPath
-            withAnimation(.easeIn(duration: 0.25)) { image = loaded }
+            // 失败自动重试（退避 1/2/4 秒）：格子可见期间不许永久黑格，
+            // 滑走取消、路径变化即停
+            for attempt in 0..<4 {
+                if attempt > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(1_000_000_000 << (attempt - 1)))
+                }
+                guard !Task.isCancelled, targetPath == path else { return }
+                if let loaded = await ImagePipeline.shared.image(for: targetPath, targetSize: targetSize) {
+                    guard !Task.isCancelled, targetPath == path else { return }
+                    loadedPath = targetPath
+                    withAnimation(.easeIn(duration: 0.25)) { image = loaded }
+                    return
+                }
+            }
         }
     }
 }

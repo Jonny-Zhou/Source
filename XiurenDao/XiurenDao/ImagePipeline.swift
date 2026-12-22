@@ -33,6 +33,10 @@ final class ImagePipeline {
     private let cacheDirectory: URL
     private let lock = NSLock()
 
+    /// 图片下载并发闸门：详情网格+预取同时涌入时限流，
+    /// 避免几十条连接打爆图床导致整页黑格（只剩已缓存封面）
+    private let downloadGate = DownloadGate(limit: 6)
+
     private var imageInFlight: [String: Task<UIImage?, Never>] = [:]
     private var dataInFlight: [String: Task<Data, Error>] = [:]
     private var prefetchChain: Task<Void, Never>?
@@ -277,7 +281,14 @@ final class ImagePipeline {
             ]
             do {
                 try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-                try await DownloadEngine.shared.download(from: url, to: fileURL, headers: headers)
+                try await downloadGate.acquire()
+                do {
+                    try await DownloadEngine.shared.download(from: url, to: fileURL, headers: headers)
+                    await downloadGate.release()
+                } catch {
+                    await downloadGate.release()
+                    throw error
+                }
                 guard let data = readDisk(fileURL) else {
                     throw ImagePipelineError.emptyData
                 }
@@ -313,5 +324,34 @@ final class ImagePipeline {
     private func sha256Hex(_ string: String) -> String {
         let digest = SHA256.hash(data: Data(string.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+
+/// FIFO 并发闸门：同时最多 limit 个图片下载在跑，其余排队等位
+actor DownloadGate {
+    private let limit: Int
+    private var running = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(limit: Int) { self.limit = limit }
+
+    func acquire() async {
+        if running < limit {
+            running += 1
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            running = max(0, running - 1)
+        } else {
+            // 名额直接转交队首，running 不变
+            waiters.removeFirst().resume()
+        }
     }
 }
