@@ -949,7 +949,7 @@ final class SiteClient: ObservableObject {
 
         // 逐分类抓第 1 页回填最新信息（失败不阻塞）
         let targets = lock.xrdLocked { categoriesValue.filter { $0.listPath != nil } }
-        for chunk in targets.xrdChunked(into: 4) {
+        for chunk in targets.xrdChunked(into: 2) {
             await withTaskGroup(of: Void.self) { group in
                 for category in chunk {
                     group.addTask { [weak self] in

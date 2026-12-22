@@ -47,7 +47,7 @@ final class ImagePipeline {
         cacheDirectory = caches.appendingPathComponent("ImageCache", isDirectory: true)
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
 
-        memoryCache.totalCostLimit = 100 * 1024 * 1024
+        memoryCache.totalCostLimit = 64 * 1024 * 1024
         memoryCache.countLimit = 400
     }
 
@@ -87,15 +87,18 @@ final class ImagePipeline {
         try await fetchData(path: path, forceRefresh: false)
     }
 
-    /// 预取：多并发队列（4 并发立即开始，暖磁盘+内存）；新预取接在旧队列之后
+    /// 预取：低并发暖缓存（2 并发、最多 24 张）；新预取取消旧队列不叠加，
+    /// 设备发热（serious/critical）时直接跳过，优先降温
     func prefetch(paths: [String], targetSize: CGSize) {
         guard !paths.isEmpty else { return }
+        let thermal = ProcessInfo.processInfo.thermalState
+        guard thermal != .serious, thermal != .critical else { return }
+        let capped = Array(paths.prefix(24))
         lock.xrdLocked {
-            let previous = prefetchChain
+            prefetchChain?.cancel()
             prefetchChain = Task(priority: .utility) { [weak self] in
-                await previous?.value
                 guard let self = self else { return }
-                await self.runPrefetch(paths: paths, targetSize: targetSize)
+                await self.runPrefetch(paths: capped, targetSize: targetSize)
             }
         }
     }
@@ -103,7 +106,7 @@ final class ImagePipeline {
     private func runPrefetch(paths: [String], targetSize: CGSize) async {
         let pending = paths.filter { memoryImage(for: $0, targetSize: targetSize) == nil }
         guard !pending.isEmpty else { return }
-        let workers = min(4, pending.count)
+        let workers = min(2, pending.count)
         await withTaskGroup(of: Void.self) { group in
             var nextIndex = 0
             func enqueueNext() {

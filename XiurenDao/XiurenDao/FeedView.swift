@@ -803,8 +803,9 @@ struct FeedView: View {
     }
 
     private func prefetchCovers(_ list: [GalleryItem]) {
+        // 只预热首屏附近封面：整表预取（锚点恢复可达数百套）是发热大头
         let size = CGSize(width: denseCell * 2, height: denseCell * 2)
-        ImagePipeline.shared.prefetch(paths: list.map(\.coverPath), targetSize: size)
+        ImagePipeline.shared.prefetch(paths: list.prefix(24).map(\.coverPath), targetSize: size)
     }
 }
 
