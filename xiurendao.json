@@ -17,10 +17,10 @@
         {
           "version": "1.0.20",
           "buildVersion": "21",
-          "date": "2026-12-22T07:36:22Z",
-          "localizedDescription": "更新版本：1.0.20\n更新时间：2026-12-22 15:28\n文件大小：2.8 MB（较上版 -0.0 MB）",
+          "date": "2026-12-22T07:37:47Z",
+          "localizedDescription": "更新版本：1.0.20\n更新时间：2026-12-22 15:36\n文件大小：2.8 MB（较上版 +0.0 MB）",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.20.ipa",
-          "size": 2954160,
+          "size": 2964224,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [],
@@ -357,10 +357,10 @@
         }
       },
       "version": "1.0.20",
-      "versionDate": "2026-12-22T07:36:22Z",
-      "versionDescription": "更新版本：1.0.20\n更新时间：2026-12-22 15:28\n文件大小：2.8 MB（较上版 -0.0 MB）",
+      "versionDate": "2026-12-22T07:37:47Z",
+      "versionDescription": "更新版本：1.0.20\n更新时间：2026-12-22 15:36\n文件大小：2.8 MB（较上版 +0.0 MB）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.20.ipa",
-      "size": 2954160,
+      "size": 2964224,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/xiurendao-icon.png"
     }
   ],
