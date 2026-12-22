@@ -1,4 +1,4 @@
-// 秀人岛 — 通用图集流（B+C+D 混搭 / 三档密度 / 分页跳页 / 锚点记忆 / 本地索引秒开）
+// 秀人岛 — 通用图集流（B+C+D 混搭 / 三档密度 / 分页跳页 / 分类锚点记忆 / 本地索引秒开；热点打开回顶部）
 import SwiftUI
 
 enum Density: String, CaseIterable {
@@ -634,6 +634,7 @@ struct FeedView: View {
     }
 
     private func scheduleAnchorSave(_ item: GalleryItem) {
+        guard !isHome else { return }
         let now = Date()
         guard now.timeIntervalSince(lastAnchorSave) > 0.6 else { return }
         lastAnchorSave = now
@@ -644,6 +645,7 @@ struct FeedView: View {
     }
 
     private func saveAnchorNow() {
+        guard !isHome else { return }
         // 推进转场中可见集会被逐格清空，lastVisibleID 始终是最后确认的顶部格
         guard let id = lastVisibleID ?? topmostVisibleID() else { return }
         store.setAnchor(FeedAnchor(page: itemPage[id] ?? currentPage, itemID: id),
@@ -675,7 +677,11 @@ struct FeedView: View {
         itemPage = [:]
         showAnchorBanner = false
 
-        if let anchor = store.anchor(for: key) {
+        if isHome {
+            // 热点打开就是首页顶部：清掉旧锚点存档，不恢复记忆位置
+            store.setAnchor(nil, for: key)
+            await refreshFirstPage()
+        } else if let anchor = store.anchor(for: key) {
             await loadPagesUpTo(anchor.page)
             if items.contains(where: { $0.id == anchor.itemID }) {
                 pendingScrollID = anchor.itemID
@@ -787,7 +793,9 @@ struct FeedView: View {
             prefetchCovers(result.items)
             if let first = result.items.first {
                 pendingScrollID = first.id
-                store.setAnchor(FeedAnchor(page: page, itemID: first.id), for: effectiveFeedKey)
+                if !isHome {
+                    store.setAnchor(FeedAnchor(page: page, itemID: first.id), for: effectiveFeedKey)
+                }
             }
             store.cacheFeed(key: effectiveFeedKey, items: items)
             loadError = nil
