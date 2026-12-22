@@ -130,6 +130,7 @@ struct DetailView: View {
                 ForEach(Array(imageURLs.enumerated()), id: \.offset) { pair in
                     Button { viewerIndex = pair.offset } label: {
                         CachedImage(url: pair.element, maxPixel: 500)
+                                .id(pair.element)
                             .aspectRatio(3.0 / 4.0, contentMode: .fill)
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }

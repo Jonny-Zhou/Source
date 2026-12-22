@@ -378,6 +378,7 @@ struct GalleryCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             CachedImage(url: item.coverURL, maxPixel: 500)
+                .id(item.coverURL)
                 .aspectRatio(3.0 / 4.0, contentMode: .fill)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .bottomTrailing) {

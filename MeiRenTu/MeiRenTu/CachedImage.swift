@@ -60,11 +60,12 @@ struct LocalImageView: View {
     var showsPlaceholder: Bool = true
     @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?
+    @State private var loadedPath: String?
 
     var body: some View {
         (showsPlaceholder ? MTheme.placeholder(scheme) : Color.clear)
             .overlay {
-                if let image {
+                if let image, loadedPath == url.path {
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: contentMode)
@@ -73,11 +74,14 @@ struct LocalImageView: View {
             }
             .clipped()
             .task(id: url.path) {
+                if loadedPath != url.path { image = nil }
                 let u = url, mp = maxPixel
                 let loaded = await Task.detached(priority: .userInitiated) {
                     ImagePipeline.decodeFile(u, maxPixel: mp)
                 }.value
+                guard !Task.isCancelled, u.path == url.path else { return }
                 if let loaded {
+                    loadedPath = u.path
                     withAnimation(.easeIn(duration: 0.2)) { image = loaded }
                 }
             }

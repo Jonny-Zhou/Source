@@ -174,7 +174,11 @@ final class SiteClient {
 
     func fetchDetailFirst(path: String) async throws -> DetailPage {
         let html = try await fetchHTML(path)
-        return Self.parseDetail(html: html, base: base)
+        return Self.parseDetail(html: html, base: base, galleryID: Self.galleryID(in: path))
+    }
+
+    static func galleryID(in path: String) -> String? {
+        firstMatch(#"/pic/(\d+)"#, in: path)
     }
 
     /// 拼完整图集：先回第一页，后台顺下一页并发预取（保持页序），凑满总张数停。
@@ -272,7 +276,7 @@ final class SiteClient {
         return items
     }
 
-    static func parseDetail(html: String, base: String) -> DetailPage {
+    static func parseDetail(html: String, base: String, galleryID: String? = nil) -> DetailPage {
         var title = firstMatch(#"<h1[^>]*>(.*?)</h1>"#, in: html) ?? ""
         if title.isEmpty { title = firstMatch(#"<title>(.*?)</title>"#, in: html) ?? "" }
         title = decodeEntities(stripTags(title)).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -292,6 +296,12 @@ final class SiteClient {
             if low.contains("logo") || low.contains("icon") || low.contains("avatar")
                 || low.contains("banner") || low.hasSuffix(".gif") || low.hasSuffix(".svg") { continue }
             if !images.contains(abs) { images.append(abs) }
+        }
+        // 防串图：图片 CDN 路径含图集 ID，只留本图集的图，
+        // 热门推荐里别的图集封面一律剔除（Jonny 2026-12-23 报串图）
+        if let galleryID {
+            let own = images.filter { $0.contains("/\(galleryID)/") || $0.contains(galleryID) }
+            if !own.isEmpty { images = own }
         }
         // 正文图通常是最大的几张；详情每页 3 张，热门推荐封面也在页内，
         // 推荐封面多为缩略图路径（含 thumb/small/cover 标记时剔除）
