@@ -31,7 +31,7 @@ struct ViewerView: View {
     }
     private var effectiveInterval: Int { min(max(slideshowInterval, 1), 5) }
     /// 查看器解码档（最长边 1600px 档）：再大解码/内存都拖帧
-    private var viewerTargetSize: CGSize { CGSize(width: 1400, height: 1600) }
+    private var viewerTargetSize: CGSize { CGSize(width: 1100, height: 1200) }
 
     @State private var showChrome = true
     @State private var isSlideshow = false
@@ -47,6 +47,12 @@ struct ViewerView: View {
     @State private var kenBurnsIn = false
     @State private var outgoingIndex: Int?
     @State private var lastIndex: Int?
+    // 显式转场状态（不用 SwiftUI transition：matchedGeometry 会冲掉它）
+    @State private var incomingOpacity: Double = 1
+    @State private var incomingOffsetX: CGFloat = 0
+    @State private var incomingAngle: Double = 0
+    @State private var isTransitioning = false
+    @State private var matchedEnabled = true
 
     private enum DragAxis { case horizontal, vertical }
 
@@ -95,18 +101,11 @@ struct ViewerView: View {
             let next = (selectedIndex + 1) % count
             await waitUntilReady(index: next)
             if Task.isCancelled { return }
-            withAnimation(advanceAnimation) {
-                selectedIndex = next
-            }
+            advance(to: next, style: slideshowStyle, duration: advanceDuration)
         }
         .onChange(of: selectedIndex) { newIndex in
             if let lastIndex, lastIndex != newIndex {
-                outgoingIndex = lastIndex
-                let outgoing = lastIndex
-                Task {
-                    try? await Task.sleep(nanoseconds: 900_000_000)
-                    if outgoingIndex == outgoing { outgoingIndex = nil }
-                }
+                matchedEnabled = false
             }
             lastIndex = newIndex
             currentZoomed = false
@@ -158,13 +157,59 @@ struct ViewerView: View {
 
     // MARK: - 内容
 
-    private var advanceAnimation: Animation {
-        // 手动翻页只用淡入淡出，不加其他动画
-        guard isSlideshow else { return .easeInOut(duration: 0.35) }
+    private var advanceDuration: Double {
         switch slideshowStyle {
-        case .fade, .kenBurns: return .easeInOut(duration: 0.8)
-        case .slide: return .easeInOut(duration: 0.45)
-        case .pageFlip: return .easeInOut(duration: 0.55)
+        case .fade, .kenBurns: return 0.8
+        case .slide: return 0.45
+        case .pageFlip: return 0.55
+        }
+    }
+
+    /// 显式双层转场：旧图垫底，新图按风格从初始态动画到正常态。
+    /// 不用 SwiftUI transition——当前页的 matchedGeometry 会把转场动画冲掉，
+    /// 表现为效果不生效；显式状态动画不受影响。
+    private func advance(to next: Int, style: SlideshowStyle, duration: Double,
+                         fromOffsetX: CGFloat? = nil) {
+        guard next != selectedIndex, next >= 0, next < count else {
+            withAnimation(.easeOut(duration: 0.25)) { incomingOffsetX = 0 }
+            return
+        }
+        let previous = selectedIndex
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            outgoingIndex = previous
+            switch style {
+            case .fade, .kenBurns:
+                incomingOpacity = 0
+                incomingOffsetX = 0
+                incomingAngle = 0
+            case .slide:
+                incomingOpacity = 1
+                incomingOffsetX = fromOffsetX ?? UIScreen.main.bounds.width
+                incomingAngle = 0
+            case .pageFlip:
+                incomingOpacity = 0.25
+                incomingOffsetX = 0
+                incomingAngle = 88
+            }
+            isTransitioning = true
+            selectedIndex = next
+        }
+        Task { @MainActor in
+            // 等一帧让初始态落屏，再动画到正常态
+            try? await Task.sleep(nanoseconds: 40_000_000)
+            withAnimation(.easeInOut(duration: duration)) {
+                incomingOpacity = 1
+                incomingOffsetX = 0
+                incomingAngle = 0
+            }
+            if style == .kenBurns { startKenBurnsIfNeeded() }
+            try? await Task.sleep(nanoseconds: UInt64((duration + 0.15) * 1_000_000_000))
+            if outgoingIndex == previous {
+                outgoingIndex = nil
+                isTransitioning = false
+            }
         }
     }
 
@@ -187,10 +232,9 @@ struct ViewerView: View {
         }
     }
 
-    /// 幻灯片舞台：淡入淡出 / Ken Burns / 翻页共用单页渲染 + 风格转场
+    /// 舞台：出场层垫底 + 入场层显式变换（淡入/滑动/翻页/Ken Burns）
     private func slideshowStage(width: CGFloat, height: CGFloat) -> some View {
         ZStack {
-            // 出场层垫底：入场转场演在真实旧图上，不闪黑
             if let outgoingIndex, outgoingIndex != selectedIndex, outgoingIndex < count {
                 pageView(index: outgoingIndex)
                     .frame(width: width, height: height)
@@ -198,32 +242,16 @@ struct ViewerView: View {
             }
             pageView(index: selectedIndex)
                 .frame(width: width, height: height)
-                .modifier(KenBurnsModifier(active: isSlideshow && slideshowStyle == .kenBurns,
+                .modifier(KenBurnsModifier(active: isSlideshow && slideshowStyle == .kenBurns && !isTransitioning,
                                            phaseIn: kenBurnsIn,
                                            index: selectedIndex))
+                .rotation3DEffect(.degrees(incomingAngle), axis: (x: 0, y: 1, z: 0),
+                                  anchor: .leading, perspective: 0.55)
+                .offset(x: incomingOffsetX)
+                .opacity(incomingOpacity)
                 .id(selectedIndex)
-                .transition(stageTransition)
         }
         .frame(width: width, height: height)
-    }
-
-    private var stageTransition: AnyTransition {
-        // 手动翻页恒淡入淡出；四种风格只用于幻灯片自动播放
-        guard isSlideshow else {
-            return .asymmetric(insertion: .opacity, removal: .identity)
-        }
-        switch slideshowStyle {
-        case .fade, .kenBurns:
-            return .asymmetric(insertion: .opacity, removal: .identity)
-        case .slide:
-            return .asymmetric(insertion: .move(edge: .trailing), removal: .identity)
-        case .pageFlip:
-            return .asymmetric(
-                insertion: .modifier(active: FlipModifier(angle: 88, opacity: 0.25),
-                                     identity: FlipModifier(angle: 0, opacity: 1)),
-                removal: .identity
-            )
-        }
     }
 
     private func pagerDrag(width: CGFloat) -> some Gesture {
@@ -236,8 +264,14 @@ struct ViewerView: View {
                 }
                 switch dragAxis {
                 case .horizontal:
-                    // 舞台模式拖动不跟随，松手淡入淡出切页（不渲染多页窗口，防掉帧）
-                    break
+                    // 跟手滑动：当前页随手指移动，松手滑入下一页
+                    if !isTransitioning {
+                        var x = value.translation.width
+                        if (selectedIndex == 0 && x > 0) || (selectedIndex == count - 1 && x < 0) {
+                            x *= 0.35
+                        }
+                        incomingOffsetX = x
+                    }
                 case .vertical:
                     dismissOffset = value.translation.height
                 case .none:
@@ -257,7 +291,15 @@ struct ViewerView: View {
                     } else if value.translation.width > threshold || velocity > width * 0.4 {
                         target = max(selectedIndex - 1, 0)
                     }
-                    withAnimation(.easeInOut(duration: 0.35)) { selectedIndex = target }
+                    if target != selectedIndex {
+                        // 从手指松开的位置继续滑入，不跳回重演
+                        let startX = value.translation.width < 0
+                            ? width + value.translation.width
+                            : -width + value.translation.width
+                        advance(to: target, style: .slide, duration: 0.32, fromOffsetX: startX)
+                    } else {
+                        withAnimation(.easeOut(duration: 0.25)) { incomingOffsetX = 0 }
+                    }
                 case .vertical:
                     if value.translation.height > 120 {
                         onClose()
@@ -284,14 +326,14 @@ struct ViewerView: View {
                     LocalImageView(url: localURLs[index], contentMode: .fit, placeholderColor: .black)
                 } else if index < imagePaths.count {
                     CachedImage(path: imagePaths[index],
-                                targetSize: CGSize(width: 1400, height: 1600),
+                                targetSize: CGSize(width: 1100, height: 1200),
                                 contentMode: .fit,
                                 placeholderColor: .black)
                 } else {
                     Color.black
                 }
             }
-            .modifier(MatchedModifier(active: index == selectedIndex, index: index, namespace: namespace))
+            .modifier(MatchedModifier(active: matchedEnabled && !isSlideshow && index == selectedIndex, index: index, namespace: namespace))
         }
         .contextMenu {
             Button {
@@ -306,7 +348,8 @@ struct ViewerView: View {
     /// 预载下一张（高优先）与再下一张/上一张（低优先），不与当前页抢解码
     private func preloadNeighbors() {
         for (offset, priority) in [(1, TaskPriority.userInitiated), (2, .utility), (-1, .utility)] {
-            let i = selectedIndex + offset
+            var i = selectedIndex + offset
+            if isSlideshow, count > 0 { i = ((i % count) + count) % count }
             guard i >= 0, i < count else { continue }
             if let localURLs, i < localURLs.count {
                 LocalImageView.preload(localURLs[i])
@@ -838,19 +881,6 @@ struct KenBurnsModifier: ViewModifier {
         } else {
             content
         }
-    }
-}
-
-/// 翻页转场修饰：绕左边缘 3D 翻转
-struct FlipModifier: ViewModifier {
-    let angle: Double
-    let opacity: Double
-
-    func body(content: Content) -> some View {
-        content
-            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0),
-                              anchor: .leading, perspective: 0.55)
-            .opacity(opacity)
     }
 }
 
