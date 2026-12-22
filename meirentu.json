@@ -1,0 +1,53 @@
+{
+  "name": "美人图",
+  "identifier": "com.jonny.meirentu.source",
+  "website": "https://github.com/Jonny-Zhou/Source",
+  "subtitle": "",
+  "description": "",
+  "tintColor": "#0A84FF",
+  "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
+  "apps": [
+    {
+      "bundleIdentifier": "com.jonny.meirentu",
+      "developerName": "Jonny",
+      "localizedDescription": "",
+      "tintColor": "#0A84FF",
+      "screenshotURLs": [],
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-22T17:19:23Z",
+          "localizedDescription": "更新版本：1.0.0\n更新时间：2026-12-23 01:16\n文件大小：0.3 MB",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.0.ipa",
+          "size": 326216,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "FaceID": "应用锁解锁",
+              "PhotoLibrary": "保存图片到相册"
+            }
+          }
+        }
+      ],
+      "name": "美人图",
+      "subtitle": "",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "FaceID": "应用锁解锁",
+          "PhotoLibrary": "保存图片到相册"
+        }
+      },
+      "version": "1.0.0",
+      "versionDate": "2026-12-22T17:19:23Z",
+      "versionDescription": "更新版本：1.0.0\n更新时间：2026-12-23 01:16\n文件大小：0.3 MB",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.0.ipa",
+      "size": 326216,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/meirentu-icon.png"
+    }
+  ],
+  "news": []
+}
