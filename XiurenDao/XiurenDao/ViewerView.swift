@@ -639,7 +639,7 @@ struct ViewerView: View {
                 showToast("图片获取失败")
                 return
             }
-            shareItems = [image]
+            shareItems = [ImageShareItemSource(image: image, title: item.title)]
             showShare = true
         } catch {
             showToast("图片获取失败")
