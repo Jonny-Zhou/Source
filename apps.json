@@ -15,6 +15,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.71",
+          "buildVersion": "77",
+          "date": "2026-12-22T05:00:07Z",
+          "localizedDescription": "更新版本：1.0.71\n更新时间：2026-12-22 13:02\n文件大小：2.0 MB（较上版 +11.8 KB）\n\n优化\n- 打开盒子先用本地缓存展示更新列表（源快照按已安装状态即时重分类、GitHub 已确认更新从缓存种子），不再等整轮检查完成\n- 检查中不再误报「已是最新」：显示正在检查/已发现更新数，Dock 角标与桌面角标保持一致不闪零\n- 源刷新并发 3→6 且含已安装应用的源优先，GitHub 检查并行 6 路并逐个增量上屏\n- 源与 GitHub 请求超时收短（小源 15 秒、GitHub 12 秒），慢路由更快让位\n- 上轮检查时间与角标数跨进程保留，宿主后台检查后打开不再整轮重查\n\n修复\n- 下载失败后重新下载复用已下分段续传，不再全量重下",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.71.ipa",
+          "size": 2005525,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.70",
           "buildVersion": "76",
           "date": "2026-12-21T14:14:59Z",
@@ -1277,11 +1295,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.70",
-      "versionDate": "2026-12-21T14:14:59Z",
-      "versionDescription": "更新版本：1.0.70\n更新时间：2026-12-21 22:03\n文件大小：2.0 MB（较上版 -4.1 KB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.70.ipa",
-      "size": 1993695,
+      "version": "1.0.71",
+      "versionDate": "2026-12-22T05:00:07Z",
+      "versionDescription": "更新版本：1.0.71\n更新时间：2026-12-22 13:02\n文件大小：2.0 MB（较上版 +11.8 KB）\n\n优化\n- 打开盒子先用本地缓存展示更新列表（源快照按已安装状态即时重分类、GitHub 已确认更新从缓存种子），不再等整轮检查完成\n- 检查中不再误报「已是最新」：显示正在检查/已发现更新数，Dock 角标与桌面角标保持一致不闪零\n- 源刷新并发 3→6 且含已安装应用的源优先，GitHub 检查并行 6 路并逐个增量上屏\n- 源与 GitHub 请求超时收短（小源 15 秒、GitHub 12 秒），慢路由更快让位\n- 上轮检查时间与角标数跨进程保留，宿主后台检查后打开不再整轮重查\n\n修复\n- 下载失败后重新下载复用已下分段续传，不再全量重下",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.71.ipa",
+      "size": 2005525,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
