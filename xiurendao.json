@@ -10,7 +10,7 @@
     {
       "bundleIdentifier": "com.jonny.xiurendao",
       "developerName": "Jonny",
-      "localizedDescription": "图集相册。",
+      "localizedDescription": "",
       "tintColor": "#0A84FF",
       "category": "utilities",
       "versions": [
@@ -19,7 +19,7 @@
           "buildVersion": "14",
           "date": "2026-12-21T22:18:26Z",
           "localizedDescription": "更新版本：1.0.13\n更新时间：2026-12-22 06:06\n文件大小：0.7 MB（较上版 +0.0 MB）",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao.ipa",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.13.ipa",
           "size": 744248,
           "minOSVersion": "16.0",
           "appPermissions": {
@@ -247,7 +247,7 @@
       "version": "1.0.13",
       "versionDate": "2026-12-21T22:18:26Z",
       "versionDescription": "更新版本：1.0.13\n更新时间：2026-12-22 06:06\n文件大小：0.7 MB（较上版 +0.0 MB）",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao.ipa",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.13.ipa",
       "size": 744248,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/xiurendao-icon.png"
     }

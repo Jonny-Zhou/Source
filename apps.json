@@ -19,7 +19,7 @@
           "buildVersion": "76",
           "date": "2026-12-21T14:14:59Z",
           "localizedDescription": "更新版本：1.0.70\n更新时间：2026-12-21 22:03\n文件大小：2.0 MB（较上版 -4.1 KB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.70.ipa",
           "size": 1993695,
           "minOSVersion": "16.0",
           "appPermissions": {
@@ -1280,7 +1280,7 @@
       "version": "1.0.70",
       "versionDate": "2026-12-21T14:14:59Z",
       "versionDescription": "更新版本：1.0.70\n更新时间：2026-12-21 22:03\n文件大小：2.0 MB（较上版 -4.1 KB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.ipa",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.70.ipa",
       "size": 1993695,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
@@ -1304,7 +1304,7 @@
           "version": "0.3.47",
           "date": "2026-12-21T18:19:42Z",
           "localizedDescription": "更新版本：0.3.47\n更新时间：2026-12-22 01:58\n文件大小：2.1 MB（较上版 -0.0 MB）\n更新：液态玻璃1–9号九档预设全部删除，玻璃编辑器只留手动调参\n更新：深度滑杆保留，透明到色调一杆调\n优化：全部复位与单项复位改回默认值，已调参数原样保留",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore-0.3.47.ipa",
           "size": 2114366,
           "minOSVersion": "16.0",
           "appPermissions": {
@@ -1891,7 +1891,7 @@
       "version": "0.3.47",
       "versionDate": "2026-12-21T18:19:42Z",
       "versionDescription": "更新版本：0.3.47\n更新时间：2026-12-22 01:58\n文件大小：2.1 MB（较上版 -0.0 MB）\n更新：液态玻璃1–9号九档预设全部删除，玻璃编辑器只留手动调参\n更新：深度滑杆保留，透明到色调一杆调\n优化：全部复位与单项复位改回默认值，已调参数原样保留",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore.ipa",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore-0.3.47.ipa",
       "size": 2114366,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
       "appPermissions": {
@@ -1914,7 +1914,7 @@
           "buildVersion": "41",
           "date": "2026-12-21T14:09:43Z",
           "localizedDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:03\n文件大小：1.4 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo-1.4.33.ipa",
           "size": 1393314,
           "minOSVersion": "16.0",
           "appPermissions": {
@@ -2622,7 +2622,7 @@
       "version": "1.4.33",
       "versionDate": "2026-12-21T14:09:43Z",
       "versionDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:03\n文件大小：1.4 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo.ipa",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo-1.4.33.ipa",
       "size": 1393314,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png"
     },
@@ -2638,7 +2638,7 @@
           "buildVersion": "7",
           "date": "2026-12-21T14:13:58Z",
           "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-21 22:03\n文件大小：17.6 MB（较上版 +0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo-1.0.6.ipa",
           "size": 17562124,
           "minOSVersion": "16.0",
           "appPermissions": {
@@ -2758,7 +2758,7 @@
       "version": "1.0.6",
       "versionDate": "2026-12-21T14:13:58Z",
       "versionDescription": "更新版本：1.0.6\n更新时间：2026-12-21 22:03\n文件大小：17.6 MB（较上版 +0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo.ipa",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo-1.0.6.ipa",
       "size": 17562124,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png"
     },
@@ -2774,7 +2774,7 @@
           "buildVersion": "7",
           "date": "2026-12-21T16:29:53Z",
           "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-22 00:19\n文件大小：1.8 MB（较上版 +0.0 MB）\n更新：已签名应用卡、续签全部胶囊与两张预览卡换系统液态玻璃（iOS 26+），按钮带按压形变\n更新：iOS 16–25 回退原青绿渐变，布局、实时刷新与续签逻辑不变",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget-1.0.6.ipa",
           "size": 1843888,
           "minOSVersion": "16.0",
           "appPermissions": {
@@ -2871,7 +2871,7 @@
       "version": "1.0.6",
       "versionDate": "2026-12-21T16:29:53Z",
       "versionDescription": "更新版本：1.0.6\n更新时间：2026-12-22 00:19\n文件大小：1.8 MB（较上版 +0.0 MB）\n更新：已签名应用卡、续签全部胶囊与两张预览卡换系统液态玻璃（iOS 26+），按钮带按压形变\n更新：iOS 16–25 回退原青绿渐变，布局、实时刷新与续签逻辑不变",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget.ipa",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget-1.0.6.ipa",
       "size": 1843888,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png"
     },
@@ -2887,7 +2887,7 @@
           "buildVersion": "12",
           "date": "2026-12-21T18:05:00Z",
           "localizedDescription": "更新版本：1.0.11\n更新时间：2026-12-22 01:58\n文件大小：5.7 MB（较上版 -0.0 MB）\n更新：液态玻璃1–9号九档预设全部删除，调试面板只留手动调参\n更新：深度滑杆保留，透明到色调一杆调\n优化：全部复位与单项复位改回默认值，已调参数原样保留",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab-1.0.11.ipa",
           "size": 5983505,
           "minOSVersion": "16.0",
           "appPermissions": {
@@ -3035,7 +3035,7 @@
       "version": "1.0.11",
       "versionDate": "2026-12-21T18:05:00Z",
       "versionDescription": "更新版本：1.0.11\n更新时间：2026-12-22 01:58\n文件大小：5.7 MB（较上版 -0.0 MB）\n更新：液态玻璃1–9号九档预设全部删除，调试面板只留手动调参\n更新：深度滑杆保留，透明到色调一杆调\n优化：全部复位与单项复位改回默认值，已调参数原样保留",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab.ipa",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab-1.0.11.ipa",
       "size": 5983505,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/glasslab-icon.png"
     },
@@ -3051,7 +3051,7 @@
           "buildVersion": "4",
           "date": "2026-12-21T14:16:13Z",
           "localizedDescription": "更新版本：1.0.70\n更新时间：2026-12-21 22:03\n文件大小：2.9 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk-27.0.0.4.ipa",
           "size": 3062166,
           "minOSVersion": "16.0",
           "appPermissions": {
@@ -3108,7 +3108,7 @@
       "version": "27.0.0.4",
       "versionDate": "2026-12-21T14:16:13Z",
       "versionDescription": "更新版本：1.0.70\n更新时间：2026-12-21 22:03\n文件大小：2.9 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk.ipa",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk-27.0.0.4.ipa",
       "size": 3062166,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png"
     },
@@ -3121,7 +3121,7 @@
       "version": "2.0.0.74",
       "versionDate": "2026-12-21T16:44:31Z",
       "versionDescription": "更新版本：2.0.0.74\n更新时间：2026-12-22 00:44\n文件大小：8.4 MB（较上版 +0.0 MB）\n\n更新：\n- 桌面签名小组件 2×2 与 4×2 背景换系统液态玻璃（iOS 26+ 透壁纸折射），iOS 26 以下保持原青绿渐变与模糊图标背景；天数、圆环与翻页箭头不变\n\n修复：\n- 畸形安装包防御：签名命令遍历封界、权限数据块逐项校验、32 位切片签名尺寸修正、依赖去重表封顶，畸形包不再挂死或闪退宿主\n- 链接安装失败后重试复用已下载包与分段，不再全量重下；成功或手动停止后自动清理",
-      "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
+      "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc-2.0.0.74/zContainer.ipa",
       "localizedDescription": "更新版本：2.0.0.74\n更新时间：2026-12-22 00:44\n文件大小：8.4 MB（较上版 +0.0 MB）\n\n更新：\n- 桌面签名小组件 2×2 与 4×2 背景换系统液态玻璃（iOS 26+ 透壁纸折射），iOS 26 以下保持原青绿渐变与模糊图标背景；天数、圆环与翻页箭头不变\n\n修复：\n- 畸形安装包防御：签名命令遍历封界、权限数据块逐项校验、32 位切片签名尺寸修正、依赖去重表封顶，畸形包不再挂死或闪退宿主\n- 链接安装失败后重试复用已下载包与分段，不再全量重下；成功或手动停止后自动清理",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
@@ -3132,7 +3132,7 @@
           "version": "2.0.0.74",
           "date": "2026-12-21T16:44:31Z",
           "localizedDescription": "更新版本：2.0.0.74\n更新时间：2026-12-22 00:44\n文件大小：8.4 MB（较上版 +0.0 MB）\n\n更新：\n- 桌面签名小组件 2×2 与 4×2 背景换系统液态玻璃（iOS 26+ 透壁纸折射），iOS 26 以下保持原青绿渐变与模糊图标背景；天数、圆环与翻页箭头不变\n\n修复：\n- 畸形安装包防御：签名命令遍历封界、权限数据块逐项校验、32 位切片签名尺寸修正、依赖去重表封顶，畸形包不再挂死或闪退宿主\n- 链接安装失败后重试复用已下载包与分段，不再全量重下；成功或手动停止后自动清理",
-          "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc/zContainer.ipa",
+          "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc-2.0.0.74/zContainer.ipa",
           "size": 8406938,
           "minOSVersion": "17.0",
           "appPermissions": {
