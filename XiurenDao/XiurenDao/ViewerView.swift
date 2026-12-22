@@ -519,10 +519,16 @@ struct ViewerView: View {
         showShare = true
     }
 
+    /// 查看器分享：当前图片本身，以 UIImage 图片形式分享（微信等按图片接收，不是文件附件）
     private func shareCurrent() async {
         do {
             let url = try await currentFileURL()
-            shareItems = [url]
+            let data = try Data(contentsOf: url)
+            guard let image = UIImage(data: data) else {
+                showToast("图片获取失败")
+                return
+            }
+            shareItems = [image]
             showShare = true
         } catch {
             showToast("图片获取失败")
