@@ -103,10 +103,10 @@ struct ViewerView: View {
             if let shareItems { ShareSheet(items: shareItems) }
         }
         .confirmationDialog("保存", isPresented: $showDownloadedSaveDialog, titleVisibility: .visible) {
-            Button("单张保存到相册") {
+            Button("单张保存到相册（秀人岛）") {
                 Task { await saveCurrentToAlbum() }
             }
-            Button("批量保存到相册") {
+            Button("批量保存到相册（秀人岛）") {
                 Task { await saveBatchToAlbum() }
             }
             Button("保存到文件") {
@@ -304,7 +304,7 @@ struct ViewerView: View {
         .contextMenu {
             Button {
                 Task { await saveCurrentToAlbum() }
-            } label: { Label("保存到相册", systemImage: "square.and.arrow.down") }
+            } label: { Label("保存到相册（秀人岛）", systemImage: "square.and.arrow.down") }
             Button {
                 Task { await shareCurrent() }
             } label: { Label("分享", systemImage: "square.and.arrow.up") }

@@ -207,7 +207,7 @@ struct DownloadedView: View {
             Button {
                 saveSetToAlbum(set)
             } label: {
-                Label("保存到相册", systemImage: "photo.on.rectangle.angled")
+                Label("保存到相册（秀人岛）", systemImage: "photo.on.rectangle.angled")
             }
             Button {
                 saveSetToFiles(set)
