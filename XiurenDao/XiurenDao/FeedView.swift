@@ -53,6 +53,8 @@ struct FeedView: View {
     @State private var lastVisibleID: String?
     @State private var visibleIDs: Set<String> = []
     @State private var pendingScrollID: String?
+    @State private var scrollTopRequest = 0
+    @State private var isFeedVisible = false
     @State private var showSearch = false
     @State private var showJumpPanel = false
     @State private var didInitialLoad = false
@@ -93,6 +95,8 @@ struct FeedView: View {
                     .padding(.bottom, 14)
             }
         }
+        .onAppear { isFeedVisible = true }
+        .onDisappear { isFeedVisible = false }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -258,8 +262,14 @@ struct FeedView: View {
                     }
                 }
                 .refreshable { await refresh() }
-                .onReceive(NotificationCenter.default.publisher(for: .xiurenHomeDoubleTap)) { _ in
-                    if isHome { pendingScrollID = "feed-top" }
+                .onReceive(NotificationCenter.default.publisher(for: .xiurenHomeRetap)) { _ in
+                    // 已在热点页时再次点击热点页签：回顶部（详情页打开时不抢，先回列表）
+                    if isHome && isFeedVisible { scrollTopRequest += 1 }
+                }
+                .onChange(of: scrollTopRequest) { _ in
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        proxy.scrollTo("feed-top", anchor: .top)
+                    }
                 }
                 .onChange(of: pendingScrollID) { id in
                     guard let id else { return }
