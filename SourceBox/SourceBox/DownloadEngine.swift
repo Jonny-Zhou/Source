@@ -615,9 +615,27 @@ final class DownloadEngine: NSObject, ObservableObject {
             onJobCompleted?(done)
             return
         }
-        for stale in siblings where stale.state == .failed {
-            try? FileManager.default.removeItem(at: jobDirectory(stale.id))
-            jobs.removeAll { $0.id == stale.id }
+        // Failed sibling: reuse the job and its downloaded
+        // segments (equivalent to resume) instead of deleting
+        // the directory and re-downloading from zero
+        // (defense-audit #5, Jonny 2026-12-22). Other failed
+        // siblings are stale duplicates and go away.
+        if let failed = siblings.first(where: { $0.state == .failed }) {
+            for stale in siblings where stale.state == .failed && stale.id != failed.id {
+                try? FileManager.default.removeItem(at: jobDirectory(stale.id))
+                jobs.removeAll { $0.id == stale.id }
+            }
+            update(failed.id) {
+                $0.state = .queued
+                $0.errorMessage = nil
+                $0.urlString = version.downloadURL
+                $0.totalBytes = version.size ?? $0.totalBytes
+                $0.iconURL = app.app.iconURL
+            }
+            preparingJobIDs.insert(failed.id)
+            saveJobs()
+            pumpQueue()
+            return
         }
         let job = DownloadJob(
             id: UUID(),

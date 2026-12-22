@@ -65,7 +65,7 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            GlassDock(tab: $tab, updateCount: store.badgeUpdateCount) { item in
+            GlassDock(tab: $tab, updateCount: store.displayBadgeCount) { item in
                 retapCounts[item, default: 0] += 1
             }
                 .id(resumeEpoch)

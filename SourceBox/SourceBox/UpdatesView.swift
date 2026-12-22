@@ -205,7 +205,24 @@ struct UpdatesView: View {
                         .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     if store.visibleUpdates.isEmpty {
-                        EmptyStateView(symbol: "checkmark.circle", title: "已是最新", message: "容器里已安装的软件没有可用更新")
+                        if store.updateCheckInFlight {
+                            // Checking is not "up to date" (Jonny
+                            // 2026-12-22: badge said 1, this page
+                            // said 已是最新 for 5-8s). Cache rows
+                            // render above the moment they land;
+                            // until then say what is happening.
+                            EmptyStateView(
+                                symbol: "arrow.triangle.2.circlepath",
+                                title: store.lastKnownUpdateCount > 0
+                                    ? "已发现 \(store.lastKnownUpdateCount) 个更新"
+                                    : "正在检查更新",
+                                message: store.lastKnownUpdateCount > 0
+                                    ? "正在确认更新列表…"
+                                    : "正在向软件源确认最新版本…"
+                            )
+                        } else {
+                            EmptyStateView(symbol: "checkmark.circle", title: "已是最新", message: "容器里已安装的软件没有可用更新")
+                        }
                     } else {
                         BigActionButton(title: "全部更新（\(store.visibleUpdates.count)）") {
                             downloads.enqueueBatch(entries: store.visibleUpdates)
@@ -224,7 +241,8 @@ struct UpdatesView: View {
                             }
                         }
                     }
-                    if !store.upToDate.isEmpty {
+                    if !store.upToDate.isEmpty,
+                       !(store.updateCheckInFlight && store.visibleUpdates.isEmpty) {
                         DisclosureGroup(isExpanded: $showUpToDate) {
                             if layout == .banner {
                                 LazyVStack(spacing: 10) {

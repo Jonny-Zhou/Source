@@ -185,7 +185,7 @@ struct GitHubClient: Sendable {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
-        request.timeoutInterval = 30
+        request.timeoutInterval = 12
         let data: Data
         let response: URLResponse
         do {
@@ -248,7 +248,7 @@ struct GitHubWebClient: Sendable {
         request.setValue("application/atom+xml", forHTTPHeaderField: "Accept")
         request.setValue("SourceBox", forHTTPHeaderField: "User-Agent")
         if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
-        request.timeoutInterval = 30
+        request.timeoutInterval = 12
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse else {
             return nil
@@ -319,7 +319,7 @@ struct GitHubWebClient: Sendable {
         var request = URLRequest(url: url)
         request.setValue("text/html", forHTTPHeaderField: "Accept")
         request.setValue("SourceBox", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = 30
+        request.timeoutInterval = 12
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse, http.statusCode == 200,
               let text = String(data: data, encoding: .utf8) else {
@@ -524,7 +524,7 @@ enum RemoteIPAInspector {
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
         request.setValue("SourceBox", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = 30
+        request.timeoutInterval = 12
         guard let (_, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             return nil
@@ -538,7 +538,7 @@ enum RemoteIPAInspector {
         var request = URLRequest(url: url)
         request.setValue("bytes=\(start)-\(end)", forHTTPHeaderField: "Range")
         request.setValue("SourceBox", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = 30
+        request.timeoutInterval = 12
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse, http.statusCode == 206,
               data.count == Int(end - start + 1) else {
@@ -571,6 +571,10 @@ extension SourceStore {
 
     func loadGitHubState() {
         githubUpdatesEnabled = UserDefaults.standard.bool(forKey: Self.githubEnabledKey)
+        let lastChecked = UserDefaults.standard.double(forKey: "sourcebox.githubLastCheckedAt.v1")
+        if lastChecked > 0 {
+            githubLastCheckedAt = Date(timeIntervalSince1970: lastChecked)
+        }
         let validate: (Data) -> Bool = { data in
             (try? JSONDecoder().decode(GitHubCache.self, from: data)) != nil
         }
@@ -623,6 +627,58 @@ extension SourceStore {
         return order.compactMap { byKey[$0] }
     }
 
+    /// Cache-first GitHub list (Jonny 2026-12-22): confirmed
+    /// releases from the last round already sit in
+    /// githubCache.releases, but githubUpdates started empty
+    /// every process, so opening the box after a host badge
+    /// check showed 已是最新 until a fresh serial round
+    /// finished. Seed the list from cache the moment the
+    /// installed set is known; the background round then
+    /// confirms/updates it incrementally.
+    func seedGitHubUpdatesFromCache() {
+        guard githubUpdatesEnabled, !githubCache.releases.isEmpty else { return }
+        var seeded: [CatalogApp] = []
+        for (key, cache) in githubCache.releases {
+            guard let found = cache.found,
+                  let bid = key.split(separator: "|").last.map(String.init),
+                  let app = installed[bid],
+                  let entry = catalogEntry(from: found, app: app) else { continue }
+            let groupKey = "bid:" + bid
+            if ignoredAppKeys.contains(groupKey) { continue }
+            if skippedVersions[groupKey] == entry.bestDownloadableVersion?.version { continue }
+            seeded.append(entry)
+        }
+        guard !seeded.isEmpty else { return }
+        publishGitHubFound(seeded)
+    }
+
+    /// Merges newly confirmed entries into the visible GitHub
+    /// list right away (one row per bundle ID, highest version
+    /// wins), so updates surface as each check lands instead
+    /// of all at once when the round ends.
+    func publishGitHubFound(_ entries: [CatalogApp]) {
+        guard !entries.isEmpty else { return }
+        var byKey: [String: CatalogApp] = [:]
+        for entry in githubUpdates + entries where isStillUpdate(entry) {
+            if let existing = byKey[entry.groupKey] {
+                let newVersion = entry.bestDownloadableVersion?.version ?? ""
+                let oldVersion = existing.bestDownloadableVersion?.version ?? ""
+                if VersionCompare.compare(newVersion, oldVersion) != .orderedDescending {
+                    continue
+                }
+            }
+            byKey[entry.groupKey] = entry
+        }
+        let merged = byKey.values.sorted {
+            $0.app.name.localizedCompare($1.app.name) == .orderedAscending
+        }
+        let signature = merged.map { $0.groupKey + "@" + ($0.bestDownloadableVersion?.version ?? "") }
+        let current = githubUpdates.map { $0.groupKey + "@" + ($0.bestDownloadableVersion?.version ?? "") }
+        guard signature != current else { return }
+        githubUpdates = merged
+        syncBadge()
+    }
+
     func githubAutoCheckIfNeeded() {
         guard githubUpdatesEnabled, githubTask == nil else { return }
         if let last = githubLastCheckedAt, Date().timeIntervalSince(last) < 30 * 60 { return }
@@ -671,15 +727,25 @@ extension SourceStore {
         githubChecking = false
         githubUpdates = []
         githubStatusText = ""
-        IconBadgeSync.sync(count: badgeUpdateCount)
+        syncBadge()
+    }
+
+    /// Shared API-fallback budget for the parallel phase A:
+    /// a reference box so concurrent checks draw from one pool
+    /// (the old inout Int forced the whole phase serial).
+    final class FallbackBudget {
+        var left: Int
+        init(_ left: Int) { self.left = left }
     }
 
     private func performGitHubCheck(force: Bool) async {
         // Make sure the installed scan has landed before judging
         // the set (an early check would see only the seeded own
         // entry and report nothing to check).
+        seedGitHubUpdatesFromCache()
         refreshInstalled()
-        try? await Task.sleep(for: .milliseconds(600))
+        try? await Task.sleep(for: .milliseconds(300))
+        seedGitHubUpdatesFromCache()
         if Task.isCancelled { return }
         // Installed set: unique real bundle IDs with a version.
         var byBID: [String: InstalledApp] = [:]
@@ -697,46 +763,72 @@ extension SourceStore {
         let searchBlocked = !force && (githubCache.rateLimitedUntil.map { $0 > Date() } ?? false)
         let hints = catalogGitHubHints()
         var found: [CatalogApp] = []
-        var apiFallbacksLeft = 2
+        let apiFallbacksLeft = FallbackBudget(2)
         var tokenInvalid = false
         var unmatched: [InstalledApp] = []
 
         // Phase A — no API budget: confirmed matches and catalog
         // hints check releases through github.com web endpoints.
-        for app in apps {
-            if Task.isCancelled { return }
-            let groupKey = "bid:" + app.bundleIdentifier
-            if ignoredAppKeys.contains(groupKey) { continue }
-            let hint = hints[app.bundleIdentifier] ?? hints["name:" + CatalogApp.normalizedName(app.name)]
-            do {
-                if let entry = try await githubUpdateFromKnownRepos(
-                    for: app, hint: hint, force: force, apiFallbacksLeft: &apiFallbacksLeft
-                ) {
+        // Parallel (6 at a time, Jonny 2026-12-22): the serial
+        // loop made the whole round wait on every app's atom +
+        // asset + inspection chain in turn, so a known update
+        // surfaced 5-8s after opening. Each landing publishes
+        // incrementally. Cache mutations stay on the main actor
+        // between awaits, so concurrent checks cannot race them.
+        var checkedBIDs: Set<String> = []
+        let phaseAApps = apps.filter { !ignoredAppKeys.contains("bid:" + $0.bundleIdentifier) }
+        await withTaskGroup(of: (InstalledApp, CatalogApp?, String, Date?).self) { group in
+            var iterator = phaseAApps.makeIterator()
+            func enqueueNext() {
+                guard let app = iterator.next() else { return }
+                let hint = hints[app.bundleIdentifier] ?? hints["name:" + CatalogApp.normalizedName(app.name)]
+                group.addTask {
+                    do {
+                        let entry = try await self.githubUpdateFromKnownRepos(
+                            for: app, hint: hint, force: force, apiFallbacksLeft: apiFallbacksLeft
+                        )
+                        return (app, entry, "ok", nil)
+                    } catch GitHubAPIError.rateLimited(let until) {
+                        return (app, nil, "rate", until)
+                    } catch GitHubAPIError.unauthorized {
+                        return (app, nil, "unauth", nil)
+                    } catch GitHubAPIError.cancelled {
+                        return (app, nil, "cancel", nil)
+                    } catch {
+                        return (app, nil, "error", nil)
+                    }
+                }
+            }
+            for _ in 0..<min(6, phaseAApps.count) { enqueueNext() }
+            for await (app, entry, code, until) in group {
+                enqueueNext()
+                if code == "cancel" { continue }
+                checkedBIDs.insert(app.bundleIdentifier)
+                switch code {
+                case "rate":
+                    // Only the rare API fallback can raise this in
+                    // phase A; stop spending fallbacks, web checks
+                    // for other apps still proceed.
+                    githubCache.rateLimitedUntil = until ?? Date().addingTimeInterval(3600)
+                    apiFallbacksLeft.left = 0
+                case "unauth":
+                    tokenInvalid = true
+                    apiFallbacksLeft.left = 0
+                default:
+                    break
+                }
+                if let entry {
+                    let groupKey = "bid:" + app.bundleIdentifier
                     if skippedVersions[groupKey] != entry.bestDownloadableVersion?.version {
                         found.append(entry)
+                        publishGitHubFound([entry])
                     }
-                    continue
+                } else if code == "ok", githubCache.matches[app.bundleIdentifier] == nil {
+                    unmatched.append(app)
                 }
-            } catch GitHubAPIError.rateLimited(let until) {
-                // Only the rare API fallback can raise this in
-                // phase A; stop spending fallbacks, web checks
-                // for later apps still proceed.
-                githubCache.rateLimitedUntil = until ?? Date().addingTimeInterval(3600)
-                apiFallbacksLeft = 0
-                continue
-            } catch GitHubAPIError.unauthorized {
-                tokenInvalid = true
-                apiFallbacksLeft = 0
-                continue
-            } catch GitHubAPIError.cancelled {
-                return
-            } catch {
-                continue
-            }
-            if githubCache.matches[app.bundleIdentifier] == nil {
-                unmatched.append(app)
             }
         }
+        if Task.isCancelled { return }
 
         // Phase B — repository search, the only API consumer.
         // Strict budget + spacing; unmatched apps spread across
@@ -781,13 +873,15 @@ extension SourceStore {
                         if let entry = try await githubUpdateFromSearch(
                             for: app, hints: hints, force: force,
                             searchBudget: &searchBudget, lastSearchAt: &lastSearchAt,
-                            apiFallbacksLeft: &apiFallbacksLeft
+                            apiFallbacksLeft: apiFallbacksLeft
                         ) {
                             let groupKey = "bid:" + app.bundleIdentifier
                             if skippedVersions[groupKey] != entry.bestDownloadableVersion?.version {
                                 found.append(entry)
+                                publishGitHubFound([entry])
                             }
                         }
+                        checkedBIDs.insert(app.bundleIdentifier)
                     } catch GitHubAPIError.rateLimited(let until) {
                         githubCache.rateLimitedUntil = until ?? Date().addingTimeInterval(3600)
                         rateLimited = true
@@ -812,8 +906,25 @@ extension SourceStore {
         saveGitHubCache()
         // Revalidate against the installed set as it stands
         // NOW: an update may have landed while the check ran.
-        githubUpdates = found
-            .filter { isStillUpdate($0) }
+        // Seeded cache rows for apps this round never reached
+        // (deferred search, rate limit) stay visible instead of
+        // vanishing at the end of the round.
+        let keptSeeded = githubUpdates.filter { entry in
+            let bid = String(entry.groupKey.dropFirst("bid:".count))
+            return !checkedBIDs.contains(bid)
+        }
+        var finalByKey: [String: CatalogApp] = [:]
+        for entry in found + keptSeeded where isStillUpdate(entry) {
+            if let existing = finalByKey[entry.groupKey] {
+                let newVersion = entry.bestDownloadableVersion?.version ?? ""
+                let oldVersion = existing.bestDownloadableVersion?.version ?? ""
+                if VersionCompare.compare(newVersion, oldVersion) != .orderedDescending {
+                    continue
+                }
+            }
+            finalByKey[entry.groupKey] = entry
+        }
+        githubUpdates = finalByKey.values
             .sorted { $0.app.name.localizedCompare($1.app.name) == .orderedAscending }
         githubLastCheckedAt = Date()
         if tokenInvalid {
@@ -829,7 +940,7 @@ extension SourceStore {
         } else {
             githubStatusText = "发现 \(githubUpdates.count) 个 GitHub 更新"
         }
-        IconBadgeSync.sync(count: badgeUpdateCount)
+        syncBadge()
     }
 
     /// Repos + icons the existing catalog already points at, keyed
@@ -878,7 +989,7 @@ extension SourceStore {
         for app: InstalledApp,
         hint: (repos: [GitHubRepoRef], iconURL: String?)?,
         force: Bool,
-        apiFallbacksLeft: inout Int
+        apiFallbacksLeft: FallbackBudget
     ) async throws -> CatalogApp? {
         let bid = app.bundleIdentifier
         let iconURL = hint?.iconURL
@@ -886,7 +997,7 @@ extension SourceStore {
         if let repo = githubCache.matches[bid] {
             if let found = try await confirmedRelease(
                 repo: repo, app: app, iconURL: iconURL, force: force,
-                apiFallbacksLeft: &apiFallbacksLeft
+                apiFallbacksLeft: apiFallbacksLeft
             ) {
                 return catalogEntry(from: found, app: app)
             }
@@ -901,7 +1012,7 @@ extension SourceStore {
             if Task.isCancelled { throw GitHubAPIError.cancelled }
             if let found = try await confirmedRelease(
                 repo: repo, app: app, iconURL: iconURL, force: force,
-                apiFallbacksLeft: &apiFallbacksLeft
+                apiFallbacksLeft: apiFallbacksLeft
             ) {
                 githubCache.matches[bid] = repo
                 githubCache.negatives[bid] = nil
@@ -921,7 +1032,7 @@ extension SourceStore {
         force: Bool,
         searchBudget: inout Int,
         lastSearchAt: inout Date?,
-        apiFallbacksLeft: inout Int
+        apiFallbacksLeft: FallbackBudget
     ) async throws -> CatalogApp? {
         let bid = app.bundleIdentifier
         let hint = hints[bid] ?? hints["name:" + CatalogApp.normalizedName(app.name)]
@@ -932,7 +1043,7 @@ extension SourceStore {
             if Task.isCancelled { throw GitHubAPIError.cancelled }
             if let found = try await confirmedRelease(
                 repo: candidate.repo, app: app, iconURL: hint?.iconURL, force: force,
-                apiFallbacksLeft: &apiFallbacksLeft
+                apiFallbacksLeft: apiFallbacksLeft
             ) {
                 githubCache.matches[bid] = candidate.repo
                 githubCache.negatives[bid] = nil
@@ -995,7 +1106,7 @@ extension SourceStore {
         app: InstalledApp,
         iconURL: String?,
         force: Bool,
-        apiFallbacksLeft: inout Int
+        apiFallbacksLeft: FallbackBudget
     ) async throws -> GitHubFoundUpdate? {
         let cacheKey = repo.fullName + "|" + app.bundleIdentifier
         if !force, let cached = githubCache.releases[cacheKey],
@@ -1015,12 +1126,12 @@ extension SourceStore {
             break
         }
         if Task.isCancelled { throw GitHubAPIError.cancelled }
-        guard apiFallbacksLeft > 0 else {
+        guard apiFallbacksLeft.left > 0 else {
             // Keep the last confirmed release rather than dropping
             // a match over a transient web failure.
             return githubCache.releases[cacheKey]?.found
         }
-        apiFallbacksLeft -= 1
+        apiFallbacksLeft.left -= 1
         return try await confirmedReleaseViaAPI(repo: repo, app: app, iconURL: iconURL, cacheKey: cacheKey)
     }
 

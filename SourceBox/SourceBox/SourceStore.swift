@@ -19,7 +19,7 @@ private final class SourceDownloader: NSObject, URLSessionDownloadDelegate, @unc
     func download(request: URLRequest, onProgress: @escaping (Double) -> Void) async throws -> (URL, URLResponse) {
         self.onProgress = onProgress
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 90
+        config.timeoutIntervalForRequest = 45
         config.timeoutIntervalForResource = 600
         config.httpMaximumConnectionsPerHost = 4
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -325,7 +325,16 @@ final class SourceStore: ObservableObject {
                 // the badge; syncing the seeded empty state
                 // here would zero a legit badge for a beat.
                 if firstPaintReady {
-                    IconBadgeSync.sync(count: badgeUpdateCount)
+                    syncBadge()
+                }
+                // Snapshot painted before the installed scan
+                // landed classified updates against a near-empty
+                // installed set; provisional rebuilds are absorbed
+                // (not published) until the initial load completes,
+                // so without this the 更新 page sat on a stale
+                // empty list for seconds (Jonny 2026-12-22).
+                if snapshotPainted && !initialLoadComplete {
+                    reclassifyPaintedCatalog()
                 }
             }
         }
@@ -363,7 +372,21 @@ final class SourceStore: ObservableObject {
     @Published var githubUpdates: [CatalogApp] = []
     @Published var githubChecking = false
     @Published var githubStatusText = ""
-    @Published var githubLastCheckedAt: Date?
+    @Published var githubLastCheckedAt: Date? {
+        didSet {
+            if let githubLastCheckedAt {
+                UserDefaults.standard.set(githubLastCheckedAt.timeIntervalSince1970,
+                                          forKey: "sourcebox.githubLastCheckedAt.v1")
+            }
+        }
+    }
+    /// Last settled update count (host badge truth from the
+    /// previous check round, persisted across process death).
+    /// While a check is in flight the UI shows at least this
+    /// many instead of flashing zero / 已是最新 (Jonny
+    /// 2026-12-22: desktop badge said 1, opening the box
+    /// showed 已是最新 for 5-8s while it rechecked).
+    @Published private(set) var lastKnownUpdateCount: Int = 0
     var githubTask: Task<Void, Never>?
     var githubCache = GitHubCache()
 
@@ -545,6 +568,7 @@ final class SourceStore: ObservableObject {
 
     init() {
         ColdStartLog.mark("store init")
+        lastKnownUpdateCount = UserDefaults.standard.integer(forKey: "sourcebox.lastBadgeCount.v1")
         deviceUDID = UserDefaults.standard.string(forKey: udidKey) ?? ""
         showFilteredEntries = UserDefaults.standard.bool(forKey: showFilteredKey)
         ignoredAppKeys = Set(UserDefaults.standard.stringArray(forKey: ignoredAppsKey) ?? [])
@@ -748,6 +772,38 @@ final class SourceStore: ObservableObject {
         visibleUpdates.filter { $0.junkReason == nil }.count
     }
 
+    /// Any update-check work in flight (source refresh, GitHub
+    /// round, initial cache load, catalog rebuild). While true,
+    /// an empty update list means "not known yet", never
+    /// 已是最新.
+    var updateCheckInFlight: Bool {
+        githubChecking || !refreshing.isEmpty || initialLoadInFlight || catalogUpdating
+    }
+
+    /// Count the Dock badge shows: the live count, but never
+    /// below the last settled count while a check is running —
+    /// the desktop badge already carries that number, and the
+    /// in-app badge dropping to zero mid-check read as "the
+    /// update vanished" (Jonny 2026-12-22).
+    var displayBadgeCount: Int {
+        updateCheckInFlight ? max(badgeUpdateCount, lastKnownUpdateCount) : badgeUpdateCount
+    }
+
+    /// Single badge publish path. The settled count persists
+    /// only when no check is in flight (or the live count has
+    /// already reached it), so a mid-check partial list never
+    /// overwrites the host badge truth with a smaller number.
+    func syncBadge(force: Bool = false) {
+        let count = badgeUpdateCount
+        if !updateCheckInFlight || count >= lastKnownUpdateCount {
+            if lastKnownUpdateCount != count {
+                lastKnownUpdateCount = count
+                UserDefaults.standard.set(count, forKey: "sourcebox.lastBadgeCount.v1")
+            }
+        }
+        IconBadgeSync.sync(count: displayBadgeCount, force: force)
+    }
+
     var upToDate: [CatalogApp] {
         scheduleRebuildIfNeeded()
         return cachedUpToDate
@@ -898,7 +954,7 @@ final class SourceStore: ObservableObject {
             // overwrite the complete snapshot the next launch
             // paints from.
             if initialLoadComplete && !catalogDirty { persistCatalogSnapshot() }
-            IconBadgeSync.sync(count: badgeUpdateCount)
+            syncBadge()
             if catalogDirty { scheduleRebuildIfNeeded() }
         }
     }
@@ -999,6 +1055,42 @@ final class SourceStore: ObservableObject {
         return (version ?? (size > 40_000_000 ? 1 : 2), size)
     }
 
+    private var reclassifyGeneration = 0
+
+    /// Re-runs update classification over the painted snapshot
+    /// catalog against the current installed set, off-main, and
+    /// publishes only the classification (the catalog itself
+    /// stays the complete snapshot). Cache-first truth for the
+    /// 更新 page within the first second, while per-source
+    /// payloads are still parsing.
+    private func reclassifyPaintedCatalog() {
+        guard snapshotPainted, !cachedCatalog.isEmpty else { return }
+        reclassifyGeneration += 1
+        let generation = reclassifyGeneration
+        let catalog = cachedCatalog
+        let installedSnapshot = installed
+        let ignoredSnapshot = ignoredAppKeys
+        let skippedSnapshot = skippedVersions
+        let aliasSnapshot = bidAliases
+        Task { @MainActor in
+            let classified = await Task.detached(priority: .userInitiated) {
+                Self.classifyUpdates(
+                    catalog: catalog, installed: installedSnapshot,
+                    ignoredAppKeys: ignoredSnapshot, skippedVersions: skippedSnapshot,
+                    bidAliases: aliasSnapshot
+                )
+            }.value
+            guard generation == reclassifyGeneration,
+                  snapshotPainted, !initialLoadComplete else { return }
+            cachedUpdates = classified.updates
+            cachedUpToDate = classified.upToDate
+            cachedIgnored = classified.ignored
+            catalogGeneration += 1
+            ColdStartLog.mark("painted catalog reclassified updates=\(classified.updates.count)")
+            syncBadge()
+        }
+    }
+
     /// Loads the persisted catalog beside the per-source payload
     /// load. A v2 snapshot paints the complete stale catalog as
     /// soon as it decodes; a legacy v1 snapshot is skipped
@@ -1085,7 +1177,12 @@ final class SourceStore: ObservableObject {
         // cold start (or a host wake that only paints the
         // snapshot) shows the right badge immediately instead
         // of waiting for the rebuild chain.
-        IconBadgeSync.sync(count: badgeUpdateCount)
+        syncBadge()
+        // The installed scan may have landed while the snapshot
+        // decoded; its classification used the older set.
+        if installed.count > installedSnapshot.count {
+            reclassifyPaintedCatalog()
+        }
         catalogDirty = true
         scheduleRebuildIfNeeded()
     }
@@ -2148,7 +2245,7 @@ final class SourceStore: ObservableObject {
         }
     }
 
-    /// Refreshes targets with bounded concurrency (3 at a time).
+    /// Refreshes targets with bounded concurrency (6 at a time).
     /// Each landing payload republishes the catalog on its own
     /// (payloads.didSet), so updates surface incrementally while
     /// slower sources are still in flight.
@@ -2162,7 +2259,23 @@ final class SourceStore: ObservableObject {
     /// as slow even though most sources were already done
     /// (Jonny 18:45 CST: "进来得等着，要好一会儿才能检查出更新").
     private func refreshTargets(_ targets: [SourceRecord], force: Bool) async {
+        // Sources carrying installed apps go first: their
+        // payloads are the ones that can surface an update, so
+        // the 更新 page settles on the first landings instead
+        // of waiting for unrelated catalogs (Jonny 2026-12-22:
+        // 5-8s to see the update the badge already knew).
+        let installedBIDs = Set(installed.keys)
+        var hasInstalled: [UUID: Bool] = [:]
+        for record in targets {
+            hasInstalled[record.id] = payloads[record.id]?.apps.contains {
+                installedBIDs.contains($0.bundleIdentifier)
+                    || installedBIDs.contains(realBID(forSourceBID: $0.bundleIdentifier))
+            } ?? false
+        }
         let ordered = targets.sorted { a, b in
+            let aInstalled = hasInstalled[a.id] ?? false
+            let bInstalled = hasInstalled[b.id] ?? false
+            if aInstalled != bInstalled { return aInstalled }
             let aSlow = isStoreSource(a) || (a.lastBytes ?? 0) > 2_000_000
             let bSlow = isStoreSource(b) || (b.lastBytes ?? 0) > 2_000_000
             if aSlow != bSlow { return !aSlow }
@@ -2174,7 +2287,7 @@ final class SourceStore: ObservableObject {
                 guard let record = iterator.next() else { return }
                 group.addTask { await self.refreshSource(record.id, force: force) }
             }
-            for _ in 0..<min(3, targets.count) { enqueueNext() }
+            for _ in 0..<min(6, targets.count) { enqueueNext() }
             for await _ in group { enqueueNext() }
         }
     }
@@ -2291,7 +2404,7 @@ final class SourceStore: ObservableObject {
         // Force the publish even when the count is unchanged:
         // the host watches the Badges folder, and a fresh
         // write is its signal that the check landed.
-        IconBadgeSync.sync(count: count, force: true)
+        syncBadge(force: true)
         HostUpdateStatusSync.publish(state: "done", count: count)
         ColdStartLog.mark("host-triggered check done count=\(count) reused=\(recentlyChecked)")
     }
@@ -2690,7 +2803,7 @@ final class SourceStore: ObservableObject {
     /// by URLSession automatically.
     private static let fetchSession: URLSession = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 90
+        config.timeoutIntervalForRequest = 45
         config.timeoutIntervalForResource = 600
         config.httpMaximumConnectionsPerHost = 4
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -2711,7 +2824,7 @@ final class SourceStore: ObservableObject {
         for attempt in 0..<3 {
             try Task.checkCancellation()
             if attempt > 0 {
-                try? await Task.sleep(for: .seconds(attempt == 1 ? 2 : 5))
+                try? await Task.sleep(for: .seconds(attempt == 1 ? 1 : 3))
             }
             do {
                 let (data, http) = try await raceCandidates(candidates, direct: url, record: record, isLarge: isLarge)
@@ -2804,7 +2917,7 @@ final class SourceStore: ObservableObject {
     private func fetchCandidate(_ candidate: URL, direct: URL, record: SourceRecord, isLarge: Bool) async throws -> (Data, HTTPURLResponse) {
         markRefreshProgress(record.id)
         var request = URLRequest(url: candidate)
-        request.timeoutInterval = candidate == direct ? (isLarge ? 90 : 30) : 30
+        request.timeoutInterval = candidate == direct ? (isLarge ? 45 : 15) : 15
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
         if candidate == direct, payloads[record.id] != nil {
@@ -2983,6 +3096,11 @@ final class SourceStore: ObservableObject {
                 if self.installed != apps {
                     self.installed = apps
                 }
+                // Cache-first GitHub list: confirmed releases from
+                // the last round render immediately instead of
+                // waiting for a fresh serial check (Jonny
+                // 2026-12-22).
+                self.seedGitHubUpdatesFromCache()
                 // Records an authoritative scan contradicts are deleted
                 // for good: left in place, a later scan whose sources
                 // transiently fail would resurrect the uninstalled app.
