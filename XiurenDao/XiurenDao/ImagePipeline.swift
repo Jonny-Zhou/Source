@@ -64,7 +64,7 @@ final class ImagePipeline {
             if let existing = imageInFlight[key] {
                 return existing
             }
-            let created = Task.detached(priority: .userInitiated) { [weak self] in
+            let created = Task.detached(priority: .userInitiated) { [weak self] () -> UIImage? in
                 guard let self = self else { return nil }
                 return await self.loadImage(path: path, bucket: bucket)
             }
