@@ -17,6 +17,7 @@ struct DownloadedView: View {
     @State private var showSearch = false
     @State private var toast: String?
     @State private var savingToAlbum = false
+    @State private var savingSetID: String?
 
     private var totalImages: Int { store.downloaded.reduce(0) { $0 + $1.downloadedCount } }
     private var totalBytes: Int64 { store.downloaded.reduce(0) { $0 + $1.totalBytes } }
@@ -172,25 +173,68 @@ struct DownloadedView: View {
     }
 
     private func folderCard(_ set: DownloadedSet) -> some View {
-        Button {
-            // 长按刚触发多选时，忽略随后的点按
-            guard Date().timeIntervalSince(lastLongPress) > 0.35 else { return }
-            if selecting {
-                if selection.contains(set.id) { selection.remove(set.id) } else { selection.insert(set.id) }
-            } else {
-                openSet = set
+        ZStack(alignment: .topTrailing) {
+            Button {
+                // 长按刚触发多选时，忽略随后的点按
+                guard Date().timeIntervalSince(lastLongPress) > 0.35 else { return }
+                if selecting {
+                    if selection.contains(set.id) { selection.remove(set.id) } else { selection.insert(set.id) }
+                } else {
+                    openSet = set
+                }
+            } label: {
+                cardContent(set)
+            }
+            .buttonStyle(.plain)
+            .onLongPressGesture {
+                lastLongPress = Date()
+                if !selecting {
+                    selecting = true
+                    selection = [set.id]
+                }
+            }
+
+            if !selecting {
+                saveMenu(set)
+                    .padding(8)
+            }
+        }
+    }
+
+    /// 卡片右侧「保存」按钮：相册（按标题建相册）/ 文件 / 文件（ZIP）
+    private func saveMenu(_ set: DownloadedSet) -> some View {
+        Menu {
+            Button {
+                saveSetToAlbum(set)
+            } label: {
+                Label("保存到相册", systemImage: "photo.on.rectangle.angled")
+            }
+            Button {
+                saveSetToFiles(set)
+            } label: {
+                Label("保存到文件", systemImage: "folder")
+            }
+            Button {
+                saveSetToZip(set)
+            } label: {
+                Label("保存到文件（ZIP）", systemImage: "archivebox")
             }
         } label: {
-            cardContent(set)
-        }
-        .buttonStyle(.plain)
-        .onLongPressGesture {
-            lastLongPress = Date()
-            if !selecting {
-                selecting = true
-                selection = [set.id]
+            if savingSetID == set.id {
+                ProgressView().tint(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Color.black.opacity(0.55))
+                    .clipShape(Capsule())
+            } else {
+                Label("保存", systemImage: "square.and.arrow.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Color.black.opacity(0.55))
+                    .clipShape(Capsule())
             }
         }
+        .disabled(savingSetID != nil)
     }
 
     private func cardContent(_ set: DownloadedSet) -> some View {
@@ -215,6 +259,7 @@ struct DownloadedView: View {
                         .background(Circle().fill(Color.black.opacity(0.35)))
                         .padding(8)
                 } else if !set.complete {
+                    // 左上显示，给右侧「保存」按钮让位
                     Text("未完整")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.white)
@@ -222,6 +267,7 @@ struct DownloadedView: View {
                         .background(Color.orange.opacity(0.9))
                         .clipShape(Capsule())
                         .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             Text(set.item.title)
@@ -365,6 +411,56 @@ struct DownloadedView: View {
         }
     }
 
+    /// 单套保存到相册：按标题建相册（秀人岛文件夹下），与查看器批量保存一致
+    private func saveSetToAlbum(_ set: DownloadedSet) {
+        let files = DetailView.localFiles(in: store.folderURL(for: set))
+        guard !files.isEmpty else { showToast("没有可保存的图片"); return }
+        savingSetID = set.id
+        Task {
+            do {
+                let count = try await PhotoAlbumSaver.saveBatch(fileURLs: files, albumTitle: set.item.title)
+                savingSetID = nil
+                showToast(count == files.count
+                          ? "已保存 \(count) 张到相册「\(set.item.title)」"
+                          : "已保存 \(count)/\(files.count) 张到相册")
+            } catch PhotoAlbumSaver.SaveError.permissionDenied {
+                savingSetID = nil
+                showToast("相册权限未开启，请在系统设置中允许")
+            } catch {
+                savingSetID = nil
+                showToast("保存失败，请重试")
+            }
+        }
+    }
+
+    /// 单套保存到文件：整套走系统导出，可存到「文件」App
+    private func saveSetToFiles(_ set: DownloadedSet) {
+        let files = DetailView.localFiles(in: store.folderURL(for: set))
+        guard !files.isEmpty else { showToast("没有可保存的图片"); return }
+        shareItems = files
+        showShare = true
+    }
+
+    /// 单套打包 ZIP 后保存到文件：标题命名，系统导出
+    private func saveSetToZip(_ set: DownloadedSet) {
+        let files = DetailView.localFiles(in: store.folderURL(for: set))
+        guard !files.isEmpty else { showToast("没有可保存的图片"); return }
+        savingSetID = set.id
+        let title = set.item.title
+        Task {
+            let zipURL = await Task.detached(priority: .userInitiated) {
+                ZipExporter.makeZip(fileURLs: files, title: title)
+            }.value
+            savingSetID = nil
+            if let zipURL {
+                shareItems = [zipURL]
+                showShare = true
+            } else {
+                showToast("打包失败，请重试")
+            }
+        }
+    }
+
     private func showToast(_ text: String) {
         withAnimation { toast = text }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
@@ -383,5 +479,112 @@ struct DownloadedView: View {
         }
         shareItems = items
         showShare = true
+    }
+}
+
+/// 整套打包 ZIP（stored 无压缩：webp 本就已压缩），标题命名，写临时目录供系统导出
+enum ZipExporter {
+    static func makeZip(fileURLs: [URL], title: String) -> URL? {
+        let safeTitle = title
+            .components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>"))
+            .joined(separator: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let zipName = (safeTitle.isEmpty ? "秀人岛图集" : safeTitle) + ".zip"
+        let zipURL = FileManager.default.temporaryDirectory.appendingPathComponent(zipName)
+        try? FileManager.default.removeItem(at: zipURL)
+
+        var body = Data()
+        var central = Data()
+        var count = 0
+        for fileURL in fileURLs {
+            guard let data = try? Data(contentsOf: fileURL), !data.isEmpty else { continue }
+            let name = fileURL.lastPathComponent
+            let nameBytes = Array(name.utf8)
+            let crc = crc32(data)
+            let offset = UInt32(body.count)
+            let size = UInt32(data.count)
+
+            body.appendLE(UInt32(0x04034b50))          // local file header
+            body.appendLE(UInt16(20))                  // version needed
+            body.appendLE(UInt16(0x0800))              // UTF-8 filename flag
+            body.appendLE(UInt16(0))                   // stored
+            body.appendLE(UInt16(0))                   // mod time
+            body.appendLE(UInt16(0x21))                // mod date 1980-01-01
+            body.appendLE(crc)
+            body.appendLE(size)                        // compressed
+            body.appendLE(size)                        // uncompressed
+            body.appendLE(UInt16(nameBytes.count))
+            body.appendLE(UInt16(0))                   // extra length
+            body.append(contentsOf: nameBytes)
+            body.append(data)
+
+            central.appendLE(UInt32(0x02014b50))       // central directory
+            central.appendLE(UInt16(20))               // version made by
+            central.appendLE(UInt16(20))               // version needed
+            central.appendLE(UInt16(0x0800))
+            central.appendLE(UInt16(0))
+            central.appendLE(UInt16(0))
+            central.appendLE(UInt16(0x21))
+            central.appendLE(crc)
+            central.appendLE(size)
+            central.appendLE(size)
+            central.appendLE(UInt16(nameBytes.count))
+            central.appendLE(UInt16(0))                // extra
+            central.appendLE(UInt16(0))                // comment
+            central.appendLE(UInt16(0))                // disk number
+            central.appendLE(UInt16(0))                // internal attrs
+            central.appendLE(UInt32(0))                // external attrs
+            central.appendLE(offset)
+            central.append(contentsOf: nameBytes)
+            count += 1
+        }
+        guard count > 0 else { return nil }
+
+        var out = body
+        let centralOffset = UInt32(out.count)
+        out.append(central)
+        out.appendLE(UInt32(0x06054b50))               // end of central directory
+        out.appendLE(UInt16(0))
+        out.appendLE(UInt16(0))
+        out.appendLE(UInt16(count))
+        out.appendLE(UInt16(count))
+        out.appendLE(UInt32(central.count))
+        out.appendLE(centralOffset)
+        out.appendLE(UInt16(0))                        // comment length
+
+        do {
+            try out.write(to: zipURL, options: .atomic)
+            return zipURL
+        } catch {
+            return nil
+        }
+    }
+
+    private static let crcTable: [UInt32] = (0..<256).map { i -> UInt32 in
+        var c = UInt32(i)
+        for _ in 0..<8 {
+            c = (c & 1) != 0 ? (0xEDB88320 ^ (c >> 1)) : (c >> 1)
+        }
+        return c
+    }
+
+    private static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xFFFFFFFF
+        for byte in data {
+            crc = crcTable[Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8)
+        }
+        return crc ^ 0xFFFFFFFF
+    }
+}
+
+private extension Data {
+    mutating func appendLE(_ value: UInt16) {
+        var le = value.littleEndian
+        Swift.withUnsafeBytes(of: &le) { append(contentsOf: $0) }
+    }
+
+    mutating func appendLE(_ value: UInt32) {
+        var le = value.littleEndian
+        Swift.withUnsafeBytes(of: &le) { append(contentsOf: $0) }
     }
 }
