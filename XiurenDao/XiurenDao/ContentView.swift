@@ -37,13 +37,13 @@ extension Notification.Name {
 
 /// SwiftUI TabView 没有双击事件：给底层 UITabBar 挂双击手势，命中第一个（热点）按钮时发通知。
 struct HomeTabDoubleTapInstaller: UIViewRepresentable {
-    func makeUIView(context: Context) -> InstallerView {
+    func makeUIView(context: Context) -> UIView {
         let view = InstallerView()
         view.isUserInteractionEnabled = false
         return view
     }
 
-    func updateUIView(_ uiView: InstallerView, context: Context) {
+    func updateUIView(_ uiView: UIView, context: Context) {
         DispatchQueue.main.async { Self.install(from: uiView) }
     }
 
@@ -58,12 +58,13 @@ struct HomeTabDoubleTapInstaller: UIViewRepresentable {
     static func install(from view: UIView) {
         guard let window = view.window,
               let tabBar = findTabBar(in: window) else { return }
-        if tabBar.gestureRecognizers?.contains(where: { $0.name == "xiuren-home-double-tap" }) == true {
-            return
-        }
+        let alreadyInstalled = tabBar.gestureRecognizers?.contains {
+            ($0 as? UITapGestureRecognizer)?.numberOfTapsRequired == 2
+                && $0.delegate === Coordinator.shared
+        } ?? false
+        if alreadyInstalled { return }
         let tap = UITapGestureRecognizer(target: Coordinator.shared,
                                          action: #selector(Coordinator.handle(_:)))
-        tap.name = "xiuren-home-double-tap"
         tap.numberOfTapsRequired = 2
         tap.cancelsTouchesInView = false
         tap.delegate = Coordinator.shared
@@ -78,7 +79,7 @@ struct HomeTabDoubleTapInstaller: UIViewRepresentable {
         return nil
     }
 
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         static let shared = Coordinator()
 
         @objc func handle(_ gesture: UITapGestureRecognizer) {

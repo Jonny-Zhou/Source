@@ -1,5 +1,6 @@
 // 秀人岛 — 图片组件（走 ImagePipeline，本地文件走 LocalImageView）
 import SwiftUI
+import ImageIO
 import UIKit
 
 /// 远程图：相对路径 + 目标尺寸，占位为色块（无菊花），加载后淡入
@@ -79,10 +80,30 @@ struct LocalImageView: View {
     static func preload(_ url: URL) {
         guard cache.object(forKey: url.path as NSString) == nil else { return }
         Task.detached(priority: .userInitiated) {
-            if let img = UIImage(contentsOfFile: url.path)?.preparingForDisplay() {
-                cache.setObject(img, forKey: url.path as NSString)
-            }
+            await preloadAndWait(url)
         }
+    }
+
+    static func isCached(_ url: URL) -> Bool {
+        cache.object(forKey: url.path as NSString) != nil
+    }
+
+    /// 后台降采样解码（最长边 1600px）：原图全解码是幻灯片/翻页卡顿大头
+    static func preloadAndWait(_ url: URL) async {
+        if cache.object(forKey: url.path as NSString) != nil { return }
+        let img = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1600,
+                kCGImageSourceCreateThumbnailWithTransform: true
+            ]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+                return nil
+            }
+            return UIImage(cgImage: cg).preparingForDisplay()
+        }.value
+        if let img { cache.setObject(img, forKey: url.path as NSString) }
     }
 
     var body: some View {
@@ -97,10 +118,8 @@ struct LocalImageView: View {
             }
             .clipped()
         .task(id: url.path) {
-            let loaded = await Task.detached(priority: .userInitiated) {
-                UIImage(contentsOfFile: url.path)?.preparingForDisplay()
-            }.value
-            if let loaded { Self.cache.setObject(loaded, forKey: url.path as NSString) }
+            await Self.preloadAndWait(url)
+            let loaded = Self.cache.object(forKey: url.path as NSString)
             if let loaded {
                 withAnimation(.easeIn(duration: 0.2)) { image = loaded }
             }

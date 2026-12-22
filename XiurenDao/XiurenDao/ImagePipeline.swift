@@ -230,7 +230,7 @@ final class ImagePipeline {
         // 否则网格图也解到 1200、查看器超档变原图全解码，翻页掉帧
         let pixels = max(targetSize.width, targetSize.height)
         guard pixels > 0 else { return 0 }
-        let buckets = [200, 400, 800, 1200, 2000, 3000]
+        let buckets = [200, 400, 800, 1200, 1600, 2000, 3000]
         return buckets.first(where: { pixels <= CGFloat($0) }) ?? 0
     }
 

@@ -135,6 +135,14 @@ enum SlideshowStyle: String, CaseIterable, Identifiable {
         case .pageFlip: return "翻页"
         }
     }
+    var icon: String {
+        switch self {
+        case .fade: return "circle.lefthalf.filled"
+        case .slide: return "arrow.left.arrow.right"
+        case .kenBurns: return "arrow.up.left.and.arrow.down.right"
+        case .pageFlip: return "book"
+        }
+    }
 }
 
 /// 保存位置：app 内 / 手机相册「秀人岛」/ 系统文件导出

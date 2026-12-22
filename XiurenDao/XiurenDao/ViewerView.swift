@@ -30,8 +30,8 @@ struct ViewerView: View {
         SlideshowStyle(rawValue: slideshowStyleRaw) ?? .fade
     }
     private var effectiveInterval: Int { min(max(slideshowInterval, 1), 5) }
-    /// 舞台渲染：手动翻页恒走淡入淡出；幻灯片除「左右滑动」外走风格转场
-    private var stageMode: Bool { !isSlideshow || slideshowStyle != .slide }
+    /// 查看器解码档（最长边 1600px 档）：再大解码/内存都拖帧
+    private var viewerTargetSize: CGSize { CGSize(width: 1400, height: 1600) }
 
     @State private var showChrome = true
     @State private var isSlideshow = false
@@ -45,6 +45,8 @@ struct ViewerView: View {
     @State private var dragAxis: DragAxis?
     @State private var currentZoomed = false
     @State private var kenBurnsIn = false
+    @State private var outgoingIndex: Int?
+    @State private var lastIndex: Int?
 
     private enum DragAxis { case horizontal, vertical }
 
@@ -90,17 +92,32 @@ struct ViewerView: View {
             startKenBurnsIfNeeded()
             try? await Task.sleep(nanoseconds: UInt64(effectiveInterval) * 1_000_000_000)
             if Task.isCancelled { return }
+            let next = (selectedIndex + 1) % count
+            await waitUntilReady(index: next)
+            if Task.isCancelled { return }
             withAnimation(advanceAnimation) {
-                selectedIndex = (selectedIndex + 1) % count
+                selectedIndex = next
             }
         }
-        .onChange(of: selectedIndex) { _ in
+        .onChange(of: selectedIndex) { newIndex in
+            if let lastIndex, lastIndex != newIndex {
+                outgoingIndex = lastIndex
+                let outgoing = lastIndex
+                Task {
+                    try? await Task.sleep(nanoseconds: 900_000_000)
+                    if outgoingIndex == outgoing { outgoingIndex = nil }
+                }
+            }
+            lastIndex = newIndex
             currentZoomed = false
             pageDragOffset = 0
             dragAxis = nil
             preloadNeighbors()
         }
-        .onAppear { preloadNeighbors() }
+        .onAppear {
+            lastIndex = selectedIndex
+            preloadNeighbors()
+        }
         .sheet(isPresented: $showShare) {
             if let shareItems { ShareSheet(items: shareItems) }
         }
@@ -159,33 +176,26 @@ struct ViewerView: View {
         }
     }
 
-    /// 自研分页：1x 左右滑翻页 / 上下滑关闭，放大时只平移（手势在容器层统一仲裁）
+    /// 自研分页：单页舞台 + 出场层，1x 左右滑翻页 / 上下滑关闭，放大时只平移
     private var pagingContent: some View {
         GeometryReader { geo in
-            let width = geo.size.width
-            Group {
-                if stageMode {
-                    slideshowStage(width: width, height: geo.size.height)
-                } else {
-                    ZStack {
-                        ForEach(windowIndices, id: \.self) { index in
-                            pageView(index: index)
-                                .frame(width: width, height: geo.size.height)
-                                .offset(x: CGFloat(index - selectedIndex) * width + pageDragOffset)
-                        }
-                    }
-                }
-            }
-            .frame(width: width, height: geo.size.height)
-            .clipped()
-            .contentShape(Rectangle())
-            .simultaneousGesture(pagerDrag(width: width))
+            slideshowStage(width: geo.size.width, height: geo.size.height)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+                .contentShape(Rectangle())
+                .simultaneousGesture(pagerDrag(width: geo.size.width))
         }
     }
 
     /// 幻灯片舞台：淡入淡出 / Ken Burns / 翻页共用单页渲染 + 风格转场
     private func slideshowStage(width: CGFloat, height: CGFloat) -> some View {
         ZStack {
+            // 出场层垫底：入场转场演在真实旧图上，不闪黑
+            if let outgoingIndex, outgoingIndex != selectedIndex, outgoingIndex < count {
+                pageView(index: outgoingIndex)
+                    .frame(width: width, height: height)
+                    .allowsHitTesting(false)
+            }
             pageView(index: selectedIndex)
                 .frame(width: width, height: height)
                 .modifier(KenBurnsModifier(active: isSlideshow && slideshowStyle == .kenBurns,
@@ -199,27 +209,21 @@ struct ViewerView: View {
 
     private var stageTransition: AnyTransition {
         // 手动翻页恒淡入淡出；四种风格只用于幻灯片自动播放
-        guard isSlideshow else { return .opacity }
+        guard isSlideshow else {
+            return .asymmetric(insertion: .opacity, removal: .identity)
+        }
         switch slideshowStyle {
         case .fade, .kenBurns:
-            return .opacity
+            return .asymmetric(insertion: .opacity, removal: .identity)
+        case .slide:
+            return .asymmetric(insertion: .move(edge: .trailing), removal: .identity)
         case .pageFlip:
             return .asymmetric(
                 insertion: .modifier(active: FlipModifier(angle: 88, opacity: 0.25),
                                      identity: FlipModifier(angle: 0, opacity: 1)),
-                removal: .modifier(active: FlipModifier(angle: -88, opacity: 0.25),
-                                   identity: FlipModifier(angle: 0, opacity: 1))
+                removal: .identity
             )
-        case .slide:
-            return .opacity
         }
-    }
-
-    private var windowIndices: [Int] {
-        let lo = max(0, selectedIndex - 2)
-        let hi = min(count - 1, selectedIndex + 2)
-        guard lo <= hi else { return [] }
-        return Array(lo...hi)
     }
 
     private func pagerDrag(width: CGFloat) -> some Gesture {
@@ -232,14 +236,8 @@ struct ViewerView: View {
                 }
                 switch dragAxis {
                 case .horizontal:
-                    // 舞台模式（含手动翻页）拖动不跟随，松手淡入淡出切页
-                    if stageMode { break }
-                    var offset = value.translation.width
-                    // 首尾页橡皮筋
-                    if (selectedIndex == 0 && offset > 0) || (selectedIndex == count - 1 && offset < 0) {
-                        offset *= 0.35
-                    }
-                    pageDragOffset = offset
+                    // 舞台模式拖动不跟随，松手淡入淡出切页（不渲染多页窗口，防掉帧）
+                    break
                 case .vertical:
                     dismissOffset = value.translation.height
                 case .none:
@@ -259,14 +257,7 @@ struct ViewerView: View {
                     } else if value.translation.width > threshold || velocity > width * 0.4 {
                         target = max(selectedIndex - 1, 0)
                     }
-                    if stageMode {
-                        withAnimation(advanceAnimation) { selectedIndex = target }
-                    } else {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                            selectedIndex = target
-                            pageDragOffset = 0
-                        }
-                    }
+                    withAnimation(.easeInOut(duration: 0.35)) { selectedIndex = target }
                 case .vertical:
                     if value.translation.height > 120 {
                         onClose()
@@ -293,7 +284,7 @@ struct ViewerView: View {
                     LocalImageView(url: localURLs[index], contentMode: .fit, placeholderColor: .black)
                 } else if index < imagePaths.count {
                     CachedImage(path: imagePaths[index],
-                                targetSize: CGSize(width: 1400, height: 2000),
+                                targetSize: CGSize(width: 1400, height: 1600),
                                 contentMode: .fit,
                                 placeholderColor: .black)
                 } else {
@@ -312,27 +303,42 @@ struct ViewerView: View {
         }
     }
 
-    /// 预载前后页：转场开始前下一张已解码在内存，转场才生效、翻页不卡
+    /// 预载下一张（高优先）与再下一张/上一张（低优先），不与当前页抢解码
     private func preloadNeighbors() {
-        for offset in [1, 2, -1] {
+        for (offset, priority) in [(1, TaskPriority.userInitiated), (2, .utility), (-1, .utility)] {
             let i = selectedIndex + offset
             guard i >= 0, i < count else { continue }
             if let localURLs, i < localURLs.count {
                 LocalImageView.preload(localURLs[i])
             } else if i < imagePaths.count {
                 let path = imagePaths[i]
-                Task.detached(priority: .userInitiated) {
-                    _ = await ImagePipeline.shared.image(for: path, targetSize: CGSize(width: 1400, height: 2000))
+                let size = viewerTargetSize
+                Task.detached(priority: priority) {
+                    _ = await ImagePipeline.shared.image(for: path, targetSize: size)
                 }
             }
         }
-        if isSlideshow, count > 0 {
-            let next = (selectedIndex + 1) % count
-            if next < imagePaths.count, localURLs == nil {
-                let path = imagePaths[next]
-                Task.detached(priority: .userInitiated) {
-                    _ = await ImagePipeline.shared.image(for: path, targetSize: CGSize(width: 1400, height: 2000))
-                }
+    }
+
+    /// 推进前等下一张解码就绪（最多多等 3 秒）：转场演在真图上，不演黑占位
+    private func waitUntilReady(index: Int) async {
+        if let localURLs, index < localURLs.count {
+            if LocalImageView.isCached(localURLs[index]) { return }
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await LocalImageView.preloadAndWait(localURLs[index]) }
+                group.addTask { try? await Task.sleep(nanoseconds: 3_000_000_000) }
+                _ = await group.next()
+                group.cancelAll()
+            }
+        } else if index < imagePaths.count {
+            let path = imagePaths[index]
+            if ImagePipeline.shared.memoryImage(for: path, targetSize: viewerTargetSize) != nil { return }
+            let size = viewerTargetSize
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { _ = await ImagePipeline.shared.image(for: path, targetSize: size) }
+                group.addTask { try? await Task.sleep(nanoseconds: 3_000_000_000) }
+                _ = await group.next()
+                group.cancelAll()
             }
         }
     }
@@ -378,6 +384,11 @@ struct ViewerView: View {
                 .padding(.top, max(geo.safeAreaInsets.top, statusBarHeight) + 4)
 
                 Spacer()
+
+                if isSlideshow {
+                    slideshowControls
+                        .padding(.bottom, 10)
+                }
 
                 HStack(spacing: 6) {
                 Text("\(selectedIndex + 1) / \(count)")
@@ -427,6 +438,51 @@ struct ViewerView: View {
                     .ignoresSafeArea(edges: .bottom)
                     .allowsHitTesting(false)
             }
+        }
+    }
+
+    /// 幻灯片播放控制：转场效果 + 间隔时间，播放中直接改（与设置同步）
+    private var slideshowControls: some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(SlideshowStyle.allCases) { style in
+                    Button {
+                        slideshowStyleRaw = style.rawValue
+                    } label: {
+                        Label(style.label, systemImage: slideshowStyle == style ? "checkmark" : style.icon)
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: slideshowStyle.icon).font(.system(size: 13, weight: .medium))
+                    Text(slideshowStyle.label).font(.system(size: 13, weight: .medium))
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+            }
+            .glassCapsule(radius: 20)
+
+            Menu {
+                ForEach(1...5, id: \.self) { seconds in
+                    Button {
+                        slideshowInterval = seconds
+                    } label: {
+                        Label("\(seconds) 秒", systemImage: effectiveInterval == seconds ? "checkmark" : "timer")
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "timer").font(.system(size: 13, weight: .medium))
+                    Text("\(effectiveInterval) 秒").font(.system(size: 13, weight: .medium))
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+            }
+            .glassCapsule(radius: 20)
         }
     }
 
@@ -790,7 +846,7 @@ struct KenBurnsModifier: ViewModifier {
         if active {
             let even = index % 2 == 0
             content
-                .scaleEffect(phaseIn ? 1.12 : 1.0)
+                .scaleEffect(phaseIn ? 1.08 : 1.0)
                 .offset(x: phaseIn ? (even ? -14 : 14) : (even ? 14 : -14),
                         y: phaseIn ? (even ? -8 : 8) : (even ? 8 : -8))
         } else {
