@@ -146,16 +146,16 @@ struct XiurenDaoApp: App {
     }
 }
 
-/// 后台隐私遮罩：毛玻璃 + 中性图标，不露出任何内容
+/// 后台隐私遮罩：毛玻璃 + 秀人岛图标，不露出任何内容
 struct PrivacyCover: View {
     var body: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            Image(systemName: "photo.on.rectangle.angled")
-                .font(.system(size: 44, weight: .light))
-                .foregroundColor(XTheme.secondary)
+            Image("AppIconImage")
+                .resizable()
+                .scaledToFill()
                 .frame(width: 96, height: 96)
-                .glassCapsule(radius: 28)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .ignoresSafeArea()
     }

@@ -1,5 +1,5 @@
 // 秀人岛 — 图片两级缓存：内存 NSCache（降采样）→ 磁盘 Caches/ImageCache（原始字节）→ 网络
-// 网络层走 DownCore（DownloadEngine：立即开始/连接爬坡/分段续传/停滞重试）；
+// 图片单流 URLSession（小图不走 DownCore 分段，整套下载走 DownCore 队列）；
 // 同 path+尺寸档请求合并；预取走多并发队列；失败自动测速切线重试。
 import Foundation
 import UIKit
@@ -267,8 +267,31 @@ final class ImagePipeline {
         return data
     }
 
-    /// DownCore 下载到磁盘缓存文件（立即开始/爬坡/续传/停滞重试由引擎负责）；
-    /// 失败先测速切线再重试，加载中途也能换镜像
+    /// 图片单流下载：小图（几十 KB）不走 DownCore 分段任务——
+    /// 每图一个分段任务 4 连接起步，详情网格并发时几十条连接打图床被限流，
+    /// 只剩已缓存封面能出（1.0.16 真机实锤）。整套下载仍走 DownCore 队列。
+    /// 失败测速切线全局节流：30 秒内只测一次，不逐图触发。
+    private static let imageSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        config.httpMaximumConnectionsPerHost = 6
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config)
+    }()
+
+    private var lastRetestAt = Date.distantPast
+    private let retestLock = NSLock()
+
+    private func retestThrottled() async {
+        let should = retestLock.xrdLocked { () -> Bool in
+            guard Date().timeIntervalSince(lastRetestAt) > 30 else { return false }
+            lastRetestAt = Date()
+            return true
+        }
+        if should { await onNetworkFailure?() }
+    }
+
     private func downloadData(path: String, fileURL: URL) async throws -> Data {
         var lastError: Error = ImagePipelineError.emptyData
         for attempt in 0..<3 {
@@ -276,31 +299,34 @@ final class ImagePipeline {
             guard let url = makeURL(path: path, host: host) else {
                 throw ImagePipelineError.invalidPath(path)
             }
-            let headers = [
-                "User-Agent": SiteConstants.userAgent,
-                "Referer": "https://\(host)/",
-                "Accept": "image/webp,image/*,*/*;q=0.8",
-                "Accept-Language": "zh-CN,zh;q=0.9"
-            ]
+            var request = URLRequest(url: url)
+            request.setValue(SiteConstants.userAgent, forHTTPHeaderField: "User-Agent")
+            request.setValue("https://\(host)/", forHTTPHeaderField: "Referer")
+            request.setValue("image/webp,image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
+            request.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
             do {
                 try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
                 try await downloadGate.acquire()
+                let data: Data
                 do {
-                    try await DownloadEngine.shared.download(from: url, to: fileURL, headers: headers)
+                    let (body, response) = try await Self.imageSession.data(for: request)
                     await downloadGate.release()
+                    if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                        throw ImagePipelineError.http(status: http.statusCode)
+                    }
+                    data = body
                 } catch {
                     await downloadGate.release()
                     throw error
                 }
-                guard let data = readDisk(fileURL) else {
-                    throw ImagePipelineError.emptyData
-                }
+                guard data.count > 100 else { throw ImagePipelineError.emptyData }
+                try? data.write(to: fileURL, options: .atomic)
                 return data
             } catch {
                 lastError = error
                 XRDLog.write("图片下载失败 \(path) attempt=\(attempt) host=\(host): \(error.localizedDescription)")
                 if attempt < 2 {
-                    await onNetworkFailure?()
+                    await retestThrottled()
                     try? await Task.sleep(nanoseconds: UInt64(300_000_000 * (attempt + 1)))
                 }
             }
