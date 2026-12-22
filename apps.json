@@ -10,7 +10,7 @@
     {
       "bundleIdentifier": "com.jonny.sourcebox",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：1.0.73\n更新时间：2026-12-22 18:12\n文件大小：1.5 MB（较上版 -0.5 MB）\n优化：图标一深一浅、只留必需尺寸量化，散装图标 10→4，体积压缩",
+      "localizedDescription": "给 LiveContainer / zContainer 用的软件管理：软件源、更新检查、分段下载，下载完成直接派发到容器安装，不碰签名。",
       "tintColor": "#0E7C86",
       "category": "utilities",
       "versions": [
@@ -1977,7 +1977,7 @@
     {
       "bundleIdentifier": "com.jonny.fluxgo",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:03\n文件大小：1.4 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+      "localizedDescription": "专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接并解析出真实下载地址。粘贴链接或从分享菜单接收链接也可下载。",
       "tintColor": "#0A84FF",
       "category": "utilities",
       "versions": [
@@ -2701,7 +2701,7 @@
     {
       "bundleIdentifier": "com.jonny.erasego",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-21 22:03\n文件大小：17.6 MB（较上版 +0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+      "localizedDescription": "本地图片消除工具：画笔、智能点选、套索、线条、印章与快速修复，自动识别人物、物体与文字候选，保护主体开关防误伤。AI 模型内置本机运行，照片零上传；导出支持 JPG/PNG/HEIC/TIFF 与质量、尺寸选项，另存副本、修改原图、复制与分享，EXIF 与原图一致。",
       "tintColor": "#00BFA5",
       "category": "photo-video",
       "versions": [
@@ -2709,7 +2709,7 @@
           "version": "1.0.6",
           "buildVersion": "7",
           "date": "2026-12-21T14:13:58Z",
-          "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-21 22:03\n文件大小：17.6 MB（较上版 +0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+          "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-21 22:13\n文件大小：17.6 MB（较上版 +0.0 MB）",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo-1.0.6.ipa",
           "size": 17562124,
           "minOSVersion": "16.0",
@@ -2829,7 +2829,7 @@
       },
       "version": "1.0.6",
       "versionDate": "2026-12-21T14:13:58Z",
-      "versionDescription": "更新版本：1.0.6\n更新时间：2026-12-21 22:03\n文件大小：17.6 MB（较上版 +0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+      "versionDescription": "更新版本：1.0.6\n更新时间：2026-12-21 22:13\n文件大小：17.6 MB（较上版 +0.0 MB）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo-1.0.6.ipa",
       "size": 17562124,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png"
@@ -2837,7 +2837,7 @@
     {
       "bundleIdentifier": "com.jonny.widget",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：1.0.7\n更新时间：2026-12-22 16:33\n文件大小：0.2 MB（较上版 -1.5 MB）\n优化：图标只留必需尺寸并量化压缩，去掉全量图标包，体积大幅减小\n优化：移除已不用的旧玻璃着色器，界面与续签逻辑不变",
+      "localizedDescription": "zContainer 签名小组件：查看已签名应用的剩余天数，一键续签全部，并把 2×2 / 4×2 小组件添加到 ZC 桌面。需 ZC 2.0.0.51。",
       "tintColor": "#0A84FF",
       "category": "utilities",
       "versions": [
@@ -2965,7 +2965,7 @@
     {
       "bundleIdentifier": "com.jonny.glasslab",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：1.0.12\n更新时间：2026-12-22 13:01\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：版本号更新，内容不变。",
+      "localizedDescription": "液态玻璃仿制测试软件：壁纸背景（图片/视频）上摆放可拖拽拉伸的玻璃小模块，模块内可加图标与文字；调试面板全部玻璃参数可调，参数可导出。",
       "tintColor": "#0A84FF",
       "category": "utilities",
       "versions": [
@@ -3142,7 +3142,7 @@
     {
       "bundleIdentifier": "com.jonny.puredesk",
       "developerName": "Jonny",
-      "localizedDescription": "更新版本：1.0.70\n更新时间：2026-12-21 22:03\n文件大小：2.9 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+      "localizedDescription": "",
       "tintColor": "#0A84FF",
       "category": "utilities",
       "versions": [
@@ -3150,7 +3150,7 @@
           "version": "27.0.0.4",
           "buildVersion": "4",
           "date": "2026-12-21T14:16:13Z",
-          "localizedDescription": "更新版本：1.0.70\n更新时间：2026-12-21 22:03\n文件大小：2.9 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+          "localizedDescription": "更新版本：27.0.0.4\n更新时间：2026-12-21 22:16\n文件大小：3.1 MB（较上版 +0.0 MB）",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk-27.0.0.4.ipa",
           "size": 3062166,
           "minOSVersion": "16.0",
@@ -3207,7 +3207,7 @@
       },
       "version": "27.0.0.4",
       "versionDate": "2026-12-21T14:16:13Z",
-      "versionDescription": "更新版本：1.0.70\n更新时间：2026-12-21 22:03\n文件大小：2.9 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+      "versionDescription": "更新版本：27.0.0.4\n更新时间：2026-12-21 22:16\n文件大小：3.1 MB（较上版 +0.0 MB）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk-27.0.0.4.ipa",
       "size": 3062166,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png"
@@ -3218,22 +3218,22 @@
       "bundleIdentifier": "app.reiko.zcontainer",
       "developerName": "Jonny",
       "subtitle": "桌面式容器应用",
-      "version": "2.0.0.91",
-      "versionDate": "2026-12-22T16:35:46Z",
-      "versionDescription": "更新版本：2.0.0.91\n更新时间：2026-12-23 00:35\n文件大小：6.6 MB（较上版 -1.8 MB）\n\n更新：\n- 视频壁纸默认帧率贴边原视频：不超过 45 帧默认 30 帧，46–80 帧默认 60 帧，大于 80 帧默认 120 帧；手动选过的保持不变\n- 客体签名换系统签名框架，包体积减小约 1.8 MB；内置续签不受影响\n- 还原桌面后图标按名称排序（Dock 固定顺序不变）\n修复：\n- 所有 app 关闭动画哪来回哪去：缩回打开它的那个图标，不再缩向右下角；最小化后重新打开也从图标展开\n- 打开内置商店不再显示它自己的启动画面\n- 双击主页键进多任务加 iOS 式入场动画：卡片缩放滑入\n",
-      "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc-2.0.0.91/zContainer.ipa",
-      "localizedDescription": "更新版本：2.0.0.91\n更新时间：2026-12-23 00:35\n文件大小：6.6 MB（较上版 -1.8 MB）\n\n更新：\n- 视频壁纸默认帧率贴边原视频：不超过 45 帧默认 30 帧，46–80 帧默认 60 帧，大于 80 帧默认 120 帧；手动选过的保持不变\n- 客体签名换系统签名框架，包体积减小约 1.8 MB；内置续签不受影响\n- 还原桌面后图标按名称排序（Dock 固定顺序不变）\n修复：\n- 所有 app 关闭动画哪来回哪去：缩回打开它的那个图标，不再缩向右下角；最小化后重新打开也从图标展开\n- 打开内置商店不再显示它自己的启动画面\n- 双击主页键进多任务加 iOS 式入场动画：卡片缩放滑入\n",
+      "version": "2.0.0.90",
+      "versionDate": "2026-12-22T15:35:33Z",
+      "versionDescription": "更新版本：2.0.0.90\n更新时间：2026-12-22 23:35\n文件大小：8.4 MB（较上版 -0.0 MB）\n\n修复：\n- 视频壁纸移除重建：播放器换成盒子同款简单实现（单层直装、立即播放），去掉预载、双槽预滚、延迟安装等累积逻辑，选视频和冷启动不再卡住\n- 壁纸文件每次提交用新文件名，不再覆盖桌面正在播放的文件\n- 启动保护：上次没进桌面就切回默认壁纸，不再黑屏或停在视频第一帧\n更新：\n- 壁纸支持图片、LivePhoto、视频；视频原分辨率左上、原帧率右上，选定分辨率左下、帧率右下，下部面板选 480P/720P/1080P 与 30/60/120 帧（按原帧率封顶，不插帧）\n",
+      "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc-2.0.0.90/zContainer.ipa",
+      "localizedDescription": "更新版本：2.0.0.89\n更新时间：2026-12-22 23:12\n文件大小：8.1 MB（较上版 +0.0 MB）\n\n修复：\n- 视频壁纸选了不动、退出重进被保护切回默认壁纸：对照早期正常版与 LC 原版，播放器恢复早期立即预滚（不再等桌面可见才装），视频文件改后台异步预载、不堵主线程，删掉首帧看门狗拆除\n- 启动保护改两连败才隔离视频、三连败才隔离海报，桌面一出现就记已呈现，手动杀应用不再误切默认壁纸",
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
       "tintColor": "#CE55A2",
       "category": "utilities",
-      "size": 6636329,
+      "size": 8434477,
       "versions": [
         {
-          "version": "2.0.0.91",
-          "date": "2026-12-22T16:35:46Z",
-          "localizedDescription": "更新版本：2.0.0.91\n更新时间：2026-12-23 00:35\n文件大小：6.6 MB（较上版 -1.8 MB）\n\n更新：\n- 视频壁纸默认帧率贴边原视频：不超过 45 帧默认 30 帧，46–80 帧默认 60 帧，大于 80 帧默认 120 帧；手动选过的保持不变\n- 客体签名换系统签名框架，包体积减小约 1.8 MB；内置续签不受影响\n- 还原桌面后图标按名称排序（Dock 固定顺序不变）\n修复：\n- 所有 app 关闭动画哪来回哪去：缩回打开它的那个图标，不再缩向右下角；最小化后重新打开也从图标展开\n- 打开内置商店不再显示它自己的启动画面\n- 双击主页键进多任务加 iOS 式入场动画：卡片缩放滑入\n",
-          "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc-2.0.0.91/zContainer.ipa",
-          "size": 6636329,
+          "version": "2.0.0.90",
+          "date": "2026-12-22T15:35:33Z",
+          "localizedDescription": "更新版本：2.0.0.90\n更新时间：2026-12-22 23:35\n文件大小：8.4 MB（较上版 -0.0 MB）\n\n修复：\n- 视频壁纸移除重建：播放器换成盒子同款简单实现（单层直装、立即播放），去掉预载、双槽预滚、延迟安装等累积逻辑，选视频和冷启动不再卡住\n- 壁纸文件每次提交用新文件名，不再覆盖桌面正在播放的文件\n- 启动保护：上次没进桌面就切回默认壁纸，不再黑屏或停在视频第一帧\n更新：\n- 壁纸支持图片、LivePhoto、视频；视频原分辨率左上、原帧率右上，选定分辨率左下、帧率右下，下部面板选 480P/720P/1080P 与 30/60/120 帧（按原帧率封顶，不插帧）\n",
+          "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/zc-2.0.0.90/zContainer.ipa",
+          "size": 8434477,
           "minOSVersion": "17.0",
           "appPermissions": {
             "entitlements": [
@@ -3403,10 +3403,10 @@
               "minOSVersion": "17.0"
             }
           ],
-          "version": "2.0.0.91",
-          "date": "2026-12-22T16:35:46Z",
-          "localizedDescription": "更新版本：2.0.0.91\n更新时间：2026-12-23 00:35\n文件大小：6.6 MB（较上版 -1.8 MB）\n\n更新：\n- 视频壁纸默认帧率贴边原视频：不超过 45 帧默认 30 帧，46–80 帧默认 60 帧，大于 80 帧默认 120 帧；手动选过的保持不变\n- 客体签名换系统签名框架，包体积减小约 1.8 MB；内置续签不受影响\n- 还原桌面后图标按名称排序（Dock 固定顺序不变）\n修复：\n- 所有 app 关闭动画哪来回哪去：缩回打开它的那个图标，不再缩向右下角；最小化后重新打开也从图标展开\n- 打开内置商店不再显示它自己的启动画面\n- 双击主页键进多任务加 iOS 式入场动画：卡片缩放滑入\n",
-          "size": 6636329
+          "version": "2.0.0.90",
+          "date": "2026-12-22T15:35:33Z",
+          "localizedDescription": "更新版本：2.0.0.90\n更新时间：2026-12-22 23:35\n文件大小：8.4 MB（较上版 -0.0 MB）\n\n修复：\n- 视频壁纸移除重建：播放器换成盒子同款简单实现（单层直装、立即播放），去掉预载、双槽预滚、延迟安装等累积逻辑，选视频和冷启动不再卡住\n- 壁纸文件每次提交用新文件名，不再覆盖桌面正在播放的文件\n- 启动保护：上次没进桌面就切回默认壁纸，不再黑屏或停在视频第一帧\n更新：\n- 壁纸支持图片、LivePhoto、视频；视频原分辨率左上、原帧率右上，选定分辨率左下、帧率右下，下部面板选 480P/720P/1080P 与 30/60/120 帧（按原帧率封顶，不插帧）\n",
+          "size": 8434477
         }
       ],
       "appPermissions": {
