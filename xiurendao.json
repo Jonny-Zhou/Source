@@ -1,5 +1,5 @@
 {
-  "name": "Jonny's Gallery",
+  "name": "茶余饭后",
   "identifier": "com.jonny.xiurendao.source",
   "website": "https://github.com/Jonny-Zhou/Source",
   "subtitle": "",
@@ -534,8 +534,8 @@
         {
           "version": "1.0.3",
           "buildVersion": "4",
-          "date": "2026-12-22T17:55:27Z",
-          "localizedDescription": "更新版本：1.0.3\n更新时间：2026-12-23 01:53\n文件大小：0.5 MB（较上版 +0.2 MB）",
+          "date": "2026-12-22T18:00:30Z",
+          "localizedDescription": "更新版本：1.0.3\n更新时间：2026-12-23 01:53\n文件大小：0.5 MB（较上版 +0.0 MB）",
           "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.3.ipa",
           "size": 498628,
           "minOSVersion": "16.0",
@@ -590,8 +590,8 @@
         }
       },
       "version": "1.0.3",
-      "versionDate": "2026-12-22T17:55:27Z",
-      "versionDescription": "更新版本：1.0.3\n更新时间：2026-12-23 01:53\n文件大小：0.5 MB（较上版 +0.2 MB）",
+      "versionDate": "2026-12-22T18:00:30Z",
+      "versionDescription": "更新版本：1.0.3\n更新时间：2026-12-23 01:53\n文件大小：0.5 MB（较上版 +0.0 MB）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.3.ipa",
       "size": 498628,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/meirentu-icon.png"
