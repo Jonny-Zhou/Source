@@ -2,6 +2,7 @@
 import SwiftUI
 
 struct DownloadedView: View {
+    @EnvironmentObject private var site: SiteClient
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var downloads: DownloadManager
 
@@ -371,16 +372,16 @@ struct DownloadedView: View {
         }
     }
 
+    /// 分享图集链接：每套标题 + 详情页链接（当前线路域名拼接）
     private func shareSets(_ sets: [DownloadedSet]) {
-        var files: [URL] = []
-        for set in sets {
-            files += DetailView.localFiles(in: store.folderURL(for: set))
+        let text = sets.map {
+            "\($0.item.title)\n\(site.url(for: $0.item.detailPath).absoluteString)"
+        }.joined(separator: "\n\n")
+        var items: [Any] = [text]
+        if sets.count == 1, let set = sets.first {
+            items.append(site.url(for: set.item.detailPath))
         }
-        if files.isEmpty {
-            shareItems = sets.map { $0.item.title }
-        } else {
-            shareItems = files
-        }
+        shareItems = items
         showShare = true
     }
 }

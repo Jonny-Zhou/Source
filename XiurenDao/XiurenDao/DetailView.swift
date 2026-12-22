@@ -250,7 +250,7 @@ struct DetailView: View {
             .glassCapsule(radius: 14)
 
             Button {
-                Task { await shareSet() }
+                shareSet()
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "square.and.arrow.up")
@@ -616,21 +616,10 @@ struct DetailView: View {
         }.prefix(12))
     }
 
-    private func shareSet() async {
-        let text = "\(detailItem.title)\n\(detailItem.categoryName) · \(detailItem.model) · No.\(detailItem.number)"
-        var items: [Any] = [text]
-        if let urls = localURLs, let first = urls.first {
-            items.append(first)
-        } else if let image = await ImagePipeline.shared.image(
-            for: detailItem.coverPath, targetSize: CGSize(width: 900, height: 1200)),
-                  let data = image.jpegData(compressionQuality: 0.9) {
-            let safeID = detailItem.id.replacingOccurrences(of: "/", with: "_")
-            let file = FileManager.default.temporaryDirectory
-                .appendingPathComponent("\(safeID)-cover.jpg")
-            try? data.write(to: file)
-            items.append(file)
-        }
-        shareItems = items
+    /// 分享图集链接：标题 + 详情页链接（当前线路域名拼接，换域名自动跟随）
+    private func shareSet() {
+        let link = site.url(for: detailItem.detailPath)
+        shareItems = ["\(detailItem.title)\n\(link.absoluteString)", link]
         showShare = true
     }
 
