@@ -15,6 +15,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.73",
+          "buildVersion": "80",
+          "date": "2026-12-22T10:14:14Z",
+          "localizedDescription": "更新版本：1.0.73\n更新时间：2026-12-22 18:12\n文件大小：1.5 MB（较上版 -0.5 MB）\n优化：图标一深一浅、只留必需尺寸量化，散装图标 10→4，体积压缩",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.73.ipa",
+          "size": 1471173,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.72",
           "buildVersion": "79",
           "date": "2026-12-22T05:31:26Z",
@@ -1331,11 +1349,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.72",
-      "versionDate": "2026-12-22T05:31:26Z",
-      "versionDescription": "更新版本：1.0.72\n更新时间：2026-12-22 13:29\n文件大小：2.0 MB（较上版 +2.6 KB）\n\n更新\n- Dock 下方小字常驻显示当前版本与更新日期（SourceBox_版本 (日期)），四页都可见\n- 版本号读应用本身、日期为构建日期自动带上，每次发版自动跟随\n- 更新页「已是最新」默认展开，不再默认收起",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.72.ipa",
-      "size": 2008151,
+      "version": "1.0.73",
+      "versionDate": "2026-12-22T10:14:14Z",
+      "versionDescription": "更新版本：1.0.73\n更新时间：2026-12-22 18:12\n文件大小：1.5 MB（较上版 -0.5 MB）\n优化：图标一深一浅、只留必需尺寸量化，散装图标 10→4，体积压缩",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.73.ipa",
+      "size": 1471173,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
