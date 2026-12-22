@@ -22,6 +22,15 @@ final class ImagePipeline {
         return "\(hex)-\(maxPixel)"
     }
 
+    /// mmdb.cc 图片防盗链：Referer 带对应图集详情页（URL 路径含 12 位图集 ID）
+    static func referer(for urlString: String) -> String {
+        if let r = urlString.range(of: #"/(\d{12})/"#, options: .regularExpression) {
+            let id = urlString[r].dropFirst().dropLast()
+            return "https://meirentu.club/pic/\(id).html"
+        }
+        return "https://meirentu.club/"
+    }
+
     func memoryImage(for url: String, maxPixel: Int) -> UIImage? {
         memory.object(forKey: key(url, maxPixel) as NSString)
     }
@@ -36,7 +45,7 @@ final class ImagePipeline {
         }
         guard let url = URL(string: urlString) else { return nil }
         var req = URLRequest(url: url)
-        req.setValue("https://meirentu.club/", forHTTPHeaderField: "Referer")
+        req.setValue(Self.referer(for: urlString), forHTTPHeaderField: "Referer")
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
                      forHTTPHeaderField: "User-Agent")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),

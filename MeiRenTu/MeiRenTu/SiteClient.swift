@@ -88,6 +88,7 @@ final class SiteClient {
         var templates: [String] = []
         if let saved { templates.append(saved) }
         templates += [
+            "/tag/\(q).html",
             "/search/?q=\(q)", "/search?q=\(q)", "/?s=\(q)",
             "/search/\(q)/", "/so/?q=\(q)", "/search.html?q=\(q)",
             "/index.php?m=search&q=\(q)",
@@ -205,7 +206,8 @@ final class SiteClient {
             if title.isEmpty { continue }
             let date = firstMatch(#"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})"#, in: ctx, groups: 3)
                 .map { "\($0[0])-\(pad($0[1]))-\(pad($0[2]))" } ?? ""
-            let views = firstMatch(#"([\d,]+)\s*(?:浏览|阅读|views?)"#, in: ctx) ?? ""
+            let views = firstMatch(#"(?:浏览|阅读|人气)\s*[:：]?\s*([\d,]+)"#, in: ctx)
+                ?? firstMatch(#"20\d{2}[-/]\d{1,2}[-/]\d{1,2}\s+([\d,]+)"#, in: ctx) ?? ""
             seen.insert(id)
             items.append(GalleryItem(
                 id: id, title: title,
@@ -257,7 +259,7 @@ final class SiteClient {
     static func nextPagePath(html: String) -> String? {
         for a in anchors(html: html) {
             let t = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if t.contains("下一页") || t == ">" || t.lowercased() == "next" {
+            if t.contains("下一页") || t == "下页" || t == ">" || t.lowercased() == "next" {
                 if !a.href.isEmpty, a.href != "#", !a.href.hasPrefix("javascript") {
                     return a.href
                 }
@@ -289,7 +291,7 @@ final class SiteClient {
 
     static func allImageURLs(in html: String) -> [String] {
         var out: [String] = []
-        let pattern = #"<img\b[^>]*?(?:data-src|data-original|src)\s*=\s*["']([^"']+)["']"#
+        let pattern = #"<img\b[^>]*?(?:data-src|data-original|srcset|src)\s*=\s*["']([^"']+)["']"#
         guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return out }
         let ns = html as NSString
         for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {

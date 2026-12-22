@@ -84,7 +84,7 @@ final class Store: ObservableObject {
                         if attempt > 0 { try? await Task.sleep(nanoseconds: 800_000_000) }
                         guard let url = URL(string: urlString) else { break }
                         var req = URLRequest(url: url)
-                        req.setValue("https://meirentu.club/", forHTTPHeaderField: "Referer")
+                        req.setValue(ImagePipeline.referer(for: urlString), forHTTPHeaderField: "Referer")
                         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
                                      forHTTPHeaderField: "User-Agent")
                         if let (data, resp) = try? await URLSession.shared.data(for: req),
