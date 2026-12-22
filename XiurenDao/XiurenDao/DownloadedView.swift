@@ -300,23 +300,24 @@ struct DownloadedView: View {
     // MARK: - 多选底栏 / 空状态
 
     private var selectionBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Text("已选 \(selection.count) 个")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(XTheme.text)
-            Spacer()
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            Spacer(minLength: 4)
             Button {
                 saveSelectedToAlbum()
             } label: {
-                if savingToAlbum {
-                    ProgressView().tint(XTheme.text)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                } else {
-                    Label("存相册", systemImage: "photo.on.rectangle.angled")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(XTheme.text)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
+                Group {
+                    if savingToAlbum {
+                        ProgressView().tint(XTheme.text)
+                    } else {
+                        Label("存相册", systemImage: "photo.on.rectangle.angled")
+                    }
                 }
+                .selectionBarButtonStyle(color: XTheme.text)
             }
             .glassCapsule(radius: 20)
             .disabled(selection.isEmpty || savingToAlbum)
@@ -326,9 +327,7 @@ struct DownloadedView: View {
                 shareSets(store.downloaded.filter { selection.contains($0.id) })
             } label: {
                 Label("分享", systemImage: "square.and.arrow.up")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(XTheme.text)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .selectionBarButtonStyle(color: XTheme.text)
             }
             .glassCapsule(radius: 20)
             .disabled(selection.isEmpty)
@@ -339,9 +338,7 @@ struct DownloadedView: View {
                 showDeleteConfirm = true
             } label: {
                 Label("删除", systemImage: "trash")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .selectionBarButtonStyle(color: .white)
                     .background(Color.red.opacity(0.85))
                     .clipShape(Capsule())
             }
@@ -586,5 +583,17 @@ private extension Data {
     mutating func appendLE(_ value: UInt32) {
         var le = value.littleEndian
         Swift.withUnsafeBytes(of: &le) { append(contentsOf: $0) }
+    }
+}
+
+private extension View {
+    /// 多选底栏按钮统一尺寸：等高 40、单行不换行（防「存相册」竖排/按钮高低不一）
+    func selectionBarButtonStyle(color: Color) -> some View {
+        font(.system(size: 14, weight: .semibold))
+            .foregroundColor(color)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 14)
+            .frame(height: 40)
     }
 }
