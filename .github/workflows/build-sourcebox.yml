@@ -64,6 +64,14 @@ jobs:
           cp -R "$APP_SRC" Payload/SourceBox.app
           ls Payload/SourceBox.app
 
+      # Dock 下常驻版本号行（1.0.72）：构建日期注入 Info.plist，签名之前完成。
+      - name: Inject build date
+        run: |
+          BUILD_DATE=$(TZ=Asia/Shanghai date +%F)
+          /usr/libexec/PlistBuddy -c "Add :SourceBoxBuildDate string $BUILD_DATE" Payload/SourceBox.app/Info.plist 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :SourceBoxBuildDate $BUILD_DATE" Payload/SourceBox.app/Info.plist
+          echo "SourceBoxBuildDate=$BUILD_DATE"
+
       # LiveContainer 等容器按 CFBundleIconFiles 读散装图标，只靠 Assets.car 会显示空白。
       # 从 1024 主图生成各尺寸散装 PNG 并补齐 Info.plist，签名之前完成。
       - name: Add loose icon PNGs
@@ -124,6 +132,9 @@ jobs:
           [ "$EXT_VER" = "$VERSION" ] || { echo "::error::Extension version $EXT_VER != app $VERSION"; exit 1; }
           [ "$EXT_BUILD" = "$BUILD" ] || { echo "::error::Extension build $EXT_BUILD != app $BUILD"; exit 1; }
           [ "$EXT_MINOS" = "16.0" ] || { echo "::error::Extension MinimumOSVersion is $EXT_MINOS, expected 16.0"; exit 1; }
+          BUILD_DATE=$(/usr/libexec/PlistBuddy -c 'Print :SourceBoxBuildDate' "$PLIST")
+          echo "SourceBoxBuildDate=$BUILD_DATE"
+          echo "$BUILD_DATE" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' || { echo "::error::SourceBoxBuildDate malformed: $BUILD_DATE"; exit 1; }
           DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
           [ "$DISPLAY_NAME" = "SourceBox" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
           [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }

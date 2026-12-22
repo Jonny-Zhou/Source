@@ -51,6 +51,24 @@ struct RootView: View {
     @State private var pagesVisible = true
     @State private var resumeEpoch = 0
 
+    /// "SourceBox_1.0.72 (2026-12-22)" — bundle version plus
+    /// the CI-injected build date; falls back to the bundle
+    /// executable's modification date for local builds.
+    private static var versionLine: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? ""
+        var date = info?["SourceBoxBuildDate"] as? String ?? ""
+        if date.isEmpty, let exe = Bundle.main.executableURL,
+           let modified = try? exe.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
+            formatter.dateFormat = "yyyy-MM-dd"
+            date = formatter.string(from: modified)
+        }
+        return date.isEmpty ? "SourceBox_\(version)" : "SourceBox_\(version) (\(date))"
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             // All four pages stay alive; switching is a pure
@@ -65,16 +83,29 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            GlassDock(tab: $tab, updateCount: store.displayBadgeCount) { item in
-                retapCounts[item, default: 0] += 1
+            VStack(spacing: 2) {
+                GlassDock(tab: $tab, updateCount: store.displayBadgeCount) { item in
+                    retapCounts[item, default: 0] += 1
+                }
+                    .id(resumeEpoch)
+                    .padding(.horizontal, 16)
+
+                // 1.0.72: resident version line under the Dock
+                // (Jonny approved preview 3, SS-style small text).
+                // Version reads the bundle; the date is the build
+                // date injected by CI (SourceBoxBuildDate), so it
+                // follows every release automatically.
+                Text(Self.versionLine)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .allowsHitTesting(false)
             }
-                .id(resumeEpoch)
-                .padding(.horizontal, 16)
-                // 1.0.42: lower the dock 7pt (about 2mm) from
-                // the 1.0.41 position, so it sits 24pt above the
-                // physical bottom edge.
-                .padding(.bottom, 24)
-                .ignoresSafeArea(.container, edges: .bottom)
+            // The Dock itself keeps its 1.0.42 position (24pt
+            // above the physical bottom edge); the version line
+            // sits in that gap, 2pt under the Dock.
+            .padding(.bottom, 9)
+            .ignoresSafeArea(.container, edges: .bottom)
         }
         // Custom wallpaper (1.0.48): the single backdrop lives
         // at the window root (SourceBoxApp) behind this view;
