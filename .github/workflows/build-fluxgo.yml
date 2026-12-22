@@ -214,6 +214,7 @@ jobs:
           DESCRIPTION: ${{ needs.build.outputs.description }}
         run: |
           cp ../FluxGo.ipa FluxGo.ipa
+          cp ../FluxGo.ipa "FluxGo-$VERSION.ipa"
           cp ../FluxGo/FluxGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png fluxgo-icon.png
           cp ../FluxGo/FluxGo/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png fluxgo-icon-v1.png
           python3 - <<'PY'
@@ -225,7 +226,7 @@ jobs:
           size = os.path.getsize("FluxGo.ipa")
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           base = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release"
-          url = base + "/FluxGo.ipa"
+          url = base + f"/FluxGo-{version}.ipa"
           icon = base + "/fluxgo-icon-v1.png"
 
           if os.path.exists("apps.json"):
@@ -360,6 +361,6 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           BUILD: ${{ needs.build.outputs.build }}
         run: |
-          git add FluxGo.ipa apps.json fluxgo.json fluxgo-icon.png fluxgo-icon-v1.png
+          git add FluxGo.ipa "FluxGo-$VERSION.ipa" apps.json fluxgo.json fluxgo-icon.png fluxgo-icon-v1.png
           git commit -m "FluxGo $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
           git push origin release

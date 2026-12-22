@@ -185,6 +185,7 @@ jobs:
           DESCRIPTION: ${{ needs.build.outputs.description }}
         run: |
           cp ../PureDesk.ipa PureDesk.ipa
+          cp ../PureDesk.ipa "PureDesk-$VERSION.ipa"
           cp ../PureDesk/PureDesk/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png puredesk-icon.png
           python3 - <<'PY'
           import json, os, datetime
@@ -195,7 +196,7 @@ jobs:
           size = os.path.getsize("PureDesk.ipa")
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           base = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release"
-          url = base + "/PureDesk.ipa"
+          url = base + f"/PureDesk-{version}.ipa"
           icon = base + "/puredesk-icon.png"
 
           if os.path.exists("apps.json"):
@@ -296,6 +297,6 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           BUILD: ${{ needs.build.outputs.build }}
         run: |
-          git add PureDesk.ipa apps.json puredesk-icon.png
+          git add PureDesk.ipa "PureDesk-$VERSION.ipa" apps.json puredesk-icon.png
           git commit -m "PureDesk $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
           git push origin release

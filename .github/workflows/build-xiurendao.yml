@@ -186,6 +186,7 @@ jobs:
           DESCRIPTION: ${{ needs.build.outputs.description }}
         run: |
           cp ../XiurenDao.ipa XiurenDao.ipa
+          cp ../XiurenDao.ipa "XiurenDao-$VERSION.ipa"
           cp ../XiurenDao/XiurenDao/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png xiurendao-icon.png
           python3 - <<'PY'
           import json, os, datetime
@@ -196,7 +197,7 @@ jobs:
           size = os.path.getsize("XiurenDao.ipa")
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           base = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release"
-          url = base + "/XiurenDao.ipa"
+          url = base + f"/XiurenDao-{version}.ipa"
           icon = base + "/xiurendao-icon.png"
 
           # XiurenDao ships only via its own source (Jonny, 2026-12-22
@@ -210,7 +211,7 @@ jobs:
                   "identifier": "com.jonny.xiurendao.source",
                   "website": "https://github.com/Jonny-Zhou/Source",
                   "subtitle": "图集相册",
-                  "description": "图集相册。",
+                  "description": "",
                   "tintColor": "#0A84FF",
                   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
                   "apps": [],
@@ -261,7 +262,7 @@ jobs:
               app = {
                   "bundleIdentifier": "com.jonny.xiurendao",
                   "developerName": "Jonny",
-                  "localizedDescription": "图集相册。",
+                  "localizedDescription": "",
                   "tintColor": "#0A84FF",
                   "screenshotURLs": [],
                   "category": "utilities",
@@ -272,7 +273,7 @@ jobs:
           src["apps"] = apps
           app["name"] = "秀人岛"
           app["subtitle"] = "图集相册"
-          app["localizedDescription"] = "图集相册。"
+          app["localizedDescription"] = ""
           app["appPermissions"] = permissions
 
           versions = app.get("versions", [])
@@ -300,6 +301,6 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           BUILD: ${{ needs.build.outputs.build }}
         run: |
-          git add XiurenDao.ipa xiurendao.json xiurendao-icon.png
+          git add XiurenDao.ipa "XiurenDao-$VERSION.ipa" xiurendao.json xiurendao-icon.png
           git commit -m "秀人岛 $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
           git push origin release

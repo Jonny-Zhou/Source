@@ -228,6 +228,7 @@ jobs:
           DESCRIPTION: ${{ needs.build.outputs.description }}
         run: |
           cp ../MimicStore.ipa MimicStore.ipa
+          cp ../MimicStore.ipa "MimicStore-$VERSION.ipa"
           cp ../MimicStore/MimicStore/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png mimic-icon.png
           python3 - <<'PY'
           import json, os, datetime
@@ -238,7 +239,7 @@ jobs:
           size = os.path.getsize("MimicStore.ipa")
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           base = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release"
-          url = base + "/MimicStore.ipa"
+          url = base + f"/MimicStore-{version}.ipa"
           icon = base + "/mimic-icon.png"
 
           if os.path.exists("apps.json"):
@@ -337,6 +338,6 @@ jobs:
               json.dump(src, f, ensure_ascii=False, indent=2)
           print("apps.json updated:", version, build, size)
           PY
-          git add apps.json MimicStore.ipa mimic-icon.png
+          git add apps.json MimicStore.ipa "MimicStore-$VERSION.ipa" mimic-icon.png
           git commit -m "发布 MimicStore ${VERSION}" || echo "no changes"
           git push origin release

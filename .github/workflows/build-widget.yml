@@ -195,6 +195,7 @@ jobs:
           DESCRIPTION: ${{ needs.build.outputs.description }}
         run: |
           cp ../Widget.ipa Widget.ipa
+          cp ../Widget.ipa "Widget-$VERSION.ipa"
           cp ../Widget/Widget/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png widget-icon.png
           cp ../Widget/Widget/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png widget-icon-v3.png
           python3 - <<'PY'
@@ -206,7 +207,7 @@ jobs:
           size = os.path.getsize("Widget.ipa")
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           base = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release"
-          url = base + "/Widget.ipa"
+          url = base + f"/Widget-{version}.ipa"
           icon = base + "/widget-icon-v3.png"
 
           if os.path.exists("apps.json"):
@@ -318,6 +319,6 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           BUILD: ${{ needs.build.outputs.build }}
         run: |
-          git add Widget.ipa apps.json widget-icon.png widget-icon-v3.png
+          git add Widget.ipa "Widget-$VERSION.ipa" apps.json widget-icon.png widget-icon-v3.png
           git commit -m "Widget $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
           git push origin release
