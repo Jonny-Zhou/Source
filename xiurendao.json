@@ -532,6 +532,22 @@
    "category": "utilities",
    "versions": [
     {
+     "version": "1.0.7",
+     "buildVersion": "8",
+     "date": "2026-12-22T19:59:47Z",
+     "localizedDescription": "更新版本：1.0.7\n更新时间：2026-12-23 03:59\n文件大小：0.6 MB（较上版 -0.1 MB）",
+     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.7.ipa",
+     "size": 668712,
+     "minOSVersion": "16.0",
+     "appPermissions": {
+      "entitlements": [],
+      "privacy": {
+       "FaceID": "应用锁解锁",
+       "PhotoLibrary": "保存图片到相册"
+      }
+     }
+    },
+    {
      "version": "1.0.6",
      "buildVersion": "7",
      "date": "2026-12-22T18:59:40Z",
@@ -621,16 +637,32 @@
      "PhotoLibrary": "保存图片到相册"
     }
    },
-   "version": "1.0.6",
-   "versionDate": "2026-12-22T18:59:40Z",
-   "versionDescription": "更新版本：1.0.6\n更新时间：2026-12-23 02:59\n文件大小：0.8 MB（较上版 +0.0 MB）",
-   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.6.ipa",
-   "size": 797988,
+   "version": "1.0.7",
+   "versionDate": "2026-12-22T19:59:47Z",
+   "versionDescription": "更新版本：1.0.7\n更新时间：2026-12-23 03:59\n文件大小：0.6 MB（较上版 -0.1 MB）",
+   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.7.ipa",
+   "size": 668712,
    "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/meirentu-icon.png",
    "releaseChannels": [
     {
      "track": "stable",
      "releases": [
+      {
+       "version": "1.0.7",
+       "buildVersion": "8",
+       "date": "2026-12-22T19:59:47Z",
+       "localizedDescription": "更新版本：1.0.7\n更新时间：2026-12-23 03:59\n文件大小：0.6 MB（较上版 -0.1 MB）",
+       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.7.ipa",
+       "size": 668712,
+       "minOSVersion": "16.0",
+       "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+         "FaceID": "应用锁解锁",
+         "PhotoLibrary": "保存图片到相册"
+        }
+       }
+      },
       {
        "version": "1.0.6",
        "buildVersion": "7",
