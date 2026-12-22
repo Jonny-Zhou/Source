@@ -1,0 +1,80 @@
+// 美人图 — 图片组件
+import SwiftUI
+import UIKit
+
+struct CachedImage: View {
+    let url: String
+    var maxPixel: Int = 600
+    var contentMode: ContentMode = .fill
+    @Environment(\.colorScheme) private var scheme
+    @State private var image: UIImage?
+    @State private var loadedURL: String?
+
+    init(url: String, maxPixel: Int = 600, contentMode: ContentMode = .fill) {
+        self.url = url
+        self.maxPixel = maxPixel
+        self.contentMode = contentMode
+        let hit = ImagePipeline.shared.memoryImage(for: url, maxPixel: maxPixel)
+        _image = State(initialValue: hit)
+        _loadedURL = State(initialValue: hit == nil ? nil : url)
+    }
+
+    var body: some View {
+        MTheme.placeholder(scheme)
+            .overlay {
+                if let image, loadedURL == url {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: contentMode)
+                        .transition(.opacity)
+                }
+            }
+            .clipped()
+            .task(id: url) {
+                if loadedURL != url { image = nil }
+                let target = url
+                for attempt in 0..<3 {
+                    if attempt > 0 {
+                        try? await Task.sleep(nanoseconds: UInt64(1_000_000_000 << (attempt - 1)))
+                    }
+                    guard !Task.isCancelled, target == url else { return }
+                    if let loaded = await ImagePipeline.shared.image(for: target, maxPixel: maxPixel) {
+                        guard !Task.isCancelled, target == url else { return }
+                        loadedURL = target
+                        withAnimation(.easeIn(duration: 0.22)) { image = loaded }
+                        return
+                    }
+                }
+            }
+    }
+}
+
+struct LocalImageView: View {
+    let url: URL
+    var maxPixel: Int = 600
+    var contentMode: ContentMode = .fill
+    @Environment(\.colorScheme) private var scheme
+    @State private var image: UIImage?
+
+    var body: some View {
+        MTheme.placeholder(scheme)
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: contentMode)
+                        .transition(.opacity)
+                }
+            }
+            .clipped()
+            .task(id: url.path) {
+                let u = url, mp = maxPixel
+                let loaded = await Task.detached(priority: .userInitiated) {
+                    ImagePipeline.decodeFile(u, maxPixel: mp)
+                }.value
+                if let loaded {
+                    withAnimation(.easeIn(duration: 0.2)) { image = loaded }
+                }
+            }
+    }
+}

@@ -1,0 +1,300 @@
+name: Build MeiRenTu
+
+# 构建美人图并发布到 release 分支（AltStore 源「Jonny's Apps」）。
+# 未签名归档 → ad-hoc 签名 → 校验 → IPA。下限 iOS 16.0 硬校验。
+# 发布说明三行：提交正文写「更新版本/更新时间」两行，本工作流补第三行文件大小。美人图只走自有源 meirentu.json，不进合并源。
+
+on:
+  push:
+    paths:
+      - "MeiRenTu/**"
+      - ".github/workflows/build-meirentu.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build IPA (Xcode)
+    runs-on: macos-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      build: ${{ steps.meta.outputs.build }}
+      description: ${{ steps.meta.outputs.description }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Archive (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project MeiRenTu/MeiRenTu.xcodeproj \
+            -scheme MeiRenTu \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            -archivePath archive \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            2>&1 | tee xcodebuild.log | tail -n 60
+
+      - name: Show compile errors
+        if: failure()
+        run: |
+          echo "===== Swift/compile errors ====="
+          grep -E ": error:" xcodebuild.log | head -n 120 || true
+          echo "===== tail of xcodebuild.log ====="
+          tail -n 120 xcodebuild.log
+
+      - name: Stage app
+        run: |
+          APP_SRC=$(find archive.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -1)
+          echo "Built app: $APP_SRC"
+          mkdir -p Payload
+          cp -R "$APP_SRC" Payload/MeiRenTu.app
+          ls Payload/MeiRenTu.app
+
+      # LiveContainer 等容器按 CFBundleIconFiles 读散装图标，只靠 Assets.car 会显示空白。
+      - name: Add loose icon PNGs
+        run: |
+          APP=Payload/MeiRenTu.app
+          SRC=MeiRenTu/MeiRenTu/Assets.xcassets/AppIcon.appiconset
+          cp "$SRC/AppIcon180.png" "$APP/AppIcon60x60@3x.png"
+          cp "$SRC/AppIcon120.png" "$APP/AppIcon60x60@2x.png"
+          cp "$SRC/AppIcon167.png" "$APP/AppIcon83.5x83.5@2x~ipad.png"
+          cp "$SRC/AppIcon152.png" "$APP/AppIcon76x76@2x~ipad.png"
+          PLIST="$APP/Info.plist"
+          for ROOT in CFBundleIcons "CFBundleIcons~ipad"; do
+            /usr/libexec/PlistBuddy -c "Delete :$ROOT:CFBundlePrimaryIcon:CFBundleIconFiles" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :$ROOT:CFBundlePrimaryIcon:CFBundleIconFiles array" "$PLIST"
+            for F in AppIcon60x60 AppIcon76x76 AppIcon83.5x83.5; do
+              /usr/libexec/PlistBuddy -c "Add :$ROOT:CFBundlePrimaryIcon:CFBundleIconFiles: string $F" "$PLIST"
+            done
+          done
+          ls "$APP" | grep AppIcon
+
+      - name: Ad-hoc sign
+        run: |
+          codesign --force --sign - --timestamp=none Payload/MeiRenTu.app
+          codesign --verify --strict Payload/MeiRenTu.app
+          codesign -dv Payload/MeiRenTu.app 2>&1 | head -n 12
+
+      - name: Verify bundle
+        id: meta
+        run: |
+          APP=Payload/MeiRenTu.app
+          PLIST="$APP/Info.plist"
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
+          BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
+          echo "version=$VERSION build=$BUILD bundle=$BID"
+          [ "$BID" = "com.jonny.meirentu" ] || { echo "::error::Unexpected bundle ID $BID"; exit 1; }
+          DISPLAY_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
+          [ "$DISPLAY_NAME" = "美人图" ] || { echo "::error::CFBundleDisplayName is $DISPLAY_NAME"; exit 1; }
+          [ -f "$APP/Assets.car" ] || { echo "::error::Missing Assets.car"; exit 1; }
+          xcrun assetutil --info "$APP/Assets.car" > /tmp/assets-info.txt
+          grep -qi "AppIcon" /tmp/assets-info.txt || { echo "::error::Assets.car has no AppIcon"; exit 1; }
+          [ -f "$APP/AppIcon60x60@3x.png" ] || { echo "::error::Missing loose AppIcon60x60@3x.png"; exit 1; }
+          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
+          file "$APP/$EXEC"
+          MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$PLIST")
+          [ "$MIN_OS" = "16.0" ] || { echo "::error::MinimumOSVersion is $MIN_OS, expected 16.0"; exit 1; }
+          DESC=$(git log -1 --format=%b | sed -e 's/[[:space:]]*$//')
+          [ -n "$DESC" ] || DESC=$(git log -1 --format=%s)
+          case "$DESC" in
+            更新版本：*) ;;
+            *) echo "::error::release notes must start with 更新版本 (write them in the commit body)"; exit 1 ;;
+          esac
+          if printf '%s' "$DESC" | grep -qE "欲火|一个木函"; then echo "::error::banned app name in release notes"; exit 1; fi
+          {
+            echo "version=$VERSION"
+            echo "build=$BUILD"
+            echo "description<<EOF_DESC"
+            echo "$DESC"
+            echo "EOF_DESC"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Package IPA
+        run: |
+          zip -qrX -y MeiRenTu.ipa Payload
+          ls -lh MeiRenTu.ipa
+          shasum -a 256 MeiRenTu.ipa
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: meirentu-artifacts
+          path: |
+            MeiRenTu.ipa
+            MeiRenTu/MeiRenTu/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+
+  publish:
+    name: Publish to release
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: write
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: meirentu-artifacts
+
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: repo
+
+      - name: Prepare release branch
+        working-directory: repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin release >/dev/null 2>&1; then
+            git checkout release
+          else
+            git checkout --orphan release
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+      - name: Update source and IPA
+        working-directory: repo
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          BUILD: ${{ needs.build.outputs.build }}
+          DESCRIPTION: ${{ needs.build.outputs.description }}
+        run: |
+          cp ../MeiRenTu.ipa MeiRenTu.ipa
+          cp ../MeiRenTu.ipa "MeiRenTu-$VERSION.ipa"
+          cp ../MeiRenTu/MeiRenTu/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png meirentu-icon.png
+          python3 - <<'PY'
+          import json, os, datetime
+
+          version = os.environ["VERSION"]
+          build = os.environ["BUILD"]
+          desc = os.environ["DESCRIPTION"].strip()
+          size = os.path.getsize("MeiRenTu.ipa")
+          now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          base = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release"
+          url = base + f"/MeiRenTu-{version}.ipa"
+          icon = base + "/meirentu-icon.png"
+
+          # MeiRenTu ships only via its own source (Jonny, 2026-12-22
+          # 03:00 CST: keep it off the merged Apps source).
+          if os.path.exists("meirentu.json"):
+              with open("meirentu.json", encoding="utf-8") as f:
+                  src = json.load(f)
+          else:
+              src = {
+                  "name": "美人图",
+                  "identifier": "com.jonny.meirentu.source",
+                  "website": "https://github.com/Jonny-Zhou/Source",
+                  "subtitle": "",
+                  "description": "",
+                  "tintColor": "#0A84FF",
+                  "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
+                  "apps": [],
+                  "news": [],
+              }
+          src["name"] = "美人图"
+          src["identifier"] = "com.jonny.meirentu.source"
+
+          permissions = {
+              "entitlements": [],
+              "privacy": {"FaceID": "应用锁解锁", "PhotoLibrary": "保存图片到相册"},
+          }
+
+          lines = desc.split("\n")
+          prev_size = None
+          for a in src.get("apps", []):
+              if a.get("bundleIdentifier") == "com.jonny.meirentu" and a.get("versions"):
+                  prev_size = a["versions"][0].get("size")
+          if prev_size:
+              delta = size - prev_size
+              sign = "+" if delta >= 0 else "-"
+              ad = abs(delta)
+              dtext = f"{sign}{ad/1048576:.1f} MB"
+              sizeline = f"文件大小：{size/1048576:.1f} MB（较上版 {dtext}）"
+          else:
+              sizeline = f"文件大小：{size/1048576:.1f} MB"
+          lines.insert(2, sizeline)
+          desc = "\n".join(lines)
+
+          entry = {
+              "version": version,
+              "buildVersion": build,
+              "date": now,
+              "localizedDescription": desc,
+              "downloadURL": url,
+              "size": size,
+              "minOSVersion": "16.0",
+              "appPermissions": permissions,
+          }
+
+          apps = src.get("apps", [])
+          app = None
+          for candidate in apps:
+              if candidate.get("bundleIdentifier") == "com.jonny.meirentu":
+                  app = candidate
+                  break
+          if app is None:
+              app = {
+                  "bundleIdentifier": "com.jonny.meirentu",
+                  "developerName": "Jonny",
+                  "localizedDescription": "",
+                  "tintColor": "#0A84FF",
+                  "screenshotURLs": [],
+                  "category": "utilities",
+                  "versions": [],
+              }
+              apps.append(app)
+
+          src["apps"] = apps
+          app["name"] = "美人图"
+          app["subtitle"] = ""
+          app["localizedDescription"] = ""
+          app["appPermissions"] = permissions
+
+          versions = app.get("versions", [])
+          if versions and versions[0].get("version") == version and versions[0].get("buildVersion") == build:
+              versions[0] = entry
+          else:
+              versions.insert(0, entry)
+          app["versions"] = versions
+          app["version"] = version
+          app["versionDate"] = now
+          app["versionDescription"] = desc
+          app["downloadURL"] = url
+          app["size"] = size
+          app["iconURL"] = icon
+
+          with open("meirentu.json", "w", encoding="utf-8") as f:
+              json.dump(src, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          print(f"meirentu.json updated: MeiRenTu {version} ({build}), size {size}, date {now}")
+          PY
+
+      - name: Commit and push
+        working-directory: repo
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          BUILD: ${{ needs.build.outputs.build }}
+        run: |
+          git add MeiRenTu.ipa "MeiRenTu-$VERSION.ipa" meirentu.json meirentu-icon.png
+          git commit -m "美人图 $VERSION（build $BUILD）自动发布：GitHub Actions 构建" || echo "nothing to commit"
+          git push origin release

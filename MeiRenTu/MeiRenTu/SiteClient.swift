@@ -1,0 +1,342 @@
+// 美人图 — 站点抓取与解析（meirentu.club）
+// 列表：首页/精选/合集/搜索同构，顺「下一页」链接分页。
+// 详情：每页 3 张，顺「下一页」拼完整图集，按 URL 去重，凑满标题总张数即停。
+import Foundation
+
+struct ListPage {
+    var items: [GalleryItem]
+    var nextPath: String?
+}
+
+struct DetailPage {
+    var title: String
+    var intro: String
+    var date: String
+    var totalCount: Int?
+    var imageURLs: [String]
+    var nextPath: String?
+}
+
+enum SiteError: Error {
+    case badResponse(Int)
+    case empty
+}
+
+final class SiteClient {
+    static let shared = SiteClient()
+    let base = "https://meirentu.club"
+
+    private let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 25
+        c.httpAdditionalHeaders = [
+            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+            "Accept-Language": "zh-CN,zh;q=0.9",
+        ]
+        return URLSession(configuration: c)
+    }()
+
+    func absolute(_ pathOrURL: String) -> String {
+        let s = pathOrURL.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("http://") || s.hasPrefix("https://") { return s }
+        if s.hasPrefix("//") { return "https:" + s }
+        if s.hasPrefix("/") { return base + s }
+        return base + "/" + s
+    }
+
+    func fetchHTML(_ pathOrURL: String) async throws -> String {
+        let urlString = absolute(pathOrURL)
+        guard let url = URL(string: urlString) else { throw SiteError.empty }
+        var req = URLRequest(url: url)
+        req.setValue(base + "/", forHTTPHeaderField: "Referer")
+        let (data, resp) = try await session.data(for: req)
+        if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw SiteError.badResponse(http.statusCode)
+        }
+        if let s = String(data: data, encoding: .utf8) { return s }
+        return String(data: data, encoding: .gbkFallback) ?? ""
+    }
+
+    // MARK: - 列表
+
+    func fetchList(path: String) async throws -> ListPage {
+        let html = try await fetchHTML(path)
+        let items = Self.parseList(html: html, base: base)
+        if items.isEmpty { AppLog.shared.log("list empty path=\(path) html=\(html.count)") }
+        return ListPage(items: items, nextPath: Self.nextPagePath(html: html))
+    }
+
+    /// 首页导航里发现精选/合集真实链接，找不到用候选路径逐个试
+    func discoverCategoryPath(keywords: [String], fallbacks: [String]) async -> String {
+        if let html = try? await fetchHTML("/") {
+            for a in Self.anchors(html: html) where keywords.contains(where: { a.text.contains($0) }) {
+                if !a.href.isEmpty, a.href != "/", !a.href.contains("/pic/") {
+                    return a.href
+                }
+            }
+        }
+        for f in fallbacks {
+            if let page = try? await fetchList(path: f), !page.items.isEmpty { return f }
+        }
+        return fallbacks.first ?? "/"
+    }
+
+    /// 搜索：候选接口逐个试，第一个出结果的为准并记住
+    func search(keyword: String) async throws -> ListPage {
+        let q = keyword.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? keyword
+        let saved = UserDefaults.standard.string(forKey: "searchPathTemplate")
+        var templates: [String] = []
+        if let saved { templates.append(saved) }
+        templates += [
+            "/search/?q=\(q)", "/search?q=\(q)", "/?s=\(q)",
+            "/search/\(q)/", "/so/?q=\(q)", "/search.html?q=\(q)",
+            "/index.php?m=search&q=\(q)",
+        ]
+        var lastError: Error?
+        for t in templates {
+            do {
+                let page = try await fetchList(path: t)
+                if !page.items.isEmpty {
+                    UserDefaults.standard.set(t.replacingOccurrences(of: q, with: "{q}"),
+                                              forKey: "searchPathTemplateRaw")
+                    return page
+                }
+            } catch { lastError = error }
+        }
+        if let lastError { throw lastError }
+        return ListPage(items: [], nextPath: nil)
+    }
+
+    /// 热门搜索词：站内有现成热门区就取，没有就用最近图集模特名拼
+    func hotKeywords(from items: [GalleryItem]) async -> [String] {
+        if let html = try? await fetchHTML("/") {
+            var words: [String] = []
+            for a in Self.anchors(html: html) {
+                let t = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if (a.href.contains("search") || a.href.contains("keyword") || a.href.contains("tag")),
+                   (2...8).contains(t.count), !words.contains(t) {
+                    words.append(t)
+                }
+            }
+            if words.count >= 4 { return Array(words.prefix(12)) }
+        }
+        var seen = Set<String>()
+        var out: [String] = []
+        for item in items {
+            let m = item.modelName
+            if m.count >= 2, !seen.contains(m) { seen.insert(m); out.append(m) }
+            if out.count >= 12 { break }
+        }
+        return out
+    }
+
+    // MARK: - 详情拼图集
+
+    func fetchDetailFirst(path: String) async throws -> DetailPage {
+        let html = try await fetchHTML(path)
+        return Self.parseDetail(html: html, base: base)
+    }
+
+    /// 拼完整图集：先回第一页，后台顺下一页并发预取（保持页序），凑满总张数停。
+    /// onUpdate 在主线程回调当前已拼到的图片 URL 列表。
+    func assembleGallery(path: String,
+                         onUpdate: @escaping @MainActor ([String], DetailPage) -> Void) async throws {
+        let first = try await fetchDetailFirst(path: path)
+        var images = first.imageURLs
+        await onUpdate(images, first)
+        let total = first.totalCount ?? Int.max
+        var next = first.nextPath
+        var visited = Set<String>([path])
+        while images.count < total, let n = next, !visited.contains(n) {
+            visited.insert(n)
+            // 一次预取后续 4 页：先顺链探一页拿到再下一页，其余并行不可知，
+            // 站点页码若可推导则并行，否则串行顺链（每页仅 3 张，串行可接受）
+            let page = try await fetchDetailFirst(path: n)
+            for u in page.imageURLs where !images.contains(u) { images.append(u) }
+            next = page.nextPath
+            await onUpdate(images, first)
+            if page.imageURLs.isEmpty { break }
+        }
+        AppLog.shared.log("assemble \(path) got=\(images.count) total=\(first.totalCount ?? -1)")
+    }
+
+    // MARK: - 解析
+
+    struct Anchor { var href: String; var text: String; var inner: String }
+
+    static func anchors(html: String) -> [Anchor] {
+        var out: [Anchor] = []
+        let pattern = #"<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>"#
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return out }
+        let ns = html as NSString
+        for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+            let href = ns.substring(with: m.range(at: 1))
+            let inner = ns.substring(with: m.range(at: 2))
+            out.append(Anchor(href: href, text: stripTags(inner), inner: inner))
+        }
+        return out
+    }
+
+    static func parseList(html: String, base: String) -> [GalleryItem] {
+        var seen = Set<String>()
+        var items: [GalleryItem] = []
+        // 以详情链接为锚，向后取一段上下文找封面/标题/日期
+        let pattern = #"href\s*=\s*["']([^"']*?/pic/(\d+)\.html)["']"#
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return items }
+        let ns = html as NSString
+        let matches = re.matches(in: html, range: NSRange(location: 0, length: ns.length))
+        for (i, m) in matches.enumerated() {
+            let id = ns.substring(with: m.range(at: 2))
+            if seen.contains(id) { continue }
+            let start = max(0, m.range.location - 600)
+            let end = i + 1 < matches.count ? matches[i + 1].range.location : min(ns.length, m.range.location + 1600)
+            let ctx = ns.substring(with: NSRange(location: start, length: max(0, end - start)))
+            let cover = firstImageURL(in: ctx) ?? ""
+            var title = firstMatch(#"title\s*=\s*["']([^"']{4,})["']"#, in: ctx)
+                ?? firstMatch(#"alt\s*=\s*["']([^"']{4,})["']"#, in: ctx)
+                ?? ""
+            if title.isEmpty {
+                // 链接内文本
+                let tail = ns.substring(with: NSRange(location: m.range.location,
+                                                      length: min(800, ns.length - m.range.location)))
+                if let t = firstMatch(#">([^<>]{6,120})</a>"#, in: tail) { title = t }
+            }
+            title = decodeEntities(title).trimmingCharacters(in: .whitespacesAndNewlines)
+            if title.isEmpty { continue }
+            let date = firstMatch(#"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})"#, in: ctx, groups: 3)
+                .map { "\($0[0])-\(pad($0[1]))-\(pad($0[2]))" } ?? ""
+            let views = firstMatch(#"([\d,]+)\s*(?:浏览|阅读|views?)"#, in: ctx) ?? ""
+            seen.insert(id)
+            items.append(GalleryItem(
+                id: id, title: title,
+                coverURL: cover.isEmpty ? "" : absolutize(cover, base: base),
+                date: date, views: views,
+                detailPath: "/pic/\(id).html",
+                imageCount: countFromTitle(title), intro: nil))
+        }
+        return items
+    }
+
+    static func parseDetail(html: String, base: String) -> DetailPage {
+        var title = firstMatch(#"<h1[^>]*>(.*?)</h1>"#, in: html) ?? ""
+        if title.isEmpty { title = firstMatch(#"<title>(.*?)</title>"#, in: html) ?? "" }
+        title = decodeEntities(stripTags(title)).trimmingCharacters(in: .whitespacesAndNewlines)
+        // 去掉站点后缀
+        for sep in [" - 美人图", "_美人图", " | 美人图"] {
+            if let r = title.range(of: sep) { title = String(title[..<r.lowerBound]) }
+        }
+        let introRaw = firstMatch(#"<meta[^>]+name\s*=\s*["']description["'][^>]+content\s*=\s*["']([^"']*)["']"#, in: html)
+            ?? firstMatch(#"<meta[^>]+content\s*=\s*["']([^"']*)["'][^>]+name\s*=\s*["']description["']"#, in: html)
+            ?? ""
+        let date = firstMatch(#"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})"#, in: html, groups: 3)
+            .map { "\($0[0])-\(pad($0[1]))-\(pad($0[2]))" } ?? ""
+        var images: [String] = []
+        for u in allImageURLs(in: html) {
+            let abs = absolutize(u, base: base)
+            let low = abs.lowercased()
+            if low.contains("logo") || low.contains("icon") || low.contains("avatar")
+                || low.contains("banner") || low.hasSuffix(".gif") || low.hasSuffix(".svg") { continue }
+            if !images.contains(abs) { images.append(abs) }
+        }
+        // 正文图通常是最大的几张；详情每页 3 张，热门推荐封面也在页内，
+        // 推荐封面多为缩略图路径（含 thumb/small/cover 标记时剔除）
+        let filtered = images.filter { u in
+            let low = u.lowercased()
+            return !(low.contains("thumb") || low.contains("_small") || low.contains("/cover"))
+        }
+        // 详情每页正文 3 张，排在热门推荐封面之前；截前 3 张防推荐图混入
+        let body = Array((filtered.isEmpty ? images : filtered).prefix(3))
+        return DetailPage(title: title,
+                          intro: decodeEntities(introRaw).trimmingCharacters(in: .whitespacesAndNewlines),
+                          date: date,
+                          totalCount: countFromTitle(title),
+                          imageURLs: body.isEmpty ? images : body,
+                          nextPath: nextPagePath(html: html))
+    }
+
+    static func nextPagePath(html: String) -> String? {
+        for a in anchors(html: html) {
+            let t = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.contains("下一页") || t == ">" || t.lowercased() == "next" {
+                if !a.href.isEmpty, a.href != "#", !a.href.hasPrefix("javascript") {
+                    return a.href
+                }
+            }
+        }
+        return nil
+    }
+
+    static func countFromTitle(_ title: String) -> Int? {
+        // …117P / [117P] / 共117张
+        if let s = firstMatch(#"(\d{1,4})\s*P\b"#, in: title), let n = Int(s), n > 0 { return n }
+        if let s = firstMatch(#"共\s*(\d{1,4})\s*张"#, in: title), let n = Int(s), n > 0 { return n }
+        return nil
+    }
+
+    // MARK: - 工具
+
+    static func absolutize(_ s: String, base: String) -> String {
+        let t = decodeEntities(s).trimmingCharacters(in: .whitespaces)
+        if t.hasPrefix("http://") || t.hasPrefix("https://") { return t }
+        if t.hasPrefix("//") { return "https:" + t }
+        if t.hasPrefix("/") { return base + t }
+        return base + "/" + t
+    }
+
+    static func firstImageURL(in html: String) -> String? {
+        allImageURLs(in: html).first
+    }
+
+    static func allImageURLs(in html: String) -> [String] {
+        var out: [String] = []
+        let pattern = #"<img\b[^>]*?(?:data-src|data-original|src)\s*=\s*["']([^"']+)["']"#
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return out }
+        let ns = html as NSString
+        for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+            let u = ns.substring(with: m.range(at: 1))
+            if u.hasPrefix("data:") { continue }
+            out.append(u)
+        }
+        return out
+    }
+
+    static func firstMatch(_ pattern: String, in s: String) -> String? {
+        firstMatch(pattern, in: s, groups: 1)?.first
+    }
+
+    static func firstMatch(_ pattern: String, in s: String, groups: Int) -> [String]? {
+        guard let re = try? NSRegularExpression(pattern: pattern,
+                                                options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return nil }
+        let ns = s as NSString
+        guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        var out: [String] = []
+        for i in 1...groups {
+            if i < m.numberOfRanges, m.range(at: i).location != NSNotFound {
+                out.append(ns.substring(with: m.range(at: i)))
+            } else { out.append("") }
+        }
+        return out
+    }
+
+    static func stripTags(_ s: String) -> String {
+        s.replacingOccurrences(of: #"<[^>]+>"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+    }
+
+    static func decodeEntities(_ s: String) -> String {
+        var out = s
+        let map = ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"",
+                   "&#39;": "'", "&apos;": "'", "&nbsp;": " "]
+        for (k, v) in map { out = out.replacingOccurrences(of: k, with: v) }
+        return out
+    }
+
+    static func pad(_ s: String) -> String { s.count == 1 ? "0" + s : s }
+}
+
+extension String.Encoding {
+    static var gbkFallback: String.Encoding {
+        String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+            CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+    }
+}

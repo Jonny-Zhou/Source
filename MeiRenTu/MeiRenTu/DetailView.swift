@@ -1,0 +1,163 @@
+// 美人图 — 图集详情：标题/日期/张数/简介 + 照片网格 + 整套下载
+import SwiftUI
+
+struct DetailView: View {
+    @State var item: GalleryItem
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var store = Store.shared
+    @State private var imageURLs: [String] = []
+    @State private var loading = true
+    @State private var errorText: String?
+    @State private var viewerIndex: Int?
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 3)
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                topBar
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.title)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundColor(MTheme.text(scheme))
+                    HStack(spacing: 10) {
+                        if !item.date.isEmpty { Text(item.date) }
+                        if let count = item.imageCount { Text("\(count) 张") }
+                        if !imageURLs.isEmpty && imageURLs.count != item.imageCount {
+                            Text("已加载 \(imageURLs.count)")
+                        }
+                        if !item.views.isEmpty { Text("\(item.views) 浏览") }
+                    }
+                    .font(.system(size: 13))
+                    .foregroundColor(MTheme.text(scheme).opacity(0.6))
+                    if let intro = item.intro, !intro.isEmpty {
+                        Text(intro)
+                            .font(.system(size: 14))
+                            .foregroundColor(MTheme.text(scheme).opacity(0.8))
+                    }
+                }
+                downloadButton
+                grid
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 40)
+            .background(ScrollOffsetReporter())
+        }
+        .coordinateSpace(name: "feedScroll")
+        .background(MTheme.bg(scheme).ignoresSafeArea())
+        .navigationBarHidden(true)
+        .task { await load() }
+        .fullScreenCover(item: Binding(
+            get: { viewerIndex.map { ViewerIndex(value: $0) } },
+            set: { viewerIndex = $0?.value })) { wrapped in
+            ViewerView(source: .remote(imageURLs), title: item.title, index: wrapped.value)
+        }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(MTheme.text(scheme))
+                    .frame(width: 40, height: 40)
+                    .glassCapsule()
+            }
+            Spacer()
+        }
+    }
+
+    @ViewBuilder
+    private var downloadButton: some View {
+        if store.isDownloaded(item.id) {
+            Label("已下载", systemImage: "checkmark.circle.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(MTheme.text(scheme))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+                .glass(radius: 18)
+        } else if let progress = store.downloading[item.id] {
+            HStack(spacing: 10) {
+                ProgressView(value: progress)
+                    .tint(MTheme.text(scheme))
+                Text("\(Int(progress * 100))%")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(MTheme.text(scheme))
+            }
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            .glass(radius: 18)
+        } else {
+            Button {
+                Task { await store.download(item: item, imageURLs: imageURLs) }
+            } label: {
+                Label("下载整套", systemImage: "arrow.down.circle")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(MTheme.text(scheme))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .glass(radius: 18)
+            }
+            .buttonStyle(.plain)
+            .disabled(imageURLs.isEmpty)
+            .opacity(imageURLs.isEmpty ? 0.45 : 1)
+        }
+    }
+
+    @ViewBuilder
+    private var grid: some View {
+        if imageURLs.isEmpty && loading {
+            VStack(spacing: 12) {
+                ProgressView().tint(MTheme.text(scheme))
+                Text("拼图集中…").foregroundColor(MTheme.text(scheme).opacity(0.6))
+            }
+            .frame(maxWidth: .infinity).padding(.top, 60)
+        } else if imageURLs.isEmpty {
+            VStack(spacing: 12) {
+                Text(errorText ?? "没有解析到图片")
+                    .foregroundColor(MTheme.text(scheme).opacity(0.65))
+                Button("重试") { Task { await load() } }
+                    .foregroundColor(MTheme.text(scheme))
+                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    .glassCapsule()
+            }
+            .frame(maxWidth: .infinity).padding(.top, 60)
+        } else {
+            LazyVGrid(columns: columns, spacing: 3) {
+                ForEach(Array(imageURLs.enumerated()), id: \.offset) { pair in
+                    Button { viewerIndex = pair.offset } label: {
+                        CachedImage(url: pair.element, maxPixel: 500)
+                            .aspectRatio(3.0 / 4.0, contentMode: .fill)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        loading = true
+        errorText = nil
+        do {
+            try await SiteClient.shared.assembleGallery(path: item.detailPath) { urls, first in
+                imageURLs = urls
+                if !first.title.isEmpty { item.title = first.title }
+                if let total = first.totalCount { item.imageCount = total }
+                if !first.intro.isEmpty { item.intro = first.intro }
+                if item.date.isEmpty, !first.date.isEmpty { item.date = first.date }
+                loading = false
+            }
+        } catch {
+            errorText = "加载失败：\(error.localizedDescription)"
+            AppLog.shared.log("detail fail \(item.detailPath) \(error)")
+        }
+        loading = false
+    }
+}
+
+struct ViewerIndex: Identifiable {
+    var value: Int
+    var id: Int { value }
+}
