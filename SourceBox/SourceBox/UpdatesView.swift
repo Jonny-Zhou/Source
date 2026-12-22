@@ -146,7 +146,8 @@ struct UpdatesView: View {
     /// to pop on this tab).
     var retapCount: Int = 0
     @AppStorage("sourcebox.layoutMode") private var layoutRaw: String = CatalogLayout.banner.rawValue
-    @State private var showUpToDate = false
+    // 1.0.72: 已是最新默认展开 (Jonny 2026-12-22), not collapsed.
+    @State private var showUpToDate = true
 
     private var layout: CatalogLayout { CatalogLayout(rawValue: layoutRaw) ?? .banner }
 
