@@ -453,12 +453,12 @@
       },
       "versions": [
         {
-          "version": "1.0.5",
-          "buildVersion": "6",
-          "date": "2026-12-23T20:20:06Z",
-          "localizedDescription": "更新版本：1.0.5\n更新时间：2026-12-24 04:20\n文件大小：0.5 MB（较上版 -0.00 MB）\n优化：三档开关说明文案更新",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.5.ipa",
-          "size": 504602,
+          "version": "1.0.6",
+          "buildVersion": "7",
+          "date": "2026-12-23T20:59:27Z",
+          "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-24 04:59\n文件大小：0.5 MB（较上版 +0.01 MB）\n更新：首页标题旁加「分类」胶囊，点开选通用/动漫/人物，与探索页独立",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.6.ipa",
+          "size": 515954,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [],
@@ -474,12 +474,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.5",
-              "buildVersion": "6",
-              "date": "2026-12-23T20:20:06Z",
-              "localizedDescription": "更新版本：1.0.5\n更新时间：2026-12-24 04:20\n文件大小：0.5 MB（较上版 -0.00 MB）\n优化：三档开关说明文案更新",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.5.ipa",
-              "size": 504602,
+              "version": "1.0.6",
+              "buildVersion": "7",
+              "date": "2026-12-23T20:59:27Z",
+              "localizedDescription": "更新版本：1.0.6\n更新时间：2026-12-24 04:59\n文件大小：0.5 MB（较上版 +0.01 MB）\n更新：首页标题旁加「分类」胶囊，点开选通用/动漫/人物，与探索页独立",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.6.ipa",
+              "size": 515954,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [],
@@ -492,11 +492,11 @@
           ]
         }
       ],
-      "version": "1.0.5",
-      "versionDate": "2026-12-23T20:20:06Z",
-      "versionDescription": "更新版本：1.0.5\n更新时间：2026-12-24 04:20\n文件大小：0.5 MB（较上版 -0.00 MB）\n优化：三档开关说明文案更新",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.5.ipa",
-      "size": 504602
+      "version": "1.0.6",
+      "versionDate": "2026-12-23T20:59:27Z",
+      "versionDescription": "更新版本：1.0.6\n更新时间：2026-12-24 04:59\n文件大小：0.5 MB（较上版 +0.01 MB）\n更新：首页标题旁加「分类」胶囊，点开选通用/动漫/人物，与探索页独立",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.6.ipa",
+      "size": 515954
     },
     {
       "beta": false,
