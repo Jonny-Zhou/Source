@@ -37,6 +37,7 @@ struct ViewerView: View {
     @State private var isSlideshow = false
     @State private var slideshowPaused = false
     @State private var dismissOffset: CGFloat = 0
+    @State private var edgeDragX: CGFloat = 0
     @State private var toast: String?
     @State private var shareItems: [Any]?
     @State private var showShare = false
@@ -74,7 +75,17 @@ struct ViewerView: View {
                 }
             }
             .scaleEffect(dismissScale)
-            .offset(y: dismissOffset)
+            .offset(x: edgeDragX, y: dismissOffset)
+
+            // 边缘左滑返回（Jonny 2026-12-24 模板，与美人图 1.0.14 同款）：
+            // 左缘 24pt 条带内右滑=返回，条带外左右滑=翻图，两者不打架。
+            // 条带在顶/底栏之下，按钮照常可点；放大时边缘返回同样生效。
+            Color.clear
+                .frame(width: 24)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .highPriorityGesture(edgeBackGesture)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
             if showChrome {
                 chrome
@@ -338,6 +349,28 @@ struct ViewerView: View {
                     }
                 case .none:
                     break
+                }
+            }
+    }
+
+    /// 左缘右滑返回：跟手右移，横向占优且超 80pt 松手关闭，否则弹回。
+    /// 只挂在左缘 24pt 条带上，翻图（条带外左右滑）不受影响。
+    private var edgeBackGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { v in
+                guard v.translation.width > 0,
+                      v.translation.width > abs(v.translation.height) * 1.2 else { return }
+                edgeDragX = v.translation.width
+            }
+            .onEnded { v in
+                if v.translation.width > 80,
+                   v.translation.width > abs(v.translation.height) * 1.2 {
+                    XRDLog.write("viewer edge back")
+                    onClose()
+                } else {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                        edgeDragX = 0
+                    }
                 }
             }
     }

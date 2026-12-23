@@ -14,6 +14,7 @@ import UIKit
 struct ContentView: View {
     @State private var selectedTab = 0
     @State private var dockCollapsed = false
+    @State private var keyboardVisible = false
     @State private var collapseAmount: CGFloat = 0
     @StateObject private var dockState = DockState()
 
@@ -67,6 +68,22 @@ struct ContentView: View {
             setDockCollapsed(collapse)
         })
         .overlay { morphDock }
+        // Dock 键盘规则（Jonny 2026-12-24 模板）：键盘弹起 Dock 隐藏、不浮在
+        // 键盘上方，收起恢复。全局监听，覆盖搜索/跳页等一切文本输入处。
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIResponder.keyboardWillShowNotification)) { _ in
+            if !keyboardVisible {
+                keyboardVisible = true
+                XRDLog.write("dock keyboard hide")
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIResponder.keyboardWillHideNotification)) { _ in
+            if keyboardVisible {
+                keyboardVisible = false
+                XRDLog.write("dock keyboard show")
+            }
+        }
     }
 
     // MARK: - 单元素形变 Dock
@@ -116,9 +133,10 @@ struct ContentView: View {
         .ignoresSafeArea(.container, edges: .bottom)
         // 详情页 Dock 瞬时隐藏/恢复，不做下滑淡出动画：动画与导航 push/pop
         // 转场叠加，Dock 玻璃在转场帧里留重影（美人图 1.0.10 录屏）。形变动画不受影响。
-        .opacity(dockState.detailCount == 0 ? 1 : 0)
-        .allowsHitTesting(dockState.detailCount == 0)
+        .opacity(dockState.detailCount == 0 && !keyboardVisible ? 1 : 0)
+        .allowsHitTesting(dockState.detailCount == 0 && !keyboardVisible)
         .animation(nil, value: dockState.detailCount)
+        .animation(.easeInOut(duration: 0.2), value: keyboardVisible)
         .accessibilityLabel(dockCollapsed ? "展开 Dock，当前页\(tabs[selectedTab].title)" : "Dock")
     }
 
@@ -143,7 +161,7 @@ struct ContentView: View {
     }
 
     private func setDockCollapsed(_ collapse: Bool) {
-        guard dockState.detailCount == 0 else { return }
+        guard dockState.detailCount == 0, !keyboardVisible else { return }
         guard collapse != dockCollapsed else { return }
         XRDLog.write("dock \(collapse ? "collapse" : "expand") tab=\(tabs[selectedTab].title)")
         dockCollapsed = collapse

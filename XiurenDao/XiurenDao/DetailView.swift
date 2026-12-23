@@ -32,6 +32,7 @@ struct DetailView: View {
     }
 
     @Namespace private var viewerNS
+    @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     init(item: GalleryItem, localSet: DownloadedSet? = nil) {
         self.item = item
@@ -87,6 +88,7 @@ struct DetailView: View {
                     Spacer(minLength: 90)
                 }
             }
+            .background(ScrollKeeperMarker(keeper: scrollKeeper))
 
             if showViewer {
                 ViewerView(item: detailItem,
@@ -119,8 +121,8 @@ struct DetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(showViewer ? .hidden : .visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        .onAppear { dockState.detailCount += 1 }
-        .onDisappear { dockState.detailCount = max(0, dockState.detailCount - 1) }
+        .onAppear { dockState.detailCount += 1; scrollKeeper.restore() }
+        .onDisappear { dockState.detailCount = max(0, dockState.detailCount - 1); scrollKeeper.capture() }
         .safeAreaInset(edge: .bottom) {
             if !showViewer { bottomBar }
         }

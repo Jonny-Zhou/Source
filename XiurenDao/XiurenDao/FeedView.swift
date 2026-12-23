@@ -59,6 +59,7 @@ struct FeedView: View {
     @State private var showSearch = false
     @State private var showJumpPanel = false
     @State private var didInitialLoad = false
+    @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     private var screenWidth: CGFloat { UIScreen.main.bounds.width }
     private var denseCell: CGFloat { (screenWidth - 4) / 3 }
@@ -98,8 +99,8 @@ struct FeedView: View {
                     .ignoresSafeArea(.container, edges: .bottom)
             }
         }
-        .onAppear { isFeedVisible = true }
-        .onDisappear { isFeedVisible = false }
+        .onAppear { isFeedVisible = true; scrollKeeper.restore() }
+        .onDisappear { isFeedVisible = false; scrollKeeper.capture() }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -269,6 +270,7 @@ struct FeedView: View {
                         Color.clear.frame(height: 34)
                     }
                 }
+                .background(ScrollKeeperMarker(keeper: scrollKeeper))
                 .refreshable { await refresh() }
                 .onReceive(NotificationCenter.default.publisher(for: .xiurenHomeRetap)) { _ in
                     // 已在热点页时再次点击热点页签：回顶部（详情页打开时不抢，先回列表）

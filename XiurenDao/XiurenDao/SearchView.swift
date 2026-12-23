@@ -16,6 +16,7 @@ struct SearchView: View {
     @State private var searched = false
     @State private var siteFailed = false
     @State private var searchTask: Task<Void, Never>?
+    @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     var body: some View {
         NavigationStack {
@@ -33,6 +34,8 @@ struct SearchView: View {
             .searchable(text: $keyword, prompt: "模特名 / 标题 / 期号")
             .onSubmit(of: .search) { runSearch() }
             .onChange(of: keyword) { _ in runSearch() }
+            .onAppear { scrollKeeper.restore() }
+            .onDisappear { scrollKeeper.capture() }
         }
     }
 
@@ -97,6 +100,7 @@ struct SearchView: View {
                 }
                 .padding(.bottom, 20)
             }
+            .background(ScrollKeeperMarker(keeper: scrollKeeper))
         }
     }
 

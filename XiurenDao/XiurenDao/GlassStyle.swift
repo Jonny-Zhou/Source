@@ -15,6 +15,7 @@
 //   refractionMode 0 / bend / peakDisp / profileP / fresnel：径向折射项，
 //   系统 material 无对应通道，回退路径不模拟；iOS 26+ 走系统 glassEffect。
 import SwiftUI
+import UIKit
 
 /// 玻璃参数常量（Jonny 径向套，见文件头注释）
 struct GlassParams {
@@ -129,4 +130,61 @@ func formatBytes(_ bytes: Int64) -> String {
     f.countStyle = .file
     f.allowedUnits = [.useKB, .useMB, .useGB]
     return f.string(fromByteCount: bytes)
+}
+
+/// 返回位置记忆（Jonny 2026-12-24 手势模板，与美人图 1.0.14 同款）：
+/// 离开本页记 contentOffset，回来若被重置才无动画恢复，位置本来保留则不动。
+final class ScrollPositionKeeper: ObservableObject {
+    private weak var scrollView: UIScrollView?
+    private weak var markerView: UIView?
+    private var savedOffset: CGPoint?
+
+    func attach(marker: UIView) {
+        markerView = marker
+        if scrollView == nil { scrollView = Self.findScrollView(from: marker) }
+    }
+
+    func capture() {
+        if scrollView == nil, let markerView {
+            scrollView = Self.findScrollView(from: markerView)
+        }
+        guard let scrollView else { return }
+        savedOffset = scrollView.contentOffset
+    }
+
+    func restore() {
+        guard let saved = savedOffset else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.scrollView == nil, let marker = self.markerView {
+                self.scrollView = Self.findScrollView(from: marker)
+            }
+            guard let sv = self.scrollView,
+                  abs(sv.contentOffset.y - saved.y) > 2 else { return }
+            sv.setContentOffset(saved, animated: false)
+            XRDLog.write("scroll restore y=\(Int(saved.y))")
+        }
+    }
+
+    private static func findScrollView(from view: UIView) -> UIScrollView? {
+        var current: UIView? = view
+        while let v = current {
+            if let sv = v as? UIScrollView { return sv }
+            current = v.superview
+        }
+        return nil
+    }
+}
+
+struct ScrollKeeperMarker: UIViewRepresentable {
+    let keeper: ScrollPositionKeeper
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+    func updateUIView(_ uiView: UIView, context: Context) {
+        DispatchQueue.main.async { keeper.attach(marker: uiView) }
+    }
 }

@@ -18,6 +18,7 @@ struct DownloadedView: View {
     @State private var toast: String?
     @State private var savingToAlbum = false
     @State private var savingSetID: String?
+    @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     private var totalImages: Int { store.downloaded.reduce(0) { $0 + $1.downloadedCount } }
     private var totalBytes: Int64 { store.downloaded.reduce(0) { $0 + $1.totalBytes } }
@@ -38,7 +39,10 @@ struct DownloadedView: View {
                 .padding(16)
                 .padding(.bottom, selecting ? 178 : 26)
             }
+            .background(ScrollKeeperMarker(keeper: scrollKeeper))
         }
+        .onAppear { scrollKeeper.restore() }
+        .onDisappear { scrollKeeper.capture() }
         .navigationTitle("已下载")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

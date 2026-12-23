@@ -8,6 +8,7 @@ struct CategoryView: View {
     @State private var selectedGroup = CategoryCatalog.groups[0]
     @State private var refreshingNames: Set<String> = []
     @State private var showSearch = false
+    @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -32,8 +33,11 @@ struct CategoryView: View {
                     .padding(.top, 12)
                     .padding(.bottom, 34)
                 }
+                .background(ScrollKeeperMarker(keeper: scrollKeeper))
             }
         }
+        .onAppear { scrollKeeper.restore() }
+        .onDisappear { scrollKeeper.capture() }
         .navigationTitle("分类")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
