@@ -15,6 +15,24 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.74",
+          "buildVersion": "81",
+          "date": "2026-12-23T08:34:06Z",
+          "localizedDescription": "更新版本：1.0.74\n更新时间：2026-12-23 16:34\n文件大小：1.5 MB（较上版 +9.2 KB）\n更新：内置 Apps 源标识同步为 com.jonny.apps.source（地址不变）；旧标识缓存自动迁移、重复添加的同址源自动去重，不出现新旧两个源",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.74.ipa",
+          "size": 1480355,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        },
+        {
           "version": "1.0.73",
           "buildVersion": "80",
           "date": "2026-12-22T10:14:14Z",
@@ -1349,11 +1367,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.73",
-      "versionDate": "2026-12-22T10:14:14Z",
-      "versionDescription": "更新版本：1.0.73\n更新时间：2026-12-22 18:12\n文件大小：1.5 MB（较上版 -0.5 MB）\n优化：图标一深一浅、只留必需尺寸量化，散装图标 10→4，体积压缩",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.73.ipa",
-      "size": 1471173,
+      "version": "1.0.74",
+      "versionDate": "2026-12-23T08:34:06Z",
+      "versionDescription": "更新版本：1.0.74\n更新时间：2026-12-23 16:34\n文件大小：1.5 MB（较上版 +9.2 KB）\n更新：内置 Apps 源标识同步为 com.jonny.apps.source（地址不变）；旧标识缓存自动迁移、重复添加的同址源自动去重，不出现新旧两个源",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.74.ipa",
+      "size": 1480355,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -1368,6 +1386,24 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "1.0.74",
+              "buildVersion": "81",
+              "date": "2026-12-23T08:34:06Z",
+              "localizedDescription": "更新版本：1.0.74\n更新时间：2026-12-23 16:34\n文件大小：1.5 MB（较上版 +9.2 KB）\n更新：内置 Apps 源标识同步为 com.jonny.apps.source（地址不变）；旧标识缓存自动迁移、重复添加的同址源自动去重，不出现新旧两个源",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.74.ipa",
+              "size": 1480355,
+              "minOSVersion": "16.0",
+              "appPermissions": {
+                "entitlements": [
+                  "com.apple.security.application-groups"
+                ],
+                "privacy": {
+                  "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+                  "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+                }
+              }
+            },
             {
               "version": "1.0.73",
               "buildVersion": "80",
