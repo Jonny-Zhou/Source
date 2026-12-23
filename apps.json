@@ -453,12 +453,12 @@
    },
    "versions": [
     {
-     "version": "1.0.8",
-     "buildVersion": "9",
-     "date": "2026-12-23T21:35:31Z",
-     "localizedDescription": "更新版本：1.0.8\n更新时间：2026-12-24 05:35\n文件大小：0.5 MB（较上版 +4 KB）\n更新：探索页分类改胶囊展开，跟首页一样\n优化：胶囊展开时滑动屏幕自动收起\n修复：筛选胶囊换回深色，分类胶囊保持粉色",
-     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.8.ipa",
-     "size": 527503,
+     "version": "1.0.9",
+     "buildVersion": "10",
+     "date": "2026-12-23T21:53:16Z",
+     "localizedDescription": "更新版本：1.0.9\n更新时间：2026-12-24 05:53\n文件大小：0.5 MB（较上版 +6 KB）\n更新：筛选展开选项改一行，方向与分辨率同一行\n更新：分辨率改选择模式，1080P/2K/4K 点选切换，一个都不选不限\n优化：首页与探索筛选同步",
+     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.9.ipa",
+     "size": 533527,
      "minOSVersion": "16.0",
      "appPermissions": {
       "entitlements": [],
@@ -474,12 +474,12 @@
      "track": "stable",
      "releases": [
       {
-       "version": "1.0.8",
-       "buildVersion": "9",
-       "date": "2026-12-23T21:35:31Z",
-       "localizedDescription": "更新版本：1.0.8\n更新时间：2026-12-24 05:35\n文件大小：0.5 MB（较上版 +4 KB）\n更新：探索页分类改胶囊展开，跟首页一样\n优化：胶囊展开时滑动屏幕自动收起\n修复：筛选胶囊换回深色，分类胶囊保持粉色",
-       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.8.ipa",
-       "size": 527503,
+       "version": "1.0.9",
+       "buildVersion": "10",
+       "date": "2026-12-23T21:53:16Z",
+       "localizedDescription": "更新版本：1.0.9\n更新时间：2026-12-24 05:53\n文件大小：0.5 MB（较上版 +6 KB）\n更新：筛选展开选项改一行，方向与分辨率同一行\n更新：分辨率改选择模式，1080P/2K/4K 点选切换，一个都不选不限\n优化：首页与探索筛选同步",
+       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.9.ipa",
+       "size": 533527,
        "minOSVersion": "16.0",
        "appPermissions": {
         "entitlements": [],
@@ -492,11 +492,11 @@
      ]
     }
    ],
-   "version": "1.0.8",
-   "versionDate": "2026-12-23T21:35:31Z",
-   "versionDescription": "更新版本：1.0.8\n更新时间：2026-12-24 05:35\n文件大小：0.5 MB（较上版 +4 KB）\n更新：探索页分类改胶囊展开，跟首页一样\n优化：胶囊展开时滑动屏幕自动收起\n修复：筛选胶囊换回深色，分类胶囊保持粉色",
-   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.8.ipa",
-   "size": 527503
+   "version": "1.0.9",
+   "versionDate": "2026-12-23T21:53:16Z",
+   "versionDescription": "更新版本：1.0.9\n更新时间：2026-12-24 05:53\n文件大小：0.5 MB（较上版 +6 KB）\n更新：筛选展开选项改一行，方向与分辨率同一行\n更新：分辨率改选择模式，1080P/2K/4K 点选切换，一个都不选不限\n优化：首页与探索筛选同步",
+   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.9.ipa",
+   "size": 533527
   },
   {
    "beta": false,
