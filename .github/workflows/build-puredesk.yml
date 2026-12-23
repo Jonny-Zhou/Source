@@ -205,7 +205,7 @@ jobs:
           else:
               src = {
                   "name": "Jonny's Apps",
-                  "identifier": "com.jonny.appidmanager.source",
+                  "identifier": "com.jonny.apps.source",
                   "website": "https://github.com/Jonny-Zhou/Source",
                   "subtitle": "Jonny 的自有 App 源",
                   "description": "Jonny 自有 App 的构建源：GitHub Actions 自动构建发布。",
@@ -214,7 +214,7 @@ jobs:
                   "news": [],
               }
           src["name"] = "Jonny's Apps"
-          src["identifier"] = "com.jonny.appidmanager.source"
+          src["identifier"] = "com.jonny.apps.source"
 
           permissions = {
               "entitlements": [],
