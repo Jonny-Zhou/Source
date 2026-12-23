@@ -1245,20 +1245,77 @@ final class ContainerBridge {
     /// the same link Home Screen shortcuts use. The folder is
     /// the host's relative bundle path (manifest/scan value,
     /// ".app" suffix included).
-    func openInstalledApp(_ app: InstalledApp) async -> Bool {
-        guard let folder = app.folder, !folder.isEmpty else { return false }
+    /// 1.0.77: open result carries the real reason instead of a
+    /// bare Bool — the old 「无法打开该应用」 hid whether the
+    /// folder was unknown, the host link was unopenable, or the
+    /// host refused. A successful hand-off is `.sent`: if the
+    /// host then needs Face ID for a strictly-hidden guest, that
+    /// verification happens host-side and is not a box failure.
+    enum OpenOutcome: Equatable {
+        case sent
+        case failed(String)
+    }
+
+    func openInstalledApp(_ app: InstalledApp) async -> OpenOutcome {
+        guard let folder = app.folder, !folder.isEmpty else {
+            logOpen(app, result: "no-folder")
+            return .failed("未找到该应用的安装位置，请下拉刷新后重试")
+        }
         let scheme: String
+        let hostName: String
         switch app.origin {
-        case .zContainer: scheme = ContainerKind.zContainer.scheme
-        case .liveContainer: scheme = hostInfo.kind == .liveContainer ? hostInfo.scheme : ContainerKind.liveContainer.scheme
-        case .record: scheme = preferredContainer?.scheme ?? ContainerKind.zContainer.scheme
+        case .zContainer:
+            scheme = ContainerKind.zContainer.scheme; hostName = "zContainer"
+        case .liveContainer:
+            scheme = hostInfo.kind == .liveContainer ? hostInfo.scheme : ContainerKind.liveContainer.scheme
+            hostName = "LiveContainer"
+        case .record:
+            let kind = preferredContainer ?? .zContainer
+            scheme = kind.scheme; hostName = kind.displayName
         }
         var components = URLComponents()
         components.scheme = scheme
         components.host = "livecontainer-launch"
-        components.queryItems = [URLQueryItem(name: "bundle-name", value: folder)]
-        guard let url = components.url, UIApplication.shared.canOpenURL(url) else { return false }
-        return await UIApplication.shared.open(url)
+        // bundle-name stays the launch key (shortcut-compatible);
+        // bundle-id + source let the host identify the guest
+        // (e.g. strictly-hidden → Face ID) even if the folder
+        // was renamed. Extra query items are ignored by hosts
+        // that don't know them.
+        components.queryItems = [
+            URLQueryItem(name: "bundle-name", value: folder),
+            URLQueryItem(name: "bundle-id", value: app.bundleIdentifier),
+            URLQueryItem(name: "source", value: "sourcebox"),
+        ]
+        guard let url = components.url else {
+            logOpen(app, result: "bad-url scheme=\(scheme)")
+            return .failed("打开链接生成失败，请重试")
+        }
+        guard UIApplication.shared.canOpenURL(url) else {
+            logOpen(app, result: "cannot-open scheme=\(scheme)")
+            return .failed("无法打开 \(hostName)，请确认 \(hostName) 可正常打开后重试")
+        }
+        let opened = await UIApplication.shared.open(url)
+        logOpen(app, result: opened ? "sent scheme=\(scheme)" : "open-refused scheme=\(scheme)")
+        return opened
+            ? .sent
+            : .failed("\(hostName) 未接受打开请求，请确认 \(hostName) 可正常打开后重试")
+    }
+
+    private func logOpen(_ app: InstalledApp, result: String) {
+        guard let support = try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: false) else { return }
+        let dir = support.appending(path: "Downloads", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appending(path: "engine.log", directoryHint: .notDirectory)
+        let line = "\(ISO8601DateFormatter().string(from: Date())) [open] \(app.bundleIdentifier) folder=\(app.folder ?? "-") \(result)\n"
+        if let handle = try? FileHandle(forWritingTo: file) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(line.utf8))
+        } else {
+            try? Data(line.utf8).write(to: file, options: [.atomic])
+        }
     }
 
     /// Uninstalls an installed guest, bundle and data.

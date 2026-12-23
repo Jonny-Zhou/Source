@@ -53,6 +53,9 @@ struct RootView: View {
     @State private var dockCollapsed = false
     @State private var collapseAmount: CGFloat = 0
     @State private var resumeEpoch = 0
+    /// Dock 模板规则（Jonny 2026-12-24，照 WallGo 1.0.2）：
+    /// 输入法弹起 Dock 隐藏、不被顶到键盘上方，收起恢复。
+    @State private var keyboardVisible = false
 
     /// "SourceBox_1.0.72 (2026-12-22)" — bundle version plus
     /// the CI-injected build date; falls back to the bundle
@@ -113,20 +116,43 @@ struct RootView: View {
             // sits in that gap, 2pt under the Dock.
             .padding(.bottom, 9)
             .ignoresSafeArea(.container, edges: .bottom)
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+            .opacity(keyboardVisible ? 0 : 1)
+            .allowsHitTesting(!keyboardVisible)
         }
         // Custom wallpaper (1.0.48): the single backdrop lives
         // at the window root (SourceBoxApp) behind this view;
         // pages are transparent and show it through. Only the
         // active flag is published here for card surfaces.
         .environment(\.wallpaperActive, wallpaper.image != nil)
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(.easeInOut(duration: 0.25)) { keyboardVisible = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeInOut(duration: 0.25)) { keyboardVisible = false }
+        }
         .background(DockScrollInstaller { collapse in
             setDockCollapsed(collapse)
         })
         .task {
             // Proactive check at launch: cache paints first, stale
-            // sources refetch in the background (5-minute freshness
+            // sources refetch in the background (freshness
             // throttle inside).
             store.autoRefreshIfNeeded()
+            // 1.0.77: while the box stays in the foreground,
+            // re-check every minute so new versions surface
+            // without a manual pull (Jonny 03:19). The freshness
+            // throttle inside makes most rounds no-ops; cache
+            // keeps rendering and landings update the UI live.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                if Task.isCancelled { break }
+                if scenePhase == .active {
+                    store.autoRefreshIfNeeded()
+                }
+            }
         }
         .onChange(of: tab) { newTab in
             // Page-switch bookkeeping runs after the 0.25s
@@ -139,11 +165,11 @@ struct RootView: View {
                 // switches so 已安装 never waits for the next full refresh.
                 store.refreshInstalled()
                 DispatchCoordinator.shared.checkPendingResults(store: store, downloads: downloads)
-                // Entering 软件/更新 checks for updates proactively;
-                // the freshness throttle makes rapid tab flips cheap.
-                if newTab == .apps || newTab == .updates {
-                    store.autoRefreshIfNeeded()
-                }
+                // Entering any page checks proactively (1.0.77:
+                // 软件源 entry used to skip this, so its list sat
+                // on cache); the freshness throttle makes rapid
+                // tab flips cheap.
+                store.autoRefreshIfNeeded()
             }
         }
         .onChange(of: pendingTab) { pending in

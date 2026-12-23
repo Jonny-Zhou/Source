@@ -336,6 +336,7 @@ struct EntryActionButton: View {
     var onToast: ((String) -> Void)? = nil
     @State private var showUnlock = false
     @State private var showOpenFailed = false
+    @State private var openFailureMessage = "无法打开该应用"
 
     private var activeJob: DownloadJob? {
         for member in entry.groupMembers {
@@ -375,12 +376,13 @@ struct EntryActionButton: View {
                 // the same route as the long-press 打开应用
                 // menu. A failed open is surfaced, never faked.
                 guard let installed = store.installedApp(for: entry) else {
-                    reportOpenFailure()
+                    reportOpenFailure("未找到该应用的安装记录，请下拉刷新后重试")
                     return
                 }
                 Task {
-                    let opened = await ContainerBridge.shared.openInstalledApp(installed)
-                    if !opened { reportOpenFailure() }
+                    if case .failed(let message) = await ContainerBridge.shared.openInstalledApp(installed) {
+                        reportOpenFailure(message)
+                    }
                 }
             } else {
                 let target = entry.bestEntry
@@ -394,15 +396,16 @@ struct EntryActionButton: View {
                 UnlockSheet(record: record)
             }
         }
-        .alert("无法打开该应用", isPresented: $showOpenFailed) {
+        .alert(openFailureMessage, isPresented: $showOpenFailed) {
             Button("好", role: .cancel) {}
         }
     }
 
-    private func reportOpenFailure() {
+    private func reportOpenFailure(_ message: String) {
         if let onToast {
-            onToast("无法打开该应用")
+            onToast(message)
         } else {
+            openFailureMessage = message
             showOpenFailed = true
         }
     }
@@ -453,8 +456,9 @@ struct AppCardMenu: View {
             if let installed = store.installedApp(for: entry), installed.folder != nil {
                 Button {
                     Task {
-                        let opened = await ContainerBridge.shared.openInstalledApp(installed)
-                        if !opened { onToast("无法打开该应用") }
+                        if case .failed(let message) = await ContainerBridge.shared.openInstalledApp(installed) {
+                            onToast(message)
+                        }
                     }
                 } label: {
                     Label("打开应用", systemImage: "arrow.up.forward.app")

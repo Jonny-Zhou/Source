@@ -2306,11 +2306,16 @@ final class SourceStore: ObservableObject {
 
     /// How old a source's data may be before an automatic check
     /// refetches it. Conditional requests (ETag / Last-Modified)
-    /// make the common no-change case a cheap 304, so five
-    /// minutes keeps update detection prompt without hammering
-    /// servers. The same window throttles retries of a source
-    /// whose fetch keeps failing.
-    private let autoRefreshFreshness: TimeInterval = 5 * 60
+    /// make the common no-change case a cheap 304. 1.0.77
+    /// (Jonny: staying in the box, nothing refreshed without a
+    /// manual pull): small sources revalidate after 60s so a
+    /// new version surfaces on its own; large / UDID-store
+    /// sources keep five minutes (NAS generation stalls make
+    /// minute-ly revalidation expensive). The same window
+    /// throttles retries of a source whose fetch keeps failing.
+    private func autoRefreshFreshness(for record: SourceRecord) -> TimeInterval {
+        (record.isStore || (record.lastBytes ?? 0) > 2_000_000) ? 5 * 60 : 60
+    }
     /// Last automatic (or manual) refresh attempt per source.
     private var lastAutoAttemptAt: [UUID: Date] = [:]
     private var autoRefreshTask: Task<Void, Never>?
@@ -2335,7 +2340,7 @@ final class SourceStore: ObservableObject {
     /// regardless of the freshness window, so a cold start (the
     /// box's own, or the host waking it) always revalidates and
     /// the badge settles promptly (Jonny 21:08 CST). Warm
-    /// foreground returns keep the five-minute throttle.
+    /// foreground returns keep the freshness throttle.
     private var didColdStartAutoCheck = false
     /// When the last full (every-source) check round finished;
     /// a host-triggered check arriving right after one reuses
@@ -2352,10 +2357,11 @@ final class SourceStore: ObservableObject {
         let stale = records.filter { record in
             guard record.enabled, !record.isLocalFile else { return false }
             if coldStart { return true }
+            let freshness = autoRefreshFreshness(for: record)
             if let attempt = lastAutoAttemptAt[record.id],
-               now.timeIntervalSince(attempt) < autoRefreshFreshness { return false }
+               now.timeIntervalSince(attempt) < freshness { return false }
             guard payloads[record.id] != nil, let last = record.lastFetchedAt else { return true }
-            return now.timeIntervalSince(last) >= autoRefreshFreshness
+            return now.timeIntervalSince(last) >= freshness
         }
         guard !stale.isEmpty else { return }
         for record in stale { lastAutoAttemptAt[record.id] = now }
@@ -2616,6 +2622,24 @@ final class SourceStore: ObservableObject {
         if refreshTasks[id] == task { refreshTasks[id] = nil }
     }
 
+    /// 1.0.77: source-detail entry revalidation. Cache paints
+    /// first; unless this source landed within the last minute,
+    /// refetch in the background and let the landing payload
+    /// update the UI. Detail entry previously never refreshed
+    /// (only pull-to-refresh / launch / tab auto-checks did), so
+    /// a source opened from 软件源 could show stale versions
+    /// indefinitely within a warm process.
+    func refreshSourceOnDetailEntry(_ id: UUID) async {
+        await cacheLoadTask?.value
+        guard let record = records.first(where: { $0.id == id }),
+              record.enabled, !record.isLocalFile else { return }
+        if payloads[id] != nil, let last = record.lastFetchedAt,
+           Date().timeIntervalSince(last) < 60 {
+            return
+        }
+        await refreshSource(id, force: true)
+    }
+
     private func performRefresh(_ id: UUID, force: Bool) async {
         // Never race the initial cache load: deciding "no payload, must
         // fetch" before cached payloads land caused the post-crash
@@ -2638,7 +2662,7 @@ final class SourceStore: ObservableObject {
             refreshProgressAt[id] = nil
         }
         do {
-            let (data, etag, lastModified, notModified) = try await withRefreshTimeout(record: record) {
+            let (data, etag, lastModified, notModified, directRoute) = try await withRefreshTimeout(record: record) {
                 try await self.fetchSourceData(url: url, record: record)
             }
             if notModified {
@@ -2687,8 +2711,14 @@ final class SourceStore: ObservableObject {
                 records[i].lastFetchedAt = legacyIdentifierServed ? nil : Date()
                 records[i].lastError = nil
                 records[i].lastErrorDetail = nil
-                records[i].etag = legacyIdentifierServed ? nil : etag
-                records[i].lastModified = legacyIdentifierServed ? nil : lastModified
+                // 1.0.77: validators only ever come from the
+                // direct route. A mirror's ETag stored here made
+                // the next direct conditional request meaningless
+                // and let a lagging CDN copy pin the catalog;
+                // mirror wins clear validators so the next round
+                // revalidates unconditionally against the origin.
+                records[i].etag = (legacyIdentifierServed || !directRoute) ? nil : etag
+                records[i].lastModified = (legacyIdentifierServed || !directRoute) ? nil : lastModified
                 records[i].isStore = source.isStore
                 records[i].lastBytes = Int64(data.count)
             }
@@ -2833,8 +2863,8 @@ final class SourceStore: ObservableObject {
     /// One fetch with conditional validators + mirror fallback chain +
     /// retry with backoff. The body streams in with progress so multi-MB
     /// store sources never sit on a single opaque wait.
-    /// Returns (data, etag, lastModified, notModified).
-    private func fetchSourceData(url: URL, record: SourceRecord) async throws -> (Data?, String?, String?, Bool) {
+    /// Returns (data, etag, lastModified, notModified, directRoute).
+    private func fetchSourceData(url: URL, record: SourceRecord) async throws -> (Data?, String?, String?, Bool, Bool) {
         var attemptLog: [String] = []
         // Large sources (known from the last fetch, or any UDID store) get a
         // longer inactivity budget: NAS-hosted stores stall while generating.
@@ -2846,11 +2876,11 @@ final class SourceStore: ObservableObject {
                 try? await Task.sleep(for: .seconds(attempt == 1 ? 1 : 3))
             }
             do {
-                let (data, http) = try await raceCandidates(candidates, direct: url, record: record, isLarge: isLarge)
+                let (data, http, winner) = try await raceCandidates(candidates, direct: url, record: record, isLarge: isLarge)
                 if http.statusCode == 304 {
-                    return (nil, record.etag, record.lastModified, true)
+                    return (nil, record.etag, record.lastModified, true, winner == url)
                 }
-                return (data, http.value(forHTTPHeaderField: "ETag"), http.value(forHTTPHeaderField: "Last-Modified"), false)
+                return (data, http.value(forHTTPHeaderField: "ETag"), http.value(forHTTPHeaderField: "Last-Modified"), false, winner == url)
             } catch let raceError as CandidateRaceError {
                 attemptLog += raceError.attempts
                 // A 4xx means the address itself is wrong;
@@ -2883,10 +2913,39 @@ final class SourceStore: ObservableObject {
     /// instead of a serial wait; losers are cancelled the
     /// moment a route succeeds. A 304 from the direct route
     /// (the only one carrying validators) wins like any 2xx.
-    private func raceCandidates(_ candidates: [URL], direct: URL, record: SourceRecord, isLarge: Bool) async throws -> (Data, HTTPURLResponse) {
+    private func raceCandidates(_ candidates: [URL], direct: URL, record: SourceRecord, isLarge: Bool) async throws -> (Data, HTTPURLResponse, URL) {
+        // 1.0.77: jsDelivr is a last resort, never a race winner.
+        // Its branch cache lags the origin by hours, and as the
+        // fastest route it kept winning the race and overwriting
+        // fresher data with a stale catalog (Jonny's screenshot:
+        // 茶余饭后 stuck on 美人图 1.0.12 / 秀人岛 1.0.36).
+        // Direct + live gh-proxy mirrors race first; jsDelivr
+        // only runs when every live route failed.
+        let live = candidates.filter { $0.host?.lowercased() != "cdn.jsdelivr.net" }
+        let cached = candidates.filter { $0.host?.lowercased() == "cdn.jsdelivr.net" }
+        if !cached.isEmpty, !live.isEmpty {
+            do {
+                return try await raceGroup(live, direct: direct, record: record, isLarge: isLarge)
+            } catch let liveError as CandidateRaceError {
+                do {
+                    return try await raceGroup(cached, direct: direct, record: record, isLarge: isLarge)
+                } catch let cachedError as CandidateRaceError {
+                    throw CandidateRaceError(
+                        lastError: cachedError.lastError,
+                        attempts: liveError.attempts + cachedError.attempts,
+                        hasClientError: liveError.hasClientError || cachedError.hasClientError
+                    )
+                }
+            }
+        }
+        return try await raceGroup(candidates, direct: direct, record: record, isLarge: isLarge)
+    }
+
+    private func raceGroup(_ candidates: [URL], direct: URL, record: SourceRecord, isLarge: Bool) async throws -> (Data, HTTPURLResponse, URL) {
         if candidates.count == 1 {
             do {
-                return try await fetchCandidate(candidates[0], direct: direct, record: record, isLarge: isLarge)
+                let (data, http) = try await fetchCandidate(candidates[0], direct: direct, record: record, isLarge: isLarge)
+                return (data, http, candidates[0])
             } catch {
                 if Self.isCancellation(error) { throw CancellationError() }
                 throw CandidateRaceError(
@@ -2913,7 +2972,7 @@ final class SourceStore: ObservableObject {
                 switch result {
                 case .success(let value):
                     group.cancelAll()
-                    return value
+                    return (value.0, value.1, candidate)
                 case .failure(let error):
                     if Self.isCancellation(error), Task.isCancelled {
                         group.cancelAll()

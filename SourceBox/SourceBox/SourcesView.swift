@@ -934,6 +934,13 @@ struct SourceAppsView: View {
         .refreshable {
             await store.refreshSource(sourceID, force: true)
         }
+        // 1.0.77: entering a source detail revalidates it in the
+        // background (cache paints first, landing payload updates
+        // the UI) — detail entry used to show cache only, so a
+        // source could sit on days-old versions until a pull.
+        .task {
+            await store.refreshSourceOnDetailEntry(sourceID)
+        }
         .wallpaperTransparentNavigation()
         .wallpaperScrollEdges()
         .tabRetapScroll(retapCount: retapCount, onPopToRoot: onPopToRoot)
