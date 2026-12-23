@@ -1,6 +1,6 @@
 // 美人图 — 根视图：五页 TabView 承载页面，Dock 为自绘单元素玻璃栏。
 // Dock 形变收起（Jonny 2026-12-23 1.0.8 真机反馈后定）：一个 Dock 本体收起——
-// 左边缘与底边锚定不动、高度 62pt 不变，宽度连续缩到 Ø62pt 圆形（当前页图标
+// 左边缘与底边锚定不动、高度 68pt 不变，宽度连续缩到 Ø68pt 圆形（当前页图标
 // 22pt + 页名 11pt），其他页签随收缩汇聚淡出；展开反向拉宽。禁止藏系统栏+叠
 // 独立圆钮的双元素切换（1.0.8 就是这么被否的：无缩放动画、位置不跟随 Dock）。
 // 上滑收起、下滑展开；收起时点圆第一下只展开，不触发重点击；展开后重点击
@@ -81,45 +81,46 @@ struct ContentView: View {
 
     // MARK: - 单元素形变 Dock
 
-    /// 同一条玻璃 Dock 本体形变：左边缘（20pt）与底边（20pt）锚定，高度 62pt
-    /// 不变，宽度随 collapseAmount 在整条与 Ø62 圆之间连续变化；页签位置随
+    /// 同一条玻璃 Dock 本体形变：左边缘（20pt）与底边（24pt，盒子基准）锚定，
+    /// 高度 68pt 不变，宽度随 collapseAmount 在整条与 Ø68 圆之间连续变化；页签位置随
     /// 形变汇聚到圆心，非当前页淡出，当前页图标+页名留在圆内。
     private var morphDock: some View {
         GeometryReader { geo in
-            let expandedWidth = max(geo.size.width - 40, 62)
-            let width = expandedWidth + (62 - expandedWidth) * collapseAmount
+            let expandedWidth = max(geo.size.width - 40, 68)
+            let width = expandedWidth + (68 - expandedWidth) * collapseAmount
             let itemWidth = expandedWidth / CGFloat(AppTab.allCases.count)
             ZStack {
                 // 当前页高亮胶囊，随形变收成圆内衬
                 Capsule(style: .continuous)
                     .fill(MTheme.text(scheme).opacity(scheme == .dark ? 0.20 : 0.09))
-                    .frame(width: (itemWidth - 10) + (54 - (itemWidth - 10)) * collapseAmount,
-                           height: 54)
-                    .position(x: dockItemX(tab, itemWidth: itemWidth), y: 31)
+                    .frame(width: (itemWidth - 6) + (60 - (itemWidth - 6)) * collapseAmount,
+                           height: 58)
+                    .position(x: dockItemX(tab, itemWidth: itemWidth), y: 34)
                     .opacity(1 - collapseAmount * 0.45)
                 ForEach(AppTab.allCases) { t in
-                    VStack(spacing: 2) {
+                    VStack(spacing: 3) {
                         Image(systemName: dockIcon(t))
                             .font(.system(size: 22))
+                            .frame(width: 30, height: 26)
                         Text(t.title)
                             .font(.system(size: 11))
                     }
                     .foregroundColor(MTheme.text(scheme))
-                    .frame(width: itemWidth, height: 62)
+                    .frame(width: itemWidth, height: 68)
                     .scaleEffect(t == tab ? 1 : 1 - collapseAmount * 0.2)
                     .opacity(t == tab ? 1 : max(0, 1 - collapseAmount * 1.6))
-                    .position(x: dockItemX(t, itemWidth: itemWidth), y: 31)
+                    .position(x: dockItemX(t, itemWidth: itemWidth), y: 34)
                 }
             }
-            .frame(width: width, height: 62)
-            .clipShape(RoundedRectangle(cornerRadius: 31, style: .continuous))
+            .frame(width: width, height: 68)
+            .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
             .modifier(DockGlassModifier())
-            .contentShape(RoundedRectangle(cornerRadius: 31, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
             .gesture(DragGesture(minimumDistance: 0).onEnded { value in
                 dockTapped(at: value.location, itemWidth: itemWidth)
             })
             .padding(.leading, 20)
-            .padding(.bottom, 20)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
         .ignoresSafeArea(.container, edges: .bottom)
@@ -131,10 +132,10 @@ struct ContentView: View {
         .accessibilityLabel(dockCollapsed ? "展开 Dock，当前页\(tab.title)" : "Dock")
     }
 
-    /// 页签中心 x：展开时均分，收起时全部汇聚到圆心 31（当前页留下，其余淡出）
+    /// 页签中心 x：展开时均分，收起时全部汇聚到圆心 34（当前页留下，其余淡出）
     private func dockItemX(_ t: AppTab, itemWidth: CGFloat) -> CGFloat {
         let expandedX = (CGFloat(t.rawValue) + 0.5) * itemWidth
-        return expandedX + (31 - expandedX) * collapseAmount
+        return expandedX + (34 - expandedX) * collapseAmount
     }
 
     private func dockIcon(_ t: AppTab) -> String {
@@ -197,17 +198,17 @@ struct DockGlassModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content.glassEffect(.regular.interactive(),
-                                in: RoundedRectangle(cornerRadius: 31, style: .continuous))
+                                in: RoundedRectangle(cornerRadius: 34, style: .continuous))
         } else {
             content
-                .background(RoundedRectangle(cornerRadius: 31, style: .continuous)
+                .background(RoundedRectangle(cornerRadius: 34, style: .continuous)
                     .fill(.ultraThinMaterial))
                 .overlay(LowGlassOverlay(dark: scheme == .dark)
-                    .clipShape(RoundedRectangle(cornerRadius: 31, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
                     .allowsHitTesting(false))
                 // contour：轮廓外侧暗线，侧边最强、上下极点为零
                 // （原式 strength=mix(0.31,0.61,dark)×contour1，g 在 sd=0.08 处峰值）
-                .overlay(RoundedRectangle(cornerRadius: 31.5, style: .continuous)
+                .overlay(RoundedRectangle(cornerRadius: 34.5, style: .continuous)
                     .stroke(LinearGradient(
                         colors: [.black.opacity(scheme == .dark ? 0.61 : 0.31),
                                  .clear, .clear,
@@ -216,9 +217,9 @@ struct DockGlassModifier: ViewModifier {
                         lineWidth: 1)
                     .padding(-0.5)
                     .allowsHitTesting(false))
-                // shadow：yOff=2+0.02×62=3.24，rad=6+0.06×62=9.72，
+                // shadow：yOff=2+0.02×68=3.36，rad=6+0.06×68=10.08，
                 // 峰值压暗 shadow0.308×0.5≈0.154（sh² 衰减近似）
-                .shadow(color: Color.black.opacity(0.154), radius: 9.72, x: 0, y: 3.24)
+                .shadow(color: Color.black.opacity(0.154), radius: 10.08, x: 0, y: 3.36)
         }
     }
 }
@@ -250,7 +251,7 @@ struct LowGlassOverlay: View {
                 let rect = CGRect(x: inset, y: inset,
                                   width: size.width - inset * 2,
                                   height: h - inset * 2)
-                let radius = max(31 - inset, 0)
+                let radius = max(34 - inset, 0)
                 let path = Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
                 // rim：(rimLine×studio + rimGlow)×rim1.5×0.55
                 // rimLine=exp(-depth/1.4)，rimGlow=exp(-depth/4.5)×0.18

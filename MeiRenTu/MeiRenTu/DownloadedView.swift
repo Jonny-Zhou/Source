@@ -30,7 +30,7 @@ struct DownloadedView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, selecting ? 96 : 24)
+            .padding(.bottom, selecting ? 106 : 34)
             .background(ScrollOffsetReporter())
         }
         .onChange(of: scrollTopToken) { _ in
@@ -56,7 +56,7 @@ struct DownloadedView: View {
                 }
                 if selecting { selectionBar }
             }
-            .padding(.bottom, 12)
+            .padding(.bottom, 22)
         }
         .alert("删除已下载图集？", isPresented: $showDeleteConfirm) {
             Button("取消", role: .cancel) {}
@@ -363,7 +363,8 @@ struct LocalDetailView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = Store.shared
-    @State private var viewerIndex: Int?
+    @EnvironmentObject private var dockState: DockState
+    @State private var viewerSession: ViewerSession?
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 3)
 
     var body: some View {
@@ -390,7 +391,10 @@ struct LocalDetailView: View {
                 }
                 LazyVGrid(columns: columns, spacing: 3) {
                     ForEach(Array(urls.enumerated()), id: \.offset) { pair in
-                        Button { viewerIndex = pair.offset } label: {
+                        Button {
+                            viewerSession = ViewerSession(source: .local(urls), title: set.item.title,
+                                                          index: pair.offset)
+                        } label: {
                             LocalImageView(url: pair.element, maxPixel: 500)
                                 .aspectRatio(3.0 / 4.0, contentMode: .fill)
                                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -409,10 +413,10 @@ struct LocalDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .edgeSwipeBack()
-        .fullScreenCover(item: Binding(
-            get: { viewerIndex.map { ViewerIndex(value: $0) } },
-            set: { viewerIndex = $0?.value })) { wrapped in
-            ViewerView(source: .local(urls), title: set.item.title, index: wrapped.value)
+        .onAppear { dockState.detailCount += 1 }
+        .onDisappear { dockState.detailCount = max(0, dockState.detailCount - 1) }
+        .fullScreenCover(item: $viewerSession) { session in
+            ViewerView(session: session)
         }
     }
 }

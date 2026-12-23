@@ -83,7 +83,7 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 24)
+            .padding(.bottom, 34)
             .background(ScrollOffsetReporter())
         }
         .onChange(of: scrollTopToken) { _ in
