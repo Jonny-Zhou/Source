@@ -453,12 +453,12 @@
    },
    "versions": [
     {
-     "version": "1.0.10",
-     "buildVersion": "11",
-     "date": "2026-12-23T21:55:40Z",
-     "localizedDescription": "更新版本：1.0.10\n更新时间：2026-12-24 05:55\n文件大小：0.5 MB（较上版 +1 KB）\n更新：分类展开一行增加 SFW、Sketchy、NSFW 三档，与通用/动漫/人物同一行\n更新：输了 API key 才显示后两档，无 key 只显示 SFW\n优化：首页与探索分类同步，选中粉色点选切换",
-     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.10.ipa",
-     "size": 534676,
+     "version": "1.0.11",
+     "buildVersion": "12",
+     "date": "2026-12-23T22:01:43Z",
+     "localizedDescription": "更新版本：1.0.11\n更新时间：2026-12-24 06:01\n文件大小：0.5 MB（较上版 -5 KB）\n更新：分辨率「全部」恢复，顺序 1080P/2K/4K/全部，全部在最右边，恢复单选\n优化：方向与分辨率两组胶囊中间留距离分隔\n优化：分类与档位两组胶囊中间留距离分隔，首页与探索同步",
+     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.11.ipa",
+     "size": 529129,
      "minOSVersion": "16.0",
      "appPermissions": {
       "entitlements": [],
@@ -474,12 +474,12 @@
      "track": "stable",
      "releases": [
       {
-       "version": "1.0.10",
-       "buildVersion": "11",
-       "date": "2026-12-23T21:55:40Z",
-       "localizedDescription": "更新版本：1.0.10\n更新时间：2026-12-24 05:55\n文件大小：0.5 MB（较上版 +1 KB）\n更新：分类展开一行增加 SFW、Sketchy、NSFW 三档，与通用/动漫/人物同一行\n更新：输了 API key 才显示后两档，无 key 只显示 SFW\n优化：首页与探索分类同步，选中粉色点选切换",
-       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.10.ipa",
-       "size": 534676,
+       "version": "1.0.11",
+       "buildVersion": "12",
+       "date": "2026-12-23T22:01:43Z",
+       "localizedDescription": "更新版本：1.0.11\n更新时间：2026-12-24 06:01\n文件大小：0.5 MB（较上版 -5 KB）\n更新：分辨率「全部」恢复，顺序 1080P/2K/4K/全部，全部在最右边，恢复单选\n优化：方向与分辨率两组胶囊中间留距离分隔\n优化：分类与档位两组胶囊中间留距离分隔，首页与探索同步",
+       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.11.ipa",
+       "size": 529129,
        "minOSVersion": "16.0",
        "appPermissions": {
         "entitlements": [],
@@ -492,11 +492,11 @@
      ]
     }
    ],
-   "version": "1.0.10",
-   "versionDate": "2026-12-23T21:55:40Z",
-   "versionDescription": "更新版本：1.0.10\n更新时间：2026-12-24 05:55\n文件大小：0.5 MB（较上版 +1 KB）\n更新：分类展开一行增加 SFW、Sketchy、NSFW 三档，与通用/动漫/人物同一行\n更新：输了 API key 才显示后两档，无 key 只显示 SFW\n优化：首页与探索分类同步，选中粉色点选切换",
-   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.10.ipa",
-   "size": 534676
+   "version": "1.0.11",
+   "versionDate": "2026-12-23T22:01:43Z",
+   "versionDescription": "更新版本：1.0.11\n更新时间：2026-12-24 06:01\n文件大小：0.5 MB（较上版 -5 KB）\n更新：分辨率「全部」恢复，顺序 1080P/2K/4K/全部，全部在最右边，恢复单选\n优化：方向与分辨率两组胶囊中间留距离分隔\n优化：分类与档位两组胶囊中间留距离分隔，首页与探索同步",
+   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.11.ipa",
+   "size": 529129
   },
   {
    "beta": false,
