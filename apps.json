@@ -453,12 +453,12 @@
       },
       "versions": [
         {
-          "version": "1.0.2",
-          "buildVersion": "3",
-          "date": "2026-12-23T17:58:43Z",
-          "localizedDescription": "更新版本：1.0.2\n更新时间：2026-12-24 01:58\n文件大小：0.4 MB（较上版 +0.03 MB）\n优化：四页顶部留白压缩，标题与筛选按钮同行\n新增：方向与分辨率合并筛选（全部/1080P/2K/4K），首页/分类同步\n新增：内容范围三档独立开关（安全/擦边/18+）\n优化：档位标识挪右上角分色，预览图加心形收藏，分辨率字加大\n优化：热门标签扩充至 52 个，收起输入法标签不消失\n优化：输入法弹起时 Dock 自动隐藏",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.2.ipa",
-          "size": 408055,
+          "version": "1.0.3",
+          "buildVersion": "4",
+          "date": "2026-12-23T19:01:05Z",
+          "localizedDescription": "更新版本：1.0.3\n更新时间：2026-12-24 03:01\n文件大小：0.5 MB（较上版 +0.09 MB）\n优化：分类页改名探索，默认整页热门标签，搜索后才出图\n优化：热门标签扩充至 113 个\n新增：详情自动加载原图（可关），下载复用原图缓存\n新增：设置预览图三档（标清/原图/渐进）\n新增：看图手势（缩放/双击/左右翻图/下滑关闭/单击显隐），返回位置记忆\n优化：图片加载并发与预加载，图标换新",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.3.ipa",
+          "size": 504502,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [],
@@ -474,12 +474,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.2",
-              "buildVersion": "3",
-              "date": "2026-12-23T17:58:43Z",
-              "localizedDescription": "更新版本：1.0.2\n更新时间：2026-12-24 01:58\n文件大小：0.4 MB（较上版 +0.03 MB）\n优化：四页顶部留白压缩，标题与筛选按钮同行\n新增：方向与分辨率合并筛选（全部/1080P/2K/4K），首页/分类同步\n新增：内容范围三档独立开关（安全/擦边/18+）\n优化：档位标识挪右上角分色，预览图加心形收藏，分辨率字加大\n优化：热门标签扩充至 52 个，收起输入法标签不消失\n优化：输入法弹起时 Dock 自动隐藏",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.2.ipa",
-              "size": 408055,
+              "version": "1.0.3",
+              "buildVersion": "4",
+              "date": "2026-12-23T19:01:05Z",
+              "localizedDescription": "更新版本：1.0.3\n更新时间：2026-12-24 03:01\n文件大小：0.5 MB（较上版 +0.09 MB）\n优化：分类页改名探索，默认整页热门标签，搜索后才出图\n优化：热门标签扩充至 113 个\n新增：详情自动加载原图（可关），下载复用原图缓存\n新增：设置预览图三档（标清/原图/渐进）\n新增：看图手势（缩放/双击/左右翻图/下滑关闭/单击显隐），返回位置记忆\n优化：图片加载并发与预加载，图标换新",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.3.ipa",
+              "size": 504502,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [],
@@ -492,11 +492,11 @@
           ]
         }
       ],
-      "version": "1.0.2",
-      "versionDate": "2026-12-23T17:58:43Z",
-      "versionDescription": "更新版本：1.0.2\n更新时间：2026-12-24 01:58\n文件大小：0.4 MB（较上版 +0.03 MB）\n优化：四页顶部留白压缩，标题与筛选按钮同行\n新增：方向与分辨率合并筛选（全部/1080P/2K/4K），首页/分类同步\n新增：内容范围三档独立开关（安全/擦边/18+）\n优化：档位标识挪右上角分色，预览图加心形收藏，分辨率字加大\n优化：热门标签扩充至 52 个，收起输入法标签不消失\n优化：输入法弹起时 Dock 自动隐藏",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.2.ipa",
-      "size": 408055
+      "version": "1.0.3",
+      "versionDate": "2026-12-23T19:01:05Z",
+      "versionDescription": "更新版本：1.0.3\n更新时间：2026-12-24 03:01\n文件大小：0.5 MB（较上版 +0.09 MB）\n优化：分类页改名探索，默认整页热门标签，搜索后才出图\n优化：热门标签扩充至 113 个\n新增：详情自动加载原图（可关），下载复用原图缓存\n新增：设置预览图三档（标清/原图/渐进）\n新增：看图手势（缩放/双击/左右翻图/下滑关闭/单击显隐），返回位置记忆\n优化：图片加载并发与预加载，图标换新",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.3.ipa",
+      "size": 504502
     },
     {
       "beta": false,
