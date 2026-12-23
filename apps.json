@@ -405,7 +405,7 @@
         }
       ],
       "name": "PureDesk",
-      "subtitle": "纯桌面",
+      "subtitle": "",
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
