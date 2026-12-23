@@ -453,12 +453,12 @@
       },
       "versions": [
         {
-          "version": "1.0.3",
-          "buildVersion": "4",
-          "date": "2026-12-23T19:01:05Z",
-          "localizedDescription": "更新版本：1.0.3\n更新时间：2026-12-24 03:01\n文件大小：0.5 MB（较上版 +0.09 MB）\n优化：分类页改名探索，默认整页热门标签，搜索后才出图\n优化：热门标签扩充至 113 个\n新增：详情自动加载原图（可关），下载复用原图缓存\n新增：设置预览图三档（标清/原图/渐进）\n新增：看图手势（缩放/双击/左右翻图/下滑关闭/单击显隐），返回位置记忆\n优化：图片加载并发与预加载，图标换新",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.3.ipa",
-          "size": 504502,
+          "version": "1.0.4",
+          "buildVersion": "5",
+          "date": "2026-12-23T20:16:10Z",
+          "localizedDescription": "更新版本：1.0.4\n更新时间：2026-12-24 04:16\n文件大小：0.5 MB（较上版 +0.00 MB）\n优化：未填 key 时设置只显示安全内容，填 key 后显示三档开关与警告\n优化：key 说明文案更新，删除两句代理提示",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.4.ipa",
+          "size": 504618,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [],
@@ -474,12 +474,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.3",
-              "buildVersion": "4",
-              "date": "2026-12-23T19:01:05Z",
-              "localizedDescription": "更新版本：1.0.3\n更新时间：2026-12-24 03:01\n文件大小：0.5 MB（较上版 +0.09 MB）\n优化：分类页改名探索，默认整页热门标签，搜索后才出图\n优化：热门标签扩充至 113 个\n新增：详情自动加载原图（可关），下载复用原图缓存\n新增：设置预览图三档（标清/原图/渐进）\n新增：看图手势（缩放/双击/左右翻图/下滑关闭/单击显隐），返回位置记忆\n优化：图片加载并发与预加载，图标换新",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.3.ipa",
-              "size": 504502,
+              "version": "1.0.4",
+              "buildVersion": "5",
+              "date": "2026-12-23T20:16:10Z",
+              "localizedDescription": "更新版本：1.0.4\n更新时间：2026-12-24 04:16\n文件大小：0.5 MB（较上版 +0.00 MB）\n优化：未填 key 时设置只显示安全内容，填 key 后显示三档开关与警告\n优化：key 说明文案更新，删除两句代理提示",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.4.ipa",
+              "size": 504618,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [],
@@ -492,11 +492,11 @@
           ]
         }
       ],
-      "version": "1.0.3",
-      "versionDate": "2026-12-23T19:01:05Z",
-      "versionDescription": "更新版本：1.0.3\n更新时间：2026-12-24 03:01\n文件大小：0.5 MB（较上版 +0.09 MB）\n优化：分类页改名探索，默认整页热门标签，搜索后才出图\n优化：热门标签扩充至 113 个\n新增：详情自动加载原图（可关），下载复用原图缓存\n新增：设置预览图三档（标清/原图/渐进）\n新增：看图手势（缩放/双击/左右翻图/下滑关闭/单击显隐），返回位置记忆\n优化：图片加载并发与预加载，图标换新",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.3.ipa",
-      "size": 504502
+      "version": "1.0.4",
+      "versionDate": "2026-12-23T20:16:10Z",
+      "versionDescription": "更新版本：1.0.4\n更新时间：2026-12-24 04:16\n文件大小：0.5 MB（较上版 +0.00 MB）\n优化：未填 key 时设置只显示安全内容，填 key 后显示三档开关与警告\n优化：key 说明文案更新，删除两句代理提示",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.4.ipa",
+      "size": 504618
     },
     {
       "beta": false,
