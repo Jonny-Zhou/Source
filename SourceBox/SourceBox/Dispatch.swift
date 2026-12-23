@@ -1274,10 +1274,14 @@ final class ContainerBridge {
     }
 
     func openInstalledApp(_ app: InstalledApp) async -> OpenOutcome {
-        guard let folder = app.folder, !folder.isEmpty else {
-            logOpen(app, result: "no-folder")
-            return .failed("未找到该应用的安装位置，请下拉刷新后重试")
-        }
+        // 1.0.80: no folder is not a failure. Hidden/locked
+        // guests are withheld from the host manifest by bundle
+        // ID only (no folder), and a standalone box has no
+        // guest scan to fill it in — the old guard failed here
+        // and the request never reached the host (Jonny,
+        // 2026-12-24, 秀人岛). Send bundle-id + source and let
+        // the host resolve it (Face ID host-side).
+        let folder = app.folder.flatMap { $0.isEmpty ? nil : $0 }
         let scheme: String
         let hostName: String
         switch app.origin {
@@ -1298,8 +1302,9 @@ final class ContainerBridge {
         // (e.g. strictly-hidden → Face ID) even if the folder
         // was renamed. Extra query items are ignored by hosts
         // that don't know them.
-        components.queryItems = [
-            URLQueryItem(name: "bundle-name", value: folder),
+        components.queryItems = (folder.map {
+            [URLQueryItem(name: "bundle-name", value: $0)]
+        } ?? []) + [
             URLQueryItem(name: "bundle-id", value: app.bundleIdentifier),
             URLQueryItem(name: "source", value: "sourcebox"),
         ]
@@ -1312,7 +1317,8 @@ final class ContainerBridge {
             return .failed("无法打开 \(hostName)，请确认 \(hostName) 可正常打开后重试")
         }
         let opened = await UIApplication.shared.open(url)
-        logOpen(app, result: opened ? "sent scheme=\(scheme)" : "open-refused scheme=\(scheme)")
+        let fallback = folder == nil ? " no-folder-fallback" : ""
+        logOpen(app, result: (opened ? "sent scheme=\(scheme)" : "open-refused scheme=\(scheme)") + fallback)
         return opened
             ? .sent
             : .failed("\(hostName) 未接受打开请求，请确认 \(hostName) 可正常打开后重试")
