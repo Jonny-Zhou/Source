@@ -195,9 +195,13 @@ final class DockState: ObservableObject {
     @Published var detailCount = 0
 }
 
-/// 滚动方向检测：给窗口里每个 UIScrollView 挂同步 pan 手势（不拦截滚动），
+/// 滚动方向检测：给窗口挂一个同步 pan 手势（不拦截滚动），
 /// 手指累计上滑 ≥56pt 且纵向占优 → 收起；累计下滑 ≥56pt → 展开；触发后重置锚点防抖。
 /// 横向翻页（查看器）纵向不占优，不误触发；详情页由 ContentView 的 detailCount 挡住。
+/// 1.0.37 修复：原先逐个 UIScrollView 挂手势，靠 updateUIView 重扫；秀人岛首屏
+/// 骨架 ScrollView 加载后被内容 ScrollView 替换、新页签滚动视图晚创建时，
+/// ContentView 不更新就不再重扫，新滚动视图没手势 → 滑动不收回（美人图内容
+/// 滚动视图首扫时已在，故正常）。改窗口级手势后与滚动视图增删无关。
 struct DockScrollInstaller: UIViewRepresentable {
     var onDirection: (Bool) -> Void
 
@@ -211,30 +215,22 @@ struct DockScrollInstaller: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {
         Handler.shared.onDirection = onDirection
         DispatchQueue.main.async { Self.install(from: uiView) }
-        // 推入页的 ScrollView 可能晚一帧出现，补扫一次
+        // 窗口可能晚一帧挂上，补装一次（已装则跳过）
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Self.install(from: uiView) }
     }
 
     static func install(from view: UIView) {
         guard let window = view.window else { return }
-        var scrollViews: [UIScrollView] = []
-        collect(window, into: &scrollViews)
-        for sv in scrollViews {
-            let installed = sv.gestureRecognizers?.contains {
-                ($0 as? UIPanGestureRecognizer)?.delegate === Handler.shared
-            } ?? false
-            if installed { continue }
-            let pan = UIPanGestureRecognizer(target: Handler.shared,
-                                             action: #selector(Handler.handle(_:)))
-            pan.cancelsTouchesInView = false
-            pan.delegate = Handler.shared
-            sv.addGestureRecognizer(pan)
-        }
-    }
-
-    private static func collect(_ view: UIView, into out: inout [UIScrollView]) {
-        if let sv = view as? UIScrollView { out.append(sv) }
-        for sub in view.subviews { collect(sub, into: &out) }
+        let installed = window.gestureRecognizers?.contains {
+            ($0 as? UIPanGestureRecognizer)?.delegate === Handler.shared
+        } ?? false
+        guard !installed else { return }
+        let pan = UIPanGestureRecognizer(target: Handler.shared,
+                                         action: #selector(Handler.handle(_:)))
+        pan.cancelsTouchesInView = false
+        pan.delegate = Handler.shared
+        window.addGestureRecognizer(pan)
+        XRDLog.write("dock gesture installed on window")
     }
 
     @MainActor final class Handler: NSObject, UIGestureRecognizerDelegate {
