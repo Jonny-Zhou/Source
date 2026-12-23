@@ -28,6 +28,7 @@ struct FeedView: View {
     @EnvironmentObject private var site: SiteClient
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var downloads: DownloadManager
+    @Environment(\.dismiss) private var dismiss
 
     @AppStorage("density") private var densityRaw: String = Density.dense.rawValue
     private var density: Density { Density(rawValue: densityRaw) ?? .dense }
@@ -90,9 +91,11 @@ struct FeedView: View {
             }
 
             if totalPages > 0 {
+                // 页码胶囊抬到 Dock（底 20 + 高 62）上方 14pt，不被 Dock 遮挡
                 pageCapsule
                     .padding(.trailing, 14)
-                    .padding(.bottom, 14)
+                    .padding(.bottom, 96)
+                    .ignoresSafeArea(.container, edges: .bottom)
             }
         }
         .onAppear { isFeedVisible = true }
@@ -111,8 +114,11 @@ struct FeedView: View {
             }
         }
         .sheet(isPresented: $showSearch) { SearchView() }
-        .toolbarBackground(.ultraThinMaterial, for: .tabBar)
-        .toolbarColorScheme(.dark, for: .tabBar)
+        .toolbar(.hidden, for: .tabBar)
+        .onReceive(NotificationCenter.default.publisher(for: .xiurenCategoryRetap)) { _ in
+            // 分类子流时重点击分类页签：逐级返回一层（详情打开时 isFeedVisible 为假，不抢）
+            if !isHome && isFeedVisible { dismiss() }
+        }
         .task(id: effectiveFeedKey) {
             await loadInitial()
         }

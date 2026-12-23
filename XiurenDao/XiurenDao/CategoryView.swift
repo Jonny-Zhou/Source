@@ -45,8 +45,6 @@ struct CategoryView: View {
             }
         }
         .sheet(isPresented: $showSearch) { SearchView() }
-        .toolbarBackground(.ultraThinMaterial, for: .tabBar)
-        .toolbarColorScheme(.dark, for: .tabBar)
         .task(id: selectedGroup) {
             await prefetchGroup(selectedGroup)
         }

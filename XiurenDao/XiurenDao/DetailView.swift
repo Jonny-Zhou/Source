@@ -9,6 +9,7 @@ struct DetailView: View {
     @EnvironmentObject private var site: SiteClient
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var downloads: DownloadManager
+    @EnvironmentObject private var dockState: DockState
 
     @State private var detailItem: GalleryItem
     @State private var headerIndex = 0
@@ -118,6 +119,8 @@ struct DetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(showViewer ? .hidden : .visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
+        .onAppear { dockState.detailCount += 1 }
+        .onDisappear { dockState.detailCount = max(0, dockState.detailCount - 1) }
         .safeAreaInset(edge: .bottom) {
             if !showViewer { bottomBar }
         }
