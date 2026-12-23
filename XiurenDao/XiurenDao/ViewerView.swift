@@ -420,14 +420,7 @@ struct ViewerView: View {
             }
             .modifier(MatchedModifier(active: matchedEnabled && !isSlideshow && index == selectedIndex, index: index, namespace: namespace))
         }
-        .contextMenu {
-            Button {
-                Task { await saveCurrentToAlbum() }
-            } label: { Label("保存到相册（秀人岛）", systemImage: "square.and.arrow.down") }
-            Button {
-                Task { await shareCurrent() }
-            } label: { Label("分享", systemImage: "square.and.arrow.up") }
-        }
+        // 无长按菜单（Jonny 2026-12-24）：保存/分享走底部按钮，与美人图模板一致
     }
 
     /// 预载下一张（高优先）与再下一张/上一张（低优先），不与当前页抢解码
