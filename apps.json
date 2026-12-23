@@ -453,12 +453,12 @@
       },
       "versions": [
         {
-          "version": "1.0.12",
-          "buildVersion": "13",
-          "date": "2026-12-24T06:05:01+08:00",
-          "localizedDescription": "更新版本：1.0.12\n更新时间：2026-12-24 06:07\n文件大小：0.6 MB（较上版 +0.0 MB）\n\n更新：网格长按图片浮出分享、保存胶囊，分享原图、保存进专属相册。",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.12.ipa",
-          "size": 552841,
+          "version": "1.0.13",
+          "buildVersion": "14",
+          "date": "2026-12-24T06:11:24+08:00",
+          "localizedDescription": "更新版本：1.0.13\n更新时间：2026-12-24 06:11\n文件大小：0.5 MB（较上版 -0.0 MB）\n\n更新：分类、方向合并为一个「选项」胶囊，展开两行靠右，第一行方向与分辨率，第二行分类与档位。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.13.ipa",
+          "size": 547097,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [],
@@ -474,12 +474,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.12",
-              "buildVersion": "13",
-              "date": "2026-12-24T06:05:01+08:00",
-              "localizedDescription": "更新版本：1.0.12\n更新时间：2026-12-24 06:07\n文件大小：0.6 MB（较上版 +0.0 MB）\n\n更新：网格长按图片浮出分享、保存胶囊，分享原图、保存进专属相册。",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.12.ipa",
-              "size": 552841,
+              "version": "1.0.13",
+              "buildVersion": "14",
+              "date": "2026-12-24T06:11:24+08:00",
+              "localizedDescription": "更新版本：1.0.13\n更新时间：2026-12-24 06:11\n文件大小：0.5 MB（较上版 -0.0 MB）\n\n更新：分类、方向合并为一个「选项」胶囊，展开两行靠右，第一行方向与分辨率，第二行分类与档位。",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.13.ipa",
+              "size": 547097,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [],
@@ -492,11 +492,11 @@
           ]
         }
       ],
-      "version": "1.0.12",
-      "versionDate": "2026-12-24T06:05:01+08:00",
-      "versionDescription": "更新版本：1.0.12\n更新时间：2026-12-24 06:07\n文件大小：0.6 MB（较上版 +0.0 MB）\n\n更新：网格长按图片浮出分享、保存胶囊，分享原图、保存进专属相册。",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.12.ipa",
-      "size": 552841
+      "version": "1.0.13",
+      "versionDate": "2026-12-24T06:11:24+08:00",
+      "versionDescription": "更新版本：1.0.13\n更新时间：2026-12-24 06:11\n文件大小：0.5 MB（较上版 -0.0 MB）\n\n更新：分类、方向合并为一个「选项」胶囊，展开两行靠右，第一行方向与分辨率，第二行分类与档位。",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.13.ipa",
+      "size": 547097
     },
     {
       "beta": false,
