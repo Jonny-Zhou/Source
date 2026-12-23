@@ -1233,7 +1233,9 @@ final class SourceStore: ObservableObject {
                 fresh.append(entry)
             }
         }
-        return (upd, fresh, ignored)
+        // 已是最新按最后更新时间倒序（Jonny 2026-12-24），不按源顺序；
+        // 日期缺失垫底，name/id 稳定次序。更新/已忽略列表排序不动。
+        return (upd, CatalogSort.newest.sorted(fresh), ignored)
     }
 
     /// Per-source unlock accounting on the same basis as the card count
