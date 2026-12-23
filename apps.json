@@ -438,6 +438,67 @@
       ]
     },
     {
+      "name": "WallGo",
+      "bundleIdentifier": "com.jonny.wallgo",
+      "developerName": "Jonny",
+      "subtitle": "壁纸走起",
+      "localizedDescription": "Wallhaven 壁纸浏览与下载：热门/最新/随机、分类与标签搜索、竖屏/横屏筛选、本地收藏，下载原图存入「WallGo」专属相册。图片来自 Wallhaven 公开 API，版权归各图片原作者。",
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/wallgo-icon.png",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSPhotoLibraryUsageDescription": "把下载的壁纸保存到「WallGo」专属相册，需要访问照片以创建和管理该相册",
+          "NSPhotoLibraryAddUsageDescription": "把下载的壁纸保存到「WallGo」专属相册"
+        }
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-23T16:48:11Z",
+          "localizedDescription": "更新版本：1.0.0\n更新时间：2026-12-24 00:48\n文件大小：0.3 MB\n新增：WallGo 首版，Wallhaven 壁纸浏览（热门/最新/随机、分类与标签搜索、竖屏/横屏筛选）\n新增：本地收藏、预览画质（标清/原图）、下载原图进「WallGo」专属相册\n新增：设置填自己的 API key 可解锁擦边/18+，默认只看安全壁纸",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.0.ipa",
+          "size": 340419,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSPhotoLibraryUsageDescription": "把下载的壁纸保存到「WallGo」专属相册，需要访问照片以创建和管理该相册",
+              "NSPhotoLibraryAddUsageDescription": "把下载的壁纸保存到「WallGo」专属相册"
+            }
+          }
+        }
+      ],
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "1.0.0",
+              "buildVersion": "1",
+              "date": "2026-12-23T16:48:11Z",
+              "localizedDescription": "更新版本：1.0.0\n更新时间：2026-12-24 00:48\n文件大小：0.3 MB\n新增：WallGo 首版，Wallhaven 壁纸浏览（热门/最新/随机、分类与标签搜索、竖屏/横屏筛选）\n新增：本地收藏、预览画质（标清/原图）、下载原图进「WallGo」专属相册\n新增：设置填自己的 API key 可解锁擦边/18+，默认只看安全壁纸",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.0.ipa",
+              "size": 340419,
+              "minOSVersion": "16.0",
+              "appPermissions": {
+                "entitlements": [],
+                "privacy": {
+                  "NSPhotoLibraryUsageDescription": "把下载的壁纸保存到「WallGo」专属相册，需要访问照片以创建和管理该相册",
+                  "NSPhotoLibraryAddUsageDescription": "把下载的壁纸保存到「WallGo」专属相册"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "version": "1.0.0",
+      "versionDate": "2026-12-23T16:48:11Z",
+      "versionDescription": "更新版本：1.0.0\n更新时间：2026-12-24 00:48\n文件大小：0.3 MB\n新增：WallGo 首版，Wallhaven 壁纸浏览（热门/最新/随机、分类与标签搜索、竖屏/横屏筛选）\n新增：本地收藏、预览画质（标清/原图）、下载原图进「WallGo」专属相册\n新增：设置填自己的 API key 可解锁擦边/18+，默认只看安全壁纸",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.0.ipa",
+      "size": 340419
+    },
+    {
       "beta": false,
       "name": "zContainer（Jonny）",
       "bundleIdentifier": "app.reiko.zcontainer",
