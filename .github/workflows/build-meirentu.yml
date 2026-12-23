@@ -301,7 +301,10 @@ jobs:
               versions[0] = entry
           else:
               versions.insert(0, entry)
-          app["versions"] = versions
+          # 只留当前版（Jonny 2026-12-23 审计第5项）：旧版本记录全部删除，
+          # 源里只留当前一条，releaseChannels 同步镜像这一条。
+          app["versions"] = [entry]
+          app["releaseChannels"] = [{"track": "stable", "releases": [dict(entry)]}]
           app["version"] = version
           app["versionDate"] = now
           app["versionDescription"] = desc

@@ -320,7 +320,10 @@ jobs:
               "minOSVersion": "16.0",
               "appPermissions": permissions,
           })
-          entry["versions"] = versions
+          # 只留当前版（Jonny 2026-12-23 审计第5项）：旧版本记录全部删除，
+          # 源里只留当前一条，releaseChannels 同步镜像这一条。
+          entry["versions"] = versions[:1]
+          entry["releaseChannels"] = [{"track": "stable", "releases": [dict(versions[0])]}]
           entry["name"] = "MimicStore"
           # 三处描述同一字符串（条目描述 / versions[0] / versionDescription），
           # 与合并源既有条目一致，不再写占位文案。
