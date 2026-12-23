@@ -151,7 +151,7 @@ struct DownloadsView: View {
             .navigationBarHidden(true)
             .tabRetapScroll(retapCount: retapCount)
             .sheet(item: $shareJob) { job in
-                ShareSheet(items: [downloads.finalFileURL(job)])
+                ShareSheet(items: [downloads.shareFileURL(job)])
             }
             .sheet(isPresented: $showLinkSheet) {
                 LinkDownloadSheet(initialText: linkInitialText)
@@ -376,6 +376,25 @@ struct DownloadsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .appCardStyle()
+        .contextMenu {
+            if job.isAPK != true {
+                Button {
+                    Task { await DispatchCoordinator.shared.dispatch(job: job, store: store, downloads: downloads, forceReinstall: true) }
+                } label: {
+                    Label("重新安装", systemImage: "arrow.clockwise")
+                }
+            }
+            Button {
+                shareJob = job
+            } label: {
+                Label("分享", systemImage: "square.and.arrow.up")
+            }
+            Button(role: .destructive) {
+                downloads.deleteCompleted(job)
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
+        }
     }
 
     /// Completed-card actions. Succeeded: 分享 wide + trash.
@@ -626,19 +645,19 @@ final class DispatchCoordinator {
     /// the chain moves on — the queue never stalls on one app.
     private var dispatchChain: Task<Void, Never>?
 
-    func dispatch(job: DownloadJob, store: SourceStore, downloads: DownloadEngine) async {
+    func dispatch(job: DownloadJob, store: SourceStore, downloads: DownloadEngine, forceReinstall: Bool = false) async {
         runningRetries[job.id] = 0
         downloads.resetHandoffAttempts(job.id)
         let previous = dispatchChain
         let task = Task { @MainActor in
             await previous?.value
-            await dispatchOnce(job: job, store: store, downloads: downloads)
+            await dispatchOnce(job: job, store: store, downloads: downloads, forceReinstall: forceReinstall)
         }
         dispatchChain = task
         await task.value
     }
 
-    private func dispatchOnce(job: DownloadJob, store: SourceStore, downloads: DownloadEngine) async {
+    private func dispatchOnce(job: DownloadJob, store: SourceStore, downloads: DownloadEngine, forceReinstall: Bool = false) async {
         guard !inFlight.contains(job.id) else { return }
         inFlight.insert(job.id)
         defer { inFlight.remove(job.id) }
@@ -655,6 +674,16 @@ final class DispatchCoordinator {
             || downloads.finalFileURL(job).pathExtension.lowercased() == "apk"
             || IPAInspector.isAPKPackage(downloads.finalFileURL(job)) {
             downloads.markAPKDownloadOnly(job.id)
+            return
+        }
+        // Same version already installed in the container:
+        // skip the reinstall (Jonny 2026-12-23). Only an
+        // exact version match (build too, when both sides
+        // carry one) is skipped — upgrades and downgrades
+        // dispatch as before, and record-bridge entries
+        // never count as proof of installation.
+        if !forceReinstall, Self.sameVersionInstalled(job: job, store: store) {
+            downloads.updateDispatch(job.id, state: .succeeded, message: "已是同版本，无需重装")
             return
         }
         if job.isLinkDownload == true {
@@ -871,6 +900,23 @@ final class DispatchCoordinator {
         case .failed(let message):
             downloads.updateDispatch(job.id, state: .failed, message: message)
         }
+    }
+
+    /// Exact same version already physically installed.
+    /// Downgrades (job older than installed) return false
+    /// so they still install; a differing build on either
+    /// side also installs.
+    private static func sameVersionInstalled(job: DownloadJob, store: SourceStore) -> Bool {
+        guard let installed = store.installedApp(forSourceBID: job.bundleIdentifier),
+              installed.origin != .record,
+              let installedVersion = installed.version,
+              VersionCompare.compare(job.version, installedVersion) == .orderedSame
+        else { return false }
+        if let build = job.build, let installedBuild = installed.build,
+           let b = Int(build), let ib = Int(installedBuild) {
+            return b == ib
+        }
+        return true
     }
 
     /// Whether a physical installed scan shows the job's target

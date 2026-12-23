@@ -551,6 +551,40 @@ final class DownloadEngine: NSObject, ObservableObject {
         jobDirectory(job.id).appending(path: job.isAPK == true ? "app.apk" : "app.ipa", directoryHint: .notDirectory)
     }
 
+    /// Share-sheet copy named 软件名称_版本.ipa (Jonny 2026-12-23);
+    /// the payload on disk stays app.ipa. Hard link first so large
+    /// packages share instantly, copy as fallback, original file if
+    /// both fail.
+    func shareFileURL(_ job: DownloadJob) -> URL {
+        let source = finalFileURL(job)
+        let ext = job.isAPK == true ? "apk" : "ipa"
+        let name = Self.sanitizedFileComponent(job.appName)
+        let version = Self.sanitizedFileComponent(job.version)
+        let fileName = version.isEmpty ? "\(name).\(ext)" : "\(name)_\(version).\(ext)"
+        let dir = jobDirectory(job.id).appending(path: "share", directoryHint: .isDirectory)
+        let dest = dir.appending(path: fileName, directoryHint: .notDirectory)
+        let fm = FileManager.default
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if fm.fileExists(atPath: dest.path),
+           (try? fm.attributesOfItem(atPath: dest.path)[.size] as? NSNumber)??
+               .int64Value == (try? fm.attributesOfItem(atPath: source.path)[.size] as? NSNumber)??.int64Value {
+            return dest
+        }
+        try? fm.removeItem(at: dest)
+        if (try? fm.linkItem(at: source, to: dest)) != nil { return dest }
+        if (try? fm.copyItem(at: source, to: dest)) != nil { return dest }
+        return source
+    }
+
+    private static func sanitizedFileComponent(_ raw: String) -> String {
+        let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|")
+            .union(.controlCharacters)
+        let cleaned = raw.unicodeScalars
+            .map { illegal.contains($0) ? "_" : Character($0) }
+        let trimmed = String(cleaned).trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "app" : trimmed
+    }
+
     private func partFileURL(_ jobID: UUID) -> URL {
         jobDirectory(jobID).appending(path: "app.ipa.part", directoryHint: .notDirectory)
     }
