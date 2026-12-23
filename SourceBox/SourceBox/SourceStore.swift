@@ -637,7 +637,8 @@ final class SourceStore: ObservableObject {
             version: info?["CFBundleShortVersionString"] as? String,
             build: info?["CFBundleVersion"] as? String,
             folder: existing?.folder,
-            origin: existing?.origin ?? .record
+            origin: existing?.origin ?? .record,
+            installedAt: existing?.installedAt
         )
     }
 
@@ -1203,7 +1204,7 @@ final class SourceStore: ObservableObject {
         bidAliases: [String: String] = [:]
     ) -> (updates: [CatalogApp], upToDate: [CatalogApp], ignored: [CatalogApp]) {
         var upd: [CatalogApp] = []
-        var fresh: [CatalogApp] = []
+        var fresh: [(entry: CatalogApp, installedAt: Date?)] = []
         var ignored: [CatalogApp] = []
         for entry in catalog {
             // Resolve source placeholder IDs to the real
@@ -1220,7 +1221,7 @@ final class SourceStore: ObservableObject {
                 continue
             }
             guard let best = entry.bestDownloadableVersion else {
-                fresh.append(entry)
+                fresh.append((entry, installedApp.installedAt))
                 continue
             }
             if VersionCompare.isNewer(version: best.version, build: best.buildVersion, than: installedVersion, installedBuild: installedApp.build) {
@@ -1230,12 +1231,22 @@ final class SourceStore: ObservableObject {
                     upd.append(entry)
                 }
             } else {
-                fresh.append(entry)
+                fresh.append((entry, installedApp.installedAt))
             }
         }
-        // 已是最新按最后更新时间倒序（Jonny 2026-12-24），不按源顺序；
-        // 日期缺失垫底，name/id 稳定次序。更新/已忽略列表排序不动。
-        return (upd, CatalogSort.newest.sorted(fresh), ignored)
+        // 已是最新按用户实际更新/安装的时间倒序（Jonny
+        // 2026-12-24「按我更新的排序排」），刚更新完的在最前；
+        // 不是源版本发布时间（1.0.78 理解错了）。无安装时间
+        // 垫底，name/id 稳定次序。更新/已忽略列表排序不动。
+        let sortedFresh = fresh
+            .map { (date: $0.installedAt ?? .distantPast, name: $0.entry.nameKey, id: $0.entry.id, entry: $0.entry) }
+            .sorted {
+                if $0.date != $1.date { return $0.date > $1.date }
+                if $0.name != $1.name { return $0.name < $1.name }
+                return $0.id < $1.id
+            }
+            .map(\.entry)
+        return (upd, sortedFresh, ignored)
     }
 
     /// Per-source unlock accounting on the same basis as the card count
@@ -3268,7 +3279,8 @@ final class SourceStore: ObservableObject {
                 version: version,
                 build: build,
                 folder: installed[bundleID]?.folder,
-                origin: installed[bundleID]?.origin ?? .record
+                origin: installed[bundleID]?.origin ?? .record,
+                installedAt: Date()
             )
             installed[bundleID] = optimistic
             // Mirror under source IDs aliased to this real ID

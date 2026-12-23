@@ -920,6 +920,10 @@ struct InstalledApp: Sendable, Identifiable, Equatable {
     var build: String?
     var folder: String?
     var origin: Origin
+    /// When the user installed/updated this app in the container
+    /// (host installationDate; Jonny 2026-12-24: 已是最新按他
+    /// 实际更新的时间排）. Nil when no source knows — sorts last.
+    var installedAt: Date? = nil
 
     var id: String { bundleIdentifier }
 

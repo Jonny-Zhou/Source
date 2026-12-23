@@ -298,7 +298,8 @@ final class ContainerBridge {
                         version: scanned.version ?? app.version,
                         build: scanned.build ?? app.build,
                         folder: app.folder ?? scanned.folder,
-                        origin: .zContainer
+                        origin: .zContainer,
+                        installedAt: [scanned.installedAt, app.installedAt].compactMap { $0 }.max()
                     )
                 } else if let folder = app.folder, guest.folderNames.contains(folder) {
                     result[app.bundleIdentifier] = app
@@ -343,7 +344,8 @@ final class ContainerBridge {
                 version: record.version,
                 build: record.build,
                 folder: existing.folder,
-                origin: existing.origin
+                origin: existing.origin,
+                installedAt: max(existing.installedAt ?? .distantPast, record.finishedAt)
             )
         }
         var contradicted: [String] = []
@@ -374,7 +376,8 @@ final class ContainerBridge {
             version: record.version,
             build: record.build,
             folder: nil,
-            origin: .record
+            origin: .record,
+            installedAt: record.finishedAt
         )
     }
 
@@ -459,7 +462,8 @@ final class ContainerBridge {
                 version: $0.version,
                 build: $0.build,
                 folder: $0.folder,
-                origin: .zContainer
+                origin: .zContainer,
+                installedAt: $0.installedAt
             )
         }
         return ZeusApps(apps: apps, withheldBundleIdentifiers: manifest.withheldBundleIdentifiers)
@@ -512,12 +516,24 @@ final class ContainerBridge {
             // original ID in LCAppInfo.plist is the identity the
             // catalog uses (LCUpdateChecker reads it first too).
             var bid = plist["CFBundleIdentifier"] as? String
+            var installedAt: Date?
             if let infoData = try? Data(contentsOf: bundle.appending(path: "LCAppInfo.plist", directoryHint: .notDirectory)),
-               let appInfo = try? PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any],
-               let original = appInfo["LCOrignalBundleIdentifier"] as? String, !original.isEmpty {
-                bid = original
+               let appInfo = try? PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any] {
+                if let original = appInfo["LCOrignalBundleIdentifier"] as? String, !original.isEmpty {
+                    bid = original
+                }
+                // Host writes installationDate on install and on
+                // update (the value, not the file stamp: settings
+                // saves rewrite LCAppInfo.plist without touching it).
+                installedAt = appInfo["installationDate"] as? Date
             }
             guard let bid else { continue }
+            if installedAt == nil {
+                // Older hosts never recorded it: the bundle's
+                // Info.plist is patched at install time, so its
+                // stamp is the closest install/update time left.
+                installedAt = (try? FileManager.default.attributesOfItem(atPath: plistURL.path))?[.modificationDate] as? Date
+            }
             let name = (plist["CFBundleDisplayName"] as? String)
                 ?? (plist["CFBundleName"] as? String)
                 ?? bundle.deletingPathExtension().lastPathComponent
@@ -527,7 +543,8 @@ final class ContainerBridge {
                 version: plist["CFBundleShortVersionString"] as? String,
                 build: plist["CFBundleVersion"] as? String,
                 folder: bundle.lastPathComponent,
-                origin: .liveContainer
+                origin: .liveContainer,
+                installedAt: installedAt
             ))
         }
         // The folder listing itself is the answer even when
@@ -1583,6 +1600,9 @@ private struct ZeusManifestApp: Decodable {
     var name: String
     var version: String?
     var build: String?
+    /// Host installationDate (set on install and on update),
+    /// ISO8601 like the rest of the manifest.
+    var installedAt: Date?
 }
 
 // MARK: - One-shot loopback file server
