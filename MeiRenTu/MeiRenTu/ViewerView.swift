@@ -12,18 +12,70 @@ enum ViewerSource {
         case .local(let a): return a.count
         }
     }
+    /// 页 identity 用 URL 本身，拼页追加时已有页不重排
+    func pageID(_ i: Int) -> String {
+        switch self {
+        case .remote(let a): return a[i]
+        case .local(let a): return a[i].path
+        }
+    }
+}
+
+/// 查看器独立会话：打开瞬间冻结快照，拼页增量只经此对象无动画追加，
+/// 不再由详情页 body 重算 cover 内容（旧版拼页中打开会计数跳变/顶底栏重影闪屏）。
+final class ViewerSession: ObservableObject, Identifiable {
+    let id = UUID()
+    let title: String
+    let startIndex: Int
+    @Published private(set) var source: ViewerSource
+    /// 预期总数（标题 P 数）：计数从打开起就稳定，拼完校正为实际张数
+    @Published private(set) var expectedTotal: Int?
+
+    init(source: ViewerSource, title: String, index: Int, expectedTotal: Int? = nil) {
+        self.source = source
+        self.title = title
+        self.startIndex = index
+        self.expectedTotal = expectedTotal
+    }
+
+    var displayTotal: Int { max(expectedTotal ?? source.count, source.count) }
+
+    /// 拼页增量：只追加、不改已有页，无动画事务，避免呈现/翻页中重排闪动
+    func appendRemote(_ urls: [String]) {
+        guard case .remote(let current) = source,
+              urls.count > current.count,
+              Array(urls.prefix(current.count)) == current else { return }
+        var t = Transaction(); t.animation = nil
+        withTransaction(t) { source = .remote(urls) }
+        AppLog.shared.log("viewer append count=\(urls.count) expected=\(expectedTotal ?? -1)")
+    }
+
+    func finishAssemble(actualTotal: Int) {
+        guard expectedTotal != actualTotal else { return }
+        var t = Transaction(); t.animation = nil
+        withTransaction(t) { expectedTotal = actualTotal }
+        AppLog.shared.log("viewer finish total=\(actualTotal)")
+    }
 }
 
 struct ViewerView: View {
-    let source: ViewerSource
-    let title: String
+    @ObservedObject var session: ViewerSession
     @State var index: Int
+
+    init(session: ViewerSession) {
+        self.session = session
+        _index = State(initialValue: session.startIndex)
+    }
+
+    private var source: ViewerSource { session.source }
+    private var title: String { session.title }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @State private var showChrome = true
     @State private var slideshow = false
     @State private var savedTip: String?
     @State private var dragOffsetY: CGFloat = 0
+    @State private var edgeDragX: CGFloat = 0
     @State private var pageOpacity: Double = 1
     @State private var pageZoomed = false
     @AppStorage("slideshowInterval") private var slideshowInterval: Int = 3
@@ -39,18 +91,29 @@ struct ViewerView: View {
             MTheme.bg(scheme).ignoresSafeArea()  // 浅色白、深色黑
             TabView(selection: $index) {
                 ForEach(0..<source.count, id: \.self) { i in
+                    // identity 绑 URL：追加新页时当前页不重建
                     ZoomablePage(onSingleTap: {
                         withAnimation(.easeInOut(duration: 0.2)) { showChrome.toggle() }
                     }, onZoomChange: { pageZoomed = $0 }) {
                         pageImage(i)
                     }
+                    .id(source.pageID(i))
                     .tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .offset(y: dragOffsetY)
+            .offset(x: edgeDragX, y: dragOffsetY)
             .opacity(pageOpacity)
             .simultaneousGesture(verticalDismissGesture)
+            // 边缘左滑返回（Jonny 2026-12-24 模板）：左缘 24pt 条带内右滑=返回，
+            // 条带外左右滑=翻图，两者不打架。条带在顶/底栏之下，按钮照常可点；
+            // 放大时边缘返回同样生效（条带盖在平移手势之上）。
+            Color.clear
+                .frame(width: 24)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .highPriorityGesture(edgeBackGesture)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             if showChrome {
                 VStack {
                     HStack {
@@ -62,7 +125,8 @@ struct ViewerView: View {
                                 .glassCapsule()
                         }
                         Spacer()
-                        Text("\(index + 1) / \(source.count)")
+                        Text("\(index + 1) / \(session.displayTotal)")
+                            .monospacedDigit()
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundColor(MTheme.text(scheme))
                             .padding(.horizontal, 12).padding(.vertical, 7)
@@ -96,6 +160,8 @@ struct ViewerView: View {
                 }
                 .padding(.horizontal, 16)
                 .transition(.opacity)
+                .animation(nil, value: source.count)
+                .animation(nil, value: session.displayTotal)
             }
             if let savedTip {
                 Text(savedTip)
@@ -108,6 +174,10 @@ struct ViewerView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!showChrome)
+        .onAppear {
+            AppLog.shared.log("viewer open index=\(index) count=\(source.count) expected=\(session.expectedTotal ?? -1)")
+        }
+        .task(id: index) { await prefetchNeighbors() }
         .onChange(of: slideshow) { on in
             if !on { pageOpacity = 1 }
         }
@@ -129,6 +199,15 @@ struct ViewerView: View {
     }
 
     private var shareText: String { title }
+
+    /// 预取相邻页大图，翻页时已缓存零等待，避免空白帧与滑动叠加成闪
+    private func prefetchNeighbors() async {
+        guard case .remote(let urls) = source else { return }
+        for i in [index - 2, index - 1, index + 1, index + 2] where urls.indices.contains(i) {
+            if Task.isCancelled { return }
+            _ = await ImagePipeline.shared.image(for: urls[i], maxPixel: 1600)
+        }
+    }
 
     @ViewBuilder
     private func pageImage(_ i: Int) -> some View {
@@ -180,6 +259,28 @@ struct ViewerView: View {
                 } else {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                         dragOffsetY = 0
+                    }
+                }
+            }
+    }
+
+    /// 左缘右滑返回：跟手右移，横向占优且超 80pt 松手关闭，否则弹回。
+    /// 只挂在左缘 24pt 条带上，翻图（条带外左右滑）不受影响。
+    private var edgeBackGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { v in
+                guard v.translation.width > 0,
+                      v.translation.width > abs(v.translation.height) * 1.2 else { return }
+                edgeDragX = v.translation.width
+            }
+            .onEnded { v in
+                if v.translation.width > 80,
+                   v.translation.width > abs(v.translation.height) * 1.2 {
+                    AppLog.shared.log("viewer edge back")
+                    dismiss()
+                } else {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                        edgeDragX = 0
                     }
                 }
             }

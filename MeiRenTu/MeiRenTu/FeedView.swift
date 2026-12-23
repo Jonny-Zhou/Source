@@ -88,6 +88,7 @@ struct FeedView: View {
     @State private var searchText = ""
     @State private var searchExpanded = false
     @FocusState private var fieldFocused: Bool
+    @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     init(kind: FeedModel.Kind, title: String, showSearch: Bool = false,
          scrollTopToken: Int = 0, path: Binding<NavigationPath>) {
@@ -114,6 +115,7 @@ struct FeedView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 34)
                 .background(ScrollOffsetReporter())
+                .background(ScrollKeeperMarker(keeper: scrollKeeper))
             }
             .onChange(of: scrollTopToken) { _ in
                 withAnimation(.easeInOut(duration: 0.3)) {
@@ -127,6 +129,8 @@ struct FeedView: View {
         .edgeSwipeBack()
         .task { await model.loadFirst() }
         .refreshable { await model.loadFirst(force: true) }
+        .onAppear { scrollKeeper.restore() }
+        .onDisappear { scrollKeeper.capture() }
     }
 
     private var header: some View {
@@ -286,6 +290,7 @@ struct CollectionsView: View {
     var scrollTopToken: Int = 0
     @Environment(\.colorScheme) private var scheme
     @State private var groups: [GroupRoute] = []
+    @StateObject private var scrollKeeper = ScrollPositionKeeper()
     @State private var loading = true
     @State private var errorText: String?
 
@@ -345,6 +350,7 @@ struct CollectionsView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 34)
                 .background(ScrollOffsetReporter())
+                .background(ScrollKeeperMarker(keeper: scrollKeeper))
             }
             .onChange(of: scrollTopToken) { _ in
                 withAnimation(.easeInOut(duration: 0.3)) {
@@ -358,6 +364,8 @@ struct CollectionsView: View {
         .edgeSwipeBack()
         .task { await load() }
         .refreshable { await load(force: true) }
+        .onAppear { scrollKeeper.restore() }
+        .onDisappear { scrollKeeper.capture() }
     }
 
     private func load(force: Bool = false) async {
@@ -403,6 +411,7 @@ struct GalleryCell: View {
                 .font(.system(size: 12))
                 .foregroundColor(MTheme.text(scheme))
                 .lineLimit(2)
+                .frame(height: 30, alignment: .topLeading)
                 .multilineTextAlignment(.leading)
             if !item.date.isEmpty {
                 Text(item.date)

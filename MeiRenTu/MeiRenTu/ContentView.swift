@@ -7,12 +7,14 @@
 // 当前页：多级逐级返回，到首页后再点回顶部；单级点回顶部。详情页无 Dock。
 import SwiftUI
 import UIKit
+import Combine
 
 struct ContentView: View {
     @State private var tab: AppTab = .home
     @State private var paths: [AppTab: NavigationPath] = [:]
     @State private var scrollTokens: [AppTab: Int] = [:]
     @State private var dockCollapsed = false
+    @State private var keyboardVisible = false
     @State private var collapseAmount: CGFloat = 0
     @StateObject private var dockState = DockState()
     @Environment(\.colorScheme) private var scheme
@@ -31,6 +33,22 @@ struct ContentView: View {
             setDockCollapsed(collapse)
         })
         .overlay { morphDock }
+        // Dock 键盘规则（Jonny 2026-12-24 模板）：键盘弹起 Dock 隐藏、不浮在
+        // 键盘上方，收起恢复。全局监听，覆盖搜索输入框等一切文本输入处。
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIResponder.keyboardWillShowNotification)) { _ in
+            if !keyboardVisible {
+                keyboardVisible = true
+                AppLog.shared.log("dock keyboard hide")
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIResponder.keyboardWillHideNotification)) { _ in
+            if keyboardVisible {
+                keyboardVisible = false
+                AppLog.shared.log("dock keyboard show")
+            }
+        }
     }
 
     private func pathBinding(for t: AppTab) -> Binding<NavigationPath> {
@@ -126,9 +144,10 @@ struct ContentView: View {
         .ignoresSafeArea(.container, edges: .bottom)
         // 详情页 Dock 瞬时隐藏/恢复，不做下滑淡出动画：旧动画与导航 push/pop
         // 转场叠加，Dock 玻璃在转场帧里留重影（1.0.10 录屏）。形变动画不受影响。
-        .opacity(dockState.detailCount == 0 ? 1 : 0)
-        .allowsHitTesting(dockState.detailCount == 0)
+        .opacity(dockState.detailCount == 0 && !keyboardVisible ? 1 : 0)
+        .allowsHitTesting(dockState.detailCount == 0 && !keyboardVisible)
         .animation(nil, value: dockState.detailCount)
+        .animation(.easeInOut(duration: 0.2), value: keyboardVisible)
         .accessibilityLabel(dockCollapsed ? "展开 Dock，当前页\(tab.title)" : "Dock")
     }
 
@@ -165,7 +184,7 @@ struct ContentView: View {
     }
 
     private func setDockCollapsed(_ collapse: Bool) {
-        guard dockState.detailCount == 0 else { return }
+        guard dockState.detailCount == 0, !keyboardVisible else { return }
         guard collapse != dockCollapsed else { return }
         AppLog.shared.log("dock \(collapse ? "collapse" : "expand") tab=\(tab.title)")
         dockCollapsed = collapse

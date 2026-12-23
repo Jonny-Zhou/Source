@@ -14,6 +14,7 @@ struct DownloadedView: View {
     @State private var showShare = false
     @State private var tip: String?
     @State private var saving = false
+    @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -32,6 +33,7 @@ struct DownloadedView: View {
             .padding(.top, 8)
             .padding(.bottom, selecting ? 106 : 34)
             .background(ScrollOffsetReporter())
+            .background(ScrollKeeperMarker(keeper: scrollKeeper))
         }
         .onChange(of: scrollTopToken) { _ in
             withAnimation(.easeInOut(duration: 0.3)) {
@@ -43,6 +45,8 @@ struct DownloadedView: View {
         .background(MTheme.bg(scheme).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .edgeSwipeBack()
+        .onAppear { scrollKeeper.restore() }
+        .onDisappear { scrollKeeper.capture() }
         .overlay(alignment: .bottom) {
             VStack(spacing: 10) {
                 if let tip {
@@ -365,6 +369,7 @@ struct LocalDetailView: View {
     @ObservedObject private var store = Store.shared
     @EnvironmentObject private var dockState: DockState
     @State private var viewerSession: ViewerSession?
+    @StateObject private var scrollKeeper = ScrollPositionKeeper()
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 3)
 
     var body: some View {
@@ -407,14 +412,15 @@ struct LocalDetailView: View {
             .padding(.top, 8)
             .padding(.bottom, 24)
             .background(ScrollOffsetReporter())
+            .background(ScrollKeeperMarker(keeper: scrollKeeper))
         }
         .coordinateSpace(name: "feedScroll")
         .background(MTheme.bg(scheme).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .edgeSwipeBack()
-        .onAppear { dockState.detailCount += 1 }
-        .onDisappear { dockState.detailCount = max(0, dockState.detailCount - 1) }
+        .onAppear { dockState.detailCount += 1; scrollKeeper.restore() }
+        .onDisappear { dockState.detailCount = max(0, dockState.detailCount - 1); scrollKeeper.capture() }
         .fullScreenCover(item: $viewerSession) { session in
             ViewerView(session: session)
         }

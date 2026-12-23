@@ -103,6 +103,69 @@ extension View {
     func edgeSwipeBack() -> some View { modifier(EdgeSwipeBackModifier()) }
 }
 
+// MARK: - 返回位置记忆（Jonny 2026-12-24 看图手势模板）
+// 进详情/看图前记下本页 UIScrollView 的 contentOffset，返回时若位置被
+// SwiftUI 重置（跳顶部）则无动画恢复原位；位置本来就保留时不做任何事。
+// 每页一个 keeper（@StateObject），标记视图挂在滚动内容 background 上，
+// 沿 superview 链找最近的 UIScrollView（即本页滚动视图，不串页）。
+final class ScrollPositionKeeper: ObservableObject {
+    private weak var scrollView: UIScrollView?
+    private weak var markerView: UIView?
+    private var savedOffset: CGPoint?
+
+    func attach(marker: UIView) {
+        markerView = marker
+        if scrollView == nil { scrollView = Self.findScrollView(from: marker) }
+    }
+
+    /// 离开本页（push 详情/present 看图/切页）时记下当前位置
+    func capture() {
+        if scrollView == nil, let markerView {
+            scrollView = Self.findScrollView(from: markerView)
+        }
+        guard let scrollView else { return }
+        savedOffset = scrollView.contentOffset
+    }
+
+    /// 回到本页时恢复：仅当当前偏移与记下位置明显不一致（被重置）才动手，
+    /// 且只在布局后一帧内执行，不与用户随后的手动滚动打架。
+    func restore() {
+        guard let saved = savedOffset else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.scrollView == nil, let marker = self.markerView {
+                self.scrollView = Self.findScrollView(from: marker)
+            }
+            guard let sv = self.scrollView,
+                  abs(sv.contentOffset.y - saved.y) > 2 else { return }
+            sv.setContentOffset(saved, animated: false)
+            AppLog.shared.log("scroll restore y=\(Int(saved.y))")
+        }
+    }
+
+    private static func findScrollView(from view: UIView) -> UIScrollView? {
+        var current: UIView? = view
+        while let v = current {
+            if let sv = v as? UIScrollView { return sv }
+            current = v.superview
+        }
+        return nil
+    }
+}
+
+struct ScrollKeeperMarker: UIViewRepresentable {
+    let keeper: ScrollPositionKeeper
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+    func updateUIView(_ uiView: UIView, context: Context) {
+        DispatchQueue.main.async { keeper.attach(marker: uiView) }
+    }
+}
+
 extension Color {
     /// "#RRGGBB" / "#RGB" 站点颜色
     init?(hex: String?) {

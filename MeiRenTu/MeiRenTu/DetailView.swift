@@ -6,10 +6,12 @@ struct DetailView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = Store.shared
+    @EnvironmentObject private var dockState: DockState
     @State private var imageURLs: [String] = []
     @State private var loading = true
     @State private var errorText: String?
-    @State private var viewerIndex: Int?
+    @State private var viewerSession: ViewerSession?
+    @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 3)
 
@@ -44,17 +46,18 @@ struct DetailView: View {
             .padding(.top, 8)
             .padding(.bottom, 24)
             .background(ScrollOffsetReporter())
+            .background(ScrollKeeperMarker(keeper: scrollKeeper))
         }
         .coordinateSpace(name: "feedScroll")
         .background(MTheme.bg(scheme).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .edgeSwipeBack()
+        .onAppear { dockState.detailCount += 1; scrollKeeper.restore() }
+        .onDisappear { dockState.detailCount = max(0, dockState.detailCount - 1); scrollKeeper.capture() }
         .task { await load() }
-        .fullScreenCover(item: Binding(
-            get: { viewerIndex.map { ViewerIndex(value: $0) } },
-            set: { viewerIndex = $0?.value })) { wrapped in
-            ViewerView(source: .remote(imageURLs), title: item.title, index: wrapped.value)
+        .fullScreenCover(item: $viewerSession) { session in
+            ViewerView(session: session)
         }
     }
 
@@ -127,8 +130,11 @@ struct DetailView: View {
             .frame(maxWidth: .infinity).padding(.top, 60)
         } else {
             LazyVGrid(columns: columns, spacing: 3) {
-                ForEach(Array(imageURLs.enumerated()), id: \.offset) { pair in
-                    Button { viewerIndex = pair.offset } label: {
+                ForEach(Array(imageURLs.enumerated()), id: \.element) { pair in
+                    Button {
+                        viewerSession = ViewerSession(source: .remote(imageURLs), title: item.title,
+                                                      index: pair.offset, expectedTotal: item.imageCount)
+                    } label: {
                         CachedImage(url: pair.element, maxPixel: 500)
                                 .id(pair.element)
                             .aspectRatio(3.0 / 4.0, contentMode: .fill)
@@ -146,12 +152,14 @@ struct DetailView: View {
         do {
             try await SiteClient.shared.assembleGallery(path: item.detailPath) { urls, first in
                 imageURLs = urls
+                viewerSession?.appendRemote(urls)
                 if !first.title.isEmpty { item.title = first.title }
                 if let total = first.totalCount { item.imageCount = total }
                 if !first.intro.isEmpty { item.intro = first.intro }
                 if item.date.isEmpty, !first.date.isEmpty { item.date = first.date }
                 loading = false
             }
+            viewerSession?.finishAssemble(actualTotal: imageURLs.count)
         } catch {
             errorText = "加载失败：\(error.localizedDescription)"
             AppLog.shared.log("detail fail \(item.detailPath) \(error)")
@@ -160,7 +168,3 @@ struct DetailView: View {
     }
 }
 
-struct ViewerIndex: Identifiable {
-    var value: Int
-    var id: Int { value }
-}
