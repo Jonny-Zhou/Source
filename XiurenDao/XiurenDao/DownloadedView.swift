@@ -36,7 +36,7 @@ struct DownloadedView: View {
                     }
                 }
                 .padding(16)
-                .padding(.bottom, selecting ? 168 : 16)
+                .padding(.bottom, selecting ? 178 : 26)
             }
         }
         .navigationTitle("已下载")
@@ -67,7 +67,7 @@ struct DownloadedView: View {
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(Color.black.opacity(0.78))
                     .clipShape(Capsule())
-                    .padding(.bottom, selecting ? 180 : 96)
+                    .padding(.bottom, selecting ? 190 : 106)
                     .transition(.opacity)
             }
         }
@@ -347,8 +347,8 @@ struct DownloadedView: View {
         .padding(.vertical, 10)
         .glassBar(radius: 24)
         .padding(.horizontal, 12)
-        // 抬到 Dock（底 20 + 高 62）上方，不被 Dock 遮挡
-        .padding(.bottom, 88)
+        // 抬到 Dock（底 24 + 高 68）上方，不被 Dock 遮挡
+        .padding(.bottom, 98)
     }
 
     private var emptyState: some View {

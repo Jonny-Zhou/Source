@@ -91,10 +91,10 @@ struct FeedView: View {
             }
 
             if totalPages > 0 {
-                // 页码胶囊抬到 Dock（底 20 + 高 62）上方 14pt，不被 Dock 遮挡
+                // 页码胶囊抬到 Dock（底 24 + 高 68）上方 14pt，不被 Dock 遮挡
                 pageCapsule
                     .padding(.trailing, 14)
-                    .padding(.bottom, 96)
+                    .padding(.bottom, 106)
                     .ignoresSafeArea(.container, edges: .bottom)
             }
         }
@@ -265,6 +265,8 @@ struct FeedView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 18)
                         }
+                        // Dock 底部留白（盒子基准高 68+底 24），末行不被遮挡
+                        Color.clear.frame(height: 34)
                     }
                 }
                 .refreshable { await refresh() }
