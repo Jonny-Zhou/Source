@@ -453,12 +453,12 @@
       },
       "versions": [
         {
-          "version": "1.0.0",
-          "buildVersion": "1",
-          "date": "2026-12-23T16:48:11Z",
-          "localizedDescription": "更新版本：1.0.0\n更新时间：2026-12-24 00:48\n文件大小：0.3 MB\n新增：WallGo 首版，Wallhaven 壁纸浏览（热门/最新/随机、分类与标签搜索、竖屏/横屏筛选）\n新增：本地收藏、预览画质（标清/原图）、下载原图进「WallGo」专属相册\n新增：设置填自己的 API key 可解锁擦边/18+，默认只看安全壁纸",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.0.ipa",
-          "size": 340419,
+          "version": "1.0.1",
+          "buildVersion": "2",
+          "date": "2026-12-23T17:09:48Z",
+          "localizedDescription": "更新版本：1.0.1\n更新时间：2026-12-24 01:09\n文件大小：0.4 MB（较上版 +0.1 MB）\n修复：首页/分类看不到图（数据解析容错，错误提示改人话）\n优化：预览一行两列按图片实际比例显示（瀑布流不裁切）\n优化：方向筛选收进右上角按钮，首页/分类同步\n新增：分类热门标签（中文显示、英文搜索），搜索框中文自动转英文标签",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.1.ipa",
+          "size": 379173,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [],
@@ -474,12 +474,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.0",
-              "buildVersion": "1",
-              "date": "2026-12-23T16:48:11Z",
-              "localizedDescription": "更新版本：1.0.0\n更新时间：2026-12-24 00:48\n文件大小：0.3 MB\n新增：WallGo 首版，Wallhaven 壁纸浏览（热门/最新/随机、分类与标签搜索、竖屏/横屏筛选）\n新增：本地收藏、预览画质（标清/原图）、下载原图进「WallGo」专属相册\n新增：设置填自己的 API key 可解锁擦边/18+，默认只看安全壁纸",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.0.ipa",
-              "size": 340419,
+              "version": "1.0.1",
+              "buildVersion": "2",
+              "date": "2026-12-23T17:09:48Z",
+              "localizedDescription": "更新版本：1.0.1\n更新时间：2026-12-24 01:09\n文件大小：0.4 MB（较上版 +0.1 MB）\n修复：首页/分类看不到图（数据解析容错，错误提示改人话）\n优化：预览一行两列按图片实际比例显示（瀑布流不裁切）\n优化：方向筛选收进右上角按钮，首页/分类同步\n新增：分类热门标签（中文显示、英文搜索），搜索框中文自动转英文标签",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.1.ipa",
+              "size": 379173,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [],
@@ -492,11 +492,11 @@
           ]
         }
       ],
-      "version": "1.0.0",
-      "versionDate": "2026-12-23T16:48:11Z",
-      "versionDescription": "更新版本：1.0.0\n更新时间：2026-12-24 00:48\n文件大小：0.3 MB\n新增：WallGo 首版，Wallhaven 壁纸浏览（热门/最新/随机、分类与标签搜索、竖屏/横屏筛选）\n新增：本地收藏、预览画质（标清/原图）、下载原图进「WallGo」专属相册\n新增：设置填自己的 API key 可解锁擦边/18+，默认只看安全壁纸",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.0.ipa",
-      "size": 340419
+      "version": "1.0.1",
+      "versionDate": "2026-12-23T17:09:48Z",
+      "versionDescription": "更新版本：1.0.1\n更新时间：2026-12-24 01:09\n文件大小：0.4 MB（较上版 +0.1 MB）\n修复：首页/分类看不到图（数据解析容错，错误提示改人话）\n优化：预览一行两列按图片实际比例显示（瀑布流不裁切）\n优化：方向筛选收进右上角按钮，首页/分类同步\n新增：分类热门标签（中文显示、英文搜索），搜索框中文自动转英文标签",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.1.ipa",
+      "size": 379173
     },
     {
       "beta": false,
