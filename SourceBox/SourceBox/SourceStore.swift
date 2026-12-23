@@ -391,6 +391,16 @@ final class SourceStore: ObservableObject {
     var githubCache = GitHubCache()
 
     static let defaultSourceURL = "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/apps.json"
+    /// Built-in Apps source identifier (1.0.74): renamed from the
+    /// archived App ID manager's com.jonny.appidmanager.source to
+    /// com.jonny.apps.source (Jonny, 2026-12-23). The URL is
+    /// unchanged, so the seeded record keeps its UUID/cache; a
+    /// cached payload still carrying the legacy identifier is
+    /// normalized in memory and force-refetched unconditionally
+    /// (validators cleared) so no stale-identifier copy or
+    /// duplicate Apps source can survive the rename.
+    static let defaultSourceIdentifier = "com.jonny.apps.source"
+    static let legacyDefaultSourceIdentifier = "com.jonny.appidmanager.source"
     private let cacheTTL: TimeInterval = 6 * 60 * 60
     private let recordsKey = "sourcebox.records.v1"
     private let dispatchKey = "sourcebox.dispatch.v1"
@@ -1605,7 +1615,7 @@ final class SourceStore: ObservableObject {
             if reportError { globalError = "源地址无效，请输入 http(s) 链接" }
             return .invalid("不是有效的 http(s) 链接")
         }
-        if records.contains(where: { $0.urlString == trimmed }) {
+        if records.contains(where: { Self.normalizedSourceURLString($0.urlString) == trimmed }) {
             if reportError { globalError = "这个源已经添加过了" }
             return .existing
         }
@@ -2643,9 +2653,18 @@ final class SourceStore: ObservableObject {
             }
             guard let data else { throw StoreError.badResponse }
             let fallback = record.url?.host
-            let source = try await Task.detached(priority: .userInitiated) {
+            var source = try await Task.detached(priority: .userInitiated) {
                 try SourceParser.parse(data, fallbackName: fallback)
             }.value
+            // 1.0.74: never surface the legacy Apps identifier;
+            // if a stale mirror still serves it, display the new
+            // identifier but keep validators cleared below so the
+            // next refresh retries instead of pinning the old copy.
+            let legacyIdentifierServed = source.identifier == Self.legacyDefaultSourceIdentifier
+                && record.urlString == Self.defaultSourceURL
+            if legacyIdentifierServed {
+                source.identifier = Self.defaultSourceIdentifier
+            }
             payloads[id] = source
             ColdStartLog.mark("refresh landed \(source.name) apps=\(source.apps.count)")
             updateMetadata(for: id, source: source)
@@ -2665,11 +2684,11 @@ final class SourceStore: ObservableObject {
                 try? cacheData.write(to: main, options: [.atomic])
             }
             if let i = records.firstIndex(where: { $0.id == id }) {
-                records[i].lastFetchedAt = Date()
+                records[i].lastFetchedAt = legacyIdentifierServed ? nil : Date()
                 records[i].lastError = nil
                 records[i].lastErrorDetail = nil
-                records[i].etag = etag
-                records[i].lastModified = lastModified
+                records[i].etag = legacyIdentifierServed ? nil : etag
+                records[i].lastModified = legacyIdentifierServed ? nil : lastModified
                 records[i].isStore = source.isStore
                 records[i].lastBytes = Int64(data.count)
             }
@@ -3314,6 +3333,24 @@ final class SourceStore: ObservableObject {
             for await item in group {
                 guard let (id, source, parseMs) = item else { continue }
                 await MainActor.run {
+                    var source = source
+                    // 1.0.74 identifier rename: a cached Apps
+                    // payload under the legacy identifier is
+                    // normalized to the new one for display, and
+                    // its validators/freshness are cleared so the
+                    // next refresh refetches unconditionally (a
+                    // 304/TTL skip must never pin the old copy).
+                    if source.identifier == Self.legacyDefaultSourceIdentifier,
+                       self.records.first(where: { $0.id == id })?.urlString == Self.defaultSourceURL {
+                        source.identifier = Self.defaultSourceIdentifier
+                        if let i = self.records.firstIndex(where: { $0.id == id }) {
+                            self.records[i].etag = nil
+                            self.records[i].lastModified = nil
+                            self.records[i].lastFetchedAt = nil
+                            self.saveRecords()
+                        }
+                        ColdStartLog.mark("default source identifier migrated legacy->new, forced refetch")
+                    }
                     if self.payloads[id] == nil {
                         self.payloads[id] = source
                     }
@@ -3364,13 +3401,22 @@ final class SourceStore: ObservableObject {
             decoded = try? JSONDecoder().decode([SourceRecord].self, from: legacy)
         }
         guard let decoded else { return }
-        // Repair pass: drop unusable entries, dedupe IDs.
+        // Repair pass: drop unusable entries, dedupe IDs and
+        // normalized URLs (1.0.74 identifier rename: the seeded
+        // Apps source and a manually re-added copy of the same
+        // URL — plain or altstore://-wrapped — must collapse to
+        // one record, first occurrence wins; fail closed, never
+        // keep two records for one source URL).
         var seen: Set<UUID> = []
-        records = decoded.filter { record in
-            guard seen.insert(record.id).inserted else { return false }
-            if record.isLocalFile { return true }
-            guard let url = record.url, url.scheme == "https" || url.scheme == "http" else { return false }
-            return true
+        var seenURLs: Set<String> = []
+        records = decoded.compactMap { record in
+            guard seen.insert(record.id).inserted else { return nil }
+            if record.isLocalFile { return record }
+            var record = record
+            record.urlString = Self.normalizedSourceURLString(record.urlString)
+            guard let url = record.url, url.scheme == "https" || url.scheme == "http" else { return nil }
+            guard seenURLs.insert(record.urlString).inserted else { return nil }
+            return record
         }
         // Persist the repaired/migrated state in the new format.
         saveRecords()
