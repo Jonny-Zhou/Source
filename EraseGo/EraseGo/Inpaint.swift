@@ -575,7 +575,8 @@ final class MIGAN {
         // CPU+GPU only: the previous .all (ANE) path produced
         // saturated garbage fills on device while the same graph
         // verified correct numerically off-device. The model is
-        // also rebuilt fp32 (see MIGAN512.mlpackage provenance).
+        // fp16 since 1.0.7 (weights verified value-identical to
+        // the fp32 build; see MIGAN512.mlpackage provenance).
         config.computeUnits = .cpuAndGPU
         if let url = Bundle.main.url(forResource: "MIGAN512", withExtension: "mlmodelc") {
             model = try? MLModel(contentsOf: url, configuration: config)
@@ -590,9 +591,9 @@ final class MIGAN {
         let cacheDir = support?.appendingPathComponent("EraseGo/Models", isDirectory: true)
         if let cacheDir {
             try? fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
-            // v2: model rebuilt fp32 in 1.0.4 — never reuse a
+            // v3: model converted to fp16 in 1.0.7 — never reuse a
             // compiled cache from the previous model file.
-            let cached = cacheDir.appendingPathComponent("MIGAN512-v2.mlmodelc")
+            let cached = cacheDir.appendingPathComponent("MIGAN512-v3.mlmodelc")
             if fm.fileExists(atPath: cached.path) {
                 model = try? MLModel(contentsOf: cached, configuration: config)
                 if model != nil { return }
