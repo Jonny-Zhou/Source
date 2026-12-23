@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.76",
-          "buildVersion": "83",
-          "date": "2026-12-24T00:11:19+08:00",
-          "localizedDescription": "更新版本：1.0.76\n更新时间：2026-12-24 00:11\n文件大小：1.5 MB（较上版 +13,467 B）\n更新：Dock 新增收起——上滑收成左下圆钮（直径与 Dock 高度一致），下滑或点圆展开",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.76.ipa",
-          "size": 1500360,
+          "version": "1.0.77",
+          "buildVersion": "84",
+          "date": "2026-12-23T19:26:23Z",
+          "localizedDescription": "更新版本：1.0.77\n更新时间：2026-12-24 03:26\n文件大小：1.5 MB（较上版 +15.0 KB）\n修复：输入法弹起时 Dock 隐藏、不再被顶到键盘上方，键盘收起自动恢复\n修复：源版本不再卡在旧版——进入源详情、切页、停留在盒子界面都会后台自动刷新（缓存先显示、新版自动更新），不用再手动下拉\n修复：打开已安装应用失败时提示真实原因，不再笼统报错",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.77.ipa",
+          "size": 1515335,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.76",
-      "versionDate": "2026-12-24T00:11:19+08:00",
-      "versionDescription": "更新版本：1.0.76\n更新时间：2026-12-24 00:11\n文件大小：1.5 MB（较上版 +13,467 B）\n更新：Dock 新增收起——上滑收成左下圆钮（直径与 Dock 高度一致），下滑或点圆展开",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.76.ipa",
-      "size": 1500360,
+      "version": "1.0.77",
+      "versionDate": "2026-12-23T19:26:23Z",
+      "versionDescription": "更新版本：1.0.77\n更新时间：2026-12-24 03:26\n文件大小：1.5 MB（较上版 +15.0 KB）\n修复：输入法弹起时 Dock 隐藏、不再被顶到键盘上方，键盘收起自动恢复\n修复：源版本不再卡在旧版——进入源详情、切页、停留在盒子界面都会后台自动刷新（缓存先显示、新版自动更新），不用再手动下拉\n修复：打开已安装应用失败时提示真实原因，不再笼统报错",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.77.ipa",
+      "size": 1515335,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.76",
-              "buildVersion": "83",
-              "date": "2026-12-24T00:11:19+08:00",
-              "localizedDescription": "更新版本：1.0.76\n更新时间：2026-12-24 00:11\n文件大小：1.5 MB（较上版 +13,467 B）\n更新：Dock 新增收起——上滑收成左下圆钮（直径与 Dock 高度一致），下滑或点圆展开",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.76.ipa",
-              "size": 1500360,
+              "version": "1.0.77",
+              "buildVersion": "84",
+              "date": "2026-12-23T19:26:23Z",
+              "localizedDescription": "更新版本：1.0.77\n更新时间：2026-12-24 03:26\n文件大小：1.5 MB（较上版 +15.0 KB）\n修复：输入法弹起时 Dock 隐藏、不再被顶到键盘上方，键盘收起自动恢复\n修复：源版本不再卡在旧版——进入源详情、切页、停留在盒子界面都会后台自动刷新（缓存先显示、新版自动更新），不用再手动下拉\n修复：打开已安装应用失败时提示真实原因，不再笼统报错",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.77.ipa",
+              "size": 1515335,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
