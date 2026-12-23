@@ -532,6 +532,22 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.9",
+          "buildVersion": "10",
+          "date": "2026-12-23T04:01:14Z",
+          "localizedDescription": "更新版本：1.0.9\n更新时间：2026-12-23 12:01\n文件大小：0.7 MB（较上版 -0.0 MB）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.9.ipa",
+          "size": 686227,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "FaceID": "应用锁解锁",
+              "PhotoLibrary": "保存图片到相册"
+            }
+          }
+        },
+        {
           "version": "1.0.8",
           "buildVersion": "9",
           "date": "2026-12-23T03:52:42Z",
@@ -653,16 +669,32 @@
           "PhotoLibrary": "保存图片到相册"
         }
       },
-      "version": "1.0.8",
-      "versionDate": "2026-12-23T03:52:42Z",
-      "versionDescription": "更新版本：1.0.8\n更新时间：2026-12-23 11:52\n文件大小：0.7 MB（较上版 +0.0 MB）",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.8.ipa",
-      "size": 688957,
+      "version": "1.0.9",
+      "versionDate": "2026-12-23T04:01:14Z",
+      "versionDescription": "更新版本：1.0.9\n更新时间：2026-12-23 12:01\n文件大小：0.7 MB（较上版 -0.0 MB）",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.9.ipa",
+      "size": 686227,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/meirentu-icon.png",
       "releaseChannels": [
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "1.0.9",
+              "buildVersion": "10",
+              "date": "2026-12-23T04:01:14Z",
+              "localizedDescription": "更新版本：1.0.9\n更新时间：2026-12-23 12:01\n文件大小：0.7 MB（较上版 -0.0 MB）",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.9.ipa",
+              "size": 686227,
+              "minOSVersion": "16.0",
+              "appPermissions": {
+                "entitlements": [],
+                "privacy": {
+                  "FaceID": "应用锁解锁",
+                  "PhotoLibrary": "保存图片到相册"
+                }
+              }
+            },
             {
               "version": "1.0.8",
               "buildVersion": "9",
