@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum SourceBoxTab: Int, CaseIterable {
     case sources
@@ -49,6 +50,8 @@ struct RootView: View {
     /// crossfade stuck invisible (black screen). On becoming active we
     /// force a visibility reset and rebuild the glass dock.
     @State private var pagesVisible = true
+    @State private var dockCollapsed = false
+    @State private var collapseAmount: CGFloat = 0
     @State private var resumeEpoch = 0
 
     /// "SourceBox_1.0.72 (2026-12-22)" — bundle version plus
@@ -83,12 +86,15 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            VStack(spacing: 2) {
-                GlassDock(tab: $tab, updateCount: store.displayBadgeCount) { item in
+            VStack(alignment: .leading, spacing: 2) {
+                GlassDock(tab: $tab, updateCount: store.displayBadgeCount,
+                          collapsed: dockCollapsed, collapseAmount: collapseAmount,
+                          onExpand: { setDockCollapsed(false) }) { item in
                     retapCounts[item, default: 0] += 1
                 }
                     .id(resumeEpoch)
-                    .padding(.horizontal, 16)
+                    .padding(.leading, 20)
+                    .padding(.trailing, 20)
 
                 // 1.0.72: resident version line under the Dock
                 // (Jonny approved preview 3, SS-style small text).
@@ -96,6 +102,7 @@ struct RootView: View {
                 // date injected by CI (SourceBoxBuildDate), so it
                 // follows every release automatically.
                 Text(Self.versionLine)
+                    .frame(maxWidth: .infinity)
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -112,6 +119,9 @@ struct RootView: View {
         // pages are transparent and show it through. Only the
         // active flag is published here for card surfaces.
         .environment(\.wallpaperActive, wallpaper.image != nil)
+        .background(DockScrollInstaller { collapse in
+            setDockCollapsed(collapse)
+        })
         .task {
             // Proactive check at launch: cache paints first, stale
             // sources refetch in the background (5-minute freshness
@@ -159,6 +169,34 @@ struct RootView: View {
         }
     }
 
+    /// Dock 收起/展开（复用美人图定稿）：上滑收起、下滑展开，
+    /// 单 Dock 本体形变，高度保持盒子 Dock 实际高度不变。
+    private func setDockCollapsed(_ collapse: Bool) {
+        guard collapse != dockCollapsed else { return }
+        dockCollapsed = collapse
+        Self.logDock(collapse ? "dock collapse" : "dock expand", tab: tab.title)
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+            collapseAmount = collapse ? 1 : 0
+        }
+    }
+
+    private static func logDock(_ message: String, tab: String) {
+        guard let support = try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: false) else { return }
+        let dir = support.appending(path: "Downloads", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appending(path: "engine.log", directoryHint: .notDirectory)
+        let line = "\(ISO8601DateFormatter().string(from: Date())) [dock] \(message) tab=\(tab)\n"
+        if let handle = try? FileHandle(forWritingTo: file) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(line.utf8))
+        } else {
+            try? Data(line.utf8).write(to: file, options: [.atomic])
+        }
+    }
+
     /// Page switch is a pure crossfade （渐隐渐显）: the outgoing
     /// page fades out while the incoming fades in, ~0.25s, with
     /// no slide or scale so nothing jumps. All four pages stay
@@ -178,56 +216,102 @@ struct RootView: View {
     }
 }
 
-/// AltStore-style tab bar: one continuous liquid-glass bar with a tinted
-/// glass selection pill that morphs/slides between items. Items themselves
-/// carry no individual glass shapes, so the bar reads as a single piece.
+/// AltStore-style tab bar + Dock 收起（复用美人图定稿，Jonny 2026-12-24）：
+/// 单 Dock 本体形变——左/底锚定、高度保持盒子 Dock 实际高度（68pt，
+/// 图标 26+间距 3+页名约 13+上下内边距 16+栏内边距 10）不变，宽度
+/// spring(0.32/0.86) 连续缩到 Ø68 圆（直径=Dock 高度，当前页图标
+/// 22pt+页名 11pt），非当前页随收缩汇聚淡出；上滑收起/下滑展开
+/// （56pt 纵向占优检测），点圆第一下只展开。禁止双元素切换。
 struct GlassDock: View {
     @Binding var tab: SourceBoxTab
     var updateCount: Int
+    var collapsed: Bool = false
+    var collapseAmount: CGFloat = 0
+    var onExpand: () -> Void = {}
     /// Fired when the already-selected tab is tapped again.
     var onRetap: (SourceBoxTab) -> Void = { _ in }
     @Namespace private var dockNamespace
 
-    /// Selected state (synthesized from AltStore/WeChat-style tab bars):
-    /// a deep dark pill, noticeably darker than the glass bar, with a
-    /// bright white filled icon + bold label. Unselected items stay plain
-    /// neutral on the glass. Morphing glass transition is unchanged.
+    /// 盒子 Dock 实际高度；收起圆钮直径与它相等。
+    static let dockHeight: CGFloat = 68
+
     private var selectedPill: Color { Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88) }
 
     var body: some View {
-        Group {
-            if #available(iOS 26.0, *) {
-                GlassEffectContainer(spacing: 6) {
-                    dockBar
-                        .glassEffect(.regular, in: Capsule())
-                }
-            } else {
-                // Pre-26 fallback (1.0.50): the same bar in
-                // frosted material; the selection pill slides
-                // with matched geometry instead of morphing
-                // glass. Same layout, same motion feel.
-                dockBar
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay {
-                        Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        GeometryReader { geo in
+            let h = Self.dockHeight
+            let expandedWidth = max(geo.size.width, h)
+            let width = expandedWidth + (h - expandedWidth) * collapseAmount
+            let itemWidth = expandedWidth / CGFloat(SourceBoxTab.allCases.count)
+            Group {
+                if #available(iOS 26.0, *) {
+                    GlassEffectContainer(spacing: 6) {
+                        dockContent(itemWidth: itemWidth, width: width)
+                            .glassEffect(.regular, in: Capsule())
                     }
+                } else {
+                    dockContent(itemWidth: itemWidth, width: width)
+                        .modifier(DockGlassModifier())
+                }
             }
+            .frame(width: width, height: h, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(height: Self.dockHeight)
         .shadow(color: .black.opacity(0.14), radius: 18, y: 6)
+        .accessibilityLabel(collapsed ? "展开 Dock，当前页\(tab.title)" : "Dock")
     }
 
-    private var dockBar: some View {
-        HStack(spacing: 2) {
+    private func dockContent(itemWidth: CGFloat, width: CGFloat) -> some View {
+        let h = Self.dockHeight
+        return ZStack {
+            // 当前页深色胶囊，随形变收成圆内衬
+            selectionPillView
+                .frame(width: (itemWidth - 6) + ((h - 8) - (itemWidth - 6)) * collapseAmount,
+                       height: h - 10)
+                .position(x: itemX(tab, itemWidth: itemWidth), y: h / 2)
+                .opacity(1 - collapseAmount * 0.45)
             ForEach(SourceBoxTab.allCases, id: \.rawValue) { item in
                 dockItem(item)
+                    .frame(width: itemWidth, height: h)
+                    .scaleEffect(item == tab ? 1 : 1 - collapseAmount * 0.2)
+                    .opacity(item == tab ? 1 : max(0, 1 - collapseAmount * 1.6))
+                    .position(x: itemX(item, itemWidth: itemWidth), y: h / 2)
             }
         }
-        .padding(5)
+        .frame(width: width, height: h)
+        .clipShape(Capsule())
+        .contentShape(Capsule())
+        .gesture(DragGesture(minimumDistance: 0).onEnded { value in
+            dockTapped(at: value.location, itemWidth: itemWidth)
+        })
     }
 
-    /// The sliding selection pill: morphing tinted glass on
-    /// iOS 26, the same dark capsule on matched geometry
-    /// below it.
+    /// 页签中心 x：展开均分，收起汇聚到圆心（当前页留下，其余淡出）
+    private func itemX(_ item: SourceBoxTab, itemWidth: CGFloat) -> CGFloat {
+        let expandedX = (CGFloat(item.rawValue) + 0.5) * itemWidth
+        let center = Self.dockHeight / 2
+        return expandedX + (center - expandedX) * collapseAmount
+    }
+
+    /// 点按：收起态第一下只展开；展开态点当前页重点击、点其他页切页
+    private func dockTapped(at location: CGPoint, itemWidth: CGFloat) {
+        if collapsed || collapseAmount > 0.5 {
+            onExpand()
+            return
+        }
+        let idx = min(max(Int(location.x / max(itemWidth, 1)), 0),
+                      SourceBoxTab.allCases.count - 1)
+        guard let item = SourceBoxTab(rawValue: idx) else { return }
+        if item == tab {
+            onRetap(item)
+        } else {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                tab = item
+            }
+        }
+    }
+
     @ViewBuilder
     private var selectionPillView: some View {
         if #available(iOS 26.0, *) {
@@ -245,44 +329,188 @@ struct GlassDock: View {
 
     private func dockItem(_ item: SourceBoxTab) -> some View {
         let selected = tab == item
-        return Button {
-            if selected {
-                onRetap(item)
-            } else {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-                    tab = item
+        return VStack(spacing: 3) {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: selected ? item.filledSymbol : item.symbol)
+                    .font(.system(size: 22, weight: selected ? .semibold : .regular))
+                    .frame(width: 30, height: 26)
+                if item == .updates, updateCount > 0 {
+                    Text("\(min(updateCount, 99))")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Color.red, in: Capsule())
+                        .offset(x: 10, y: -6)
                 }
             }
-        } label: {
-            VStack(spacing: 3) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: selected ? item.filledSymbol : item.symbol)
-                        .font(.system(size: 22, weight: selected ? .semibold : .regular))
-                        .frame(width: 30, height: 26)
-                    if item == .updates, updateCount > 0 {
-                        Text("\(min(updateCount, 99))")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Color.red, in: Capsule())
-                            .offset(x: 10, y: -6)
-                    }
-                }
-                Text(item.title)
-                    .font(.system(size: 11, weight: selected ? .bold : .regular))
-            }
-            .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.62))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background {
-                if selected {
-                    selectionPillView
-                }
-            }
-            .contentShape(Capsule())
+            Text(item.title)
+                .font(.system(size: 11, weight: selected ? .bold : .regular))
         }
-        .buttonStyle(.plain)
+        .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.62))
+        .allowsHitTesting(false)
+    }
+}
+
+/// Dock 玻璃：iOS 26+ 系统 glassEffect（在 GlassDock 内）；iOS 16/17
+/// B 近似（Jonny 2026-12-23 选定，省电优先）：ultraThinMaterial 打底 +
+/// 解析覆盖层，参数用他的 GlassLab 模块2·自定义原数值。缺外圈约 3pt
+/// bend 折射、frost 精确量与饱和度——已接受的近似，不冒充原效果。
+struct DockGlassModifier: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        content
+            .background(Capsule().fill(.ultraThinMaterial))
+            .overlay(LowGlassOverlay(dark: scheme == .dark,
+                                     cornerRadius: GlassDock.dockHeight / 2)
+                .clipShape(Capsule())
+                .allowsHitTesting(false))
+            .overlay(Capsule()
+                .stroke(LinearGradient(
+                    colors: [.black.opacity(scheme == .dark ? 0.61 : 0.31),
+                             .clear, .clear,
+                             .black.opacity(scheme == .dark ? 0.61 : 0.31)],
+                    startPoint: .leading, endPoint: .trailing),
+                    lineWidth: 1)
+                .padding(-0.5)
+                .allowsHitTesting(false))
+            .shadow(color: Color.black.opacity(0.154), radius: 9.72, x: 0, y: 3.24)
+    }
+}
+
+/// 低版本解析覆盖层（同美人图）：rim 1.5、innerShadow 0.36194、
+/// fresnel 0.35、topRefl 0.1、bevel 30 原数值逐层描边积分。
+struct LowGlassOverlay: View {
+    var dark: Bool
+    var cornerRadius: CGFloat
+    var body: some View {
+        Canvas { ctx, size in
+            let h = size.height
+            let minHalf = min(size.width, h) / 2
+            let topGrad = Gradient(stops: [
+                .init(color: Color(red: 1, green: 1, blue: 0.72).opacity(0.019), location: 0),
+                .init(color: .clear, location: 0.875),
+            ])
+            ctx.fill(Path(CGRect(origin: .zero, size: size)),
+                     with: .linearGradient(topGrad,
+                                           startPoint: CGPoint(x: size.width / 2, y: 0),
+                                           endPoint: CGPoint(x: size.width / 2, y: h)))
+            for step in 0..<30 {
+                let depth = CGFloat(step) * 0.5 + 0.25
+                let inset = depth
+                guard size.width > inset * 2 + 2, h > inset * 2 + 2 else { break }
+                let rect = CGRect(x: inset, y: inset,
+                                  width: size.width - inset * 2,
+                                  height: h - inset * 2)
+                let radius = max(cornerRadius - inset, 0)
+                let path = Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+                let rimLine = exp(-depth / 1.4)
+                let rimGlow = exp(-depth / 4.5) * 0.18
+                let t = min(depth / (0.7 * minHalf), 1)
+                let edgeF = (1 - t) * (1 - t)
+                let border = exp(-depth / 0.8)
+                func lightAlpha(_ studio: CGFloat) -> CGFloat {
+                    var a = (rimLine * studio + rimGlow) * 1.5 * 0.55
+                    a += 0.35 * edgeF * (0.4 + 0.6 * studio) * 0.22
+                    if dark { a += border * 0.22 }
+                    return min(a, 1) * 0.5
+                }
+                let rimGrad = Gradient(stops: [
+                    .init(color: .white.opacity(lightAlpha(0.55)), location: 0),
+                    .init(color: .white.opacity(lightAlpha(0)), location: 0.5),
+                    .init(color: .white.opacity(lightAlpha(0.9)), location: 1),
+                ])
+                ctx.stroke(path,
+                           with: .linearGradient(rimGrad,
+                                                 startPoint: CGPoint(x: 0, y: h / 2),
+                                                 endPoint: CGPoint(x: size.width, y: h / 2)),
+                           lineWidth: 0.5)
+                let innerBand = pow(max(1 - depth / 15, 0), 1.5)
+                let band2 = max(1 - abs(depth - 13.5) / 7.8, 0) * 0.7
+                func darkAlpha(_ dir: CGFloat, _ dir2: CGFloat) -> CGFloat {
+                    var a = 0.36194 * innerBand * min(dir + band2 * dir2, 1.6) * 0.28
+                    if !dark { a += border * 0.10 }
+                    return min(a, 1) * 0.5
+                }
+                let innerGrad = Gradient(stops: [
+                    .init(color: .black.opacity(darkAlpha(1.4, 0.4)), location: 0),
+                    .init(color: .black.opacity(darkAlpha(1.0, 0.5)), location: 0.5),
+                    .init(color: .black.opacity(darkAlpha(0.3, 0.9)), location: 1),
+                ])
+                ctx.stroke(path,
+                           with: .linearGradient(innerGrad,
+                                                 startPoint: CGPoint(x: 0, y: 0),
+                                                 endPoint: CGPoint(x: size.width, y: 0)),
+                           lineWidth: 0.5)
+            }
+        }
+    }
+}
+
+/// 滚动方向检测（同美人图）：每个 UIScrollView 挂同步 pan（不拦截滚动），
+/// 累计上滑 ≥56pt 且纵向占优 → 收起；下滑 ≥56pt → 展开；触发后重置锚点。
+struct DockScrollInstaller: UIViewRepresentable {
+    var onDirection: (Bool) -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        Handler.shared.onDirection = onDirection
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        Handler.shared.onDirection = onDirection
+        DispatchQueue.main.async { Self.install(from: uiView) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Self.install(from: uiView) }
+    }
+
+    static func install(from view: UIView) {
+        guard let window = view.window else { return }
+        var scrollViews: [UIScrollView] = []
+        collect(window, into: &scrollViews)
+        for sv in scrollViews {
+            let installed = sv.gestureRecognizers?.contains {
+                ($0 as? UIPanGestureRecognizer)?.delegate === Handler.shared
+            } ?? false
+            if installed { continue }
+            let pan = UIPanGestureRecognizer(target: Handler.shared,
+                                             action: #selector(Handler.handle(_:)))
+            pan.cancelsTouchesInView = false
+            pan.delegate = Handler.shared
+            sv.addGestureRecognizer(pan)
+        }
+    }
+
+    private static func collect(_ view: UIView, into out: inout [UIScrollView]) {
+        if let sv = view as? UIScrollView { out.append(sv) }
+        for sub in view.subviews { collect(sub, into: &out) }
+    }
+
+    @MainActor final class Handler: NSObject, UIGestureRecognizerDelegate {
+        static let shared = Handler()
+        var onDirection: ((Bool) -> Void)?
+        private var anchor: CGFloat = 0
+
+        @objc func handle(_ gesture: UIPanGestureRecognizer) {
+            let t = gesture.translation(in: gesture.view)
+            switch gesture.state {
+            case .began:
+                anchor = t.y
+            case .changed:
+                let dy = t.y - anchor
+                guard abs(dy) >= 56, abs(dy) > abs(t.x) * 1.2 else { return }
+                anchor = t.y
+                onDirection?(dy < 0)
+            default:
+                break
+            }
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
     }
 }
 
