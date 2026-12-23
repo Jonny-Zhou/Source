@@ -453,12 +453,12 @@
       },
       "versions": [
         {
-          "version": "1.0.13",
-          "buildVersion": "14",
-          "date": "2026-12-24T06:11:24+08:00",
-          "localizedDescription": "更新版本：1.0.13\n更新时间：2026-12-24 06:11\n文件大小：0.5 MB（较上版 -0.0 MB）\n\n更新：分类、方向合并为一个「选项」胶囊，展开两行靠右，第一行方向与分辨率，第二行分类与档位。",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.13.ipa",
-          "size": 547097,
+          "version": "1.0.14",
+          "buildVersion": "15",
+          "date": "2026-12-24T06:15:08+08:00",
+          "localizedDescription": "更新版本：1.0.14\n更新时间：2026-12-24 06:15\n文件大小：0.5 MB（较上版 -0.0 MB）\n\n优化：选项展开两行，左边一组靠左、右边一组靠右，中间间隔自然拉开。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.14.ipa",
+          "size": 546629,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [],
@@ -474,12 +474,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.13",
-              "buildVersion": "14",
-              "date": "2026-12-24T06:11:24+08:00",
-              "localizedDescription": "更新版本：1.0.13\n更新时间：2026-12-24 06:11\n文件大小：0.5 MB（较上版 -0.0 MB）\n\n更新：分类、方向合并为一个「选项」胶囊，展开两行靠右，第一行方向与分辨率，第二行分类与档位。",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.13.ipa",
-              "size": 547097,
+              "version": "1.0.14",
+              "buildVersion": "15",
+              "date": "2026-12-24T06:15:08+08:00",
+              "localizedDescription": "更新版本：1.0.14\n更新时间：2026-12-24 06:15\n文件大小：0.5 MB（较上版 -0.0 MB）\n\n优化：选项展开两行，左边一组靠左、右边一组靠右，中间间隔自然拉开。",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.14.ipa",
+              "size": 546629,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [],
@@ -492,11 +492,11 @@
           ]
         }
       ],
-      "version": "1.0.13",
-      "versionDate": "2026-12-24T06:11:24+08:00",
-      "versionDescription": "更新版本：1.0.13\n更新时间：2026-12-24 06:11\n文件大小：0.5 MB（较上版 -0.0 MB）\n\n更新：分类、方向合并为一个「选项」胶囊，展开两行靠右，第一行方向与分辨率，第二行分类与档位。",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.13.ipa",
-      "size": 547097
+      "version": "1.0.14",
+      "versionDate": "2026-12-24T06:15:08+08:00",
+      "versionDescription": "更新版本：1.0.14\n更新时间：2026-12-24 06:15\n文件大小：0.5 MB（较上版 -0.0 MB）\n\n优化：选项展开两行，左边一组靠左、右边一组靠右，中间间隔自然拉开。",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.14.ipa",
+      "size": 546629
     },
     {
       "beta": false,
