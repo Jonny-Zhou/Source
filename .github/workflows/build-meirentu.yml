@@ -139,7 +139,7 @@ jobs:
           name: meirentu-artifacts
           path: |
             MeiRenTu.ipa
-            MeiRenTu/MeiRenTu/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+            MeiRenTu/MeiRenTu/Assets.xcassets/AppIcon.appiconset/AppIcon180.png
 
   publish:
     name: Publish to release
@@ -183,7 +183,7 @@ jobs:
         run: |
           cp ../MeiRenTu.ipa MeiRenTu.ipa
           cp ../MeiRenTu.ipa "MeiRenTu-$VERSION.ipa"
-          cp ../MeiRenTu/MeiRenTu/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png meirentu-icon.png
+          cp ../MeiRenTu/MeiRenTu/Assets.xcassets/AppIcon.appiconset/AppIcon180.png meirentu-icon.png
           python3 - <<'PY'
           import json, os, datetime
 

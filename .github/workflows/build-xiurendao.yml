@@ -138,7 +138,7 @@ jobs:
           name: xiurendao-artifacts
           path: |
             XiurenDao.ipa
-            XiurenDao/XiurenDao/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+            XiurenDao/XiurenDao/Assets.xcassets/AppIcon.appiconset/AppIcon180.png
 
   publish:
     name: Publish to release
@@ -182,7 +182,7 @@ jobs:
         run: |
           cp ../XiurenDao.ipa XiurenDao.ipa
           cp ../XiurenDao.ipa "XiurenDao-$VERSION.ipa"
-          cp ../XiurenDao/XiurenDao/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png xiurendao-icon.png
+          cp ../XiurenDao/XiurenDao/Assets.xcassets/AppIcon.appiconset/AppIcon180.png xiurendao-icon.png
           python3 - <<'PY'
           import json, os, datetime
 

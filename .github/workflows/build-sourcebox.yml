@@ -171,7 +171,7 @@ jobs:
           name: sourcebox-artifacts
           path: |
             SourceBox.ipa
-            SourceBox/SourceBox/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+            SourceBox/SourceBox/Assets.xcassets/AppIcon.appiconset/AppIcon180.png
 
   publish:
     name: Publish to release
@@ -215,8 +215,8 @@ jobs:
         run: |
           cp ../SourceBox.ipa SourceBox.ipa
           cp ../SourceBox.ipa "SourceBox-$VERSION.ipa"
-          cp ../SourceBox/SourceBox/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png sourcebox-icon.png
-          cp ../SourceBox/SourceBox/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png sourcebox-icon-v2.png
+          cp ../SourceBox/SourceBox/Assets.xcassets/AppIcon.appiconset/AppIcon180.png sourcebox-icon.png
+          cp ../SourceBox/SourceBox/Assets.xcassets/AppIcon.appiconset/AppIcon180.png sourcebox-icon-v2.png
           python3 - <<'PY'
           import json, os, datetime
 
