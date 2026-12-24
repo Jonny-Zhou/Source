@@ -453,12 +453,12 @@
       },
       "versions": [
         {
-          "version": "1.0.15",
-          "buildVersion": "16",
-          "date": "2026-12-24T10:14:45+08:00",
-          "localizedDescription": "更新版本：1.0.15\n更新时间：2026-12-24 10:14\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n修复：首页上下滑不动。网格手势不再跟滚动抢手势，长按分享/保存、滑动收起选项照常。",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.15.ipa",
-          "size": 549138,
+          "version": "1.0.16",
+          "buildVersion": "17",
+          "date": "2026-12-24T10:39:31+08:00",
+          "localizedDescription": "更新版本：1.0.16\n更新时间：2026-12-24 10:39\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n更新：页面切换改交叉淡入淡出（照盒子），切页不重建，滚动位置和状态保留。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.16.ipa",
+          "size": 551630,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [],
@@ -474,12 +474,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.15",
-              "buildVersion": "16",
-              "date": "2026-12-24T10:14:45+08:00",
-              "localizedDescription": "更新版本：1.0.15\n更新时间：2026-12-24 10:14\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n修复：首页上下滑不动。网格手势不再跟滚动抢手势，长按分享/保存、滑动收起选项照常。",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.15.ipa",
-              "size": 549138,
+              "version": "1.0.16",
+              "buildVersion": "17",
+              "date": "2026-12-24T10:39:31+08:00",
+              "localizedDescription": "更新版本：1.0.16\n更新时间：2026-12-24 10:39\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n更新：页面切换改交叉淡入淡出（照盒子），切页不重建，滚动位置和状态保留。",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.16.ipa",
+              "size": 551630,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [],
@@ -492,11 +492,11 @@
           ]
         }
       ],
-      "version": "1.0.15",
-      "versionDate": "2026-12-24T10:14:45+08:00",
-      "versionDescription": "更新版本：1.0.15\n更新时间：2026-12-24 10:14\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n修复：首页上下滑不动。网格手势不再跟滚动抢手势，长按分享/保存、滑动收起选项照常。",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.15.ipa",
-      "size": 549138
+      "version": "1.0.16",
+      "versionDate": "2026-12-24T10:39:31+08:00",
+      "versionDescription": "更新版本：1.0.16\n更新时间：2026-12-24 10:39\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n更新：页面切换改交叉淡入淡出（照盒子），切页不重建，滚动位置和状态保留。",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.16.ipa",
+      "size": 551630
     },
     {
       "beta": false,
