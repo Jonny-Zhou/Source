@@ -121,7 +121,7 @@ struct SourcesView: View {
             )) {
                 if let sourceID = selectedSource {
                     SourceAppsView(sourceID: sourceID, retapCount: retapCount) {
-                        withAnimation { selectedSource = nil }
+                        withAnimation(.easeInOut(duration: 0.25)) { selectedSource = nil }
                     }
                 }
             }
@@ -259,7 +259,7 @@ struct SourcesView: View {
     // MARK: Edit mode (native List reorder)
 
     private func toggleEditMode() {
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
             if editMode == .active {
                 // Exit saves the order.
                 store.applySourceOrder(draftOrder)

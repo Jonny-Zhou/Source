@@ -325,7 +325,7 @@ final class SourceStore: ObservableObject {
                 // the badge; syncing the seeded empty state
                 // here would zero a legit badge for a beat.
                 if firstPaintReady {
-                    syncBadge()
+                    syncBadge(allowLower: true)
                 }
                 // Snapshot painted before the installed scan
                 // landed classified updates against a near-empty
@@ -370,7 +370,12 @@ final class SourceStore: ObservableObject {
         }
     }
     @Published var githubUpdates: [CatalogApp] = []
+    var visibleUpdatesCache: [CatalogApp] = []
+    var visibleUpdatesFingerprint: Int?
     @Published var githubChecking = false
+    /// Phase A of the GitHub round still confirming known
+    /// repos; phase B search runs with this false (1.0.82).
+    @Published var githubConfirming = false
     @Published var githubStatusText = ""
     @Published var githubLastCheckedAt: Date? {
         didSet {
@@ -599,7 +604,9 @@ final class SourceStore: ObservableObject {
         // never race it (the race made relaunch show raw domains with
         // stuck spinners while a full refetch crawled).
         cacheLoadTask = Task { await loadCachedPayloads() }
-        startRefreshWatchdog()
+        // Watchdog runs only while a refresh is in flight
+        // (embedded .102 port, 1.0.82), not as a resident
+        // 15-second wakeup for the process's whole life.
         // Seed the box's own entry from Bundle.main so the
         // first catalog paint already classifies the running
         // build correctly, before the first scan lands.
@@ -788,7 +795,12 @@ final class SourceStore: ObservableObject {
     /// an empty update list means "not known yet", never
     /// 已是最新.
     var updateCheckInFlight: Bool {
-        githubChecking || !refreshing.isEmpty || initialLoadInFlight || catalogUpdating
+        // GitHub phase B (repository search for unmatched
+        // apps) publishes incrementally and can run for
+        // minutes; it must not hold the badge floor or the
+        // 正在确认更新列表 state hostage (1.0.82). Only
+        // phase A (known-repo confirmation) counts.
+        (githubChecking && githubConfirming) || !refreshing.isEmpty || initialLoadInFlight || catalogUpdating
     }
 
     /// Count the Dock badge shows: the live count, but never
@@ -804,9 +816,14 @@ final class SourceStore: ObservableObject {
     /// only when no check is in flight (or the live count has
     /// already reached it), so a mid-check partial list never
     /// overwrites the host badge truth with a smaller number.
-    func syncBadge(force: Bool = false) {
+    func syncBadge(force: Bool = false, allowLower: Bool = false) {
         let count = badgeUpdateCount
-        if !updateCheckInFlight || count >= lastKnownUpdateCount {
+        // allowLower: an authoritative event just settled the
+        // truth (install landed, catalog rebuild published,
+        // GitHub phase A finished) — the floor must drop in
+        // the same beat even while other checks still run,
+        // or 更新后角标 stays until every round ends (1.0.82).
+        if allowLower || !updateCheckInFlight || count >= lastKnownUpdateCount {
             if lastKnownUpdateCount != count {
                 lastKnownUpdateCount = count
                 UserDefaults.standard.set(count, forKey: "sourcebox.lastBadgeCount.v1")
@@ -965,7 +982,7 @@ final class SourceStore: ObservableObject {
             // overwrite the complete snapshot the next launch
             // paints from.
             if initialLoadComplete && !catalogDirty { persistCatalogSnapshot() }
-            syncBadge()
+            syncBadge(allowLower: initialLoadComplete)
             if catalogDirty { scheduleRebuildIfNeeded() }
         }
     }
@@ -2274,12 +2291,13 @@ final class SourceStore: ObservableObject {
             let now = Date()
             for record in targets { lastAutoAttemptAt[record.id] = now }
         }
-        await refreshTargets(targets, force: force)
+        await refreshTargets(targets, force: force, manual: force)
         revalidateIcons(afterRefreshing: targets)
         if force {
             refreshInstalled(force: true)
             lastFullCheckAt = Date()
         }
+        syncBadge(allowLower: true)
     }
 
     /// Refreshes targets with bounded concurrency (6 at a time).
@@ -2295,7 +2313,7 @@ final class SourceStore: ObservableObject {
     /// source behind two slow stores, so the whole round read
     /// as slow even though most sources were already done
     /// (Jonny 18:45 CST: "进来得等着，要好一会儿才能检查出更新").
-    private func refreshTargets(_ targets: [SourceRecord], force: Bool) async {
+    private func refreshTargets(_ targets: [SourceRecord], force: Bool, manual: Bool = false) async {
         // Sources carrying installed apps go first: their
         // payloads are the ones that can surface an update, so
         // the 更新 page settles on the first landings instead
@@ -2322,7 +2340,7 @@ final class SourceStore: ObservableObject {
             var iterator = ordered.makeIterator()
             func enqueueNext() {
                 guard let record = iterator.next() else { return }
-                group.addTask { await self.refreshSource(record.id, force: force) }
+                group.addTask { await self.refreshSource(record.id, force: force, manual: manual) }
             }
             for _ in 0..<min(6, targets.count) { enqueueNext() }
             for await _ in group { enqueueNext() }
@@ -2401,6 +2419,7 @@ final class SourceStore: ObservableObject {
         revalidateIcons(afterRefreshing: stale)
         refreshInstalled()
         if coldStart { lastFullCheckAt = Date() }
+        syncBadge(allowLower: true)
     }
 
     // MARK: Host-triggered update check (ZC cold start)
@@ -2636,14 +2655,14 @@ final class SourceStore: ObservableObject {
         return URL(string: string)
     }
 
-    func refreshSource(_ id: UUID, force: Bool) async {
+    func refreshSource(_ id: UUID, force: Bool, manual: Bool = false) async {
         // Join an in-flight refresh instead of returning instantly:
         // pull-to-refresh must wait for (and show) the real completion.
         if let existing = refreshTasks[id] {
             await existing.value
             return
         }
-        let task = Task { await self.performRefresh(id, force: force) }
+        let task = Task { await self.performRefresh(id, force: force, manual: manual) }
         refreshTasks[id] = task
         await task.value
         if refreshTasks[id] == task { refreshTasks[id] = nil }
@@ -2667,7 +2686,7 @@ final class SourceStore: ObservableObject {
         await refreshSource(id, force: true)
     }
 
-    private func performRefresh(_ id: UUID, force: Bool) async {
+    private func performRefresh(_ id: UUID, force: Bool, manual: Bool = false) async {
         // Never race the initial cache load: deciding "no payload, must
         // fetch" before cached payloads land caused the post-crash
         // raw-domain + stuck-spinner state.
@@ -2680,6 +2699,7 @@ final class SourceStore: ObservableObject {
         }
         if refreshing.contains(id) { return }
         refreshing.insert(id)
+        startRefreshWatchdog()
         refreshStartedAt[id] = Date()
         refreshProgressAt[id] = Date()
         defer {
@@ -2687,10 +2707,14 @@ final class SourceStore: ObservableObject {
             refreshProgress[id] = nil
             refreshStartedAt[id] = nil
             refreshProgressAt[id] = nil
+            if refreshing.isEmpty {
+                watchdogTask?.cancel()
+                watchdogTask = nil
+            }
         }
         do {
             let (data, etag, lastModified, notModified, directRoute) = try await withRefreshTimeout(record: record) {
-                try await self.fetchSourceData(url: url, record: record)
+                try await self.fetchSourceData(url: url, record: record, manual: manual)
             }
             if notModified {
                 if let i = records.firstIndex(where: { $0.id == id }) {
@@ -2891,6 +2915,7 @@ final class SourceStore: ObservableObject {
     /// forever. Progress-aware like the deadline itself: a refresh
     /// still moving is left alone.
     private func startRefreshWatchdog() {
+        guard watchdogTask == nil else { return }
         watchdogTask = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
@@ -2935,13 +2960,20 @@ final class SourceStore: ObservableObject {
     /// retry with backoff. The body streams in with progress so multi-MB
     /// store sources never sit on a single opaque wait.
     /// Returns (data, etag, lastModified, notModified, directRoute).
-    private func fetchSourceData(url: URL, record: SourceRecord) async throws -> (Data?, String?, String?, Bool, Bool) {
+    private func fetchSourceData(url: URL, record: SourceRecord, manual: Bool = false) async throws -> (Data?, String?, String?, Bool, Bool) {
         var attemptLog: [String] = []
         // Large sources (known from the last fetch, or any UDID store) get a
         // longer inactivity budget: NAS-hosted stores stall while generating.
         let isLarge = record.isStore || (record.lastBytes ?? 0) > 2_000_000
         let candidates = candidateURLs(for: url)
-        for attempt in 0..<3 {
+        // Cache-first rounds settle fast (1.0.82): with a
+        // payload already on screen, one race attempt is
+        // enough — a failure keeps the cache and the next
+        // auto round retries, instead of three 15s timeouts
+        // holding 正在确认更新列表 for ~50s. No cache yet, or
+        // a manual pull, keeps the full retry chain.
+        let maxAttempts = (manual || payloads[record.id] == nil) ? 3 : 1
+        for attempt in 0..<maxAttempts {
             try Task.checkCancellation()
             if attempt > 0 {
                 try? await Task.sleep(for: .seconds(attempt == 1 ? 1 : 3))
@@ -2957,7 +2989,7 @@ final class SourceStore: ObservableObject {
                 // A 4xx means the address itself is wrong;
                 // retrying the same routes cannot fix it (the
                 // sequential chain failed fast on 4xx too).
-                if raceError.hasClientError || attempt == 2 {
+                if raceError.hasClientError || attempt == maxAttempts - 1 {
                     throw StoreError.fetchFailed(underlying: raceError.lastError, attempts: attemptLog)
                 }
             }
@@ -3193,7 +3225,7 @@ final class SourceStore: ObservableObject {
 
     // MARK: Installed state
 
-    private var installedScanInFlight = false
+    var installedScanInFlight = false
     /// A rescan was requested while one was already running.
     /// The in-flight scan read the host state as of its start,
     /// so a request landing mid-scan (exactly when an install

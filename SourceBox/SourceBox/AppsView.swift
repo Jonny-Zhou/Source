@@ -87,7 +87,7 @@ struct AppsView: View {
                         // with the title glyphs' bottom (38pt text
                         // descender space ≈ 9pt below baseline).
                         Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            withAnimation(.easeInOut(duration: 0.25)) {
                                 selecting.toggle()
                                 if !selecting { selectedIDs.removeAll() }
                             }
@@ -184,8 +184,8 @@ struct AppsView: View {
                         .transition(.opacity)
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: selecting)
-            .animation(.easeInOut(duration: 0.2), value: batchToast)
+            .animation(.easeInOut(duration: 0.25), value: selecting)
+            .animation(.easeInOut(duration: 0.25), value: batchToast)
             .onChange(of: searchText) { _ in revealLimit = 240 }
             .onChange(of: selectedSourceID) { _ in revealLimit = 240 }
             .onChange(of: sortRaw) { _ in revealLimit = 240 }
@@ -543,7 +543,7 @@ struct CatalogRow: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: actionToast)
+        .animation(.easeInOut(duration: 0.25), value: actionToast)
         .confirmationDialog(
             "卸载「\(pendingUninstall?.name ?? "")」？",
             isPresented: Binding(
@@ -690,7 +690,7 @@ struct CatalogGridCell: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: actionToast)
+        .animation(.easeInOut(duration: 0.25), value: actionToast)
         .confirmationDialog(
             "卸载「\(pendingUninstall?.name ?? "")」？",
             isPresented: Binding(

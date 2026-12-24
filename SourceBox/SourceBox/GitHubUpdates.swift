@@ -597,6 +597,22 @@ extension SourceStore {
     /// updates, deduplicated by installed bundle ID (highest
     /// version wins, ties keep the source entry).
     var visibleUpdates: [CatalogApp] {
+        // Memoized (1.0.82, embedded .113 did once-per-body;
+        // badge/Dock/sync paths also read this): the merge +
+        // live revalidation ran 5+ times per render while
+        // download progress republished. Fingerprint covers
+        // every input; installed versions hash cheaply.
+        var hasher = Hasher()
+        hasher.combine(catalogGeneration)
+        hasher.combine(githubUpdatesEnabled)
+        for (bid, app) in installed { hasher.combine(bid); hasher.combine(app.version); hasher.combine(app.build) }
+        for entry in githubUpdates { hasher.combine(entry.groupKey); hasher.combine(entry.bestDownloadableVersion?.version) }
+        hasher.combine(ignoredAppKeys.count)
+        hasher.combine(skippedVersions.count)
+        let fingerprint = hasher.finalize()
+        if fingerprint == visibleUpdatesFingerprint {
+            return visibleUpdatesCache
+        }
         var byKey: [String: CatalogApp] = [:]
         var order: [String] = []
         func key(for entry: CatalogApp) -> String {
@@ -624,7 +640,10 @@ extension SourceStore {
         if githubUpdatesEnabled {
             for entry in githubUpdates where isStillUpdate(entry) { offer(entry) }
         }
-        return order.compactMap { byKey[$0] }
+        let result = order.compactMap { byKey[$0] }
+        visibleUpdatesFingerprint = fingerprint
+        visibleUpdatesCache = result
+        return result
     }
 
     /// Cache-first GitHub list (Jonny 2026-12-22): confirmed
@@ -689,11 +708,17 @@ extension SourceStore {
         guard githubUpdatesEnabled else { return }
         githubTask?.cancel()
         githubChecking = true
+        githubConfirming = true
         githubStatusText = "正在检查 GitHub…"
         githubTask = Task { @MainActor in
             await performGitHubCheck(force: force)
             githubChecking = false
+            githubConfirming = false
             githubTask = nil
+            // The round's own syncBadge ran while checking
+            // was still true, so it could never lower the
+            // floor; settle it now (1.0.82 badge fix).
+            syncBadge(allowLower: true)
         }
     }
 
@@ -711,11 +736,14 @@ extension SourceStore {
             return
         }
         githubChecking = true
+        githubConfirming = true
         githubStatusText = "正在检查 GitHub…"
         let task = Task { @MainActor in
             await performGitHubCheck(force: false)
             githubChecking = false
+            githubConfirming = false
             githubTask = nil
+            syncBadge(allowLower: true)
         }
         githubTask = task
         await task.value
@@ -725,6 +753,7 @@ extension SourceStore {
         githubTask?.cancel()
         githubTask = nil
         githubChecking = false
+        githubConfirming = false
         githubUpdates = []
         githubStatusText = ""
         syncBadge()
@@ -744,7 +773,15 @@ extension SourceStore {
         // entry and report nothing to check).
         seedGitHubUpdatesFromCache()
         refreshInstalled()
-        try? await Task.sleep(for: .milliseconds(300))
+        // Wait for the scan to actually land (bounded)
+        // instead of a fixed 300ms guess: seeding/judging
+        // against a near-empty installed set missed cached
+        // updates and left 正在确认更新列表 up while the
+        // badge already knew (1.0.82).
+        for _ in 0..<40 {
+            if !installedScanInFlight { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         seedGitHubUpdatesFromCache()
         if Task.isCancelled { return }
         // Installed set: unique real bundle IDs with a version.
@@ -829,6 +866,11 @@ extension SourceStore {
             }
         }
         if Task.isCancelled { return }
+        // Phase A settled the known-repo truth: drop the
+        // confirming state and badge floor now; phase B
+        // search publishes incrementally behind it (1.0.82).
+        githubConfirming = false
+        syncBadge(allowLower: true)
 
         // Phase B — repository search, the only API consumer.
         // Strict budget + spacing; unmatched apps spread across
@@ -940,7 +982,7 @@ extension SourceStore {
         } else {
             githubStatusText = "发现 \(githubUpdates.count) 个 GitHub 更新"
         }
-        syncBadge()
+        syncBadge(allowLower: true)
     }
 
     /// Repos + icons the existing catalog already points at, keyed

@@ -827,7 +827,7 @@ struct ProgressCapsuleView: View {
     /// How the fill width animates when progress changes. The
     /// installing capsule passes a 1s linear glide matched to its
     /// 1s tick so the fill moves continuously left→right.
-    var fillAnimation: Animation = .easeInOut(duration: 0.3)
+    var fillAnimation: Animation = .easeInOut(duration: 0.25)
 
     private var clamped: Double { min(max(progress, 0), 1) }
 
@@ -929,7 +929,7 @@ struct LayoutToggleButton: View {
     var body: some View {
         let layout = CatalogLayout(rawValue: layoutRaw) ?? .banner
         Button {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                 layoutRaw = layout.toggled.rawValue
             }
         } label: {

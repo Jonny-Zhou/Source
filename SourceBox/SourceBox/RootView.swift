@@ -626,7 +626,7 @@ struct TabRetapScrollModifier: ViewModifier {
                 if isAtTop {
                     onPopToRoot()
                 } else {
-                    withAnimation(.easeInOut(duration: 0.3)) {
+                    withAnimation(.easeInOut(duration: 0.25)) {
                         proxy.scrollTo(TabScrollAnchor.top, anchor: .top)
                     }
                     isAtTop = true
