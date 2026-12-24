@@ -144,7 +144,7 @@ jobs:
           name: widget-artifacts
           path: |
             Widget.ipa
-            Widget/Widget/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+            Widget/Widget/Assets.xcassets/AppIcon.appiconset/AppIcon180.png
 
   publish:
     name: Publish to release
@@ -188,8 +188,8 @@ jobs:
         run: |
           cp ../Widget.ipa Widget.ipa
           cp ../Widget.ipa "Widget-$VERSION.ipa"
-          cp ../Widget/Widget/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png widget-icon.png
-          cp ../Widget/Widget/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png widget-icon-v3.png
+          cp ../Widget/Widget/Assets.xcassets/AppIcon.appiconset/AppIcon180.png widget-icon.png
+          cp ../Widget/Widget/Assets.xcassets/AppIcon.appiconset/AppIcon180.png widget-icon-v3.png
           python3 - <<'PY'
           import json, os, datetime
 
@@ -272,7 +272,7 @@ jobs:
               app = {
                   "bundleIdentifier": "com.jonny.widget",
                   "developerName": "Jonny",
-                  "localizedDescription": "zContainer 签名小组件：查看已签名应用的剩余天数，一键续签全部，并把 2×2 / 4×2 小组件添加到 ZC 桌面。需 ZC 2.0.0.51。",
+                  "localizedDescription": "zContainer 签名小组件：在 ZC 内桌面查看已签名应用的剩余天数，续签回到应用内完成。",
                   "tintColor": "#0A84FF",
                   "screenshotURLs": [],
                   "category": "utilities",
@@ -283,7 +283,7 @@ jobs:
           src["apps"] = apps
           app["name"] = "Widget"
           app["subtitle"] = "签名小组件"
-          app["localizedDescription"] = "zContainer 签名小组件：查看已签名应用的剩余天数，一键续签全部，并把 2×2 / 4×2 小组件添加到 ZC 桌面。需 ZC 2.0.0.51。"
+          app["localizedDescription"] = "zContainer 签名小组件：在 ZC 内桌面查看已签名应用的剩余天数，续签回到应用内完成。"
           app["appPermissions"] = permissions
 
           versions = app.get("versions", [])
