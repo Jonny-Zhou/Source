@@ -1,4 +1,4 @@
-// 秀人岛 — 四页签根视图（深色优先），页面 ZStack 常驻交叉淡化（盒子式，
+// 秀人岛 — 四页签根视图（浅深跟系统），页面 ZStack 常驻交叉淡化（盒子式，
 // Jonny 2026-12-24），Dock 为自绘单元素玻璃栏。已访问页常驻：首次点到
 // 才挂载（避免启动时热点流+分类预取并发），挂载后不卸载，切页纯淡化。
 // Dock 形变收起（Jonny 2026-12-23 批准同步美人图 1.0.9 定稿）：一个 Dock
@@ -75,7 +75,6 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(XTheme.accent)
-        .preferredColorScheme(.dark)
         .environmentObject(dockState)
         .background(DockScrollInstaller { collapse in
             setDockCollapsed(collapse)
@@ -120,12 +119,12 @@ struct ContentView: View {
     private var selectionPill: some View {
         if #available(iOS 26.0, *) {
             Capsule(style: .continuous)
-                .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
+                .fill(XTheme.dockPill)
                 .glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(),
                              in: Capsule(style: .continuous))
         } else {
             Capsule(style: .continuous)
-                .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
+                .fill(XTheme.dockPill)
         }
     }
 
@@ -156,7 +155,7 @@ struct ContentView: View {
                     }
                     // 盒子配色：当前页白字，非当前 primary 0.62
                     // （深色优先 primary 为白色系，0.62 不抢当前页）
-                    .foregroundColor(idx == selectedTab ? Color.white
+                    .foregroundColor(idx == selectedTab ? XTheme.dockSelected
                                      : Color.primary.opacity(0.62))
                     .frame(width: itemWidth, height: 68)
                     .scaleEffect(idx == selectedTab ? 1 : 1 - collapseAmount * 0.2)
@@ -262,7 +261,7 @@ struct DockGlassModifier: ViewModifier {
                 .background(RoundedRectangle(cornerRadius: 34, style: .continuous)
                     .fill(.ultraThinMaterial))
                 .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .stroke(Color.white.opacity(0.22), lineWidth: 0.8))
+                    .stroke(Color.primary.opacity(0.12), lineWidth: 0.8))
                 .shadow(color: Color.black.opacity(0.45),
                         radius: 14, x: 0, y: 6)
         }

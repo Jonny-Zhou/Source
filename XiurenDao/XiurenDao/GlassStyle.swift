@@ -38,15 +38,46 @@ struct GlassParams {
     static let radius: CGFloat = 24
 }
 
-/// 深色主题色板
+/// 主题色板（Jonny 2026-12-24：浅色跟系统）：深色值原样保留，
+/// 浅色为对应浅底深字；动态色随系统外观自动切换，不再强制深色。
+/// 图上叠字/查看器黑底不走这里，保持白字黑底。
 enum XTheme {
-    static let bg = Color(red: 10.0 / 255.0, green: 10.0 / 255.0, blue: 12.0 / 255.0)        // #0A0A0C
-    static let card = Color(red: 22.0 / 255.0, green: 22.0 / 255.0, blue: 26.0 / 255.0)      // #16161A
-    static let elevated = Color(red: 31.0 / 255.0, green: 31.0 / 255.0, blue: 36.0 / 255.0)  // #1F1F24
-    static let text = Color(red: 242.0 / 255.0, green: 242.0 / 255.0, blue: 244.0 / 255.0)   // #F2F2F4
-    static let secondary = Color.white.opacity(0.6)
+    private static func dyn(light: (Double, Double, Double),
+                            dark: (Double, Double, Double)) -> Color {
+        Color(UIColor { trait in
+            let c = trait.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: c.0 / 255.0, green: c.1 / 255.0,
+                           blue: c.2 / 255.0, alpha: 1)
+        })
+    }
+
+    static let bg = dyn(light: (246, 246, 248), dark: (10, 10, 12))            // 浅 #F6F6F8 / 深 #0A0A0C
+    static let card = dyn(light: (255, 255, 255), dark: (22, 22, 26))          // 浅白 / 深 #16161A
+    static let elevated = dyn(light: (236, 236, 240), dark: (31, 31, 36))      // 浅 #ECECF0 / 深 #1F1F24
+    static let text = dyn(light: (17, 17, 19), dark: (242, 242, 244))          // 浅 #111113 / 深 #F2F2F4
+    static let secondary = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.6)
+            : UIColor.black.withAlphaComponent(0.6)
+    })
     static let accent = Color(red: 232.0 / 255.0, green: 106.0 / 255.0, blue: 146.0 / 255.0) // #E86A92 秀人粉
-    static let hairline = Color.white.opacity(0.08)
+    static let hairline = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.08)
+            : UIColor.black.withAlphaComponent(0.08)
+    })
+    /// 玻璃深色罩：深色 veilDark 0.28 原样，浅色 veilLight 0 不压暗
+    static let glassVeil = Color(UIColor { trait in
+        UIColor.black.withAlphaComponent(
+            trait.userInterfaceStyle == .dark ? GlassParams.veilDark : GlassParams.veilLight)
+    })
+    /// Dock 当前页胶囊：深色盒子原值，浅色白胶囊深字
+    static let dockPill = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 0.88)
+            : UIColor.white.withAlphaComponent(0.88)
+    })
+    static let dockSelected = dyn(light: (17, 17, 19), dark: (255, 255, 255))
 }
 
 /// 玻璃胶囊修饰器：iOS 26+ 优先系统 glassEffect，低版本用参数近似
@@ -64,7 +95,7 @@ struct GlassCapsuleModifier: ViewModifier {
                         RoundedRectangle(cornerRadius: radius, style: .continuous)
                             .fill(.ultraThinMaterial)
                         RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .fill(Color.black.opacity(GlassParams.veilDark))
+                            .fill(XTheme.glassVeil)
                     }
                 )
                 .overlay(
