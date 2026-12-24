@@ -2,6 +2,9 @@
 import SwiftUI
 
 struct SettingsView: View {
+    /// 是否当前页：页面常驻后 onAppear 不随切页重触发，
+    /// 靠 isActive 变 true 刷新缓存大小（原进页刷新行为不变）。
+    var isActive: Bool = true
     @EnvironmentObject private var site: SiteClient
     @EnvironmentObject private var store: Store
 
@@ -35,6 +38,9 @@ struct SettingsView: View {
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { refreshCacheSize() }
+        .onChange(of: isActive) { active in
+            if active { refreshCacheSize() }
+        }
     }
 
     // MARK: - 线路

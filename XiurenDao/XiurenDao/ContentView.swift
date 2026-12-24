@@ -1,4 +1,6 @@
-// 秀人岛 — 四页签根视图（深色优先），Dock 为自绘单元素玻璃栏。
+// 秀人岛 — 四页签根视图（深色优先），页面 ZStack 常驻交叉淡化（盒子式，
+// Jonny 2026-12-24），Dock 为自绘单元素玻璃栏。已访问页常驻：首次点到
+// 才挂载（避免启动时热点流+分类预取并发），挂载后不卸载，切页纯淡化。
 // Dock 形变收起（Jonny 2026-12-23 批准同步美人图 1.0.9 定稿）：一个 Dock
 // 本体收起——左边缘（20pt）与底边（24pt，盒子基准）锚定不动、高度 68pt 不变，
 // 宽度连续缩到 Ø68pt 圆形（当前页图标 22pt + 页名 11pt），其他页签随收缩汇聚
@@ -13,6 +15,9 @@ import UIKit
 
 struct ContentView: View {
     @State private var selectedTab = 0
+    /// 已访问页集合：首次访问挂载后常驻（盒子式交叉淡化前提），
+    /// 未访问页不挂载，其 .task/onAppear 不在启动时触发。
+    @State private var visitedTabs: Set<Int> = [0]
     @State private var dockCollapsed = false
     @State private var keyboardVisible = false
     @State private var collapseAmount: CGFloat = 0
@@ -32,35 +37,43 @@ struct ContentView: View {
     ]
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            NavigationStack {
-                FeedView(feedKey: "home", listPath: "/", title: "热点", isHome: true)
-                    .toolbar(.hidden, for: .tabBar)
+        // 盒子式页面切换（照 SourceBox RootView.page()）：已访问页
+        // 常驻 ZStack，纯交叉淡入淡出，无滑动缩放；各页导航栈独立保留。
+        ZStack {
+            if visitedTabs.contains(0) {
+                page(0) {
+                    NavigationStack {
+                        FeedView(feedKey: "home", listPath: "/", title: "热点", isHome: true)
+                            .toolbar(.hidden, for: .tabBar)
+                    }
+                }
             }
-            .tabItem { Label(tabs[0].title, systemImage: tabs[0].icon) }
-            .tag(0)
-
-            NavigationStack {
-                CategoryView()
-                    .toolbar(.hidden, for: .tabBar)
+            if visitedTabs.contains(1) {
+                page(1) {
+                    NavigationStack {
+                        CategoryView()
+                            .toolbar(.hidden, for: .tabBar)
+                    }
+                }
             }
-            .tabItem { Label(tabs[1].title, systemImage: tabs[1].icon) }
-            .tag(1)
-
-            NavigationStack {
-                DownloadedView()
-                    .toolbar(.hidden, for: .tabBar)
+            if visitedTabs.contains(2) {
+                page(2) {
+                    NavigationStack {
+                        DownloadedView()
+                            .toolbar(.hidden, for: .tabBar)
+                    }
+                }
             }
-            .tabItem { Label(tabs[2].title, systemImage: tabs[2].icon) }
-            .tag(2)
-
-            NavigationStack {
-                SettingsView()
-                    .toolbar(.hidden, for: .tabBar)
+            if visitedTabs.contains(3) {
+                page(3) {
+                    NavigationStack {
+                        SettingsView(isActive: selectedTab == 3)
+                            .toolbar(.hidden, for: .tabBar)
+                    }
+                }
             }
-            .tabItem { Label(tabs[3].title, systemImage: tabs[3].icon) }
-            .tag(3)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(XTheme.accent)
         .preferredColorScheme(.dark)
         .environmentObject(dockState)
@@ -86,7 +99,35 @@ struct ContentView: View {
         }
     }
 
+    /// 页面切换纯交叉淡化（参数照盒子原样）：整页合成一层再做
+    /// opacity 动画，GPU 单 quad 淡化；非当前页不接点击/手势。
+    private func page<Content: View>(_ idx: Int,
+                                     @ViewBuilder content: () -> Content) -> some View {
+        let active = selectedTab == idx
+        return content()
+            .compositingGroup()
+            .opacity(active ? 1 : 0)
+            .allowsHitTesting(active)
+            .zIndex(active ? 1 : 0)
+            .animation(.easeInOut(duration: 0.25), value: selectedTab)
+    }
+
     // MARK: - 单元素形变 Dock
+
+    /// 当前页胶囊（盒子配色原样）：深色 0.07/0.07/0.09 不透明度 0.88，
+    /// iOS 26+ 再叠 tint 黑 0.30 的交互式玻璃；Dock 本体玻璃不变。
+    @ViewBuilder
+    private var selectionPill: some View {
+        if #available(iOS 26.0, *) {
+            Capsule(style: .continuous)
+                .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
+                .glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(),
+                             in: Capsule(style: .continuous))
+        } else {
+            Capsule(style: .continuous)
+                .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
+        }
+    }
 
     /// 同一条玻璃 Dock 本体形变：左边缘（20pt）与底边（24pt，盒子基准）锚定，
     /// 高度 68pt 不变，宽度随 collapseAmount 在整条与 Ø68 圆之间连续变化；页签位置随
@@ -97,9 +138,8 @@ struct ContentView: View {
             let width = expandedWidth + (68 - expandedWidth) * collapseAmount
             let itemWidth = expandedWidth / CGFloat(tabs.count)
             ZStack {
-                // 当前页高亮胶囊，随形变收成圆内衬
-                Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.16))
+                // 当前页高亮胶囊（盒子配色，Jonny 2026-12-24），随形变收成圆内衬
+                selectionPill
                     .frame(width: (itemWidth - 6) + (60 - (itemWidth - 6)) * collapseAmount,
                            height: 58)
                     .position(x: dockItemX(selectedTab, itemWidth: itemWidth), y: 34)
@@ -107,12 +147,17 @@ struct ContentView: View {
                 ForEach(tabs.indices, id: \.self) { idx in
                     VStack(spacing: 3) {
                         Image(systemName: tabs[idx].dockIcon)
-                            .font(.system(size: 22))
+                            .font(.system(size: 22,
+                                          weight: idx == selectedTab ? .semibold : .regular))
                             .frame(width: 30, height: 26)
                         Text(tabs[idx].title)
-                            .font(.system(size: 11))
+                            .font(.system(size: 11,
+                                          weight: idx == selectedTab ? .bold : .regular))
                     }
-                    .foregroundColor(idx == selectedTab ? XTheme.accent : XTheme.secondary)
+                    // 盒子配色：当前页白字，非当前 primary 0.62
+                    // （深色优先 primary 为白色系，0.62 不抢当前页）
+                    .foregroundColor(idx == selectedTab ? Color.white
+                                     : Color.primary.opacity(0.62))
                     .frame(width: itemWidth, height: 68)
                     .scaleEffect(idx == selectedTab ? 1 : 1 - collapseAmount * 0.2)
                     .opacity(idx == selectedTab ? 1 : max(0, 1 - collapseAmount * 1.6))
@@ -155,8 +200,23 @@ struct ContentView: View {
         let idx = min(max(Int(location.x / max(itemWidth, 1)), 0), tabs.count - 1)
         if idx == selectedTab {
             retap(idx)
+        } else if visitedTabs.contains(idx) {
+            XRDLog.write("page switch tab=\(tabs[idx].title)")
+            // spring 只驱动 Dock 高亮胶囊滑动（照盒子）；页面淡化
+            // 由 page() 的 easeInOut(0.25) 接管，互不干扰。
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                selectedTab = idx
+            }
         } else {
-            selectedTab = idx
+            // 首次访问：先挂载（opacity 0 一帧，.task 此时启动加载），
+            // 下一帧再切页，才能走完整的交叉淡入而不是直接弹出。
+            visitedTabs.insert(idx)
+            XRDLog.write("page switch tab=\(tabs[idx].title) first-visit")
+            DispatchQueue.main.async {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    selectedTab = idx
+                }
+            }
         }
     }
 
