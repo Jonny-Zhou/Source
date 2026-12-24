@@ -69,7 +69,7 @@ jobs:
       - name: Add loose icon PNGs
         run: |
           APP=Payload/MimicStore.app
-          SRC=MimicStore/MimicStore/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+          SRC=MimicStore/MimicStore/Assets.xcassets/AppIcon.appiconset/AppIcon-iphone-60@3x.png
           sips -z 180 180 "$SRC" --out "$APP/AppIcon60x60@3x.png" >/dev/null
           sips -z 120 120 "$SRC" --out "$APP/AppIcon60x60@2x.png" >/dev/null
           sips -z 120 120 "$SRC" --out "$APP/AppIcon40x40@3x.png" >/dev/null
@@ -185,7 +185,7 @@ jobs:
           name: mimicstore-artifacts
           path: |
             MimicStore.ipa
-            MimicStore/MimicStore/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+            MimicStore/MimicStore/Assets.xcassets/AppIcon.appiconset/AppIcon-iphone-60@3x.png
 
   publish:
     name: Publish to release
@@ -229,7 +229,7 @@ jobs:
         run: |
           cp ../MimicStore.ipa MimicStore.ipa
           cp ../MimicStore.ipa "MimicStore-$VERSION.ipa"
-          cp ../MimicStore/MimicStore/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png mimic-icon.png
+          cp ../MimicStore/MimicStore/Assets.xcassets/AppIcon.appiconset/AppIcon-iphone-60@3x.png mimic-icon.png
           python3 - <<'PY'
           import json, os, datetime
 
