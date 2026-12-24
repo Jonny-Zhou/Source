@@ -121,6 +121,21 @@ struct ContentView: View {
 
     // MARK: - 单元素形变 Dock
 
+    /// 当前页胶囊（盒子配色原样）：深色 0.07/0.07/0.09 不透明度 0.88，
+    /// iOS 26+ 再叠 tint 黑 0.30 的交互式玻璃；Dock 本体玻璃不变。
+    @ViewBuilder
+    private var selectionPill: some View {
+        if #available(iOS 26.0, *) {
+            Capsule(style: .continuous)
+                .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
+                .glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(),
+                             in: Capsule(style: .continuous))
+        } else {
+            Capsule(style: .continuous)
+                .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
+        }
+    }
+
     /// 同一条玻璃 Dock 本体形变：左边缘（20pt）与底边（24pt，盒子基准）锚定，
     /// 高度 68pt 不变，宽度随 collapseAmount 在整条与 Ø68 圆之间连续变化；页签位置随
     /// 形变汇聚到圆心，非当前页淡出，当前页图标+页名留在圆内。
@@ -130,9 +145,8 @@ struct ContentView: View {
             let width = expandedWidth + (68 - expandedWidth) * collapseAmount
             let itemWidth = expandedWidth / CGFloat(AppTab.allCases.count)
             ZStack {
-                // 当前页高亮胶囊，随形变收成圆内衬
-                Capsule(style: .continuous)
-                    .fill(MTheme.text(scheme).opacity(scheme == .dark ? 0.20 : 0.09))
+                // 当前页高亮胶囊（盒子配色，Jonny 2026-12-24），随形变收成圆内衬
+                selectionPill
                     .frame(width: (itemWidth - 6) + (60 - (itemWidth - 6)) * collapseAmount,
                            height: 58)
                     .position(x: dockItemX(tab, itemWidth: itemWidth), y: 34)
@@ -140,12 +154,16 @@ struct ContentView: View {
                 ForEach(AppTab.allCases) { t in
                     VStack(spacing: 3) {
                         Image(systemName: dockIcon(t))
-                            .font(.system(size: 22))
+                            .font(.system(size: 22,
+                                          weight: t == tab ? .semibold : .regular))
                             .frame(width: 30, height: 26)
                         Text(t.title)
-                            .font(.system(size: 11))
+                            .font(.system(size: 11,
+                                          weight: t == tab ? .bold : .regular))
                     }
-                    .foregroundColor(MTheme.text(scheme))
+                    // 盒子配色：当前页白字（深色胶囊上），非当前 primary 0.62
+                    .foregroundColor(t == tab ? Color.white
+                                     : Color.primary.opacity(0.62))
                     .frame(width: itemWidth, height: 68)
                     .scaleEffect(t == tab ? 1 : 1 - collapseAmount * 0.2)
                     .opacity(t == tab ? 1 : max(0, 1 - collapseAmount * 1.6))
