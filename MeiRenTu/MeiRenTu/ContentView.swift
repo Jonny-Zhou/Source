@@ -1,4 +1,6 @@
-// 美人图 — 根视图：五页 TabView 承载页面，Dock 为自绘单元素玻璃栏。
+// 美人图 — 根视图：五页 ZStack 常驻交叉淡化（盒子式，Jonny 2026-12-24），
+// Dock 为自绘单元素玻璃栏。已访问页常驻：首次点到才挂载（避免启动时
+// 首页/精选/合集三路网络加载+封面图并发），挂载后不卸载，切页纯淡化。
 // Dock 形变收起（Jonny 2026-12-23 1.0.8 真机反馈后定）：一个 Dock 本体收起——
 // 左边缘与底边锚定不动、高度 68pt 不变，宽度连续缩到 Ø68pt 圆形（当前页图标
 // 22pt + 页名 11pt），其他页签随收缩汇聚淡出；展开反向拉宽。禁止藏系统栏+叠
@@ -11,6 +13,9 @@ import Combine
 
 struct ContentView: View {
     @State private var tab: AppTab = .home
+    /// 已访问页集合：首次访问挂载后常驻（盒子式交叉淡化前提），
+    /// 未访问页不挂载，其 .task/onAppear 不在启动时触发。
+    @State private var visitedTabs: Set<AppTab> = [.home]
     @State private var paths: [AppTab: NavigationPath] = [:]
     @State private var scrollTokens: [AppTab: Int] = [:]
     @State private var dockCollapsed = false
@@ -20,13 +25,16 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        TabView(selection: $tab) {
+        // 盒子式页面切换（照 SourceBox RootView.page()）：已访问页
+        // 常驻 ZStack，纯交叉淡入淡出，无滑动缩放；各页导航栈独立保留。
+        ZStack {
             ForEach(AppTab.allCases) { t in
-                stack(for: t)
-                    .tabItem { Label(t.title, systemImage: t.icon) }
-                    .tag(t)
+                if visitedTabs.contains(t) {
+                    page(t) { stack(for: t) }
+                }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(MTheme.text(scheme))
         .environmentObject(dockState)
         .background(DockScrollInstaller { collapse in
@@ -49,6 +57,19 @@ struct ContentView: View {
                 AppLog.shared.log("dock keyboard show")
             }
         }
+    }
+
+    /// 页面切换纯交叉淡化（参数照盒子原样）：整页合成一层再做
+    /// opacity 动画，GPU 单 quad 淡化；非当前页不接点击/手势。
+    private func page<Content: View>(_ item: AppTab,
+                                     @ViewBuilder content: () -> Content) -> some View {
+        let active = tab == item
+        return content()
+            .compositingGroup()
+            .opacity(active ? 1 : 0)
+            .allowsHitTesting(active)
+            .zIndex(active ? 1 : 0)
+            .animation(.easeInOut(duration: 0.25), value: tab)
     }
 
     private func pathBinding(for t: AppTab) -> Binding<NavigationPath> {
@@ -74,7 +95,8 @@ struct ContentView: View {
                 case .downloads:
                     DownloadedView(scrollTopToken: scrollTokens[t] ?? 0)
                 case .settings:
-                    SettingsView(scrollTopToken: scrollTokens[t] ?? 0)
+                    SettingsView(scrollTopToken: scrollTokens[t] ?? 0,
+                                 isActive: tab == .settings)
                 }
             }
             .toolbar(.hidden, for: .tabBar)
@@ -178,8 +200,23 @@ struct ContentView: View {
         guard let t = AppTab(rawValue: idx) else { return }
         if t == tab {
             retap(idx)
+        } else if visitedTabs.contains(t) {
+            AppLog.shared.log("page switch tab=\(t.title)")
+            // spring 只驱动 Dock 高亮胶囊滑动（照盒子）；页面淡化
+            // 由 page() 的 easeInOut(0.25) 接管，互不干扰。
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                tab = t
+            }
         } else {
-            tab = t
+            // 首次访问：先挂载（opacity 0 一帧，.task 此时启动加载），
+            // 下一帧再切页，才能走完整的交叉淡入而不是直接弹出。
+            visitedTabs.insert(t)
+            AppLog.shared.log("page switch tab=\(t.title) first-visit")
+            DispatchQueue.main.async {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    tab = t
+                }
+            }
         }
     }
 

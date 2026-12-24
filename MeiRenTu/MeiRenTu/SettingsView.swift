@@ -4,6 +4,9 @@ import UIKit
 
 struct SettingsView: View {
     var scrollTopToken: Int = 0
+    /// 是否当前页：页面常驻后 onAppear 不随切页重触发，
+    /// 靠 isActive 变 true 刷新缓存大小（原进页刷新行为不变）。
+    var isActive: Bool = true
     @Environment(\.colorScheme) private var scheme
     @ObservedObject private var store = Store.shared
     @AppStorage("appearance") private var appearance = "system"
@@ -97,6 +100,9 @@ struct SettingsView: View {
         .toolbar(.hidden, for: .navigationBar)
         .edgeSwipeBack()
         .onAppear { cacheBytes = ImagePipeline.shared.cacheBytes() }
+        .onChange(of: isActive) { active in
+            if active { cacheBytes = ImagePipeline.shared.cacheBytes() }
+        }
     }
 
     private var versionText: String {
