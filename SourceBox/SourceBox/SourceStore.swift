@@ -2111,6 +2111,14 @@ final class SourceStore: ObservableObject {
                 let source = try await Task.detached(priority: .userInitiated) {
                     try SourceParser.parse(data, fallbackName: suggestedName)
                 }.value
+                // Local import knows the identifier up front:
+                // same identifier as an existing source is a
+                // duplicate add, whatever the file name.
+                if let identifier = source.identifier,
+                   records.contains(where: { $0.sourceIdentifier == identifier }) {
+                    globalError = "这个源已经添加过了"
+                    return
+                }
                 let record = SourceRecord(
                     id: UUID(),
                     urlString: "local://" + suggestedName,
@@ -2118,7 +2126,8 @@ final class SourceStore: ObservableObject {
                     enabled: true,
                     addedAt: Date(),
                     lastFetchedAt: Date(),
-                    lastError: nil
+                    lastError: nil,
+                    sourceIdentifier: source.identifier
                 )
                 records.append(record)
                 payloads[record.id] = source
@@ -2194,6 +2203,11 @@ final class SourceStore: ObservableObject {
             records[idx].lastModified = nil
             records[idx].lastError = nil
             records[idx].lastErrorDetail = nil
+            // The user explicitly pointed this record at a new
+            // address: its identity is re-established on the next
+            // landing instead of tripping the identifier-change
+            // rejection meant for silent content swaps.
+            records[idx].sourceIdentifier = nil
         }
         saveRecords()
         markCatalogDirty()
@@ -2702,6 +2716,45 @@ final class SourceStore: ObservableObject {
             if legacyIdentifierServed {
                 source.identifier = Self.defaultSourceIdentifier
             }
+            // Identifier gate. A source that declares an
+            // identifier keeps it for life: when both the stored
+            // and the freshly fetched identifier exist and differ,
+            // the address now serves a different source — hard
+            // reject, keep the old payload/cache/validators
+            // untouched, and surface the reason on the card
+            // (delete + re-add is the way to switch). A payload
+            // without an identifier always passes, and the stored
+            // identifier is kept so a later swap is still caught.
+            if let fetchedIdentifier = source.identifier,
+               let i = records.firstIndex(where: { $0.id == id }) {
+                if let storedIdentifier = records[i].sourceIdentifier {
+                    if storedIdentifier != fetchedIdentifier {
+                        records[i].lastError = "源标识已变化，已保留旧数据"
+                        records[i].lastErrorDetail = "该地址返回的源 identifier（\(fetchedIdentifier)）与已添加的（\(storedIdentifier)）不一致，已拒绝覆盖并保留旧数据。如需更换为新源，请删除该源后重新添加。"
+                        ColdStartLog.mark("refresh rejected \(record.urlString) identifier \(storedIdentifier) -> \(fetchedIdentifier)")
+                        refreshFinishedAt[id] = Date()
+                        saveRecords()
+                        return
+                    }
+                } else if records[i].lastFetchedAt == nil, payloads[id] == nil,
+                          records.contains(where: { $0.id != id && $0.sourceIdentifier == fetchedIdentifier }) {
+                    // Duplicate add: addSource is URL-only, so the
+                    // identifier is first known here, on the new
+                    // record's first landing. The same source under
+                    // a second URL is removed again and reported
+                    // as already added. Records that already had
+                    // data before identifiers were persisted are
+                    // grandfathered (their identifier backfills
+                    // from cache instead of triggering removal).
+                    let duplicate = records[i]
+                    deleteSource(duplicate)
+                    markCatalogDirty()
+                    globalError = "这个源已经添加过了"
+                    ColdStartLog.mark("duplicate add removed \(duplicate.urlString) identifier \(fetchedIdentifier)")
+                    refreshFinishedAt[id] = Date()
+                    return
+                }
+            }
             payloads[id] = source
             ColdStartLog.mark("refresh landed \(source.name) apps=\(source.apps.count)")
             updateMetadata(for: id, source: source)
@@ -2734,6 +2787,11 @@ final class SourceStore: ObservableObject {
                 records[i].lastModified = (legacyIdentifierServed || !directRoute) ? nil : lastModified
                 records[i].isStore = source.isStore
                 records[i].lastBytes = Int64(data.count)
+                // Persist the identifier once seen; a payload
+                // without one never clears the stored value.
+                if let fetchedIdentifier = source.identifier {
+                    records[i].sourceIdentifier = fetchedIdentifier
+                }
             }
             refreshFinishedAt[id] = Date()
             saveRecords()
@@ -3426,6 +3484,17 @@ final class SourceStore: ObservableObject {
                     }
                     if self.payloads[id] == nil {
                         self.payloads[id] = source
+                    }
+                    // Backfill the persisted identifier for
+                    // records saved before it was stored, so
+                    // duplicate detection and the change
+                    // rejection work from the first refresh
+                    // after upgrading, not only after a fetch.
+                    if let identifier = source.identifier,
+                       let i = self.records.firstIndex(where: { $0.id == id }),
+                       self.records[i].sourceIdentifier == nil {
+                        self.records[i].sourceIdentifier = identifier
+                        self.saveRecords()
                     }
                     // Migration/repair: rebuild display metadata
                     // from cached payloads when missing or stale.

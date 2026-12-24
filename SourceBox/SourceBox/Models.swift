@@ -717,6 +717,9 @@ enum SourceParser {
         }
 
         let decoder = JSONDecoder()
+        // Hand-edited sources often carry trailing commas / comments;
+        // JSON5 (iOS 15+, box floor is iOS 16) tolerates them.
+        decoder.allowsJSON5 = true
         if head.hasPrefix("[") {
             guard let lossy = try? decoder.decode(LossyArray<AltApp>.self, from: bytes),
                   !lossy.elements.isEmpty else {
@@ -759,7 +762,13 @@ enum SourceBoxDate {
         if let d = iso.date(from: string) { return d }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
-        for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd"] {
+        // Longest first: no-seconds forms and colon-less zone
+        // offsets (+0800, which ISO8601 internet format rejects)
+        // included; zone-less forms read as local time.
+        for format in ["yyyy-MM-dd'T'HH:mm:ss.SSSZ", "yyyy-MM-dd'T'HH:mm:ssZ",
+                       "yyyy-MM-dd'T'HH:mmZ", "yyyy-MM-dd'T'HH:mm:ss",
+                       "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss",
+                       "yyyy-MM-dd HH:mm", "yyyy-MM-dd"] {
             f.dateFormat = format
             if let d = f.date(from: string) { return d }
         }
@@ -867,6 +876,12 @@ struct SourceRecord: Codable, Identifiable, Sendable {
     var lastBytes: Int64?
     /// User-chosen display name (nil → the source's own cleaned name).
     var customName: String?
+    /// The source's own AltSource `identifier`, persisted once a
+    /// payload carrying one lands (nil for identifier-less sources
+    /// and for records saved before this field existed; backfilled
+    /// from the cached payload on load). Drives duplicate-add
+    /// detection and the refresh-time identifier-change rejection.
+    var sourceIdentifier: String?
 
     var url: URL? { URL(string: urlString) }
 
@@ -875,6 +890,7 @@ struct SourceRecord: Codable, Identifiable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, urlString, isLocalFile, enabled, addedAt, lastFetchedAt, lastError
         case udid, etag, lastModified, isStore, unlockCode, lastBytes, lastErrorDetail, customName
+        case sourceIdentifier
     }
 
     init(from decoder: Decoder) throws {
@@ -894,11 +910,12 @@ struct SourceRecord: Codable, Identifiable, Sendable {
         lastBytes = try c.decodeIfPresent(Int64.self, forKey: .lastBytes)
         lastErrorDetail = try c.decodeIfPresent(String.self, forKey: .lastErrorDetail)
         customName = try c.decodeIfPresent(String.self, forKey: .customName)
+        sourceIdentifier = try c.decodeIfPresent(String.self, forKey: .sourceIdentifier)?.nonEmpty
     }
 
     init(id: UUID, urlString: String, isLocalFile: Bool, enabled: Bool, addedAt: Date,
          lastFetchedAt: Date?, lastError: String?, udid: String? = nil, etag: String? = nil,
-         lastModified: String? = nil, isStore: Bool = false) {
+         lastModified: String? = nil, isStore: Bool = false, sourceIdentifier: String? = nil) {
         self.id = id
         self.urlString = urlString
         self.isLocalFile = isLocalFile
@@ -910,6 +927,7 @@ struct SourceRecord: Codable, Identifiable, Sendable {
         self.etag = etag
         self.lastModified = lastModified
         self.isStore = isStore
+        self.sourceIdentifier = sourceIdentifier?.nonEmpty
     }
 }
 

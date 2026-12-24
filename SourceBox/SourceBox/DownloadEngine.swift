@@ -356,9 +356,10 @@ final class SessionPool {
 ///   background resume requests only the missing ranges.
 /// - Background: unfinished ranges hand off to background-session
 ///   download tasks (one per segment remainder); completions
-///   merge into the part file and the map. Foreground return
-///   cancels background tasks and restarts the foreground engine
-///   from the map.
+///   merge into the part file and the map. Still-probing and
+///   single-stream jobs hand off one whole-file task instead of
+///   stopping (1.0.81). Foreground return cancels background
+///   tasks and restarts the foreground engine from the map.
 /// - Probing walks redirects manually and probes Range 0-0 on the
 ///   FINAL url (concurrent HEAD for validators), so signed-URL
 ///   chains (GitHub Releases) segment correctly and HTTP errors
@@ -417,6 +418,14 @@ final class DownloadEngine: NSObject, ObservableObject {
         var rangeSupported = false
         var singleStream = false
         var backgrounded = false
+        /// Set by stopRuntime (pause/cancel/discard/fail): an
+        /// async start() still probing when the user cancels
+        /// must not resurrect the job folder, segment map or
+        /// progress after discard removed them (zombie job).
+        var cancelled = false
+        /// A whole-file background task owns this job
+        /// (still probing or single-stream at backgrounding).
+        var backgroundWholeFile = false
         var tickTask: Task<Void, Never>?
 
         // Ramp state
@@ -1443,7 +1452,8 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     private func start(jobID: UUID) async {
-        guard let job = jobs.first(where: { $0.id == jobID }), let url = job.url else {
+        guard let job = jobs.first(where: { $0.id == jobID }) else { return }
+        guard let url = job.url else {
             fail(jobID, message: "下载地址无效")
             return
         }
@@ -1469,14 +1479,18 @@ final class DownloadEngine: NSObject, ObservableObject {
                 runtime.segments = []
             }
         }
+        if runtime.cancelled || runtimes[jobID] !== runtime
+            || jobs.first(where: { $0.id == jobID })?.state != .downloading { return }
         if runtime.segments.isEmpty {
-            let planned = await planSegments(job: job, url: url)
+            let planned = await planSegments(job: job, url: url, runtime: runtime)
             guard let planned else {
                 runtimes[jobID] = nil
                 activeJobIDs.remove(jobID)
                 pumpQueue()
                 return
             }
+            if runtime.cancelled || runtimes[jobID] !== runtime
+                || jobs.first(where: { $0.id == jobID })?.state != .downloading { return }
             runtime.segments = planned.segments
             runtime.finalURL = planned.finalURL
             runtime.rangeSupported = planned.rangeSupported
@@ -1489,6 +1503,14 @@ final class DownloadEngine: NSObject, ObservableObject {
                 $0.lastModified = planned.lastModified
                 $0.candidateFailStreak = 0
                 $0.finalURLString = planned.finalURL.absoluteString
+            }
+            if runtime.backgrounded {
+                // Whole-file background task owns the bytes;
+                // preparing/persisting here would wipe what it
+                // merged while the probe was in flight. The
+                // foreground return restarts from the map.
+                log(jobID, "start parked: background whole-file owns job")
+                return
             }
             preparePartFile(runtime: runtime, total: planned.total)
             persistSegments(runtime: runtime, fsync: true)
@@ -1548,17 +1570,19 @@ final class DownloadEngine: NSObject, ObservableObject {
     /// Plans segments from the probe. HTTP errors fail the job
     /// immediately with the status code (never a stuck 0%).
     /// Returns nil when the job was failed here.
-    private func planSegments(job: DownloadJob, url: URL) async -> Plan? {
+    private func planSegments(job: DownloadJob, url: URL, runtime: JobRuntime) async -> Plan? {
         let candidates = candidateURLs(for: url)
         let outcome = await probeCandidates(candidates)
         guard let probe = outcome.best else {
-            log(job.id, "probe failed: no candidate answered")
-            fail(job.id, message: "无法连接下载服务器，请检查网络后重试")
+            if !runtime.cancelled {
+                log(job.id, "probe failed: no candidate answered")
+                fail(job.id, message: "无法连接下载服务器，请检查网络后重试")
+            }
             return nil
         }
         log(job.id, "probe winner candidate=\(probe.index) status=\(probe.status) length=\(probe.length) ranges=\(probe.acceptRanges) viable=\(outcome.viable) final=\(probe.finalURL.host ?? "?")")
         if probe.status >= 400 {
-            fail(job.id, message: Self.httpErrorMessage(probe.status))
+            if !runtime.cancelled { fail(job.id, message: Self.httpErrorMessage(probe.status)) }
             return nil
         }
         let length = probe.length
@@ -1636,6 +1660,7 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     private func preparePartFile(runtime: JobRuntime, total: Int64) {
+        guard !runtime.cancelled else { return }
         ensureJobStorage(runtime.jobID)
         let url = partFileURL(runtime.jobID)
         try? FileManager.default.removeItem(at: url)
@@ -1652,6 +1677,7 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     private func openPartFile(runtime: JobRuntime) {
+        guard !runtime.cancelled else { return }
         ensureJobStorage(runtime.jobID)
         let url = partFileURL(runtime.jobID)
         if !FileManager.default.fileExists(atPath: url.path) {
@@ -1882,6 +1908,7 @@ final class DownloadEngine: NSObject, ObservableObject {
         if persist {
             persistSegments(runtime: runtime, fsync: true)
         }
+        runtime.cancelled = true
         try? runtime.fileHandle?.close()
         runtime.fileHandle = nil
     }
@@ -2357,7 +2384,8 @@ final class DownloadEngine: NSObject, ObservableObject {
 
     private func finalize(runtime: JobRuntime) {
         let jobID = runtime.jobID
-        guard let job = jobs.first(where: { $0.id == jobID }) else { return }
+        guard !runtime.cancelled,
+              let job = jobs.first(where: { $0.id == jobID }) else { return }
         var total = job.totalBytes
         if total <= 0 { total = runtime.writtenTotal }
         guard ResumePlanner.coversFully(segments: runtime.segments, total: total) else {
@@ -2406,6 +2434,7 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     private func fail(_ jobID: UUID, message: String) {
+        guard jobs.contains(where: { $0.id == jobID }) else { return }
         log(jobID, "job failed: \(message)")
         statusNotes[jobID] = nil
         preparingJobIDs.remove(jobID)
@@ -2422,7 +2451,8 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     private func updateProgress(runtime: JobRuntime) {
-        guard let job = jobs.first(where: { $0.id == runtime.jobID }) else { return }
+        guard !runtime.cancelled,
+              let job = jobs.first(where: { $0.id == runtime.jobID }) else { return }
         let written = runtime.writtenTotal
         let total = job.totalBytes > 0 ? job.totalBytes : runtime.segments.reduce(0) { $0 + $1.length }
         let now = Date()
@@ -2433,6 +2463,8 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     private func persistSegments(runtime: JobRuntime, fsync: Bool) {
+        // Never resurrect a discarded job's folder/segment map.
+        guard !runtime.cancelled else { return }
         ensureJobStorage(runtime.jobID)
         if fsync { try? runtime.fileHandle?.synchronize() }
         guard let data = try? JSONEncoder().encode(runtime.segments) else { return }
@@ -2666,10 +2698,30 @@ final class DownloadEngine: NSObject, ObservableObject {
             persistSegments(runtime: runtime, fsync: true)
             try? runtime.fileHandle?.close()
             runtime.fileHandle = nil
-            guard let finalURL = runtime.finalURL else {
-                log(runtime.jobID, "bg handoff deferred: still probing, foreground restart will resume")
+            let probing = runtime.finalURL == nil || runtime.segments.isEmpty
+            if probing || runtime.singleStream || !runtime.rangeSupported {
+                // Whole-file handoff (1.0.81): probing jobs used
+                // to defer with no background task at all, so
+                // suspension simply stopped the download; a
+                // range-ignoring single stream handed off a
+                // ranged task whose whole-file body then merged
+                // at the segment offset. One plain-GET task
+                // (open-ended range only past byte 0, with the
+                // merge distinguishing 206 remainder from 200
+                // whole file) carries either case to completion.
+                guard let url = runtime.finalURL ?? job.url else { continue }
+                if backgroundTasks.values.contains(where: { $0.jobID == runtime.jobID && $0.segment == -1 }) { continue }
+                let from: Int64 = probing ? 0
+                    : (runtime.segments.first.map { $0.start + $0.written } ?? 0)
+                runtime.backgroundWholeFile = true
+                log(runtime.jobID, "bg handoff: whole-file (\(probing ? "probing" : "single-stream")) from=\(from)")
+                makeBackgroundTask(
+                    info: BackgroundTaskInfo(jobID: runtime.jobID, segment: -1, from: from, to: -1),
+                    finalURL: url
+                )
                 continue
             }
+            guard let finalURL = runtime.finalURL else { continue }
             let missing = ResumePlanner.missingRanges(segments: runtime.segments)
             log(runtime.jobID, "bg handoff: \(missing.count) ranges to background session")
             for range in missing {
@@ -2696,7 +2748,13 @@ final class DownloadEngine: NSObject, ObservableObject {
     private func makeBackgroundTask(info: BackgroundTaskInfo, finalURL: URL) {
         var request = URLRequest(url: finalURL)
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        if info.to >= info.from {
+        if info.segment == -1 {
+            // Whole-file task: plain GET from byte 0, open-ended
+            // range only when foreground bytes already landed.
+            if info.from > 0 {
+                request.setValue("bytes=\(info.from)-", forHTTPHeaderField: "Range")
+            }
+        } else if info.to >= info.from {
             request.setValue("bytes=\(info.from)-\(info.to)", forHTTPHeaderField: "Range")
         } else {
             request.setValue("bytes=\(info.from)-", forHTTPHeaderField: "Range")
@@ -2753,7 +2811,7 @@ final class DownloadEngine: NSObject, ObservableObject {
                         info = fallbackManifestMatch(entry: entry, byteCount: Int64(fileData.count))
                     }
                     if let info {
-                        mergeBackgroundRange(info: info, data: fileData)
+                        mergeBackgroundRange(info: info, data: fileData, status: status)
                     }
                     // Merged or stale (job gone / segment already
                     // complete via the guest-wake path): consume.
@@ -2900,8 +2958,22 @@ final class DownloadEngine: NSObject, ObservableObject {
 
     /// Merges a finished background range into the part file and
     /// segment map (idempotent: same bytes at the same offset).
-    private func mergeBackgroundRange(info: BackgroundTaskInfo, data: Data) {
+    private func mergeBackgroundRange(info: BackgroundTaskInfo, data: Data, status: Int = 0) {
         guard let job = jobs.first(where: { $0.id == info.jobID }), job.state == .downloading else { return }
+        if info.segment == -1 {
+            mergeWholeFile(info: info, data: data, status: status, job: job)
+            return
+        }
+        // A ranged task answered 200 means the server ignored
+        // Range and this body is the whole file: merging it at
+        // the segment offset would corrupt the part file. Refuse
+        // (foreground return retries from the map), except when
+        // the range already was the whole file. Status 0 is the
+        // courier manifest without a recorded status: legacy.
+        if status == 200, !(info.from == 0 && (info.to < 0 || info.to + 1 == Int64(data.count))) {
+            log(info.jobID, "bg range seg=\(info.segment) refused: 200 to ranged request")
+            return
+        }
         var segments = runtimes[info.jobID]?.segments ?? loadSegments(info.jobID)
         guard segments.indices.contains(info.segment) else { return }
         let partURL = partFileURL(info.jobID)
@@ -2935,13 +3007,123 @@ final class DownloadEngine: NSObject, ObservableObject {
             if job.totalBytes > 0 { progress[info.jobID] = min(1, Double(written) / Double(job.totalBytes)) }
         }
         if segments.allSatisfy({ $0.isComplete }) {
-            let runtime = runtimes[info.jobID] ?? JobRuntime(jobID: info.jobID)
-            runtime.segments = segments
-            runtime.finalURL = job.finalURL
-            runtimes[info.jobID] = runtime
-            openPartFile(runtime: runtime)
-            finalize(runtime: runtime)
+            adoptMergedSegments(job: job, segments: segments)
         }
+    }
+
+    /// Lands a fully-merged segment map: runtime adopts it and
+    /// finalizes (shared by range and whole-file merges).
+    private func adoptMergedSegments(job: DownloadJob, segments: [SegmentState]) {
+        let runtime = runtimes[job.id] ?? JobRuntime(jobID: job.id)
+        runtime.cancelled = false
+        runtime.backgroundWholeFile = false
+        runtime.segments = segments
+        runtime.finalURL = job.finalURL ?? runtime.finalURL
+        runtimes[job.id] = runtime
+        openPartFile(runtime: runtime)
+        finalize(runtime: runtime)
+    }
+
+    /// Whole-file background task landed (1.0.81): a 206 is the
+    /// remainder past the foreground bytes and appends at that
+    /// offset; a 200 is the file whole and replaces the part
+    /// file. A short/refused body keeps the bytes on disk and
+    /// retries in the background (capped) or parks for the
+    /// foreground return.
+    private func mergeWholeFile(info: BackgroundTaskInfo, data: Data, status: Int, job: DownloadJob) {
+        let knownTotal = job.totalBytes
+        let count = Int64(data.count)
+        let isRemainder = (status == 206 && info.from > 0)
+            || (status == 0 && info.from > 0 && knownTotal > info.from && count == knownTotal - info.from)
+        if isRemainder {
+            let take = knownTotal > info.from ? min(count, knownTotal - info.from) : count
+            guard take > 0, writePartFile(jobID: info.jobID, offset: info.from,
+                                          data: data.prefix(Int(take)),
+                                          truncateTo: knownTotal > 0 ? knownTotal : nil) else {
+                retryWholeFile(info: info, job: job)
+                return
+            }
+            let written = info.from + take
+            let total = knownTotal > 0 ? knownTotal : written
+            let segments = [SegmentState(start: 0, end: total - 1, written: written)]
+            update(info.jobID) { $0.totalBytes = total }
+            log(info.jobID, "bg whole-file remainder landed bytes=\(written)/\(total)")
+            if written >= total, knownTotal > 0 {
+                adoptMergedSegments(job: job, segments: segments)
+            } else {
+                persistMergedSegments(jobID: info.jobID, segments: segments)
+                retryWholeFile(info: BackgroundTaskInfo(jobID: info.jobID, segment: -1,
+                                                        from: written, to: -1,
+                                                        retries: info.retries), job: job)
+            }
+            return
+        }
+        guard status == 200 || status == 0, count > 0,
+              knownTotal <= 0 || count >= knownTotal else {
+            log(info.jobID, "bg whole-file refused status=\(status) size=\(count) knownTotal=\(knownTotal)")
+            retryWholeFile(info: info, job: job)
+            return
+        }
+        guard writePartFile(jobID: info.jobID, offset: 0, data: data, truncateTo: count) else {
+            retryWholeFile(info: info, job: job)
+            return
+        }
+        update(info.jobID) { $0.totalBytes = count }
+        log(info.jobID, "bg whole-file landed bytes=\(count)")
+        adoptMergedSegments(job: job,
+                            segments: [SegmentState(start: 0, end: count - 1, written: count)])
+    }
+
+    /// Writes merged bytes into the part file at an offset,
+    /// creating/truncating it first when asked.
+    private func writePartFile(jobID: UUID, offset: Int64, data: Data, truncateTo: Int64?) -> Bool {
+        ensureJobStorage(jobID)
+        let partURL = partFileURL(jobID)
+        if !FileManager.default.fileExists(atPath: partURL.path) {
+            FileManager.default.createFile(atPath: partURL.path, contents: nil)
+        }
+        guard let handle = try? FileHandle(forWritingTo: partURL) else { return false }
+        defer { try? handle.close() }
+        do {
+            if let truncateTo { try handle.truncate(atOffset: UInt64(truncateTo)) }
+            try handle.seek(toOffset: UInt64(offset))
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+            return true
+        } catch {
+            log(jobID, "bg merge write failed: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// Persists a merged segment map without finalizing.
+    private func persistMergedSegments(jobID: UUID, segments: [SegmentState]) {
+        if let runtime = runtimes[jobID] {
+            runtime.segments = segments
+            persistSegments(runtime: runtime, fsync: false)
+            updateProgress(runtime: runtime)
+        } else if let encoded = try? JSONEncoder().encode(segments) {
+            ensureJobStorage(jobID)
+            try? encoded.write(to: segmentsFile(jobID), options: [.atomic])
+        }
+    }
+
+    /// Whole-file background failure: two background retries,
+    /// then park for the foreground return (bytes kept either way).
+    private func retryWholeFile(info: BackgroundTaskInfo, job: DownloadJob) {
+        let retries = info.retries ?? 0
+        guard UIApplication.shared.applicationState != .active, retries < 2,
+              let url = job.finalURL ?? job.url else {
+            log(info.jobID, "bg whole-file parked for foreground retries=\(retries)")
+            return
+        }
+        log(info.jobID, "bg whole-file retry \(retries + 1) from=\(info.from)")
+        var next = info
+        next.retries = retries + 1
+        makeBackgroundTask(info: next, finalURL: url)
+        var map = loadBackgroundTaskMap()
+        for (taskID, value) in backgroundTasks { map[String(taskID)] = value }
+        saveBackgroundTaskMap(map)
     }
 
     // MARK: Persistence
@@ -3032,7 +3214,7 @@ extension DownloadEngine: URLSessionDataDelegate {
         Task { @MainActor in
             guard let poolIndex = self.pool.poolIndex(of: session),
                   let runtime = self.runtimes.values.first(where: { $0.workers[poolIndex]?.task === dataTask }),
-                  let worker = runtime.workers[poolIndex] else {
+                  let worker = runtime.workers[poolIndex], !runtime.cancelled else {
                 completionHandler(.cancel)
                 return
             }
@@ -3046,6 +3228,7 @@ extension DownloadEngine: URLSessionDataDelegate {
             guard let poolIndex = self.pool.poolIndex(of: session),
                   let runtime = self.runtimes.values.first(where: { $0.workers[poolIndex]?.task === dataTask }),
                   let worker = runtime.workers[poolIndex],
+                  !runtime.cancelled,
                   runtime.segments.indices.contains(worker.segmentIndex),
                   let handle = runtime.fileHandle else { return }
             let now = Date()
@@ -3187,7 +3370,7 @@ extension DownloadEngine: URLSessionDownloadDelegate {
             }
             try? FileManager.default.removeItem(at: moved)
             self.log(info.jobID, "bg range seg=\(info.segment) merged \(data.count) bytes")
-            self.mergeBackgroundRange(info: info, data: data)
+            self.mergeBackgroundRange(info: info, data: data, status: status)
         }
     }
 
@@ -3202,7 +3385,7 @@ extension DownloadEngine: URLSessionDownloadDelegate {
             guard let info = self.backgroundTasks[taskID],
                   let job = self.jobs.first(where: { $0.id == info.jobID }),
                   job.totalBytes > 0 else { return }
-            let merged = self.downloadedBytes(job)
+            let merged = info.segment == -1 ? info.from : self.downloadedBytes(job)
             let inFlight = max(0, totalBytesWritten)
             let fraction = min(1, Double(merged + inFlight) / Double(job.totalBytes))
             if fraction > (self.progress[info.jobID] ?? 0) {
