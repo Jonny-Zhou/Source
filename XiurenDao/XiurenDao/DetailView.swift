@@ -1,4 +1,4 @@
-// 秀人岛 — 图集详情（大图头 / 模特行 / 网格 / 同模特同系列 / 底部下载条 / 查看器放大）
+// 秀人岛 — 图集详情（大图头 / 模特行 / 网格 / 同模特同系列 / 底部下载条 / 查看器淡入缩放）
 import SwiftUI
 import UIKit
 
@@ -31,7 +31,6 @@ struct DetailView: View {
         SaveDestination(rawValue: setDestinationRaw) ?? .app
     }
 
-    @Namespace private var viewerNS
     @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     init(item: GalleryItem, localSet: DownloadedSet? = nil) {
@@ -95,14 +94,13 @@ struct DetailView: View {
                            imagePaths: imagePaths,
                            localURLs: localURLs,
                            selectedIndex: $viewerIndex,
-                           namespace: viewerNS,
                            startSlideshow: viewerSlideshow) {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.88)) {
                         showViewer = false
                     }
                 }
                 .ignoresSafeArea()
-                .transition(.opacity)
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
             if let toast {
@@ -414,7 +412,6 @@ struct DetailView: View {
                             .overlay { cell(index) }
                             .clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .matchedGeometryEffect(id: "viewer-\(index)", in: viewerNS)
                         Text("\(index + 1)")
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundColor(.white.opacity(0.9))
@@ -630,7 +627,7 @@ struct DetailView: View {
 
     private func showToast(_ message: String) {
         withAnimation { toast = message }
-        Task {
+        Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             withAnimation { toast = nil }
         }

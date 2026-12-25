@@ -1,14 +1,14 @@
-// 秀人岛 — 全屏查看器（翻页 / 缩放平移 / 下滑关闭 / 幻灯片 / matchedGeometry 放大）
+// 秀人岛 — 全屏查看器（翻页 / 缩放平移 / 下滑关闭 / 幻灯片 / 淡入缩放打开）
 import SwiftUI
 import UIKit
 import Photos
 
+@MainActor
 struct ViewerView: View {
     let item: GalleryItem
     let imagePaths: [String]
     let localURLs: [URL]?
     @Binding var selectedIndex: Int
-    let namespace: Namespace.ID
     var startSlideshow: Bool = false
     let onClose: () -> Void
 
@@ -48,13 +48,12 @@ struct ViewerView: View {
     @State private var kenBurnsIn = false
     @State private var outgoingIndex: Int?
     @State private var lastIndex: Int?
-    // 显式转场状态（不用 SwiftUI transition：matchedGeometry 会冲掉它）
+    // 显式转场状态
     @State private var incomingOpacity: Double = 1
     @State private var incomingOffsetX: CGFloat = 0
     @State private var outgoingOffsetX: CGFloat = 0
     @State private var incomingAngle: Double = 0
     @State private var isTransitioning = false
-    @State private var matchedEnabled = true
 
     private enum DragAxis { case horizontal, vertical }
 
@@ -120,9 +119,6 @@ struct ViewerView: View {
             advance(to: next, style: slideshowStyle, duration: advanceDuration)
         }
         .onChange(of: selectedIndex) { newIndex in
-            if let lastIndex, lastIndex != newIndex {
-                matchedEnabled = false
-            }
             lastIndex = newIndex
             currentZoomed = false
             pageDragOffset = 0
@@ -182,8 +178,6 @@ struct ViewerView: View {
     }
 
     /// 显式双层转场：旧图垫底，新图按风格从初始态动画到正常态。
-    /// 不用 SwiftUI transition——当前页的 matchedGeometry 会把转场动画冲掉，
-    /// 表现为效果不生效；显式状态动画不受影响。
     private func advance(to next: Int, style: SlideshowStyle, duration: Double,
                          fromOffsetX: CGFloat? = nil) {
         guard next != selectedIndex, next >= 0, next < count else {
@@ -296,8 +290,6 @@ struct ViewerView: View {
                 if dragAxis == nil {
                     dragAxis = abs(value.translation.width) >= abs(value.translation.height)
                         ? .horizontal : .vertical
-                    // 一拖就关 matchedGeometry，避免与图集缩略图之间拉出残影
-                    matchedEnabled = false
                 }
                 switch dragAxis {
                 case .horizontal:
@@ -418,7 +410,6 @@ struct ViewerView: View {
                     Color.black
                 }
             }
-            .modifier(MatchedModifier(active: matchedEnabled && !isSlideshow && index == selectedIndex, index: index, namespace: namespace))
         }
         // 无长按菜单（Jonny 2026-12-24）：保存/分享走底部按钮，与美人图模板一致
     }
@@ -669,7 +660,7 @@ struct ViewerView: View {
     }
 
     /// 单张保存：直接进系统相册「秀人岛」相簿，不问位置
-    private func saveCurrentToAlbum() async {
+    @MainActor private func saveCurrentToAlbum() async {
         guard !saving else { return }
         saving = true
         defer { saving = false }
@@ -685,7 +676,7 @@ struct ViewerView: View {
     }
 
     /// 已下载批量保存：整套进「秀人岛」文件夹下按标题建的相册
-    private func saveBatchToAlbum() async {
+    @MainActor private func saveBatchToAlbum() async {
         guard !saving, let localURLs, !localURLs.isEmpty else { return }
         saving = true
         defer { saving = false }
@@ -709,7 +700,7 @@ struct ViewerView: View {
     }
 
     /// 查看器分享：当前图片本身，以 UIImage 图片形式分享（微信等按图片接收，不是文件附件）
-    private func shareCurrent() async {
+    @MainActor private func shareCurrent() async {
         do {
             let url = try await currentFileURL()
             let data = try Data(contentsOf: url)
@@ -724,9 +715,9 @@ struct ViewerView: View {
         }
     }
 
-    private func showToast(_ message: String) {
+    @MainActor private func showToast(_ message: String) {
         withAnimation { toast = message }
-        Task {
+        Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             withAnimation { toast = nil }
         }
@@ -956,21 +947,6 @@ struct KenBurnsModifier: ViewModifier {
                 .scaleEffect(phaseIn ? 1.08 : 1.0)
                 .offset(x: phaseIn ? (even ? -14 : 14) : (even ? 14 : -14),
                         y: phaseIn ? (even ? -8 : 8) : (even ? 8 : -8))
-        } else {
-            content
-        }
-    }
-}
-
-/// matchedGeometry 条件修饰（仅当前页参与放大动画）
-struct MatchedModifier: ViewModifier {
-    let active: Bool
-    let index: Int
-    let namespace: Namespace.ID
-
-    func body(content: Content) -> some View {
-        if active {
-            content.matchedGeometryEffect(id: "viewer-\(index)", in: namespace)
         } else {
             content
         }
