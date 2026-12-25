@@ -89,19 +89,6 @@ struct DetailView: View {
             }
             .background(ScrollKeeperMarker(keeper: scrollKeeper))
 
-            if showViewer {
-                ViewerView(item: detailItem,
-                           imagePaths: imagePaths,
-                           localURLs: localURLs,
-                           selectedIndex: $viewerIndex,
-                           startSlideshow: viewerSlideshow) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.88)) {
-                        showViewer = false
-                    }
-                }
-                .ignoresSafeArea()
-                .transition(.opacity.combined(with: .scale(scale: 0.96)))
-            }
 
             if let toast {
                 VStack {
@@ -119,8 +106,8 @@ struct DetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(showViewer ? .hidden : .visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        .onAppear { dockState.detailCount += 1; scrollKeeper.restore() }
-        .onDisappear { dockState.detailCount = max(0, dockState.detailCount - 1); scrollKeeper.capture() }
+        .onAppear { DispatchQueue.main.async { dockState.detailCount += 1 }; scrollKeeper.restore() }
+        .onDisappear { DispatchQueue.main.async { dockState.detailCount = max(0, dockState.detailCount - 1) }; scrollKeeper.capture() }
         .safeAreaInset(edge: .bottom) {
             if !showViewer { bottomBar }
         }
@@ -128,6 +115,18 @@ struct DetailView: View {
         .refreshable { await loadDetail() }
         .sheet(isPresented: $showShare) {
             if let shareItems { ShareSheet(items: shareItems) }
+        }
+        // 查看器根层全屏呈现，不压在分类深导航栈的 ZStack 里
+        // （Gnoix 多任务扩展 AttributeGraph abort，1.0.45）。
+        .fullScreenCover(isPresented: $showViewer) {
+            ViewerView(item: detailItem,
+                       imagePaths: imagePaths,
+                       localURLs: localURLs,
+                       selectedIndex: $viewerIndex,
+                       startSlideshow: viewerSlideshow) {
+                showViewer = false
+            }
+            .ignoresSafeArea()
         }
         .confirmationDialog("整套下载到", isPresented: $showSetDestinationDialog, titleVisibility: .visible) {
             ForEach(SaveDestination.allCases) { destination in
@@ -555,9 +554,7 @@ struct DetailView: View {
         guard displayCount > 0 else { return }
         viewerIndex = min(index, max(displayCount - 1, 0))
         viewerSlideshow = slideshow
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.88)) {
-            showViewer = true
-        }
+showViewer = true
     }
 
     /// 详情加载：自动重试 3 次（每次间隔递增，网络层已含切线重试）；全失败给失败态可手动重试

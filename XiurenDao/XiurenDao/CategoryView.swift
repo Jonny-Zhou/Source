@@ -67,11 +67,13 @@ struct CategoryView: View {
                         .foregroundColor(selectedGroup == group ? .white : XTheme.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
-                        .background(
-                            selectedGroup == group
-                                ? AnyView(Capsule().fill(XTheme.accent))
-                                : AnyView(Color.clear.glassCapsule(radius: 20))
-                        )
+                        .background {
+                            if selectedGroup == group {
+                                Capsule().fill(XTheme.accent)
+                            } else {
+                                Color.clear.glassCapsule(radius: 20)
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
             }

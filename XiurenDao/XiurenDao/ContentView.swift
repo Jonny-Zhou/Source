@@ -22,7 +22,6 @@ struct ContentView: View {
     @State private var keyboardVisible = false
     @State private var collapseAmount: CGFloat = 0
     @StateObject private var dockState = DockState()
-    @Namespace private var dockNamespace
 
     private struct DockTab {
         let title: String
@@ -116,19 +115,16 @@ struct ContentView: View {
 
     /// 当前页胶囊（与盒子/美人图统一，Jonny 2026-12-25）：恒深色
     /// 0.07/0.07/0.09 不透明度 0.88 + 白字，iOS 26+ 叠 tint 黑 0.30
-    /// 交互式玻璃并 matchedGeometry 滑动；低系统同色胶囊。
+    /// 交互式玻璃，位置动画滑动（不用 matchedGeometry，Gnoix 分类深栈闪退）；低系统同色胶囊。
     @ViewBuilder
     private var selectionPill: some View {
         if #available(iOS 26.0, *) {
             Capsule()
                 .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
                 .glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(), in: Capsule())
-                .glassEffectID("dockSelection", in: dockNamespace)
-                .glassEffectTransition(.matchedGeometry)
         } else {
             Capsule()
                 .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
-                .matchedGeometryEffect(id: "dockSelection", in: dockNamespace)
         }
     }
 
@@ -363,7 +359,7 @@ struct LowGlassOverlay: View {
 }
 
 /// 详情页可见计数：详情页不显示 Dock、也不显示收起圆钮
-final class DockState: ObservableObject {
+@MainActor final class DockState: ObservableObject {
     @Published var detailCount = 0
 }
 
