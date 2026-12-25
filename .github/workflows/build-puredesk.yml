@@ -268,7 +268,7 @@ jobs:
 
           src["apps"] = apps
           app["name"] = "PureDesk"
-          app["subtitle"] = "纯桌面"
+          app["subtitle"] = ""  # 与现行源一致：subtitle 为空
           app["localizedDescription"] = ""
           app["appPermissions"] = permissions
 

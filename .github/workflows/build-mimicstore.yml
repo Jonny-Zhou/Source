@@ -267,7 +267,7 @@ jobs:
               entry = {
                   "bundleIdentifier": "com.jonny.mimicstore",
                   "developerName": "Jonny",
-                  "localizedDescription": "拟态商店（桌面骨架）：仅保留桌面、Dock 与壁纸，横向分页加页点。暂时搁置，后续有灵感再继续。",
+                  "localizedDescription": "拟态商店（桌面骨架）：独立桌面，保留桌面、Dock 与壁纸，横向分页加页点，液态玻璃可调，用来试桌面手感与玻璃参数。",
                   "tintColor": "#5AC8FA",
                   "screenshotURLs": [],
                   "category": "utilities",
@@ -325,9 +325,9 @@ jobs:
           entry["versions"] = versions[:1]
           entry["releaseChannels"] = [{"track": "stable", "releases": [dict(versions[0])]}]
           entry["name"] = "MimicStore"
-          # 三处描述同一字符串（条目描述 / versions[0] / versionDescription），
-          # 与合并源既有条目一致，不再写占位文案。
-          entry["localizedDescription"] = desc
+          # 简介与更新说明分离：顶层 localizedDescription 是功能简介，
+          # versions[0] / versionDescription 才是更新说明 desc，不互串。
+          entry["localizedDescription"] = "拟态商店（桌面骨架）：独立桌面，保留桌面、Dock 与壁纸，横向分页加页点，液态玻璃可调，用来试桌面手感与玻璃参数。"
           entry["appPermissions"] = permissions
           entry["subtitle"] = "拟态商店 · 桌面骨架"
           entry["version"] = version
