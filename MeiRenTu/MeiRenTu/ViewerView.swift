@@ -23,6 +23,7 @@ enum ViewerSource {
 
 /// 查看器独立会话：打开瞬间冻结快照，拼页增量只经此对象无动画追加，
 /// 不再由详情页 body 重算 cover 内容（旧版拼页中打开会计数跳变/顶底栏重影闪屏）。
+@MainActor
 final class ViewerSession: ObservableObject, Identifiable {
     let id = UUID()
     let title: String
@@ -200,17 +201,20 @@ struct ViewerView: View {
 
     private var shareText: String { title }
 
-    /// 预取相邻页大图，翻页时已缓存零等待，避免空白帧与滑动叠加成闪
+    /// 预取相邻页大图（并发），翻页时已缓存零等待
     private func prefetchNeighbors() async {
         guard case .remote(let urls) = source else { return }
-        for i in [index - 2, index - 1, index + 1, index + 2] where urls.indices.contains(i) {
-            if Task.isCancelled { return }
-            _ = await ImagePipeline.shared.image(for: urls[i], maxPixel: 1600)
-        }
+        let targets = [index, index - 1, index + 1, index - 2, index + 2]
+            .filter { urls.indices.contains($0) }.map { urls[$0] }
+        await ImagePipeline.shared.prefetch(targets, maxPixel: 1600)
     }
 
     @ViewBuilder
     private func pageImage(_ i: Int) -> some View {
+        // 只渲染当前页±2：84/102 页全挂图片任务会反复重绘频闪、抢带宽
+        if abs(i - index) > 2 {
+            Color.clear
+        } else {
         switch source {
         case .remote(let urls):
             CachedImage(url: urls[i], maxPixel: 1600, contentMode: .fit, showsPlaceholder: false)
@@ -220,6 +224,7 @@ struct ViewerView: View {
             LocalImageView(url: urls[i], maxPixel: 1600, contentMode: .fit, showsPlaceholder: false)
                 .modifier(KenBurnsModifier(active: slideshow && slideshowStyle == .kenBurns && i == index,
                                            interval: effectiveInterval))
+        }
         }
     }
 
