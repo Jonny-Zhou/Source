@@ -53,9 +53,18 @@ final class SiteClient {
         return base + "/" + s
     }
 
+    /// URL 编码：已有 %XX 必须原样保留。旧版 urlFragmentAllowed 会把 %
+    /// 再编成 %25，搜索 /tag/%E6%9D%A8... 变双重编码，站点找不到标签
+    /// 回首页，搜索结果全是无关列表（Jonny 2026-12-25 实测杨晨晨）。
+    static func encodedURLString(_ urlString: String) -> String {
+        var allowed = CharacterSet.urlFragmentAllowed
+        allowed.insert(charactersIn: "%")
+        return urlString.addingPercentEncoding(withAllowedCharacters: allowed) ?? urlString
+    }
+
     func fetchHTML(_ pathOrURL: String) async throws -> String {
         let urlString = absolute(pathOrURL)
-        let encoded = urlString.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? urlString
+        let encoded = Self.encodedURLString(urlString)
         guard let url = URL(string: encoded) else { throw SiteError.empty }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         req.setValue(base + "/", forHTTPHeaderField: "Referer")
@@ -146,12 +155,27 @@ final class SiteClient {
         return nil
     }
 
-    /// 搜索：候选接口逐个试，第一个出结果的为准并记住
+    /// 搜索相关性：标题/模特名含关键词才算结果。站点对不存在的标签
+    /// 回首页列表（200），旧版「第一个出结果为准」把首页当搜索结果。
+    static func relevantItems(_ items: [GalleryItem], keyword: String) -> [GalleryItem] {
+        let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !kw.isEmpty else { return items }
+        let tokens = kw.split(separator: " ").map(String.init).filter { !$0.isEmpty }
+        return items.filter { item in
+            item.title.contains(kw) || item.modelName.contains(kw)
+                || tokens.contains { item.title.contains($0) }
+        }
+    }
+
+    /// 搜索：候选接口逐个试，第一个出相关结果的为准并记住；
+    /// 只出无关列表（回首页）的接口跳过，结果只留相关条目。
     func search(keyword: String) async throws -> ListPage {
         let q = keyword.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? keyword
-        let saved = UserDefaults.standard.string(forKey: "searchPathTemplate")
         var templates: [String] = []
-        if let saved { templates.append(saved) }
+        if let saved = UserDefaults.standard.string(forKey: "searchPathTemplateRaw"),
+           saved.contains("{q}") {
+            templates.append(saved.replacingOccurrences(of: "{q}", with: q))
+        }
         templates += [
             "/tag/\(q).html",
             "/search/?q=\(q)", "/search?q=\(q)", "/?s=\(q)",
@@ -162,11 +186,14 @@ final class SiteClient {
         for t in templates {
             do {
                 let page = try await fetchList(path: t)
-                if !page.items.isEmpty {
+                let relevant = Self.relevantItems(page.items, keyword: keyword)
+                if !relevant.isEmpty {
                     UserDefaults.standard.set(t.replacingOccurrences(of: q, with: "{q}"),
                                               forKey: "searchPathTemplateRaw")
-                    return page
+                    AppLog.shared.log("search kw=\(keyword) path=\(t) got=\(page.items.count) relevant=\(relevant.count)")
+                    return ListPage(items: relevant, nextPath: page.nextPath)
                 }
+                AppLog.shared.log("search kw=\(keyword) path=\(t) got=\(page.items.count) relevant=0 skip")
             } catch { lastError = error }
         }
         if let lastError { throw lastError }

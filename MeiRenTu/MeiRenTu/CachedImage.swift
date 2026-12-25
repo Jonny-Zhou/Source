@@ -18,7 +18,10 @@ struct CachedImage: View {
         self.maxPixel = maxPixel
         self.contentMode = contentMode
         self.showsPlaceholder = showsPlaceholder
+        // 查看器（大尺寸）先拿已加载预览上屏，原图到位再换；
+        // 原图失败保留预览，不黑（1.0.24）。
         let hit = ImagePipeline.shared.memoryImage(for: url, maxPixel: maxPixel)
+            ?? (maxPixel > 600 ? ImagePipeline.shared.previewImage(for: url) : nil)
         _image = State(initialValue: hit)
         _loadedURL = State(initialValue: hit == nil ? nil : url)
     }

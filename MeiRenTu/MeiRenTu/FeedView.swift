@@ -69,7 +69,12 @@ final class FeedModel: ObservableObject {
         do {
             let page = try await SiteClient.shared.fetchList(path: next)
             let known = Set(items.map(\.id))
-            items += page.items.filter { !known.contains($0.id) }
+            var incoming = page.items.filter { !known.contains($0.id) }
+            // 搜索翻页同样只留相关结果（1.0.24）
+            if case .search(let kw) = kind {
+                incoming = SiteClient.relevantItems(incoming, keyword: kw)
+            }
+            items += incoming
             nextPath = page.nextPath
         } catch {
             AppLog.shared.log("feed more fail \(error)")
