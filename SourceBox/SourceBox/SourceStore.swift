@@ -803,27 +803,27 @@ final class SourceStore: ObservableObject {
         (githubChecking && githubConfirming) || !refreshing.isEmpty || initialLoadInFlight || catalogUpdating
     }
 
-    /// Count the Dock badge shows: the live count, but never
-    /// below the last settled count while a check is running —
-    /// the desktop badge already carries that number, and the
-    /// in-app badge dropping to zero mid-check read as "the
-    /// update vanished" (Jonny 2026-12-22).
+    /// Count the Dock badge shows. Before first paint nothing
+    /// is known yet, so keep the last settled count instead of
+    /// flashing zero. Once the catalog has painted, the live
+    /// update list IS the badge truth (Jonny 2026-12-25:
+    /// desktop badge said 2, opening the box showed no updates
+    /// until the check finished — badge and list must agree;
+    /// an empty list clears the badge immediately, and a check
+    /// that really finds updates adds it back).
     var displayBadgeCount: Int {
-        updateCheckInFlight ? max(badgeUpdateCount, lastKnownUpdateCount) : badgeUpdateCount
+        firstPaintReady ? badgeUpdateCount : lastKnownUpdateCount
     }
 
-    /// Single badge publish path. The settled count persists
-    /// only when no check is in flight (or the live count has
-    /// already reached it), so a mid-check partial list never
-    /// overwrites the host badge truth with a smaller number.
+    /// Single badge publish path. Before first paint the
+    /// settled count persists only when no check is in flight
+    /// (or the live count has already reached it), so a
+    /// mid-load partial list never overwrites the host badge
+    /// truth with a smaller number. After first paint the live
+    /// count always persists, lowering included (1.0.83).
     func syncBadge(force: Bool = false, allowLower: Bool = false) {
         let count = badgeUpdateCount
-        // allowLower: an authoritative event just settled the
-        // truth (install landed, catalog rebuild published,
-        // GitHub phase A finished) — the floor must drop in
-        // the same beat even while other checks still run,
-        // or 更新后角标 stays until every round ends (1.0.82).
-        if allowLower || !updateCheckInFlight || count >= lastKnownUpdateCount {
+        if firstPaintReady || allowLower || !updateCheckInFlight || count >= lastKnownUpdateCount {
             if lastKnownUpdateCount != count {
                 lastKnownUpdateCount = count
                 UserDefaults.standard.set(count, forKey: "sourcebox.lastBadgeCount.v1")
