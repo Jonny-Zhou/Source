@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.82",
-          "buildVersion": "89",
-          "date": "2026-12-24T23:49:42Z",
-          "localizedDescription": "更新版本：1.0.82\n更新时间：2026-12-25 07:49\n文件大小：1.5 MB（较上版 +3.4 KB）\n修复：刷新更快，更新列表先出缓存、确认阶段不再久等\n修复：更新安装完成后角标即时清零，不再残留\n优化：动画参数与统一模板对齐（页面切换/Dock/列表反馈）",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.82.ipa",
-          "size": 1536691,
+          "version": "1.0.83",
+          "buildVersion": "90",
+          "date": "2026-12-25T13:59:33Z",
+          "localizedDescription": "更新版本：1.0.83\n更新时间：2026-12-25 21:59\n文件大小：1.5 MB（较上版 -5 B）\n修复：角标与更新列表同步，进盒子列表为空立刻清角标，不再显示有更新进来却没有",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.83.ipa",
+          "size": 1536686,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.82",
-      "versionDate": "2026-12-24T23:49:42Z",
-      "versionDescription": "更新版本：1.0.82\n更新时间：2026-12-25 07:49\n文件大小：1.5 MB（较上版 +3.4 KB）\n修复：刷新更快，更新列表先出缓存、确认阶段不再久等\n修复：更新安装完成后角标即时清零，不再残留\n优化：动画参数与统一模板对齐（页面切换/Dock/列表反馈）",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.82.ipa",
-      "size": 1536691,
+      "version": "1.0.83",
+      "versionDate": "2026-12-25T13:59:33Z",
+      "versionDescription": "更新版本：1.0.83\n更新时间：2026-12-25 21:59\n文件大小：1.5 MB（较上版 -5 B）\n修复：角标与更新列表同步，进盒子列表为空立刻清角标，不再显示有更新进来却没有",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.83.ipa",
+      "size": 1536686,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.82",
-              "buildVersion": "89",
-              "date": "2026-12-24T23:49:42Z",
-              "localizedDescription": "更新版本：1.0.82\n更新时间：2026-12-25 07:49\n文件大小：1.5 MB（较上版 +3.4 KB）\n修复：刷新更快，更新列表先出缓存、确认阶段不再久等\n修复：更新安装完成后角标即时清零，不再残留\n优化：动画参数与统一模板对齐（页面切换/Dock/列表反馈）",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.82.ipa",
-              "size": 1536691,
+              "version": "1.0.83",
+              "buildVersion": "90",
+              "date": "2026-12-25T13:59:33Z",
+              "localizedDescription": "更新版本：1.0.83\n更新时间：2026-12-25 21:59\n文件大小：1.5 MB（较上版 -5 B）\n修复：角标与更新列表同步，进盒子列表为空立刻清角标，不再显示有更新进来却没有",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.83.ipa",
+              "size": 1536686,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
