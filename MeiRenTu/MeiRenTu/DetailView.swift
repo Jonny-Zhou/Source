@@ -11,6 +11,7 @@ struct DetailView: View {
     @State private var loading = true
     @State private var errorText: String?
     @State private var viewerSession: ViewerSession?
+    @State private var showShare = false
     @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 3)
@@ -39,7 +40,11 @@ struct DetailView: View {
                             .foregroundColor(MTheme.text(scheme).opacity(0.8))
                     }
                 }
-                downloadButton
+                HStack(spacing: 10) {
+                    downloadButton
+                    shareButton
+                    favoriteButton
+                }
                 grid
             }
             .padding(.horizontal, 16)
@@ -58,6 +63,11 @@ struct DetailView: View {
         .task { await load() }
         .fullScreenCover(item: $viewerSession) { session in
             ViewerView(session: session)
+        }
+        .sheet(isPresented: $showShare) {
+            if let url = URL(string: "https://meirentu.club" + item.detailPath) {
+                ShareSheet(items: [url])
+            }
         }
     }
 
@@ -108,6 +118,37 @@ struct DetailView: View {
             .disabled(imageURLs.isEmpty)
             .opacity(imageURLs.isEmpty ? 0.45 : 1)
         }
+    }
+
+    private var shareButton: some View {
+        Button { showShare = true } label: {
+            Image(systemName: "square.and.arrow.up")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(MTheme.text(scheme))
+                .frame(width: 52)
+                .padding(.vertical, 13)
+                .glass(radius: 18)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("分享图集链接")
+    }
+
+    private var favoriteButton: some View {
+        let fav = store.isFavorite(item.id)
+        return Button {
+            var favItem = item
+            if favItem.coverURL.isEmpty, let first = imageURLs.first { favItem.coverURL = first }
+            withAnimation(.easeInOut(duration: 0.2)) { store.toggleFavorite(favItem) }
+        } label: {
+            Image(systemName: fav ? "heart.fill" : "heart")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(fav ? Color(uiColor: .systemPink) : MTheme.text(scheme))
+                .frame(width: 52)
+                .padding(.vertical, 13)
+                .glass(radius: 18)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(fav ? "取消收藏" : "收藏图集")
     }
 
     @ViewBuilder

@@ -14,6 +14,7 @@ struct DownloadedView: View {
     @State private var showShare = false
     @State private var tip: String?
     @State private var saving = false
+    @State private var pageTab = "downloads"   // downloads / favorites（Jonny 2026-12-25）
     @StateObject private var scrollKeeper = ScrollPositionKeeper()
 
     var body: some View {
@@ -21,7 +22,12 @@ struct DownloadedView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header.id("downloadsTop")
-                if store.downloads.isEmpty {
+                pageSwitcher
+                if pageTab == "favorites" {
+                    if store.favorites.isEmpty { favoritesEmptyState }
+                    else if displayMode == "grid" { favoritesGrid }
+                    else { favoritesList }
+                } else if store.downloads.isEmpty {
                     emptyState
                 } else if displayMode == "grid" {
                     gridContent
@@ -81,8 +87,10 @@ struct DownloadedView: View {
                 .font(.system(size: 34, weight: .bold))
                 .foregroundColor(MTheme.text(scheme))
             Spacer()
-            if !store.downloads.isEmpty {
-                Text("\(store.downloads.count) 套 · \(formatBytes(store.downloadsBytes))")
+            if pageTab == "favorites" ? !store.favorites.isEmpty : !store.downloads.isEmpty {
+                Text(pageTab == "favorites"
+                     ? "\(store.favorites.count) 套收藏"
+                     : "\(store.downloads.count) 套 · \(formatBytes(store.downloadsBytes))")
                     .font(.system(size: 13))
                     .foregroundColor(MTheme.text(scheme).opacity(0.6))
                 Menu {
@@ -103,6 +111,7 @@ struct DownloadedView: View {
                         .frame(width: 38, height: 38)
                         .glassCapsule()
                 }
+                if pageTab == "downloads" {
                 Button(selecting ? "完成" : "编辑") {
                     withAnimation {
                         selecting.toggle()
@@ -113,6 +122,131 @@ struct DownloadedView: View {
                 .foregroundColor(MTheme.text(scheme))
                 .padding(.horizontal, 14).frame(height: 38)
                 .glassCapsule()
+                }
+            }
+        }
+    }
+
+    /// 顶部切换：已下载 / 我的收藏（收藏只存链接，不下载）
+    private var pageSwitcher: some View {
+        HStack(spacing: 4) {
+            switcherButton(title: "已下载", value: "downloads")
+            switcherButton(title: "我的收藏", value: "favorites")
+        }
+        .padding(4)
+        .glass(radius: 22)
+    }
+
+    private func switcherButton(title: String, value: String) -> some View {
+        let active = pageTab == value
+        return Button {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                pageTab = value
+                if value == "favorites" { selecting = false; selection = [] }
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 15, weight: active ? .bold : .medium))
+                .foregroundColor(active ? Color.white : MTheme.text(scheme).opacity(0.65))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(active ? Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88) : Color.clear)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var favoritesEmptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "heart")
+                .font(.system(size: 40))
+                .foregroundColor(MTheme.text(scheme).opacity(0.4))
+            Text("还没有收藏的图集")
+                .foregroundColor(MTheme.text(scheme).opacity(0.6))
+            Text("在图集页点爱心即可收藏，不占下载空间")
+                .font(.system(size: 13))
+                .foregroundColor(MTheme.text(scheme).opacity(0.45))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 90)
+    }
+
+    private var favoritesList: some View {
+        ForEach(store.favorites) { item in
+            NavigationLink(value: item) { favoriteRow(item) }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button(role: .destructive) { store.toggleFavorite(item) } label: {
+                        Label("取消收藏", systemImage: "heart.slash")
+                    }
+                }
+        }
+    }
+
+    private func favoriteRow(_ item: GalleryItem) -> some View {
+        HStack(spacing: 12) {
+            CachedImage(url: item.coverURL, maxPixel: 300)
+                .frame(width: 56, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(MTheme.text(scheme))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text([item.date, item.imageCount.map { "\($0) 张" } ?? ""]
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.system(size: 12))
+                    .foregroundColor(MTheme.text(scheme).opacity(0.55))
+            }
+            Spacer()
+            Image(systemName: "heart.fill")
+                .font(.system(size: 15))
+                .foregroundColor(Color(uiColor: .systemPink))
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(MTheme.text(scheme).opacity(0.4))
+        }
+        .padding(12)
+        .contentShape(Rectangle())
+        .glass(radius: 18)
+    }
+
+    private var favoritesGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2),
+                  spacing: 14) {
+            ForEach(store.favorites) { item in
+                NavigationLink(value: item) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ZStack(alignment: .topTrailing) {
+                            CachedImage(url: item.coverURL, maxPixel: 500)
+                                .aspectRatio(3.0 / 4.0, contentMode: .fill)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            Image(systemName: "heart.fill")
+                                .font(.system(size: 14))
+                                .foregroundColor(Color(uiColor: .systemPink))
+                                .padding(8)
+                        }
+                        Text(item.title)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(MTheme.text(scheme))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .frame(height: 34, alignment: .topLeading)
+                        Text(item.date)
+                            .font(.system(size: 11))
+                            .foregroundColor(MTheme.text(scheme).opacity(0.55))
+                    }
+                    .padding(9)
+                    .contentShape(Rectangle())
+                    .glass(radius: 16)
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button(role: .destructive) { store.toggleFavorite(item) } label: {
+                        Label("取消收藏", systemImage: "heart.slash")
+                    }
+                }
             }
         }
     }

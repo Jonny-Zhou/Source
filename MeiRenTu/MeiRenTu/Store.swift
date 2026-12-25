@@ -33,6 +33,8 @@ final class Store: ObservableObject {
 
     @Published var downloads: [DownloadedSet] = []
     @Published var downloading: [String: Double] = [:]   // id -> 0...1
+    /// 我的收藏：只存图集链接/封面/标题，不下载图片（Jonny 2026-12-25）
+    @Published var favorites: [GalleryItem] = []
 
     private let fm = FileManager.default
     var downloadsRoot: URL {
@@ -42,8 +44,39 @@ final class Store: ObservableObject {
         return dir
     }
     private var indexURL: URL { downloadsRoot.appendingPathComponent("index.json") }
+    private var favoritesURL: URL {
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("Favorites", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("favorites.json")
+    }
 
-    init() { loadIndex() }
+    init() { loadIndex(); loadFavorites() }
+
+    func loadFavorites() {
+        guard let data = try? Data(contentsOf: favoritesURL),
+              let list = try? JSONDecoder().decode([GalleryItem].self, from: data) else { return }
+        favorites = list
+    }
+
+    private func saveFavorites() {
+        if let data = try? JSONEncoder().encode(favorites) {
+            try? data.write(to: favoritesURL, options: .atomic)
+        }
+    }
+
+    func isFavorite(_ id: String) -> Bool { favorites.contains { $0.id == id } }
+
+    func toggleFavorite(_ item: GalleryItem) {
+        if isFavorite(item.id) {
+            favorites.removeAll { $0.id == item.id }
+            AppLog.shared.log("favorite remove \(item.id)")
+        } else {
+            favorites.insert(item, at: 0)
+            AppLog.shared.log("favorite add \(item.id)")
+        }
+        saveFavorites()
+    }
 
     func loadIndex() {
         guard let data = try? Data(contentsOf: indexURL),
