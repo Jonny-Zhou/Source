@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.42",
-          "buildVersion": "43",
-          "date": "2026-12-24T09:43:02Z",
-          "localizedDescription": "更新版本：1.0.42\n更新时间：2026-12-24 17:43\n文件大小：1.1 MB（较上版 +0.0 MB）",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.42.ipa",
-          "size": 1162341,
+          "version": "1.0.43",
+          "buildVersion": "44",
+          "date": "2026-12-25T17:12:15.975144+08:00",
+          "localizedDescription": "更新版本：1.0.43\n更新时间：2026-12-25 17:12\n文件大小：1.1 MB（较上版 +0.0 MB）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.43.ipa",
+          "size": 1171536,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [],
@@ -40,9 +40,9 @@
           "PhotoLibrary": "保存图片到「秀人岛」相簿"
         }
       },
-      "version": "1.0.42",
-      "versionDate": "2026-12-24T09:43:02Z",
-      "versionDescription": "更新版本：1.0.42\n更新时间：2026-12-24 17:43\n文件大小：1.1 MB（较上版 +0.0 MB）",
+      "version": "1.0.43",
+      "versionDate": "2026-12-25T17:12:15.975144+08:00",
+      "versionDescription": "更新版本：1.0.43\n更新时间：2026-12-25 17:12\n文件大小：1.1 MB（较上版 +0.0 MB）",
       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.42.ipa",
       "size": 1162341,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/xiurendao-icon.png",
@@ -51,12 +51,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.42",
-              "buildVersion": "43",
-              "date": "2026-12-24T09:43:02Z",
-              "localizedDescription": "更新版本：1.0.42\n更新时间：2026-12-24 17:43\n文件大小：1.1 MB（较上版 +0.0 MB）",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.42.ipa",
-              "size": 1162341,
+              "version": "1.0.43",
+              "buildVersion": "44",
+              "date": "2026-12-25T17:12:15.975144+08:00",
+              "localizedDescription": "更新版本：1.0.43\n更新时间：2026-12-25 17:12\n文件大小：1.1 MB（较上版 +0.0 MB）",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.43.ipa",
+              "size": 1171536,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [],
