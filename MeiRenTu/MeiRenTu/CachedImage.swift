@@ -44,16 +44,22 @@ struct CachedImage: View {
             .clipped()
             .task(id: url) { @MainActor in
                 if loadedURL != url { image = nil; isPreview = false; exactLoaded = false }
-                // 已精确上屏（内存命中/已加载）不再重下重绘
                 if exactLoaded, image != nil { return }
                 let target = url
-                if let loaded = await ImagePipeline.shared.image(for: target, maxPixel: maxPixel) {
-                    guard !Task.isCancelled, target == url, !exactLoaded else { return }
-                    // 只上屏一次、无动画：淡入/反复替换会在翻页中频闪
-                    var t = Transaction(); t.animation = nil
-                    withTransaction(t) {
-                        image = loaded; loadedURL = target
-                        isPreview = false; exactLoaded = true
+                // 照秀人岛：失败退避重试，格子可见期间不许永久黑格
+                for attempt in 0..<4 {
+                    if attempt > 0 {
+                        try? await Task.sleep(nanoseconds: UInt64(1_000_000_000 << (attempt - 1)))
+                    }
+                    guard !Task.isCancelled, target == url else { return }
+                    if let loaded = await ImagePipeline.shared.image(for: target, maxPixel: maxPixel) {
+                        guard !Task.isCancelled, target == url else { return }
+                        var t = Transaction(); t.animation = nil
+                        withTransaction(t) {
+                            image = loaded; loadedURL = target
+                            isPreview = false; exactLoaded = true
+                        }
+                        return
                     }
                 }
             }

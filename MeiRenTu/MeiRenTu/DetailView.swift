@@ -62,9 +62,9 @@ struct DetailView: View {
         .onDisappear { dockState.detailCount = max(0, dockState.detailCount - 1); scrollKeeper.capture() }
         .task { await load() }
         .task(id: imageURLs.count) {
-            // 图集拼出后并发预加载前 36 张缩略图，不再一格一格蹦
+            // 图集拼出后低并发预加载前 24 张缩略图（照秀人岛，不与可见格抢连接），不再一格一格蹦
             guard !imageURLs.isEmpty else { return }
-            await ImagePipeline.shared.prefetch(Array(imageURLs.prefix(36)), maxPixel: 500)
+            await ImagePipeline.shared.prefetch(Array(imageURLs.prefix(24)), maxPixel: 500)
         }
         .fullScreenCover(item: $viewerSession) { session in
             ViewerView(session: session)
