@@ -4,29 +4,91 @@ import UIKit
 import ImageIO
 import CryptoKit
 
-/// 网络并发闸门：详情网格几十格同时下原图会打爆图床限流，
-/// 前几张能显示、后面全黑（Jonny 2026-12-25 实测）。限 6 路。
+enum ImagePriority: Int { case low = 0, high = 1 }
+
+/// 网络并发闸门（1.0.25）：总 4 路，低优先级最多占 3 路，给当前可见图留 1 路。
+/// 旧版 6 路 FIFO 且离屏任务不取消，刷过去的原图堵死队列，后面全黑。
+/// 等待可取消；同一 URL 被查看器点开时可从低优先级提升。
 actor ImageGate {
-    private var active = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    func acquire() async {
-        if active < 6 { active += 1; return }
-        await withCheckedContinuation { waiters.append($0) }
+    private struct Waiter {
+        let id: UUID
+        let key: String
+        var priority: ImagePriority
+        let continuation: CheckedContinuation<Bool, Never>
     }
-    func release() {
-        if waiters.isEmpty { active = max(0, active - 1) }
-        else { waiters.removeFirst().resume() }
+    private var active = 0
+    private var activeLow = 0
+    private var waiters: [Waiter] = []
+
+    func acquire(id: UUID, key: String, priority: ImagePriority) async -> Bool {
+        if canRun(priority) {
+            active += 1
+            if priority == .low { activeLow += 1 }
+            return true
+        }
+        return await withCheckedContinuation { waiters.append(Waiter(id: id, key: key, priority: priority, continuation: $0)) }
+    }
+
+    private func canRun(_ priority: ImagePriority) -> Bool {
+        active < 4 && (priority == .high || activeLow < 3)
+    }
+
+    func boost(key: String) {
+        for i in waiters.indices where waiters[i].key == key {
+            waiters[i].priority = .high
+        }
+        pump()
+    }
+
+    func cancel(id: UUID) {
+        if let i = waiters.firstIndex(where: { $0.id == id }) {
+            waiters.remove(at: i).continuation.resume(returning: false)
+        }
+    }
+
+    func release(priority: ImagePriority) {
+        active = max(0, active - 1)
+        if priority == .low { activeLow = max(0, activeLow - 1) }
+        pump()
+    }
+
+    private func pump() {
+        while let i = waiters.indices
+            .filter({ canRun(waiters[$0].priority) })
+            .max(by: { waiters[$0].priority.rawValue < waiters[$1].priority.rawValue }) {
+            let w = waiters.remove(at: i)
+            active += 1
+            if w.priority == .low { activeLow += 1 }
+            w.continuation.resume(returning: true)
+        }
     }
 }
 
 final class ImagePipeline {
     static let shared = ImagePipeline()
-    private let memory = NSCache<NSString, UIImage>()
+    private let memory: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.totalCostLimit = 96 * 1024 * 1024
+        return c
+    }()
+    private let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.httpMaximumConnectionsPerHost = 4
+        c.timeoutIntervalForRequest = 20
+        c.timeoutIntervalForResource = 60
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.urlCache = nil
+        return URLSession(configuration: c)
+    }()
     private let fm = FileManager.default
     private let gate = ImageGate()
     /// 同 URL 在飞请求合并：网格预览与查看器原图是同一地址，
     /// 不许各下一遍（查看器黑图根源之一）。
-    private var inFlight: [String: Task<Data?, Never>] = [:]
+    private final class InFlight {
+        var task: Task<Data?, Never>!
+        var subscribers = 0
+    }
+    private var inFlight: [String: InFlight] = [:]
     private let inFlightLock = NSLock()
 
     // 1.0.23: 缓存命名空间升级，1.0.20/21 的坏图缓存整体作废；
@@ -62,66 +124,118 @@ final class ImagePipeline {
     /// 已加载预览（网格 500/封面 600 等任一尺寸）：查看器先显示它，
     /// 原图到位再换、失败保留预览不黑（1.0.24）。
     func previewImage(for url: String) -> UIImage? {
-        for mp in [500, 600, 300, 1600] {
+        for mp in [360, 500, 600, 300, 1600] {
             if let hit = memoryImage(for: url, maxPixel: mp) { return hit }
         }
         return nil
     }
 
-    func image(for urlString: String, maxPixel: Int) async -> UIImage? {
+    private func storeMemory(_ img: UIImage, key k: String) {
+        let cost = Int(img.size.width * img.scale) * Int(img.size.height * img.scale) * 4
+        memory.setObject(img, forKey: k as NSString, cost: max(cost, 1))
+    }
+
+    /// 只查缓存不联网：内存任一尺寸 / 磁盘原图字节解当前尺寸。
+    /// 查看器点开已加载图走这里，零排队不黑（1.0.25）。
+    func cachedImage(for urlString: String, maxPixel: Int) async -> UIImage? {
         let k = key(urlString, maxPixel)
         if let hit = memory.object(forKey: k as NSString) { return hit }
-        // 磁盘存的是原图字节：任一尺寸的缓存文件都能解出当前尺寸，
-        // 预览下过就不再为查看器重下同一地址。
-        for mp in [maxPixel, 500, 600, 300, 1600, 3000] {
+        if maxPixel > 600, let preview = previewImage(for: urlString) { return preview }
+        for mp in [0, maxPixel, 360, 500, 600, 300, 1600, 3000] {
             let file = cacheDir.appendingPathComponent(key(urlString, mp))
             guard let data = try? Data(contentsOf: file) else { continue }
-            if Self.sniffFormat(data) != "unknown",
-               let img = Self.decode(data, maxPixel: maxPixel) {
-                memory.setObject(img, forKey: k as NSString)
+            guard Self.sniffFormat(data) != "unknown" else {
+                try? fm.removeItem(at: file); continue
+            }
+            let img = await Task.detached(priority: .userInitiated) {
+                Self.decode(data, maxPixel: maxPixel)
+            }.value
+            if let img {
+                storeMemory(img, key: k)
                 return img
             }
             AppLog.shared.log("image cache bad url=\(urlString) bytes=\(data.count) format=\(Self.sniffFormat(data))")
             try? fm.removeItem(at: file)
         }
-        guard let data = await fetchData(urlString),
-              let img = Self.decode(data, maxPixel: maxPixel) else { return nil }
-        try? data.write(to: cacheDir.appendingPathComponent(k), options: .atomic)
-        memory.setObject(img, forKey: k as NSString)
+        return nil
+    }
+
+    func image(for urlString: String, maxPixel: Int,
+               priority: ImagePriority = .high) async -> UIImage? {
+        let k = key(urlString, maxPixel)
+        if let hit = memory.object(forKey: k as NSString) { return hit }
+        // 磁盘命中直接解，不进网络队列；查看器预览命中也不重下原图字节
+        if let cached = await cachedImage(for: urlString, maxPixel: maxPixel),
+           maxPixel <= 600 || memory.object(forKey: k as NSString) != nil {
+            return cached
+        }
+        guard let data = await fetchData(urlString, priority: priority) else { return nil }
+        // 原图字节只存一份（key 0 尺寸），各尺寸共用，不重复占磁盘
+        try? data.write(to: cacheDir.appendingPathComponent(key(urlString, 0)), options: .atomic)
+        let img = await Task.detached(priority: .userInitiated) {
+            Self.decode(data, maxPixel: maxPixel)
+        }.value
+        guard let img else { return nil }
+        storeMemory(img, key: k)
         return img
     }
 
     /// 分享当前图片用：取原图数据（带 Referer），不走降采样
     func originalData(for urlString: String) async -> Data? {
-        for mp in [1600, 500, 600, 300, 3000] {
+        for mp in [0, 1600, 360, 500, 600, 300, 3000] {
             let file = cacheDir.appendingPathComponent(key(urlString, mp))
             if let data = try? Data(contentsOf: file),
                Self.sniffFormat(data) != "unknown", data.count > 512 {
                 return data
             }
         }
-        return await fetchData(urlString)
+        return await fetchData(urlString, priority: .high)
     }
 
-    /// 合并同 URL 在飞请求 + 6 路闸门，校验状态/格式后回数据。
-    private func fetchData(_ urlString: String) async -> Data? {
-        let task: Task<Data?, Never> = {
+    /// 合并同 URL 在飞请求 + 4 路优先闸门。订阅者全取消（离屏）才取消下载，
+    /// 不让刷过去的图堵队列；查看器加入时提升优先级。
+    private func fetchData(_ urlString: String, priority: ImagePriority) async -> Data? {
+        let entry: InFlight = {
             inFlightLock.lock(); defer { inFlightLock.unlock() }
-            if let existing = inFlight[urlString] { return existing }
-            let created = Task<Data?, Never> { [weak self] in
+            if let existing = inFlight[urlString] {
+                existing.subscribers += 1
+                return existing
+            }
+            let created = InFlight()
+            created.subscribers = 1
+            let gateID = UUID()
+            created.task = Task<Data?, Never> { [weak self] in
                 guard let self else { return nil }
-                await self.gate.acquire()
+                let granted = await withTaskCancellationHandler {
+                    await self.gate.acquire(id: gateID, key: urlString, priority: priority)
+                } onCancel: {
+                    Task { await self.gate.cancel(id: gateID) }
+                }
+                guard granted, !Task.isCancelled else { return nil }
                 let data = await self.performFetch(urlString)
-                await self.gate.release()
-                self.inFlightLock.lock()
-                self.inFlight[urlString] = nil
-                self.inFlightLock.unlock()
+                await self.gate.release(priority: priority)
                 return data
             }
             inFlight[urlString] = created
             return created
         }()
-        return await task.value
+        if priority == .high {
+            Task { await gate.boost(key: urlString) }
+        }
+        let data = await withTaskCancellationHandler {
+            await entry.task.value
+        } onCancel: { [weak self] in
+            guard let self else { return }
+            self.inFlightLock.lock()
+            entry.subscribers -= 1
+            let shouldCancel = entry.subscribers <= 0
+            self.inFlightLock.unlock()
+            if shouldCancel { entry.task.cancel() }
+        }
+        inFlightLock.lock()
+        if inFlight[urlString] === entry { inFlight[urlString] = nil }
+        inFlightLock.unlock()
+        return Task.isCancelled ? nil : data
     }
 
     private func performFetch(_ urlString: String) async -> Data? {
@@ -133,7 +247,7 @@ final class ImagePipeline {
         req.setValue(Self.referer(for: urlString), forHTTPHeaderField: "Referer")
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
                      forHTTPHeaderField: "User-Agent")
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+        guard let (data, resp) = try? await session.data(for: req),
               let http = resp as? HTTPURLResponse else {
             AppLog.shared.log("image fetch fail url=\(urlString)")
             return nil

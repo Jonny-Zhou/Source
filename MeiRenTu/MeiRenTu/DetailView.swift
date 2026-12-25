@@ -176,7 +176,7 @@ struct DetailView: View {
                         viewerSession = ViewerSession(source: .remote(imageURLs), title: item.title,
                                                       index: pair.offset, expectedTotal: item.imageCount)
                     } label: {
-                        CachedImage(url: pair.element, maxPixel: 500)
+                        CachedImage(url: pair.element, maxPixel: 360)
                                 .id(pair.element)
                             .aspectRatio(3.0 / 4.0, contentMode: .fill)
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

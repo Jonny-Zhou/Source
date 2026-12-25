@@ -236,9 +236,9 @@ struct ViewerView: View {
     /// 预取相邻页大图，翻页时已缓存零等待，避免空白帧与滑动叠加成闪
     private func prefetchNeighbors() async {
         guard case .remote(let urls) = source else { return }
-        for i in [index - 2, index - 1, index + 1, index + 2] where urls.indices.contains(i) {
+        for i in [index - 1, index + 1] where urls.indices.contains(i) {
             if Task.isCancelled { return }
-            _ = await ImagePipeline.shared.image(for: urls[i], maxPixel: 1600)
+            _ = await ImagePipeline.shared.image(for: urls[i], maxPixel: 1600, priority: .low)
         }
     }
 
@@ -246,7 +246,9 @@ struct ViewerView: View {
     private func pageImage(_ i: Int) -> some View {
         switch source {
         case .remote(let urls):
-            CachedImage(url: urls[i], maxPixel: 1600, contentMode: .fit, showsPlaceholder: false)
+            CachedImage(url: urls[i], maxPixel: 1600, contentMode: .fit, showsPlaceholder: false,
+                            shouldLoad: abs(i - index) <= 1,
+                            priority: i == index ? .high : .low)
                 .modifier(KenBurnsModifier(active: slideshow && slideshowStyle == .kenBurns && i == index,
                                            interval: effectiveInterval))
         case .local(let urls):
