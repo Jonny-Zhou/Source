@@ -129,16 +129,25 @@ struct ContentView: View {
     /// 覆盖层，rim/innerShadow/fresnel/topRefl 按 Jonny GlassLab 参数
     /// （模块2·自定义，2026-12-25 参数码解码核对存档一致）原数值绘制，
     /// 不冒充参数原效果。Dock 本体玻璃不变。
+    // 1.0.19 修真机没生效：照秀人岛原样用动态 UIColor 按 trait 取色，
+    // 不走 Environment colorScheme（容器客体里环境值与页面实际深浅
+    // 可能不一致，1.0.18 浅色页仍渲染深色胶囊+白字）；浅色不再叠
+    // 黑 tint（会把白玻璃压成黑胶囊），深色保留秀人岛黑 tint 0.30。
     private var selectionPillFill: Color {
-        scheme == .dark
-            ? Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88)
-            : Color.white.opacity(0.88)
+        Color(UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 0.88)
+                : UIColor.white.withAlphaComponent(0.88)
+        })
     }
 
     private var selectionText: Color {
-        scheme == .dark
-            ? Color.white
-            : Color(red: 17.0 / 255.0, green: 17.0 / 255.0, blue: 19.0 / 255.0)
+        Color(UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor.white
+                : UIColor(red: 17.0 / 255.0, green: 17.0 / 255.0,
+                          blue: 19.0 / 255.0, alpha: 1)
+        })
     }
 
     @ViewBuilder
@@ -146,7 +155,9 @@ struct ContentView: View {
         if #available(iOS 26.0, *) {
             Capsule(style: .continuous)
                 .fill(selectionPillFill)
-                .glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(),
+                .glassEffect(scheme == .dark
+                             ? .regular.tint(Color.black.opacity(0.30)).interactive()
+                             : .regular.interactive(),
                              in: Capsule(style: .continuous))
         } else {
             Capsule(style: .continuous)
