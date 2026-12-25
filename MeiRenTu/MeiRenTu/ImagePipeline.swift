@@ -9,9 +9,13 @@ final class ImagePipeline {
     private let memory = NSCache<NSString, UIImage>()
     private let fm = FileManager.default
 
+    // 1.0.23: 缓存命名空间升级，1.0.20/21 的坏图缓存整体作废；
+    // 旧 ImageCache 目录首次访问时删掉，不留残骸。
     private var cacheDir: URL {
         let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let dir = caches.appendingPathComponent("ImageCache", isDirectory: true)
+        let old = caches.appendingPathComponent("ImageCache", isDirectory: true)
+        if fm.fileExists(atPath: old.path) { try? fm.removeItem(at: old) }
+        let dir = caches.appendingPathComponent("ImageCache-v2", isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
@@ -44,7 +48,7 @@ final class ImagePipeline {
             return img
         }
         guard let url = URL(string: urlString) else { return nil }
-        var req = URLRequest(url: url)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         req.setValue(Self.referer(for: urlString), forHTTPHeaderField: "Referer")
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
                      forHTTPHeaderField: "User-Agent")
@@ -55,6 +59,19 @@ final class ImagePipeline {
         try? data.write(to: file, options: .atomic)
         memory.setObject(img, forKey: k as NSString)
         return img
+    }
+
+    /// 分享当前图片用：取原图数据（带 Referer），不走降采样
+    func originalData(for urlString: String) async -> Data? {
+        guard let url = URL(string: urlString) else { return nil }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        req.setValue(Self.referer(for: urlString), forHTTPHeaderField: "Referer")
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+                     forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              data.count > 512 else { return nil }
+        return data
     }
 
     static func decode(_ data: Data, maxPixel: Int) -> UIImage? {

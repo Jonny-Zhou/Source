@@ -74,6 +74,8 @@ struct ViewerView: View {
     @State private var showChrome = true
     @State private var slideshow = false
     @State private var savedTip: String?
+    @State private var shareItems: [Any]?
+    @State private var showShare = false
     @State private var dragOffsetY: CGFloat = 0
     @State private var edgeDragX: CGFloat = 0
     @State private var pageOpacity: Double = 1
@@ -149,12 +151,13 @@ struct ViewerView: View {
                                 .glassCapsule()
                         }
                         slideshowSettingsButton
-                        ShareLink(item: shareText) {
+                        Button { Task { await shareCurrent() } } label: {
                             Image(systemName: "square.and.arrow.up")
                                 .foregroundColor(MTheme.text(scheme))
                                 .frame(width: 46, height: 46)
                                 .glassCapsule()
                         }
+                        .accessibilityLabel("分享当前图片")
                     }
                     .padding(.bottom, 18)
                 }
@@ -171,6 +174,9 @@ struct ViewerView: View {
                     .glassCapsule()
                     .transition(.opacity)
             }
+        }
+        .sheet(isPresented: $showShare) {
+            if let shareItems { ShareSheet(items: shareItems) }
         }
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!showChrome)
@@ -198,7 +204,32 @@ struct ViewerView: View {
         }
     }
 
-    private var shareText: String { title }
+    /// 分享当下这张图片文件（Jonny 2026-12-25），不再只分享标题文字
+    private func shareCurrent() async {
+        switch source {
+        case .local(let urls):
+            guard urls.indices.contains(index) else { return }
+            shareItems = [urls[index]]
+            showShare = true
+        case .remote(let urls):
+            guard urls.indices.contains(index) else { return }
+            let urlString = urls[index]
+            guard let data = await ImagePipeline.shared.originalData(for: urlString) else {
+                tip("图片还没加载好"); return
+            }
+            let ext = URL(string: urlString)?.pathExtension.lowercased()
+            let name = "meirentu-\(index + 1).\(ext?.isEmpty == false ? ext! : "jpg")"
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            do {
+                try data.write(to: file, options: .atomic)
+                shareItems = [file]
+                showShare = true
+                AppLog.shared.log("viewer share image index=\(index) bytes=\(data.count)")
+            } catch {
+                tip("分享失败")
+            }
+        }
+    }
 
     /// 预取相邻页大图，翻页时已缓存零等待，避免空白帧与滑动叠加成闪
     private func prefetchNeighbors() async {

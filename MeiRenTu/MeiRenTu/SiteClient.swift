@@ -35,6 +35,9 @@ final class SiteClient {
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 25
+        // 1.0.23: 列表/详情 HTML 不走 URLCache，坏响应不许跨版本残留
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.urlCache = nil
         c.httpAdditionalHeaders = [
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
             "Accept-Language": "zh-CN,zh;q=0.9",
@@ -54,7 +57,7 @@ final class SiteClient {
         let urlString = absolute(pathOrURL)
         let encoded = urlString.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? urlString
         guard let url = URL(string: encoded) else { throw SiteError.empty }
-        var req = URLRequest(url: url)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         req.setValue(base + "/", forHTTPHeaderField: "Referer")
         let (data, resp) = try await session.data(for: req)
         if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -245,21 +248,33 @@ final class SiteClient {
             let end = min(i + 1 < starts.count ? starts[i + 1].loc : ns.length, start.loc + 1600)
             let seg = ns.substring(with: NSRange(location: start.loc, length: max(0, end - start.loc)))
             let cover = firstImageURL(in: seg) ?? ""
-            // 标题候选：链接 title 属性 / 段内文本行 / img alt，取最长的一条
-            // （alt 往往只有模特名，完整标题在段内文本里）
-            var candidates: [String] = []
-            if let t = firstMatch(#"title\s*=\s*["']([^"']{4,})["']"#, in: seg) { candidates.append(t) }
-            if let t = firstMatch(#"alt\s*=\s*["']([^"']{2,})["']"#, in: seg) { candidates.append(t) }
-            for line in stripTags(seg).components(separatedBy: "\n") {
-                let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                if t.count >= 4 { candidates.append(t) }
+            // 标题：优先段内 class="meta-title" 的真实文本，其次链接 title 属性，
+            // 再段内文本行，img alt 最后兜底。段首 href="/pic/..."> 是切段残片，
+            // 绝不能当标题（1.0.6 修过、回滚版丢失，1.0.23 恢复并加固）。
+            var title = ""
+            if let t = firstMatch(#"class\s*=\s*["'][^"']*meta-title[^"']*["'][^>]*>(.*?)</"#,
+                                  in: seg) {
+                title = cleanTitle(stripTags(t))
             }
-            // 日期/浏览数不是标题
-            candidates.removeAll { $0.count > 90
-                || $0.range(of: #"^20\d{2}[-/]\d{1,2}[-/]\d{1,2}"#,
-                            options: .regularExpression) != nil }
-            var title = candidates.max(by: { $0.count < $1.count }) ?? ""
-            title = decodeEntities(title).trimmingCharacters(in: .whitespacesAndNewlines)
+            if title.isEmpty,
+               let t = firstMatch(#"<a\b[^>]*title\s*=\s*["']([^"']{4,})["']"#, in: seg) {
+                title = cleanTitle(t)
+            }
+            if title.isEmpty {
+                var candidates: [String] = []
+                for line in stripTags(seg).components(separatedBy: "\n") {
+                    let t = cleanTitle(line)
+                    if t.count >= 4 { candidates.append(t) }
+                }
+                candidates.removeAll { $0.count > 90
+                    || $0.range(of: #"^20\d{2}[-/]\d{1,2}[-/]\d{1,2}"#,
+                                options: .regularExpression) != nil }
+                title = candidates.max(by: { $0.count < $1.count }) ?? ""
+            }
+            if title.isEmpty,
+               let t = firstMatch(#"alt\s*=\s*["']([^"']{2,})["']"#, in: seg) {
+                title = cleanTitle(t)
+            }
             if title.isEmpty { continue }
             if blockedTitles.contains(where: { title.contains($0) }) { continue }
             let date = firstMatch(#"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})"#, in: seg, groups: 3)
@@ -276,10 +291,31 @@ final class SiteClient {
         return items
     }
 
+    /// 标题清洗：属性残片（href=/src=/class=/.html"> 等）一律判空，
+    /// 收藏里已存的坏标题也走这里清洗。
+    static func cleanTitle(_ raw: String) -> String {
+        var t = decodeEntities(raw)
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // 残片可能黏在真标题前面，剥掉开头的属性段
+        if let r = t.range(of: #"^(?:href|src|data-src|data-original|class|alt|title)\s*=\s*["'][^"']*["']\s*>?\s*"#,
+                           options: [.regularExpression, .caseInsensitive]) {
+            t = String(t[r.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let low = t.lowercased()
+        if low.hasPrefix("href=") || low.hasPrefix("src=") || low.hasPrefix("data-")
+            || low.hasPrefix("class=") || low.hasPrefix("alt=")
+            || t.contains("/pic/") || t.contains(".html\"") || t.contains(".html'")
+            || t.hasSuffix("\">") || t.hasSuffix("'>") {
+            return ""
+        }
+        return t
+    }
+
     static func parseDetail(html: String, base: String, galleryID: String? = nil) -> DetailPage {
         var title = firstMatch(#"<h1[^>]*>(.*?)</h1>"#, in: html) ?? ""
         if title.isEmpty { title = firstMatch(#"<title>(.*?)</title>"#, in: html) ?? "" }
-        title = decodeEntities(stripTags(title)).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        title = cleanTitle(stripTags(title))
         // 去掉站点后缀
         for sep in [" - 美人图", "_美人图", " | 美人图"] {
             if let r = title.range(of: sep) { title = String(title[..<r.lowerBound]) }
@@ -295,6 +331,7 @@ final class SiteClient {
             let low = abs.lowercased()
             if low.contains("logo") || low.contains("icon") || low.contains("avatar")
                 || low.contains("banner") || low.hasSuffix(".gif") || low.hasSuffix(".svg") { continue }
+            guard isValidImageURL(abs, galleryID: galleryID) else { continue }
             if !images.contains(abs) { images.append(abs) }
         }
         // 防串图：图片 CDN 路径含图集 ID，只留本图集的图，
@@ -352,17 +389,69 @@ final class SiteClient {
         allImageURLs(in: html).first
     }
 
+    /// 图片 URL 提取（1.0.23 加固）：逐个 <img> 标签按属性优先级取真图——
+    /// data-src/data-original/data-lazy-src/data-url > srcset 首候选 > src；
+    /// 占位图（data:/blank/loading/placeholder）跳过。旧版正则取标签里
+    /// 第一个出现的属性，src 占位图排在 data-src 前面时详情全黑。
+    /// 另外补 <a href="...jpg"> 包图和脚本里裸露的图片 URL。
     static func allImageURLs(in html: String) -> [String] {
         var out: [String] = []
-        let pattern = #"<img\b[^>]*?(?:data-src|data-original|srcset|src)\s*=\s*["']([^"']+)["']"#
-        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return out }
-        let ns = html as NSString
-        for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
-            let u = ns.substring(with: m.range(at: 1))
-            if u.hasPrefix("data:") { continue }
+        func add(_ raw: String?) {
+            guard var u = raw else { return }
+            u = decodeEntities(u).trimmingCharacters(in: .whitespacesAndNewlines)
+            // srcset 候选带描述符（"url 2x"），只取 URL 部分
+            if let sp = u.firstIndex(of: " ") { u = String(u[..<sp]) }
+            let low = u.lowercased()
+            guard !u.isEmpty, !low.hasPrefix("data:"), !low.hasPrefix("javascript"),
+                  !low.contains("blank"), !low.contains("loading"),
+                  !low.contains("placeholder"), !low.contains("spacer"),
+                  !out.contains(u) else { return }
             out.append(u)
         }
+        if let re = try? NSRegularExpression(pattern: #"<img\b[^>]*>"#,
+                                             options: [.caseInsensitive]) {
+            let ns = html as NSString
+            for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+                let tag = ns.substring(with: m.range)
+                var picked: String?
+                for attr in ["data-src", "data-original", "data-lazy-src",
+                             "data-lazy", "data-url", "data-img"] {
+                    if let v = firstMatch(#"\#(attr)\s*=\s*["']([^"']+)["']"#, in: tag),
+                       !v.lowercased().hasPrefix("data:") {
+                        picked = v; break
+                    }
+                }
+                if picked == nil,
+                   let v = firstMatch(#"srcset\s*=\s*["']([^"']+)["']"#, in: tag) {
+                    picked = v.components(separatedBy: ",").first
+                }
+                if picked == nil {
+                    picked = firstMatch(#"(?<![-\w])src\s*=\s*["']([^"']+)["']"#, in: tag)
+                }
+                add(picked)
+            }
+        }
+        // <a href="原图"> 包缩略图：href 本身是图片文件时也算一张
+        if let re = try? NSRegularExpression(
+            pattern: #"href\s*=\s*["']([^"']+\.(?:jpe?g|png|webp|avif)(?:\?[^"']*)?)["']"#,
+            options: [.caseInsensitive]) {
+            let ns = html as NSString
+            for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+                add(ns.substring(with: m.range(at: 1)))
+            }
+        }
         return out
+    }
+
+    /// 详情图片 URL 校验：必须是 http(s) 且像图片（扩展名或图床路径含图集 ID）
+    static func isValidImageURL(_ u: String, galleryID: String?) -> Bool {
+        let low = u.lowercased()
+        guard low.hasPrefix("http://") || low.hasPrefix("https://") else { return false }
+        let path = low.components(separatedBy: "?").first ?? low
+        if path.hasSuffix(".jpg") || path.hasSuffix(".jpeg") || path.hasSuffix(".png")
+            || path.hasSuffix(".webp") || path.hasSuffix(".avif") { return true }
+        if let galleryID, u.contains(galleryID) { return true }
+        return false
     }
 
     static func firstMatch(_ pattern: String, in s: String) -> String? {

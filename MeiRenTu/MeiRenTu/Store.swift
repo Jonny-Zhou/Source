@@ -55,7 +55,12 @@ final class Store: ObservableObject {
 
     func loadFavorites() {
         guard let data = try? Data(contentsOf: favoritesURL),
-              let list = try? JSONDecoder().decode([GalleryItem].self, from: data) else { return }
+              var list = try? JSONDecoder().decode([GalleryItem].self, from: data) else { return }
+        // 1.0.23: 已存收藏的 href 残片标题清洗掉，清洗后为空的用图集 ID 兜底
+        for i in list.indices {
+            let cleaned = SiteClient.cleanTitle(list[i].title)
+            list[i].title = cleaned.isEmpty ? "图集 \(list[i].id)" : cleaned
+        }
         favorites = list
     }
 
