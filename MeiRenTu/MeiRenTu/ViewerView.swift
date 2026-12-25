@@ -217,8 +217,10 @@ struct ViewerView: View {
             guard let data = await ImagePipeline.shared.originalData(for: urlString) else {
                 tip("图片还没加载好"); return
             }
-            let ext = URL(string: urlString)?.pathExtension.lowercased()
-            let name = "meirentu-\(index + 1).\(ext?.isEmpty == false ? ext! : "jpg")"
+            // 后缀以文件头真实格式为准，不信 URL 后缀
+            let format = ImagePipeline.sniffFormat(data)
+            let ext = format == "jpeg" ? "jpg" : format
+            let name = "meirentu-\(index + 1).\(ext)"
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
             do {
                 try data.write(to: file, options: .atomic)
@@ -256,6 +258,8 @@ struct ViewerView: View {
 
     /// 下载保存到相册「美人图」相簿（Jonny 2026-12-23）
     private func saveCurrent() async {
+        tip("正在保存…")
+        AppLog.shared.log("viewer save tap index=\(index)")
         do {
             switch source {
             case .remote(let urls):
@@ -267,10 +271,13 @@ struct ViewerView: View {
                 try await PhotoAlbumSaver.save(fileURL: urls[index])
             }
             tip("已保存到相册「美人图」")
+            AppLog.shared.log("viewer save ok index=\(index)")
         } catch PhotoAlbumSaver.SaveError.permissionDenied {
             tip("没有相册权限，去设置里开一下")
+            AppLog.shared.log("viewer save denied index=\(index)")
         } catch {
             tip("保存失败")
+            AppLog.shared.log("viewer save fail index=\(index) error=\(error)")
         }
     }
 

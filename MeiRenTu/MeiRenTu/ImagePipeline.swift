@@ -43,9 +43,15 @@ final class ImagePipeline {
         let k = key(urlString, maxPixel)
         if let hit = memory.object(forKey: k as NSString) { return hit }
         let file = cacheDir.appendingPathComponent(k)
-        if let data = try? Data(contentsOf: file), let img = Self.decode(data, maxPixel: maxPixel) {
-            memory.setObject(img, forKey: k as NSString)
-            return img
+        if let data = try? Data(contentsOf: file) {
+            if Self.sniffFormat(data) != "unknown",
+               let img = Self.decode(data, maxPixel: maxPixel) {
+                memory.setObject(img, forKey: k as NSString)
+                return img
+            }
+            // 坏缓存文件删掉重下，不许一直黑
+            AppLog.shared.log("image cache bad url=\(urlString) bytes=\(data.count) format=\(Self.sniffFormat(data))")
+            try? fm.removeItem(at: file)
         }
         guard let url = URL(string: urlString) else { return nil }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
@@ -53,9 +59,18 @@ final class ImagePipeline {
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
                      forHTTPHeaderField: "User-Agent")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              data.count > 512,
-              let img = Self.decode(data, maxPixel: maxPixel) else { return nil }
+              let http = resp as? HTTPURLResponse else {
+            AppLog.shared.log("image fetch fail url=\(urlString)")
+            return nil
+        }
+        let format = Self.sniffFormat(data)
+        let ctype = http.value(forHTTPHeaderField: "Content-Type") ?? "-"
+        guard (200..<300).contains(http.statusCode), data.count > 512,
+              format != "unknown",
+              let img = Self.decode(data, maxPixel: maxPixel) else {
+            AppLog.shared.log("image bad url=\(urlString) status=\(http.statusCode) type=\(ctype) bytes=\(data.count) format=\(format)")
+            return nil
+        }
         try? data.write(to: file, options: .atomic)
         memory.setObject(img, forKey: k as NSString)
         return img
@@ -69,9 +84,37 @@ final class ImagePipeline {
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
                      forHTTPHeaderField: "User-Agent")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              data.count > 512 else { return nil }
+              let http = resp as? HTTPURLResponse else {
+            AppLog.shared.log("original fetch fail url=\(urlString)")
+            return nil
+        }
+        let format = Self.sniffFormat(data)
+        let ctype = http.value(forHTTPHeaderField: "Content-Type") ?? "-"
+        guard (200..<300).contains(http.statusCode), data.count > 512,
+              format != "unknown" else {
+            AppLog.shared.log("original bad url=\(urlString) status=\(http.statusCode) type=\(ctype) bytes=\(data.count) format=\(format)")
+            return nil
+        }
+        AppLog.shared.log("original ok url=\(urlString) type=\(ctype) bytes=\(data.count) format=\(format)")
         return data
+    }
+
+    /// 文件头格式嗅探：后缀/Content-Type 都可能撒谎，以魔数为准
+    static func sniffFormat(_ data: Data) -> String {
+        let b = [UInt8](data.prefix(16))
+        guard b.count >= 4 else { return "unknown" }
+        if b[0] == 0xFF, b[1] == 0xD8, b[2] == 0xFF { return "jpeg" }
+        if b[0] == 0x89, b[1] == 0x50, b[2] == 0x4E, b[3] == 0x47 { return "png" }
+        if b.count >= 12, String(bytes: b[0..<4], encoding: .ascii) == "RIFF",
+           String(bytes: b[8..<12], encoding: .ascii) == "WEBP" { return "webp" }
+        if b.count >= 12, String(bytes: b[4..<8], encoding: .ascii) == "ftyp" {
+            let brand = String(bytes: b[8..<12], encoding: .ascii) ?? ""
+            if brand.hasPrefix("avif") || brand.hasPrefix("avis") { return "avif" }
+            if brand.hasPrefix("heic") || brand.hasPrefix("heix")
+                || brand.hasPrefix("mif1") { return "heic" }
+        }
+        if String(bytes: b[0..<4], encoding: .ascii) == "GIF8" { return "gif" }
+        return "unknown"
     }
 
     static func decode(_ data: Data, maxPixel: Int) -> UIImage? {
