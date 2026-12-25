@@ -1,139 +1,139 @@
 {
-  "name": "茶余饭后",
-  "identifier": "com.jonny.xiurendao.source",
-  "website": "https://github.com/Jonny-Zhou/Source",
-  "subtitle": "",
-  "description": "",
-  "tintColor": "#0A84FF",
-  "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
-  "apps": [
+ "name": "茶余饭后",
+ "identifier": "com.jonny.xiurendao.source",
+ "website": "https://github.com/Jonny-Zhou/Source",
+ "subtitle": "",
+ "description": "",
+ "tintColor": "#0A84FF",
+ "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
+ "apps": [
+  {
+   "bundleIdentifier": "com.jonny.xiurendao",
+   "developerName": "Jonny",
+   "localizedDescription": "",
+   "tintColor": "#0A84FF",
+   "category": "utilities",
+   "versions": [
     {
-      "bundleIdentifier": "com.jonny.xiurendao",
-      "developerName": "Jonny",
-      "localizedDescription": "",
-      "tintColor": "#0A84FF",
-      "category": "utilities",
-      "versions": [
-        {
-          "version": "1.0.45",
-          "buildVersion": "46",
-          "date": "2026-12-25T14:43:57Z",
-          "localizedDescription": "更新版本：1.0.45\n更新时间：2026-12-25 22:43\n文件大小：1.1 MB（较上版 +0.0 MB）",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.45.ipa",
-          "size": 1167550,
-          "minOSVersion": "16.0",
-          "appPermissions": {
-            "entitlements": [],
-            "privacy": {
-              "FaceID": "应用锁解锁",
-              "PhotoLibrary": "保存图片到「秀人岛」相簿"
-            }
-          }
-        }
-      ],
-      "name": "秀人岛",
-      "subtitle": "",
-      "appPermissions": {
-        "entitlements": [],
-        "privacy": {
-          "FaceID": "应用锁解锁",
-          "PhotoLibrary": "保存图片到「秀人岛」相簿"
-        }
-      },
-      "version": "1.0.45",
-      "versionDate": "2026-12-25T14:43:57Z",
-      "versionDescription": "更新版本：1.0.45\n更新时间：2026-12-25 22:43\n文件大小：1.1 MB（较上版 +0.0 MB）",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.45.ipa",
-      "size": 1167550,
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/xiurendao-icon.png",
-      "releaseChannels": [
-        {
-          "track": "stable",
-          "releases": [
-            {
-              "version": "1.0.45",
-              "buildVersion": "46",
-              "date": "2026-12-25T14:43:57Z",
-              "localizedDescription": "更新版本：1.0.45\n更新时间：2026-12-25 22:43\n文件大小：1.1 MB（较上版 +0.0 MB）",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.45.ipa",
-              "size": 1167550,
-              "minOSVersion": "16.0",
-              "appPermissions": {
-                "entitlements": [],
-                "privacy": {
-                  "FaceID": "应用锁解锁",
-                  "PhotoLibrary": "保存图片到「秀人岛」相簿"
-                }
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "bundleIdentifier": "com.jonny.meirentu",
-      "developerName": "Jonny",
-      "localizedDescription": "",
-      "tintColor": "#0A84FF",
-      "screenshotURLs": [],
-      "category": "utilities",
-      "versions": [
-        {
-          "version": "1.0.23",
-          "buildVersion": "24",
-          "date": "2026-12-25T15:24:16Z",
-          "localizedDescription": "更新版本：1.0.23\n更新时间：2026-12-25 23:24\n文件大小：0.8 MB（较上版 +0.0 MB）",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.23.ipa",
-          "size": 776504,
-          "minOSVersion": "16.0",
-          "appPermissions": {
-            "entitlements": [],
-            "privacy": {
-              "FaceID": "应用锁解锁",
-              "PhotoLibrary": "保存图片到相册"
-            }
-          }
-        }
-      ],
-      "name": "美人图",
-      "subtitle": "",
-      "appPermissions": {
-        "entitlements": [],
-        "privacy": {
-          "FaceID": "应用锁解锁",
-          "PhotoLibrary": "保存图片到相册"
-        }
-      },
-      "version": "1.0.23",
-      "versionDate": "2026-12-25T15:24:16Z",
-      "versionDescription": "更新版本：1.0.23\n更新时间：2026-12-25 23:24\n文件大小：0.8 MB（较上版 +0.0 MB）",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.23.ipa",
-      "size": 776504,
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/meirentu-icon.png",
-      "releaseChannels": [
-        {
-          "track": "stable",
-          "releases": [
-            {
-              "version": "1.0.23",
-              "buildVersion": "24",
-              "date": "2026-12-25T15:24:16Z",
-              "localizedDescription": "更新版本：1.0.23\n更新时间：2026-12-25 23:24\n文件大小：0.8 MB（较上版 +0.0 MB）",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.23.ipa",
-              "size": 776504,
-              "minOSVersion": "16.0",
-              "appPermissions": {
-                "entitlements": [],
-                "privacy": {
-                  "FaceID": "应用锁解锁",
-                  "PhotoLibrary": "保存图片到相册"
-                }
-              }
-            }
-          ]
-        }
-      ]
+     "version": "1.0.45",
+     "buildVersion": "46",
+     "date": "2026-12-25T14:43:57Z",
+     "localizedDescription": "更新版本：1.0.45\n更新时间：2026-12-25 22:43\n文件大小：1.1 MB（较上版 +0.0 MB）",
+     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.45.ipa",
+     "size": 1167550,
+     "minOSVersion": "16.0",
+     "appPermissions": {
+      "entitlements": [],
+      "privacy": {
+       "FaceID": "应用锁解锁",
+       "PhotoLibrary": "保存图片到「秀人岛」相簿"
+      }
+     }
     }
-  ],
-  "news": []
+   ],
+   "name": "秀人岛",
+   "subtitle": "",
+   "appPermissions": {
+    "entitlements": [],
+    "privacy": {
+     "FaceID": "应用锁解锁",
+     "PhotoLibrary": "保存图片到「秀人岛」相簿"
+    }
+   },
+   "version": "1.0.45",
+   "versionDate": "2026-12-25T14:43:57Z",
+   "versionDescription": "更新版本：1.0.45\n更新时间：2026-12-25 22:43\n文件大小：1.1 MB（较上版 +0.0 MB）",
+   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.45.ipa",
+   "size": 1167550,
+   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/xiurendao-icon.png",
+   "releaseChannels": [
+    {
+     "track": "stable",
+     "releases": [
+      {
+       "version": "1.0.45",
+       "buildVersion": "46",
+       "date": "2026-12-25T14:43:57Z",
+       "localizedDescription": "更新版本：1.0.45\n更新时间：2026-12-25 22:43\n文件大小：1.1 MB（较上版 +0.0 MB）",
+       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/XiurenDao-1.0.45.ipa",
+       "size": 1167550,
+       "minOSVersion": "16.0",
+       "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+         "FaceID": "应用锁解锁",
+         "PhotoLibrary": "保存图片到「秀人岛」相簿"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "bundleIdentifier": "com.jonny.meirentu",
+   "developerName": "Jonny",
+   "localizedDescription": "",
+   "tintColor": "#0A84FF",
+   "screenshotURLs": [],
+   "category": "utilities",
+   "versions": [
+    {
+     "version": "1.0.24",
+     "buildVersion": "25",
+     "date": "2026-12-25T15:35:15Z",
+     "localizedDescription": "更新版本：1.0.24\n更新时间：2026-12-25 23:35\n文件大小：0.8 MB（较上版 +0.0 MB）",
+     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.24.ipa",
+     "size": 783646,
+     "minOSVersion": "16.0",
+     "appPermissions": {
+      "entitlements": [],
+      "privacy": {
+       "FaceID": "应用锁解锁",
+       "PhotoLibrary": "保存图片到相册"
+      }
+     }
+    }
+   ],
+   "name": "美人图",
+   "subtitle": "",
+   "appPermissions": {
+    "entitlements": [],
+    "privacy": {
+     "FaceID": "应用锁解锁",
+     "PhotoLibrary": "保存图片到相册"
+    }
+   },
+   "version": "1.0.24",
+   "versionDate": "2026-12-25T15:35:15Z",
+   "versionDescription": "更新版本：1.0.24\n更新时间：2026-12-25 23:35\n文件大小：0.8 MB（较上版 +0.0 MB）",
+   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.24.ipa",
+   "size": 783646,
+   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/meirentu-icon.png",
+   "releaseChannels": [
+    {
+     "track": "stable",
+     "releases": [
+      {
+       "version": "1.0.24",
+       "buildVersion": "25",
+       "date": "2026-12-25T15:35:15Z",
+       "localizedDescription": "更新版本：1.0.24\n更新时间：2026-12-25 23:35\n文件大小：0.8 MB（较上版 +0.0 MB）",
+       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.24.ipa",
+       "size": 783646,
+       "minOSVersion": "16.0",
+       "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+         "FaceID": "应用锁解锁",
+         "PhotoLibrary": "保存图片到相册"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "news": []
 }
