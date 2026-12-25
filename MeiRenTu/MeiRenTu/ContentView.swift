@@ -121,18 +121,40 @@ struct ContentView: View {
 
     // MARK: - 单元素形变 Dock
 
-    /// 当前页胶囊（盒子配色原样）：深色 0.07/0.07/0.09 不透明度 0.88，
-    /// iOS 26+ 再叠 tint 黑 0.30 的交互式玻璃；Dock 本体玻璃不变。
+    /// 当前页胶囊（秀人岛 Dock 按钮玻璃，Jonny 2026-12-25 定换上）：
+    /// 浅色白 0.88 玻璃 + 深字，深色 0.07/0.07/0.09 不透明度 0.88 + 白字，
+    /// 与秀人岛 XTheme.dockPill / dockSelected 原值一致；iOS 26+ 再叠
+    /// tint 黑 0.30 的交互式玻璃（与秀人岛同一 glassEffect）；低系统走
+    /// B 近似（省电优先）：ultraThinMaterial 打底 + LowGlassOverlay 解析
+    /// 覆盖层，rim/innerShadow/fresnel/topRefl 按 Jonny GlassLab 参数
+    /// （模块2·自定义，2026-12-25 参数码解码核对存档一致）原数值绘制，
+    /// 不冒充参数原效果。Dock 本体玻璃不变。
+    private var selectionPillFill: Color {
+        scheme == .dark
+            ? Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88)
+            : Color.white.opacity(0.88)
+    }
+
+    private var selectionText: Color {
+        scheme == .dark
+            ? Color.white
+            : Color(red: 17.0 / 255.0, green: 17.0 / 255.0, blue: 19.0 / 255.0)
+    }
+
     @ViewBuilder
     private var selectionPill: some View {
         if #available(iOS 26.0, *) {
             Capsule(style: .continuous)
-                .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
+                .fill(selectionPillFill)
                 .glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(),
                              in: Capsule(style: .continuous))
         } else {
             Capsule(style: .continuous)
-                .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
+                .fill(.ultraThinMaterial)
+                .overlay(Capsule(style: .continuous).fill(selectionPillFill))
+                .overlay(LowGlassOverlay(dark: scheme == .dark, cornerRadius: 29)
+                    .clipShape(Capsule(style: .continuous))
+                    .allowsHitTesting(false))
         }
     }
 
@@ -161,8 +183,8 @@ struct ContentView: View {
                             .font(.system(size: 11,
                                           weight: t == tab ? .bold : .regular))
                     }
-                    // 盒子配色：当前页白字（深色胶囊上），非当前 primary 0.62
-                    .foregroundColor(t == tab ? Color.white
+                    // 秀人岛配色：当前页浅色深字/深色白字，非当前 primary 0.62
+                    .foregroundColor(t == tab ? selectionText
                                      : Color.primary.opacity(0.62))
                     .frame(width: itemWidth, height: 68)
                     .scaleEffect(t == tab ? 1 : 1 - collapseAmount * 0.2)
@@ -303,6 +325,8 @@ struct DockGlassModifier: ViewModifier {
 /// bevel 30、halo 0.35（原式未用，不画）。depth 为距边缘深度 pt。
 struct LowGlassOverlay: View {
     var dark: Bool
+    /// 覆盖层圆角：Dock 本体 34，选中胶囊 29（高 58 的胶囊半径）
+    var cornerRadius: CGFloat = 34
     var body: some View {
         Canvas { ctx, size in
             let h = size.height
@@ -325,7 +349,7 @@ struct LowGlassOverlay: View {
                 let rect = CGRect(x: inset, y: inset,
                                   width: size.width - inset * 2,
                                   height: h - inset * 2)
-                let radius = max(34 - inset, 0)
+                let radius = max(cornerRadius - inset, 0)
                 let path = Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
                 // rim：(rimLine×studio + rimGlow)×rim1.5×0.55
                 // rimLine=exp(-depth/1.4)，rimGlow=exp(-depth/4.5)×0.18
