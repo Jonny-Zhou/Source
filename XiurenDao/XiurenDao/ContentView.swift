@@ -22,6 +22,7 @@ struct ContentView: View {
     @State private var keyboardVisible = false
     @State private var collapseAmount: CGFloat = 0
     @StateObject private var dockState = DockState()
+    @Namespace private var dockNamespace
 
     private struct DockTab {
         let title: String
@@ -113,18 +114,21 @@ struct ContentView: View {
 
     // MARK: - 单元素形变 Dock
 
-    /// 当前页胶囊（盒子配色原样）：深色 0.07/0.07/0.09 不透明度 0.88，
-    /// iOS 26+ 再叠 tint 黑 0.30 的交互式玻璃；Dock 本体玻璃不变。
+    /// 当前页胶囊（与盒子/美人图统一，Jonny 2026-12-25）：恒深色
+    /// 0.07/0.07/0.09 不透明度 0.88 + 白字，iOS 26+ 叠 tint 黑 0.30
+    /// 交互式玻璃并 matchedGeometry 滑动；低系统同色胶囊。
     @ViewBuilder
     private var selectionPill: some View {
         if #available(iOS 26.0, *) {
-            Capsule(style: .continuous)
-                .fill(XTheme.dockPill)
-                .glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(),
-                             in: Capsule(style: .continuous))
+            Capsule()
+                .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
+                .glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(), in: Capsule())
+                .glassEffectID("dockSelection", in: dockNamespace)
+                .glassEffectTransition(.matchedGeometry)
         } else {
-            Capsule(style: .continuous)
-                .fill(XTheme.dockPill)
+            Capsule()
+                .fill(Color(red: 0.07, green: 0.07, blue: 0.09).opacity(0.88))
+                .matchedGeometryEffect(id: "dockSelection", in: dockNamespace)
         }
     }
 
@@ -136,52 +140,69 @@ struct ContentView: View {
             let expandedWidth = max(geo.size.width - 40, 68)
             let width = expandedWidth + (68 - expandedWidth) * collapseAmount
             let itemWidth = expandedWidth / CGFloat(tabs.count)
-            ZStack {
-                // 当前页高亮胶囊（盒子配色，Jonny 2026-12-24），随形变收成圆内衬
-                selectionPill
-                    .frame(width: (itemWidth - 6) + (60 - (itemWidth - 6)) * collapseAmount,
-                           height: 58)
-                    .position(x: dockItemX(selectedTab, itemWidth: itemWidth), y: 34)
-                    .opacity(1 - collapseAmount * 0.45)
-                ForEach(tabs.indices, id: \.self) { idx in
-                    VStack(spacing: 3) {
-                        Image(systemName: tabs[idx].dockIcon)
-                            .font(.system(size: 22,
-                                          weight: idx == selectedTab ? .semibold : .regular))
-                            .frame(width: 30, height: 26)
-                        Text(tabs[idx].title)
-                            .font(.system(size: 11,
-                                          weight: idx == selectedTab ? .bold : .regular))
-                    }
-                    // 盒子配色：当前页白字，非当前 primary 0.62
-                    // （深色优先 primary 为白色系，0.62 不抢当前页）
-                    .foregroundColor(idx == selectedTab ? XTheme.dockSelected
-                                     : Color.primary.opacity(0.62))
-                    .frame(width: itemWidth, height: 68)
-                    .scaleEffect(idx == selectedTab ? 1 : 1 - collapseAmount * 0.2)
-                    .opacity(idx == selectedTab ? 1 : max(0, 1 - collapseAmount * 1.6))
-                    .position(x: dockItemX(idx, itemWidth: itemWidth), y: 34)
-                }
-            }
-            .frame(width: width, height: 68)
-            .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
-            .modifier(DockGlassModifier())
-            .contentShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
-            .gesture(DragGesture(minimumDistance: 0).onEnded { value in
-                dockTapped(at: value.location, itemWidth: itemWidth)
-            })
+            dockBar(width: width, itemWidth: itemWidth)
             .padding(.leading, 20)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        // 详情页 Dock 瞬时隐藏/恢复，不做下滑淡出动画：动画与导航 push/pop
-        // 转场叠加，Dock 玻璃在转场帧里留重影（美人图 1.0.10 录屏）。形变动画不受影响。
         .opacity(dockState.detailCount == 0 && !keyboardVisible ? 1 : 0)
         .allowsHitTesting(dockState.detailCount == 0 && !keyboardVisible)
         .animation(nil, value: dockState.detailCount)
-        .animation(.easeInOut(duration: 0.2), value: keyboardVisible)
+        .animation(.easeInOut(duration: 0.25), value: keyboardVisible)
         .accessibilityLabel(dockCollapsed ? "展开 Dock，当前页\(tabs[selectedTab].title)" : "Dock")
+    }
+
+    /// 与盒子统一：GlassEffectContainer(spacing: 6) 包 Dock 本体+选中胶囊，
+    /// 本体 .regular 玻璃 Capsule；低系统 B 近似。阴影黑 0.14/18/6 同盒子。
+    @ViewBuilder
+    private func dockBar(width: CGFloat, itemWidth: CGFloat) -> some View {
+        Group {
+            if #available(iOS 26.0, *) {
+                GlassEffectContainer(spacing: 6) {
+                    dockContent(width: width, itemWidth: itemWidth)
+                        .glassEffect(.regular, in: Capsule())
+                }
+            } else {
+                dockContent(width: width, itemWidth: itemWidth)
+                    .modifier(DockGlassModifier())
+            }
+        }
+        .frame(width: width, height: 68, alignment: .leading)
+        .shadow(color: .black.opacity(0.14), radius: 18, y: 6)
+    }
+
+    private func dockContent(width: CGFloat, itemWidth: CGFloat) -> some View {
+        ZStack {
+            selectionPill
+                .frame(width: (itemWidth - 6) + (60 - (itemWidth - 6)) * collapseAmount,
+                       height: 58)
+                .position(x: dockItemX(selectedTab, itemWidth: itemWidth), y: 34)
+                .opacity(1 - collapseAmount * 0.45)
+            ForEach(tabs.indices, id: \.self) { idx in
+                VStack(spacing: 3) {
+                    Image(systemName: tabs[idx].dockIcon)
+                        .font(.system(size: 22,
+                                      weight: idx == selectedTab ? .semibold : .regular))
+                        .frame(width: 30, height: 26)
+                    Text(tabs[idx].title)
+                        .font(.system(size: 11,
+                                      weight: idx == selectedTab ? .bold : .regular))
+                }
+                .foregroundColor(idx == selectedTab ? Color.white
+                                 : Color.primary.opacity(0.62))
+                .frame(width: itemWidth, height: 68)
+                .scaleEffect(idx == selectedTab ? 1 : 1 - collapseAmount * 0.2)
+                .opacity(idx == selectedTab ? 1 : max(0, 1 - collapseAmount * 1.6))
+                .position(x: dockItemX(idx, itemWidth: itemWidth), y: 34)
+            }
+        }
+        .frame(width: width, height: 68)
+        .clipShape(Capsule())
+        .contentShape(Capsule())
+        .gesture(DragGesture(minimumDistance: 0).onEnded { value in
+            dockTapped(at: value.location, itemWidth: itemWidth)
+        })
     }
 
     /// 页签中心 x：展开时均分，收起时全部汇聚到圆心 34（当前页留下，其余淡出）
@@ -252,18 +273,91 @@ extension Notification.Name {
 /// 形变全程同一玻璃体随宽度连续变形；iOS 16/17 系统玻璃调不到，才用系统
 /// ultraThinMaterial 磨砂回退。不自绘仿玻璃、不用普通磨砂冒充系统玻璃。
 struct DockGlassModifier: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(),
-                                in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-        } else {
-            content
-                .background(RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .fill(.ultraThinMaterial))
-                .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 0.8))
-                .shadow(color: Color.black.opacity(0.45),
-                        radius: 14, x: 0, y: 6)
+        content
+            .background(Capsule().fill(.ultraThinMaterial))
+            .overlay(LowGlassOverlay(dark: scheme == .dark, cornerRadius: 34)
+                .clipShape(Capsule())
+                .allowsHitTesting(false))
+            .overlay(Capsule()
+                .stroke(LinearGradient(
+                    colors: [.black.opacity(scheme == .dark ? 0.61 : 0.31),
+                             .clear, .clear,
+                             .black.opacity(scheme == .dark ? 0.61 : 0.31)],
+                    startPoint: .leading, endPoint: .trailing),
+                    lineWidth: 1)
+                .padding(-0.5)
+                .allowsHitTesting(false))
+            .shadow(color: Color.black.opacity(0.154), radius: 9.72, x: 0, y: 3.24)
+    }
+}
+
+/// 低版本解析覆盖层（照盒子原样）：rim 1.5、innerShadow 0.36194、
+/// fresnel 0.35、topRefl 0.1、bevel 30 原数值逐层描边积分。
+struct LowGlassOverlay: View {
+    var dark: Bool
+    var cornerRadius: CGFloat
+    var body: some View {
+        Canvas { ctx, size in
+            let h = size.height
+            let minHalf = min(size.width, h) / 2
+            let topGrad = Gradient(stops: [
+                .init(color: Color(red: 1, green: 1, blue: 0.72).opacity(0.019), location: 0),
+                .init(color: .clear, location: 0.875),
+            ])
+            ctx.fill(Path(CGRect(origin: .zero, size: size)),
+                     with: .linearGradient(topGrad,
+                                           startPoint: CGPoint(x: size.width / 2, y: 0),
+                                           endPoint: CGPoint(x: size.width / 2, y: h)))
+            for step in 0..<30 {
+                let depth = CGFloat(step) * 0.5 + 0.25
+                let inset = depth
+                guard size.width > inset * 2 + 2, h > inset * 2 + 2 else { break }
+                let rect = CGRect(x: inset, y: inset,
+                                  width: size.width - inset * 2,
+                                  height: h - inset * 2)
+                let radius = max(cornerRadius - inset, 0)
+                let path = Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+                let rimLine = exp(-depth / 1.4)
+                let rimGlow = exp(-depth / 4.5) * 0.18
+                let t = min(depth / (0.7 * minHalf), 1)
+                let edgeF = (1 - t) * (1 - t)
+                let border = exp(-depth / 0.8)
+                func lightAlpha(_ studio: CGFloat) -> CGFloat {
+                    var a = (rimLine * studio + rimGlow) * 1.5 * 0.55
+                    a += 0.35 * edgeF * (0.4 + 0.6 * studio) * 0.22
+                    if dark { a += border * 0.22 }
+                    return min(a, 1) * 0.5
+                }
+                let rimGrad = Gradient(stops: [
+                    .init(color: .white.opacity(lightAlpha(0.55)), location: 0),
+                    .init(color: .white.opacity(lightAlpha(0)), location: 0.5),
+                    .init(color: .white.opacity(lightAlpha(0.9)), location: 1),
+                ])
+                ctx.stroke(path,
+                           with: .linearGradient(rimGrad,
+                                                 startPoint: CGPoint(x: 0, y: h / 2),
+                                                 endPoint: CGPoint(x: size.width, y: h / 2)),
+                           lineWidth: 0.5)
+                let innerBand = pow(max(1 - depth / 15, 0), 1.5)
+                let band2 = max(1 - abs(depth - 13.5) / 7.8, 0) * 0.7
+                func darkAlpha(_ dir: CGFloat, _ dir2: CGFloat) -> CGFloat {
+                    var a = 0.36194 * innerBand * min(dir + band2 * dir2, 1.6) * 0.28
+                    if !dark { a += border * 0.10 }
+                    return min(a, 1) * 0.5
+                }
+                let innerGrad = Gradient(stops: [
+                    .init(color: .black.opacity(darkAlpha(1.4, 0.4)), location: 0),
+                    .init(color: .black.opacity(darkAlpha(1.0, 0.5)), location: 0.5),
+                    .init(color: .black.opacity(darkAlpha(0.3, 0.9)), location: 1),
+                ])
+                ctx.stroke(path,
+                           with: .linearGradient(innerGrad,
+                                                 startPoint: CGPoint(x: 0, y: 0),
+                                                 endPoint: CGPoint(x: size.width, y: 0)),
+                           lineWidth: 0.5)
+            }
         }
     }
 }
