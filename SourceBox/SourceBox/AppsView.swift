@@ -984,6 +984,11 @@ struct AppDetailView: View {
                 if let minOS = selected.latest?.minOSVersion {
                     infoRow("最低系统", "iOS " + minOS)
                 }
+                if let unsupported = entry.unsupportedLatestVersion,
+                   let need = unsupported.minOSVersion {
+                    let os = ProcessInfo.processInfo.operatingSystemVersion
+                    infoRow("系统要求", "最新版 \(unsupported.version) 需 iOS \(need)，当前 iOS \(os.majorVersion).\(os.minorVersion)，不计入更新")
+                }
                 if let installed = store.installedApp(for: entry) {
                     infoRow("已安装", [installed.version, installed.origin.label].compactMap { $0 }.joined(separator: " · "))
                 }

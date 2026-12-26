@@ -161,6 +161,7 @@ struct RootView: View {
             // A rapid re-switch supersedes the pending pass.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.27) {
                 guard tab == newTab else { return }
+                if newTab == .updates { store.syncBadge(force: true) }
                 // Reconcile installed state + pending install results on page
                 // switches so 已安装 never waits for the next full refresh.
                 store.refreshInstalled()
@@ -180,6 +181,11 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { phase in
             guard phase == .active else { return }
+            // 1.0.84: badge file may have been cleared by the
+            // host while backgrounded; force a republish even
+            // when the count is unchanged (AltStore re-sets
+            // unconditionally on page entry).
+            store.syncBadge(force: true)
             // Force the active page visible again on the next runloop and
             // rebuild the glass dock: covers a crossfade left at opacity 0
             // and a glass container that didn't re-render after resume.

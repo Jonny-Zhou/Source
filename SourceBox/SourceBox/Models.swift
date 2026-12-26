@@ -603,6 +603,25 @@ struct AltVersion: Codable, Sendable, Identifiable {
     var id: String { version + "|" + (buildVersion ?? "") + "|" + downloadURL }
     var isDownloadable: Bool { !locked && !downloadURL.isEmpty }
 
+    /// AltStore rule (1.0.84): a version whose minOSVersion is
+    /// above the running system can never install here, so it
+    /// must not count as an update or enter the badge. Missing
+    /// or unparsable minOS stays installable (sources omit it
+    /// often; never hide a real update on bad metadata).
+    var isSupportedByCurrentOS: Bool {
+        guard let minOSVersion, !minOSVersion.isEmpty else { return true }
+        let need = minOSVersion.split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 }
+        guard let major = need.first, major > 0 else { return true }
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let have = [os.majorVersion, os.minorVersion, os.patchVersion]
+        for i in 0..<max(need.count, have.count) {
+            let n = i < need.count ? need[i] : 0
+            let h = i < have.count ? have[i] : 0
+            if h != n { return h > n }
+        }
+        return true
+    }
+
     /// True when the download URL names an Android package.
     /// Since 1.0.70 APK entries are download-only: zContainer
     /// dropped its Android layer (2.0.0.71), so no container
@@ -1053,9 +1072,21 @@ struct CatalogApp: Identifiable, Sendable, Codable {
         } ?? self
     }
 
+    /// Newest downloadable version this system can actually
+    /// install (1.0.84): scans every listed version, not just
+    /// each member's latest, so a too-new latest falls back to
+    /// the newest supported one instead of a dead update.
     var bestDownloadableVersion: AltVersion? {
-        groupMembers.compactMap { $0.latest }
-            .filter { $0.isDownloadable }
+        groupMembers.flatMap { $0.app.versions }
+            .filter { $0.isDownloadable && $0.isSupportedByCurrentOS }
+            .max { VersionCompare.compare($0.version, $1.version) == .orderedAscending }
+    }
+
+    /// Newest listed version this system cannot install, for
+    /// the detail page's system-requirement note (1.0.84).
+    var unsupportedLatestVersion: AltVersion? {
+        groupMembers.flatMap { $0.app.versions }
+            .filter { $0.isDownloadable && !$0.isSupportedByCurrentOS }
             .max { VersionCompare.compare($0.version, $1.version) == .orderedAscending }
     }
 

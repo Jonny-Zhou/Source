@@ -830,6 +830,31 @@ final class SourceStore: ObservableObject {
             }
         }
         IconBadgeSync.sync(count: displayBadgeCount, force: force)
+        assertBadgeMatchesList()
+    }
+
+    /// Log assertion (1.0.84): once no check is in flight, the
+    /// badge count must equal the non-junk update list count.
+    /// A mismatch is the 1.0.83 regression class; log it to
+    /// engine.log instead of silently showing a wrong badge.
+    private func assertBadgeMatchesList() {
+        guard firstPaintReady, !updateCheckInFlight else { return }
+        let listCount = visibleUpdates.filter { $0.junkReason == nil }.count
+        guard listCount != badgeUpdateCount || displayBadgeCount != listCount else { return }
+        guard let support = try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: false) else { return }
+        let dir = support.appending(path: "Downloads", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appending(path: "engine.log", directoryHint: .notDirectory)
+        let line = "\(ISO8601DateFormatter().string(from: Date())) [badge-assert] badge=\(badgeUpdateCount) display=\(displayBadgeCount) list=\(listCount)\n"
+        if let handle = try? FileHandle(forWritingTo: file) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(line.utf8))
+        } else {
+            try? Data(line.utf8).write(to: file)
+        }
     }
 
     var upToDate: [CatalogApp] {
