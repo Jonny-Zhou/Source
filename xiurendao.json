@@ -79,12 +79,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.25",
-          "buildVersion": "26",
-          "date": "2026-12-25T23:46:46.438377+08:00",
-          "localizedDescription": "更新版本：1.0.25\n更新时间：2026-12-25 23:46\n文件大小：0.8 MB（较上版 +0.0 MB）",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.25.ipa",
-          "size": 794076,
+          "version": "1.0.26",
+          "buildVersion": "27",
+          "date": "2026-12-26T02:55:06Z",
+          "localizedDescription": "更新版本：1.0.26\n更新时间：2026-12-26 10:55\n文件大小：0.8 MB（较上版 +0.0 MB）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.26.ipa",
+          "size": 794791,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [],
@@ -104,23 +104,23 @@
           "PhotoLibrary": "保存图片到相册"
         }
       },
-      "version": "1.0.24",
-      "versionDate": "2026-12-25T15:35:15Z",
-      "versionDescription": "更新版本：1.0.25\n更新时间：2026-12-25 23:46\n文件大小：0.8 MB（较上版 +0.0 MB）",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.24.ipa",
-      "size": 783646,
+      "version": "1.0.26",
+      "versionDate": "2026-12-26T02:55:06Z",
+      "versionDescription": "更新版本：1.0.26\n更新时间：2026-12-26 10:55\n文件大小：0.8 MB（较上版 +0.0 MB）",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.26.ipa",
+      "size": 794791,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/meirentu-icon.png",
       "releaseChannels": [
         {
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.25",
-              "buildVersion": "26",
-              "date": "2026-12-25T23:46:46.438377+08:00",
-              "localizedDescription": "更新版本：1.0.25\n更新时间：2026-12-25 23:46\n文件大小：0.8 MB（较上版 +0.0 MB）",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.25.ipa",
-              "size": 794076,
+              "version": "1.0.26",
+              "buildVersion": "27",
+              "date": "2026-12-26T02:55:06Z",
+              "localizedDescription": "更新版本：1.0.26\n更新时间：2026-12-26 10:55\n文件大小：0.8 MB（较上版 +0.0 MB）",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MeiRenTu-1.0.26.ipa",
+              "size": 794791,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [],
