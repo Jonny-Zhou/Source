@@ -77,67 +77,6 @@
       ]
     },
     {
-      "bundleIdentifier": "com.jonny.mimicstore",
-      "developerName": "Jonny",
-      "localizedDescription": "拟态商店（桌面骨架）：独立桌面，保留桌面、Dock 与壁纸，横向分页加页点，液态玻璃可调，用来试桌面手感与玻璃参数。",
-      "tintColor": "#5AC8FA",
-      "category": "utilities",
-      "versions": [
-        {
-          "version": "0.3.48",
-          "date": "2026-12-23T10:39:18Z",
-          "localizedDescription": "更新版本：0.3.48\n更新时间：2026-12-23 18:39\n文件大小：1.8 MB（较上版 -0.3 MB）\n优化：图标最小化，只留深/浅色必需尺寸，去掉全量图标包",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore-0.3.48.ipa",
-          "size": 1841686,
-          "minOSVersion": "16.0",
-          "appPermissions": {
-            "entitlements": [
-              "com.apple.security.application-groups",
-              "keychain-access-groups"
-            ],
-            "privacy": {}
-          }
-        }
-      ],
-      "name": "MimicStore",
-      "subtitle": "拟态商店 · 桌面骨架",
-      "version": "0.3.48",
-      "versionDate": "2026-12-23T10:39:18Z",
-      "versionDescription": "更新版本：0.3.48\n更新时间：2026-12-23 18:39\n文件大小：1.8 MB（较上版 -0.3 MB）\n优化：图标最小化，只留深/浅色必需尺寸，去掉全量图标包",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore-0.3.48.ipa",
-      "size": 1841686,
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/mimic-icon.png",
-      "appPermissions": {
-        "entitlements": [
-          "com.apple.security.application-groups",
-          "keychain-access-groups"
-        ],
-        "privacy": {}
-      },
-      "releaseChannels": [
-        {
-          "track": "stable",
-          "releases": [
-            {
-              "version": "0.3.48",
-              "date": "2026-12-23T10:39:18Z",
-              "localizedDescription": "更新版本：0.3.48\n更新时间：2026-12-23 18:39\n文件大小：1.8 MB（较上版 -0.3 MB）\n优化：图标最小化，只留深/浅色必需尺寸，去掉全量图标包",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/MimicStore-0.3.48.ipa",
-              "size": 1841686,
-              "minOSVersion": "16.0",
-              "appPermissions": {
-                "entitlements": [
-                  "com.apple.security.application-groups",
-                  "keychain-access-groups"
-                ],
-                "privacy": {}
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
       "bundleIdentifier": "com.jonny.fluxgo",
       "developerName": "Jonny",
       "localizedDescription": "专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接并解析出真实下载地址。粘贴链接或从分享菜单接收链接也可下载。",
@@ -373,60 +312,6 @@
               "localizedDescription": "更新版本：1.0.12\n更新时间：2026-12-22 13:01\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：版本号更新，内容不变。",
               "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab-1.0.12.ipa",
               "size": 5983505,
-              "minOSVersion": "16.0",
-              "appPermissions": {
-                "entitlements": [],
-                "privacy": {}
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "bundleIdentifier": "com.jonny.puredesk",
-      "developerName": "Jonny",
-      "localizedDescription": "",
-      "tintColor": "#0A84FF",
-      "category": "utilities",
-      "versions": [
-        {
-          "version": "27.0.0.4",
-          "buildVersion": "4",
-          "date": "2026-12-21T14:16:13Z",
-          "localizedDescription": "更新版本：27.0.0.4\n更新时间：2026-12-21 22:16\n文件大小：3.1 MB（较上版 +0.0 MB）",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk-27.0.0.4.ipa",
-          "size": 3062166,
-          "minOSVersion": "16.0",
-          "appPermissions": {
-            "entitlements": [],
-            "privacy": {}
-          }
-        }
-      ],
-      "name": "PureDesk",
-      "subtitle": "",
-      "appPermissions": {
-        "entitlements": [],
-        "privacy": {}
-      },
-      "version": "27.0.0.4",
-      "versionDate": "2026-12-21T14:16:13Z",
-      "versionDescription": "更新版本：27.0.0.4\n更新时间：2026-12-21 22:16\n文件大小：3.1 MB（较上版 +0.0 MB）",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk-27.0.0.4.ipa",
-      "size": 3062166,
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/puredesk-icon.png",
-      "releaseChannels": [
-        {
-          "track": "stable",
-          "releases": [
-            {
-              "version": "27.0.0.4",
-              "buildVersion": "4",
-              "date": "2026-12-21T14:16:13Z",
-              "localizedDescription": "更新版本：27.0.0.4\n更新时间：2026-12-21 22:16\n文件大小：3.1 MB（较上版 +0.0 MB）",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/PureDesk-27.0.0.4.ipa",
-              "size": 3062166,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [],
