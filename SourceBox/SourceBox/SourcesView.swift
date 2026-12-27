@@ -19,14 +19,27 @@ struct SourcesView: View {
     @State private var importingHost = false
     @State private var hostImportMessage: String?
     @State private var showWallpaperPicker = false
+    @State private var showGitHubStore = false
+    @State private var showGitHubProxy = false
+
+    /// 1.0.87: GitHub repository sources live inside GitHub Store,
+    /// not scattered through the source list (existing ones like
+    /// lara-f2 migrate automatically — records are untouched, only
+    /// the list presentation changes).
+    private var githubRecords: [SourceRecord] {
+        store.records.filter { SourceStore.githubRepoRef(from: $0.urlString) != nil }
+    }
+    private var plainRecords: [SourceRecord] {
+        store.records.filter { SourceStore.githubRepoRef(from: $0.urlString) == nil }
+    }
     @State private var wallpaperItem: PhotosPickerItem?
 
     private var displayedRecords: [SourceRecord] {
-        guard editMode == .active, !draftOrder.isEmpty else { return store.records }
-        let byID = Dictionary(uniqueKeysWithValues: store.records.map { ($0.id, $0) })
+        guard editMode == .active, !draftOrder.isEmpty else { return plainRecords }
+        let byID = Dictionary(uniqueKeysWithValues: plainRecords.map { ($0.id, $0) })
         var ordered = draftOrder.compactMap { byID[$0] }
         let placed = Set(ordered.map { $0.id })
-        ordered += store.records.filter { !placed.contains($0.id) }
+        ordered += plainRecords.filter { !placed.contains($0.id) }
         return ordered
     }
 
@@ -45,7 +58,13 @@ struct SourcesView: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 5, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                if store.records.isEmpty {
+                GitHubStoreCard(records: githubRecords) {
+                    if editMode != .active { showGitHubStore = true }
+                }
+                .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                if plainRecords.isEmpty {
                     EmptyStateView(symbol: "books.vertical", title: "还没有软件源", message: "点右上角 + 添加一个 AltSource 源地址")
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 7, trailing: 16))
                         .listRowBackground(Color.clear)
@@ -128,6 +147,14 @@ struct SourcesView: View {
             .sheet(isPresented: $showAdd) {
                 AddSourceSheet()
             }
+            .navigationDestination(isPresented: $showGitHubStore) {
+                GitHubStoreView(retapCount: retapCount) {
+                    withAnimation(.easeInOut(duration: 0.25)) { showGitHubStore = false }
+                }
+            }
+            .sheet(isPresented: $showGitHubProxy) {
+                GitHubProxySettingsSheet()
+            }
             .photosPicker(isPresented: $showWallpaperPicker, selection: $wallpaperItem,
                           matching: .any(of: [.images, .livePhotos, .videos]))
             .onChange(of: wallpaperItem) { item in
@@ -188,6 +215,11 @@ struct SourcesView: View {
                         Label("导入已添加的源", systemImage: "tray.and.arrow.down")
                     }
                     .disabled(importingHost)
+                    Button {
+                        showGitHubProxy = true
+                    } label: {
+                        Label("GitHub 加速", systemImage: "bolt.horizontal")
+                    }
                     Button {
                         showWallpaperPicker = true
                     } label: {
@@ -266,7 +298,7 @@ struct SourcesView: View {
                 draftOrder = []
                 editMode = .inactive
             } else {
-                draftOrder = store.records.map { $0.id }
+                draftOrder = plainRecords.map { $0.id }
                 editMode = .active
             }
         }
@@ -1130,5 +1162,482 @@ struct EditSourceSheet: View {
                 urlText = record.urlString
             }
         }
+    }
+}
+
+// MARK: - GitHub Store (1.0.87)
+//
+// GitHub repository sources are collected into one GitHub Store
+// card on the 软件源 page instead of scattering through the list.
+// Records/payloads are the ordinary source machinery; this is
+// presentation + add/backup/restore on top.
+
+struct GitHubStoreCard: View {
+    @EnvironmentObject private var store: SourceStore
+    @Environment(\.wallpaperActive) private var wallpaperActive
+    var records: [SourceRecord]
+    var onTap: () -> Void
+
+    private var statusText: String {
+        if records.contains(where: { store.refreshing.contains($0.id) }) {
+            return "已添加 \(records.count) 个仓库 · 刷新中…"
+        }
+        if records.contains(where: { $0.lastError != nil }) {
+            return "已添加 \(records.count) 个仓库 · 部分刷新失败"
+        }
+        if let latest = records.compactMap({ $0.lastFetchedAt }).max() {
+            return "已添加 \(records.count) 个仓库 · \(SourceBoxDate.relative(latest))"
+        }
+        return records.isEmpty ? "还没有仓库 · 点按添加" : "已添加 \(records.count) 个仓库"
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            Button(action: onTap) {
+                HStack(spacing: 14) {
+                    SourceIconView(iconURL: "https://github.com/github.png", name: "GitHub Store", size: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("GitHub Store")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(wallpaperActive ? Color.primary : .white)
+                            .lineLimit(1)
+                        Text(statusText)
+                            .font(.system(size: 13))
+                            .foregroundStyle(wallpaperActive ? Color.primary.opacity(0.85) : .white.opacity(0.75))
+                            .wallpaperReadableText()
+                            .lineLimit(1)
+                        Text("github.com")
+                            .font(.system(size: 11))
+                            .foregroundStyle(wallpaperActive ? Color.primary.opacity(0.82) : .white.opacity(0.5))
+                            .wallpaperReadableText()
+                            .lineLimit(1)
+                    }
+                    .layoutPriority(1)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            VStack(spacing: 6) {
+                Text("\(records.count)")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(wallpaperActive ? Color.primary : .white)
+                    .frame(minWidth: 34)
+                    .frame(height: 30)
+                    .padding(.horizontal, 4)
+                    .background(wallpaperActive ? Color.primary.opacity(0.12) : Color.white.opacity(0.28), in: Capsule())
+                Toggle("", isOn: Binding(
+                    get: { records.isEmpty || records.contains { $0.enabled } },
+                    set: { on in records.forEach { store.setEnabled($0, on) } }
+                ))
+                .labelsHidden()
+                .tint(.green)
+                .scaleEffect(0.78)
+                .frame(height: 26)
+                .disabled(records.isEmpty)
+            }
+        }
+        .padding(.horizontal, 18)
+        .frame(height: 96, alignment: .center)
+        .background {
+            if wallpaperActive {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .opacity(0.42)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
+                    }
+            } else {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color(red: 0.08, green: 0.09, blue: 0.11))
+            }
+        }
+    }
+}
+
+struct GitHubStoreView: View {
+    @EnvironmentObject private var store: SourceStore
+    @AppStorage("sourcebox.layoutMode") private var layoutRaw: String = CatalogLayout.banner.rawValue
+    @AppStorage("sourcebox.sortMode") private var sortRaw: String = CatalogSort.defaultOrder.rawValue
+    var retapCount: Int = 0
+    var onPopToRoot: () -> Void = {}
+    @State private var showAddRepo = false
+    @State private var showRestore = false
+    @State private var backupFile: URL?
+    @State private var message: String?
+    @State private var revealLimit = 240
+
+    private var layout: CatalogLayout { CatalogLayout(rawValue: layoutRaw) ?? .banner }
+    private var sort: CatalogSort { CatalogSort(rawValue: sortRaw) ?? .defaultOrder }
+    private var records: [SourceRecord] {
+        store.records.filter { SourceStore.githubRepoRef(from: $0.urlString) != nil }
+    }
+    private var entries: [CatalogApp] {
+        let all = records.filter { $0.enabled }.flatMap { store.sourceEntriesOrFallback($0.id, sort: .defaultOrder) }
+        return sort == .newest ? sort.sorted(all) : all
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                TabTopAnchor()
+                if !records.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(records) { record in
+                                Text(SourceStore.githubRepoRef(from: record.urlString)?.fullName ?? record.urlString)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 30)
+                                    .wallpaperSurface(Capsule())
+                                    .contextMenu {
+                                        Button {
+                                            Task { await store.refreshSource(record.id, force: true) }
+                                        } label: {
+                                            Label("刷新", systemImage: "arrow.clockwise")
+                                        }
+                                        Button {
+                                            UIPasteboard.general.string = record.urlString
+                                        } label: {
+                                            Label("复制地址", systemImage: "doc.on.doc")
+                                        }
+                                        Button(role: .destructive) {
+                                            store.deleteSource(record)
+                                        } label: {
+                                            Label("删除仓库", systemImage: "trash")
+                                        }
+                                    }
+                            }
+                        }
+                        .padding(.horizontal, 2)
+                    }
+                }
+                if records.isEmpty {
+                    EmptyStateView(symbol: "tray", title: "还没有 GitHub 仓库",
+                                   message: "点右上角 + 添加一个 GitHub 仓库，发布里的 IPA 会变成软件条目")
+                } else if entries.isEmpty {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(records.contains { store.refreshing.contains($0.id) } ? "正在刷新…" : "暂无可显示的软件")
+                            .font(.system(size: 15))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
+                }
+                if layout == .banner {
+                    ForEach(entries.prefix(revealLimit)) { entry in
+                        CatalogRow(entry: entry)
+                    }
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(entries.prefix(revealLimit)) { entry in
+                            CatalogGridCell(entry: entry)
+                        }
+                    }
+                }
+                if entries.count > revealLimit {
+                    Color.clear.frame(height: 1)
+                        .onAppear { revealLimit += 240 }
+                }
+            }
+            .padding(.top, 1)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 97)
+        }
+        .navigationTitle("GitHub Store")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 10) {
+                    // + sits left of the sort capsule (Jonny 1.0.87).
+                    Menu {
+                        Button {
+                            showAddRepo = true
+                        } label: {
+                            Label("添加 GitHub 仓库", systemImage: "plus")
+                        }
+                        Button {
+                            backupRepositories()
+                        } label: {
+                            Label("备份 GitHub 仓库", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(records.isEmpty)
+                        Button {
+                            showRestore = true
+                        } label: {
+                            Label("恢复 GitHub 仓库", systemImage: "square.and.arrow.down")
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 18, weight: .medium))
+                            .frame(width: 42, height: 42)
+                            .compatGlass(in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    SortToggleButton()
+                    LayoutToggleButton()
+                }
+            }
+        }
+        .refreshable {
+            for record in records where record.enabled {
+                await store.refreshSource(record.id, force: true)
+            }
+        }
+        .task {
+            for record in records {
+                await store.refreshSourceOnDetailEntry(record.id)
+            }
+        }
+        .wallpaperTransparentNavigation()
+        .wallpaperScrollEdges()
+        .tabRetapScroll(retapCount: retapCount, onPopToRoot: onPopToRoot)
+        .sheet(isPresented: $showAddRepo) {
+            AddGitHubRepoSheet()
+        }
+        .sheet(item: Binding(
+            get: { backupFile.map { BackupFileItem(url: $0) } },
+            set: { if $0 == nil { backupFile = nil } }
+        )) { item in
+            GitHubBackupShareSheet(items: [item.url])
+        }
+        .fileImporter(isPresented: $showRestore, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    restoreRepositories(data: data)
+                } else {
+                    message = "读取文件失败"
+                }
+            case .failure(let error):
+                message = error.localizedDescription
+            }
+        }
+        .alert("提示", isPresented: Binding(
+            get: { message != nil },
+            set: { if !$0 { message = nil } }
+        )) {
+            Button("好") { message = nil }
+        } message: {
+            Text(message ?? "")
+        }
+    }
+
+    private struct BackupFileItem: Identifiable {
+        var url: URL
+        var id: String { url.path }
+    }
+
+    /// Backup format: plain JSON list of repository URLs.
+    private func backupRepositories() {
+        let payload: [String: Any] = [
+            "version": 1,
+            "exportedAt": ISO8601DateFormatter().string(from: Date()),
+            "repositories": records.map { $0.urlString },
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else {
+            message = "备份失败"
+            return
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmm"
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GitHubStore-\(formatter.string(from: Date())).json")
+        do {
+            try data.write(to: url, options: [.atomic])
+            backupFile = url
+        } catch {
+            message = "备份失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func restoreRepositories(data: Data) {
+        var urls: [String] = []
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let list = object["repositories"] as? [String] {
+            urls = list
+        } else if let list = try? JSONSerialization.jsonObject(with: data) as? [String] {
+            urls = list
+        }
+        guard !urls.isEmpty else {
+            message = "恢复失败：文件里没有仓库列表"
+            return
+        }
+        var added = 0, skipped = 0, invalid = 0
+        for raw in urls {
+            // Only repository links restore into GitHub Store.
+            guard SourceStore.githubRepoRef(from: SourceStore.normalizedSourceURLString(raw)) != nil else {
+                invalid += 1
+                continue
+            }
+            switch store.addSource(urlString: raw, refresh: false, reportError: false) {
+            case .added: added += 1
+            case .existing: skipped += 1
+            case .invalid: invalid += 1
+            }
+        }
+        if added > 0 {
+            Task { await store.refreshAll(force: false) }
+        }
+        message = "已恢复 \(added) 个仓库，跳过已存在 \(skipped) 个" + (invalid > 0 ? "，无效 \(invalid) 个" : "")
+    }
+}
+
+struct AddGitHubRepoSheet: View {
+    @EnvironmentObject private var store: SourceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var urlText = ""
+    @State private var errorText: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("仓库地址") {
+                    TextField("https://github.com/owner/repo", text: $urlText)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if let errorText {
+                        Text(errorText)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                    Button {
+                        if let pasted = UIPasteboard.general.string {
+                            urlText = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+                            errorText = nil
+                        }
+                    } label: {
+                        Label("粘贴剪贴板", systemImage: "doc.on.clipboard")
+                    }
+                }
+                Section {
+                    Button("添加") { add() }
+                        .disabled(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .wallpaperFormBackdrop()
+            .navigationTitle("添加 GitHub 仓库")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func add() {
+        let normalized = SourceStore.normalizedSourceURLString(urlText)
+        guard SourceStore.githubRepoRef(from: normalized) != nil else {
+            errorText = "这不是 GitHub 仓库链接，请贴 github.com/owner/repo"
+            return
+        }
+        switch store.addSource(urlString: urlText, reportError: false) {
+        case .added:
+            dismiss()
+        case .existing:
+            errorText = "这个仓库已经添加过了"
+        case .invalid(let reason):
+            errorText = reason
+        }
+    }
+}
+
+struct GitHubBackupShareSheet: UIViewControllerRepresentable {
+    var items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+// MARK: - GitHub acceleration settings (1.0.87)
+
+struct GitHubProxySettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var proxy = GitHubProxyManager.shared
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("GitHub 加速", isOn: $proxy.enabled)
+                    Text("开启后，软件源和 IPA 下载的 GitHub 链接经镜像加速，失败自动回退直连。私密源不走镜像。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section("镜像") {
+                    ForEach(proxy.mirrors) { mirror in
+                        Button {
+                            proxy.selectedKey = mirror.key
+                            if !proxy.enabled { proxy.enabled = true }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: mirror.key == proxy.selectedKey ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(mirror.key == proxy.selectedKey ? Color.accentColor : Color.secondary)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(mirror.label)
+                                        .foregroundStyle(.primary)
+                                    Text(mirrorDetail(mirror))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Section {
+                    Button {
+                        Task { await proxy.speedTest() }
+                    } label: {
+                        HStack {
+                            Label(proxy.testing ? "测速中…" : "测速并选最快", systemImage: "gauge.with.dots.needle.67percent")
+                            if proxy.testing {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(proxy.testing)
+                    Button {
+                        Task { await proxy.refreshMirrorList(force: true) }
+                    } label: {
+                        Label("更新镜像列表", systemImage: "arrow.clockwise")
+                    }
+                }
+            }
+            .wallpaperFormBackdrop()
+            .navigationTitle("GitHub 加速")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .task {
+                await proxy.refreshMirrorList()
+            }
+        }
+    }
+
+    private func mirrorDetail(_ mirror: GitHubMirror) -> String {
+        if let probe = proxy.probeResults[mirror.key] {
+            if let mbps = probe.mbps {
+                return "\(probe.ms) ms · \(String(format: "%.1f", mbps)) MB/s"
+            }
+            return "不可用"
+        }
+        var parts: [String] = []
+        if let latency = mirror.latency { parts.append("\(Int(latency)) ms") }
+        if let speed = mirror.speed { parts.append("\(String(format: "%.1f", speed)) MB/s") }
+        if let status = mirror.status, status != "ok" { parts.append("暂不可用") }
+        return parts.isEmpty ? "未测速" : parts.joined(separator: " · ")
     }
 }

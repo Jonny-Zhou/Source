@@ -1218,19 +1218,14 @@ final class DownloadEngine: NSObject, ObservableObject {
 
     // MARK: Mirror candidates + probing
 
-    /// GitHub-hosted IPAs get mirror fallbacks (CN networks often stall on
-    /// the direct route). Non-GitHub URLs have a single candidate.
+    /// 1.0.87 GitHub acceleration: mirror routes come from
+    /// GitHubProxyManager (switch + selected mirror, default off =
+    /// direct only; mirrors first when on, direct last as fallback,
+    /// rotation walks the list). Private-app IPAs never ride a mirror.
     private func candidateURLs(for url: URL) -> [URL] {
-        var urls = [url]
-        let host = url.host?.lowercased() ?? ""
-        if host == "raw.githubusercontent.com" || host == "github.com" || host.hasSuffix(".githubusercontent.com") {
-            for mirror in ["https://gh-proxy.com/", "https://ghfast.top/", "https://mirror.ghproxy.com/"] {
-                if let mirrored = URL(string: mirror + url.absoluteString) {
-                    urls.append(mirrored)
-                }
-            }
-        }
-        return urls
+        let lower = url.absoluteString.lowercased()
+        let isPrivate = lower.contains("xiurendao") || lower.contains("meirentu")
+        return GitHubProxyManager.shared.candidates(for: url, allowMirror: !isPrivate)
     }
 
     private struct ProbeResult {

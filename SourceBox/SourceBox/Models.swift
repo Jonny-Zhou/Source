@@ -1467,3 +1467,187 @@ extension Color {
         return palette[hash % palette.count]
     }
 }
+
+// MARK: - GitHub acceleration (1.0.87)
+//
+// Mirror structure follows vaeann's GitHubProxyManager: the mirror
+// list is fetched from a public speed board (4h cooldown, cached),
+// built-in mirrors cover a failed fetch, mirrors are speed-tested
+// with a ranged probe, downloads rotate to the next mirror on
+// failure and finally fall back to the direct route. Default OFF:
+// with the switch off every URL goes direct, exactly as before.
+// Private sources never ride a mirror (callers pass allowMirror).
+
+struct GitHubMirror: Codable, Identifiable, Sendable, Hashable {
+    var key: String
+    var label: String
+    var base: String
+    var pathPrefix: String?
+    var latency: Double?
+    var speed: Double?
+    var status: String?
+    var id: String { key }
+}
+
+@MainActor
+final class GitHubProxyManager: ObservableObject {
+    static let shared = GitHubProxyManager()
+
+    @Published var enabled: Bool {
+        didSet { UserDefaults.standard.set(enabled, forKey: Self.enabledKey) }
+    }
+    @Published var selectedKey: String {
+        didSet { UserDefaults.standard.set(selectedKey, forKey: Self.selectedKeyKey) }
+    }
+    @Published private(set) var mirrors: [GitHubMirror]
+    @Published private(set) var testing = false
+    /// Local probe results: key -> (latency ms, MB/s); nil speed = dead.
+    @Published private(set) var probeResults: [String: (ms: Int, mbps: Double?)] = [:]
+
+    private static let enabledKey = "sourcebox.githubProxyEnabled.v1"
+    private static let selectedKeyKey = "sourcebox.githubProxyMirror.v1"
+    private static let mirrorsKey = "sourcebox.githubProxyMirrors.v1"
+    private static let mirrorsAtKey = "sourcebox.githubProxyMirrorsAt.v1"
+    private static let listURL = URL(string: "https://git.hiwiki.org/data/mirror-speeds.json")!
+    /// Ranged probe target (a public release IPA); first bytes must
+    /// carry the zip magic so an ad/error page never counts as fast.
+    private static let probeTarget = "https://github.com/Ping-2o/lara-f2/releases/download/v1.0.19/lara-f2.ipa"
+
+    static let builtInMirrors: [GitHubMirror] = [
+        GitHubMirror(key: "gg.z321.cc.cd", label: "gg.z321.cc.cd", base: "https://gg.z321.cc.cd/", pathPrefix: "https://github.com"),
+        GitHubMirror(key: "gh-proxy.com", label: "gh-proxy.com", base: "https://gh-proxy.com/", pathPrefix: "https://github.com"),
+        GitHubMirror(key: "gh-proxy.org", label: "gh-proxy.org", base: "https://gh-proxy.org/", pathPrefix: "https://github.com"),
+        GitHubMirror(key: "ghfast.top", label: "ghfast.top", base: "https://ghfast.top/", pathPrefix: "https://github.com"),
+        GitHubMirror(key: "mirror.ghproxy.com", label: "mirror.ghproxy.com", base: "https://mirror.ghproxy.com/", pathPrefix: "https://github.com"),
+        GitHubMirror(key: "777.z321.cc.cd", label: "777.z321.cc.cd", base: "https://777.z321.cc.cd/", pathPrefix: "https://github.com"),
+    ]
+
+    private init() {
+        enabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
+        selectedKey = UserDefaults.standard.string(forKey: Self.selectedKeyKey) ?? Self.builtInMirrors[0].key
+        if let data = UserDefaults.standard.data(forKey: Self.mirrorsKey),
+           let cached = try? JSONDecoder().decode([GitHubMirror].self, from: data),
+           !cached.isEmpty {
+            mirrors = cached
+        } else {
+            mirrors = Self.builtInMirrors
+        }
+    }
+
+    var selectedMirror: GitHubMirror {
+        mirrors.first { $0.key == selectedKey } ?? mirrors.first ?? Self.builtInMirrors[0]
+    }
+
+    /// Mirrors in try order: selected first, then board order
+    /// (fastest first), dead ones (status != ok / failed probe) last.
+    private var orderedMirrors: [GitHubMirror] {
+        var list = mirrors
+        list.sort { a, b in
+            let aDead = (a.status != nil && a.status != "ok") || (probeResults[a.key] != nil && probeResults[a.key]?.mbps == nil)
+            let bDead = (b.status != nil && b.status != "ok") || (probeResults[b.key] != nil && probeResults[b.key]?.mbps == nil)
+            if aDead != bDead { return !aDead }
+            return (a.speed ?? 0) > (b.speed ?? 0)
+        }
+        if let idx = list.firstIndex(where: { $0.key == selectedKey }) {
+            let picked = list.remove(at: idx)
+            list.insert(picked, at: 0)
+        }
+        return list
+    }
+
+    nonisolated static func rewrite(_ url: URL, mirror: GitHubMirror) -> URL? {
+        let base = mirror.base.hasSuffix("/") ? mirror.base : mirror.base + "/"
+        if let prefix = mirror.pathPrefix, prefix.hasPrefix("http") {
+            return URL(string: base + url.absoluteString)
+        }
+        // pathPrefix without scheme: mirror wants host/path only.
+        var rest = url.absoluteString
+        if let scheme = url.scheme, rest.hasPrefix(scheme + "://") {
+            rest = String(rest.dropFirst(scheme.count + 3))
+        }
+        return URL(string: base + rest)
+    }
+
+    /// Candidate routes for a GitHub URL: mirrors in order, direct
+    /// last. Switch off / private / non-GitHub -> direct only.
+    func candidates(for url: URL, allowMirror: Bool = true) -> [URL] {
+        let host = url.host?.lowercased() ?? ""
+        guard enabled, allowMirror,
+              host == "github.com" || host == "raw.githubusercontent.com"
+        else { return [url] }
+        var urls: [URL] = []
+        for mirror in orderedMirrors.prefix(6) {
+            if let rewritten = Self.rewrite(url, mirror: mirror), !urls.contains(rewritten) {
+                urls.append(rewritten)
+            }
+        }
+        urls.append(url)
+        return urls
+    }
+
+    /// Refresh the mirror board (4h cooldown unless forced).
+    func refreshMirrorList(force: Bool = false) async {
+        let last = UserDefaults.standard.double(forKey: Self.mirrorsAtKey)
+        if !force, last > 0, Date().timeIntervalSince1970 - last < 4 * 3600 { return }
+        var request = URLRequest(url: Self.listURL)
+        request.timeoutInterval = 15
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let board = try? JSONDecoder().decode(MirrorBoard.self, from: data),
+              !board.mirrors.isEmpty
+        else { return }
+        mirrors = board.mirrors
+        if let encoded = try? JSONEncoder().encode(board.mirrors) {
+            UserDefaults.standard.set(encoded, forKey: Self.mirrorsKey)
+        }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.mirrorsAtKey)
+    }
+
+    private struct MirrorBoard: Decodable {
+        var mirrors: [GitHubMirror]
+    }
+
+    /// Speed-test the selected mirror plus the board's fastest few:
+    /// ranged 512KB probe, latency = first response, throughput =
+    /// bytes/time, zip magic required.
+    func speedTest() async {
+        guard !testing else { return }
+        testing = true
+        defer { testing = false }
+        await refreshMirrorList()
+        var targets = Array(orderedMirrors.prefix(8))
+        if !targets.contains(where: { $0.key == selectedKey }) {
+            targets.append(selectedMirror)
+        }
+        await withTaskGroup(of: (String, (ms: Int, mbps: Double?)).self) { group in
+            for mirror in targets {
+                group.addTask { (mirror.key, await Self.probe(mirror)) }
+            }
+            for await (key, result) in group {
+                probeResults[key] = result
+            }
+        }
+        // Auto-pick the fastest live mirror.
+        if let best = probeResults.compactMap({ key, value in
+            value.mbps.map { (key: key, mbps: $0) }
+        }).max(by: { $0.mbps < $1.mbps }) {
+            selectedKey = best.key
+        }
+    }
+
+    private nonisolated static func probe(_ mirror: GitHubMirror) async -> (ms: Int, mbps: Double?) {
+        guard let target = URL(string: probeTarget),
+              let url = rewrite(target, mirror: mirror) else { return (0, nil) }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 12
+        request.setValue("bytes=0-524287", forHTTPHeaderField: "Range")
+        let start = Date()
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode < 400,
+              data.count > 4096, data.prefix(2) == Data([0x50, 0x4B]) // PK zip magic
+        else { return (Int(Date().timeIntervalSince(start) * 1000), nil) }
+        let elapsed = max(Date().timeIntervalSince(start), 0.001)
+        let mbps = Double(data.count) / 1_000_000 / elapsed
+        return (Int(elapsed * 1000), mbps)
+    }
+}

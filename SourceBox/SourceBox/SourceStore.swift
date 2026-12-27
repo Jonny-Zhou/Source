@@ -2253,10 +2253,22 @@ final class SourceStore: ObservableObject {
     /// order at the end. The new order persists and drives catalog
     /// aggregation ordering via the rebuild `records` triggers.
     func applySourceOrder(_ ids: [UUID]) {
+        // 1.0.87: edit mode only reorders plain sources; GitHub
+        // repository records (shown inside GitHub Store) keep
+        // their slots so an edit save never reshuffles them.
         let byID = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
-        var ordered = ids.compactMap { byID[$0] }
-        let placed = Set(ordered.map { $0.id })
-        ordered += records.filter { !placed.contains($0.id) }
+        var queue = ids.compactMap { byID[$0] }
+        let placed = Set(queue.map { $0.id })
+        queue += records.filter { !placed.contains($0.id) && Self.githubRepoRef(from: $0.urlString) == nil }
+        var ordered: [SourceRecord] = []
+        for record in records {
+            if Self.githubRepoRef(from: record.urlString) != nil {
+                ordered.append(record)
+            } else if !queue.isEmpty {
+                ordered.append(queue.removeFirst())
+            }
+        }
+        ordered += queue
         guard ordered.map({ $0.id }) != records.map({ $0.id }) else { return }
         records = ordered
         saveRecords()
@@ -2671,27 +2683,15 @@ final class SourceStore: ObservableObject {
         return components?.url ?? url
     }
 
-    /// GitHub-hosted sources get mirror fallbacks when the direct route
-    /// fails or stalls (common on CN networks): gh-proxy mirrors first
-    /// (they serve the live file), then jsDelivr (CDN-cached, may lag
-    /// a branch by hours — still better than a failed refresh).
-    private func candidateURLs(for url: URL) -> [URL] {
-        var urls = [url]
-        let host = url.host?.lowercased() ?? ""
-        if host == "raw.githubusercontent.com" || host == "github.com" {
-            for mirror in ["https://gh-proxy.com/", "https://ghfast.top/"] {
-                if let mirrored = URL(string: mirror + url.absoluteString) {
-                    urls.append(mirrored)
-                }
-            }
-            if let jsDelivr = jsDelivrURL(for: url) {
-                urls.append(jsDelivr)
-            }
-            if let mirrored = URL(string: "https://mirror.ghproxy.com/" + url.absoluteString) {
-                urls.append(mirrored)
-            }
-        }
-        return urls
+    /// 1.0.87 GitHub acceleration: mirror routes come from
+    /// GitHubProxyManager (switch + selected mirror, default off =
+    /// direct only). Private sources never ride a mirror.
+    private func candidateURLs(for url: URL, record: SourceRecord) -> [URL] {
+        let name = payloads[record.id]?.name ?? metadata[record.id]?.name ?? record.customName ?? ""
+        let isPrivate = name.contains("茶余饭后")
+            || url.absoluteString.lowercased().contains("xiurendao")
+            || url.absoluteString.lowercased().contains("meirentu")
+        return GitHubProxyManager.shared.candidates(for: url, allowMirror: !isPrivate)
     }
 
     /// raw.githubusercontent.com/<owner>/<repo>/<branch>/<path> and
@@ -3132,7 +3132,7 @@ final class SourceStore: ObservableObject {
         // Large sources (known from the last fetch, or any UDID store) get a
         // longer inactivity budget: NAS-hosted stores stall while generating.
         let isLarge = record.isStore || (record.lastBytes ?? 0) > 2_000_000
-        let candidates = candidateURLs(for: url)
+        let candidates = candidateURLs(for: url, record: record)
         // Cache-first rounds settle fast (1.0.82): with a
         // payload already on screen, one race attempt is
         // enough — a failure keeps the cache and the next
