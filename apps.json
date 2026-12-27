@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.91",
-          "buildVersion": "98",
-          "date": "2026-12-27T10:45:32Z",
-          "localizedDescription": "更新版本：1.0.91\n更新时间：2026-12-27 18:45\n文件大小：1.6 MB（较上版 +6.0 KB）\n修复：GitHub 仓库只发 zip 包裹 IPA 的版本也能识别，列表显示最新版、版本历史齐全，下载后自动解出 IPA",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.91.ipa",
-          "size": 1629379,
+          "version": "1.0.92",
+          "buildVersion": "99",
+          "date": "2026-12-27T14:58:19Z",
+          "localizedDescription": "更新版本：1.0.92\n更新时间：2026-12-27 22:58\n文件大小：1.6 MB（较上版 +2.2 KB）\n更新：应用卡片长按菜单新增「下载应用」",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.92.ipa",
+          "size": 1631619,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.91",
-      "versionDate": "2026-12-27T10:45:32Z",
-      "versionDescription": "更新版本：1.0.91\n更新时间：2026-12-27 18:45\n文件大小：1.6 MB（较上版 +6.0 KB）\n修复：GitHub 仓库只发 zip 包裹 IPA 的版本也能识别，列表显示最新版、版本历史齐全，下载后自动解出 IPA",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.91.ipa",
-      "size": 1629379,
+      "version": "1.0.92",
+      "versionDate": "2026-12-27T14:58:19Z",
+      "versionDescription": "更新版本：1.0.92\n更新时间：2026-12-27 22:58\n文件大小：1.6 MB（较上版 +2.2 KB）\n更新：应用卡片长按菜单新增「下载应用」",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.92.ipa",
+      "size": 1631619,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.91",
-              "buildVersion": "98",
-              "date": "2026-12-27T10:45:32Z",
-              "localizedDescription": "更新版本：1.0.91\n更新时间：2026-12-27 18:45\n文件大小：1.6 MB（较上版 +6.0 KB）\n修复：GitHub 仓库只发 zip 包裹 IPA 的版本也能识别，列表显示最新版、版本历史齐全，下载后自动解出 IPA",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.91.ipa",
-              "size": 1629379,
+              "version": "1.0.92",
+              "buildVersion": "99",
+              "date": "2026-12-27T14:58:19Z",
+              "localizedDescription": "更新版本：1.0.92\n更新时间：2026-12-27 22:58\n文件大小：1.6 MB（较上版 +2.2 KB）\n更新：应用卡片长按菜单新增「下载应用」",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.92.ipa",
+              "size": 1631619,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
