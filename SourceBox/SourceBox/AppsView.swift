@@ -446,6 +446,7 @@ struct EntryActionButton: View {
 /// tap/long-press actions are separate and unchanged.
 struct AppCardMenu: View {
     @EnvironmentObject private var store: SourceStore
+    @EnvironmentObject private var downloads: DownloadEngine
     var entry: CatalogApp
     var onCopy: (String) -> Void
     var onToast: (String) -> Void
@@ -462,6 +463,13 @@ struct AppCardMenu: View {
                     }
                 } label: {
                     Label("打开应用", systemImage: "arrow.up.forward.app")
+                }
+            }
+            if !entry.groupLocked, let latest = entry.bestEntry.latest, !latest.downloadURL.isEmpty {
+                Button {
+                    downloads.enqueue(app: entry.bestEntry, version: latest)
+                } label: {
+                    Label("下载应用", systemImage: "arrow.down.circle")
                 }
             }
             if let url = entry.bestEntry.latest?.downloadURL, !url.isEmpty {
