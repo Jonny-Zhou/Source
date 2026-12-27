@@ -3073,14 +3073,81 @@ final class SourceStore: ObservableObject {
         }
     }
 
+    /// Asset file stem with the version suffix stripped, so
+    /// "3uFPSync-iOS-1.0.6-unsigned" and "...-1.0.4-unsigned"
+    /// group as one app "3uFPSync-iOS" (Jonny 1.0.88: list shows
+    /// only the latest, history lives in 版本历史）. Trailing
+    /// qualifiers after the version (unsigned/signed/release…)
+    /// drop with it; a stem with no version token stays as-is
+    /// ("lara-f2", "lara" remain distinct apps).
+    private nonisolated static func githubAppName(assetStem: String) -> String {
+        let separators: Set<Character> = ["-", "_", " ", "."]
+        // Tokenize keeping separator positions so the display
+        // name keeps its original separators/casing.
+        var tokens: [(text: String, start: String.Index)] = []
+        var current = ""
+        var currentStart = assetStem.startIndex
+        for index in assetStem.indices {
+            let ch = assetStem[index]
+            if separators.contains(ch) {
+                if !current.isEmpty { tokens.append((current, currentStart)) }
+                current = ""
+                currentStart = assetStem.index(after: index)
+            } else {
+                if current.isEmpty { currentStart = index }
+                current.append(ch)
+            }
+        }
+        if !current.isEmpty { tokens.append((current, currentStart)) }
+        func isVersionToken(_ token: String) -> Bool {
+            var t = token
+            if (t.hasPrefix("v") || t.hasPrefix("V")), t.count > 1,
+               t.dropFirst().first?.isNumber == true {
+                t = String(t.dropFirst())
+            }
+            // Pure number run with optional dots: 1, 1.0, 1.0.6
+            return !t.isEmpty && t.allSatisfy { $0.isNumber || $0 == "." }
+                && t.contains(where: { $0.isNumber })
+        }
+        // Find a version run: consecutive version tokens (dots
+        // split 1.0.6 into 1/0/6) that is not the whole name and
+        // contains a dotted or multi-token form, or a single
+        // v-prefixed token. A lone trailing number (lara-f2's 2)
+        // is part of the name, not a version.
+        var cut: String.Index?
+        var i = 0
+        while i < tokens.count {
+            if isVersionToken(tokens[i].text) {
+                var j = i
+                while j < tokens.count, isVersionToken(tokens[j].text) { j += 1 }
+                let runLength = j - i
+                let vPrefixed = tokens[i].text.hasPrefix("v") || tokens[i].text.hasPrefix("V")
+                if i > 0, runLength >= 2 || vPrefixed {
+                    cut = tokens[i].start
+                    break
+                }
+                i = j
+            } else {
+                i += 1
+            }
+        }
+        guard let cut else { return assetStem }
+        var name = String(assetStem[..<cut])
+        while let last = name.last, separators.contains(last) { name.removeLast() }
+        return name.isEmpty ? assetStem : name
+    }
+
     /// Builds AltSource-shaped JSON so the whole downstream pipeline
     /// (parse, cache, catalog, updates) works unchanged.
     private nonisolated static func synthesizeGitHubSource(repo: GitHubRepoRef, releases: [GitHubSourceRelease]) throws -> Data {
-        // Group IPA assets by file stem across releases: one app,
-        // one version per release that shipped it (newest first,
-        // matching the API order).
+        // Group IPA assets by app name (version suffix stripped)
+        // across releases: one app, one version per release that
+        // shipped it (newest first, matching the API order). The
+        // catalog lists the latest; older versions land in the
+        // detail page's 版本历史.
         var order: [String] = []
-        var versionsByStem: [String: [[String: Any]]] = [:]
+        var displayName: [String: String] = [:]
+        var versionsByApp: [String: [[String: Any]]] = [:]
         for release in releases where release.draft != true {
             var version = release.tagName
             if version.hasPrefix("v") || version.hasPrefix("V"),
@@ -3089,7 +3156,12 @@ final class SourceStore: ObservableObject {
             }
             for asset in release.assets where asset.name.lowercased().hasSuffix(".ipa") {
                 let stem = String(asset.name.dropLast(4))
-                if versionsByStem[stem] == nil { order.append(stem) }
+                let name = githubAppName(assetStem: stem)
+                let key = name.lowercased()
+                if versionsByApp[key] == nil {
+                    order.append(key)
+                    displayName[key] = name
+                }
                 var entry: [String: Any] = [
                     "version": version,
                     "downloadURL": asset.downloadURL,
@@ -3099,18 +3171,22 @@ final class SourceStore: ObservableObject {
                 if let body = release.body, !body.isEmpty {
                     entry["localizedDescription"] = String(body.prefix(2000))
                 }
-                versionsByStem[stem, default: []].append(entry)
+                // Same version shipped twice (re-release): keep first.
+                if !(versionsByApp[key] ?? []).contains(where: { ($0["version"] as? String) == version }) {
+                    versionsByApp[key, default: []].append(entry)
+                }
             }
         }
         let avatar = "https://github.com/\(repo.owner).png"
-        let apps: [[String: Any]] = order.map { stem in
-            let slug = stem.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }
+        let apps: [[String: Any]] = order.map { key in
+            let name = displayName[key] ?? key
+            let slug = name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }
             return [
-                "name": stem,
+                "name": name,
                 "bundleIdentifier": "sb.github.\(repo.owner.lowercased()).\(repo.name.lowercased()).\(String(slug))",
                 "developerName": repo.owner,
                 "iconURL": avatar,
-                "versions": versionsByStem[stem] ?? [],
+                "versions": versionsByApp[key] ?? [],
             ]
         }
         let source: [String: Any] = [

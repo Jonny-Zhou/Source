@@ -1349,35 +1349,17 @@ struct GitHubStoreView: View {
         .navigationTitle("GitHub Store")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 10) {
-                    // + sits left of the sort capsule (Jonny 1.0.87).
-                    Menu {
-                        Button {
-                            showAddRepo = true
-                        } label: {
-                            Label("添加 GitHub 仓库", systemImage: "plus")
-                        }
-                        Button {
-                            backupRepositories()
-                        } label: {
-                            Label("备份 GitHub 仓库", systemImage: "square.and.arrow.up")
-                        }
-                        .disabled(records.isEmpty)
-                        Button {
-                            showRestore = true
-                        } label: {
-                            Label("恢复 GitHub 仓库", systemImage: "square.and.arrow.down")
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 18, weight: .medium))
-                            .frame(width: 42, height: 42)
-                            .compatGlass(in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    SortToggleButton()
-                    LayoutToggleButton()
+            // 1.0.88: hide iOS 26's shared toolbar glass so the
+            // three buttons stand alone, no outer capsule
+            // (Jonny; same treatment as sourceDetailToolbar).
+            if #available(iOS 26.0, *) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    githubStoreToolbarButtons
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    githubStoreToolbarButtons
                 }
             }
         }
@@ -1424,6 +1406,38 @@ struct GitHubStoreView: View {
             Button("好") { message = nil }
         } message: {
             Text(message ?? "")
+        }
+    }
+
+    /// + sits left of the sort capsule (Jonny 1.0.87).
+    private var githubStoreToolbarButtons: some View {
+        HStack(spacing: 10) {
+                Menu {
+                    Button {
+                        showAddRepo = true
+                    } label: {
+                        Label("添加 GitHub 仓库", systemImage: "plus")
+                    }
+                    Button {
+                        backupRepositories()
+                    } label: {
+                        Label("备份 GitHub 仓库", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(records.isEmpty)
+                    Button {
+                        showRestore = true
+                    } label: {
+                        Label("恢复 GitHub 仓库", systemImage: "square.and.arrow.down")
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .medium))
+                        .frame(width: 42, height: 42)
+                        .compatGlass(in: Circle())
+                }
+                .buttonStyle(.plain)
+                SortToggleButton()
+                LayoutToggleButton()
         }
     }
 
