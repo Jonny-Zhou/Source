@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.84",
-          "buildVersion": "91",
-          "date": "2026-12-26T02:12:03Z",
-          "localizedDescription": "更新版本：1.0.84\n更新时间：2026-12-26 10:12\n文件大小：1.5 MB（较上版 +4.4 KB）\n优化：装不了的最新版（系统版本不够）不再报更新进角标，详情页提示系统要求；进前台和更新页强制重发角标",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.84.ipa",
-          "size": 1541105,
+          "version": "1.0.85",
+          "buildVersion": "92",
+          "date": "2026-12-27T04:04:20Z",
+          "localizedDescription": "更新版本：1.0.85\n更新时间：2026-12-27 12:04\n文件大小：1.5 MB（较上版 +254 B）\n修复：应用卸载后回 SourceBox 不再残留「打开」，回前台自动重扫已安装状态",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.85.ipa",
+          "size": 1541359,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.84",
-      "versionDate": "2026-12-26T02:12:03Z",
-      "versionDescription": "更新版本：1.0.84\n更新时间：2026-12-26 10:12\n文件大小：1.5 MB（较上版 +4.4 KB）\n优化：装不了的最新版（系统版本不够）不再报更新进角标，详情页提示系统要求；进前台和更新页强制重发角标",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.84.ipa",
-      "size": 1541105,
+      "version": "1.0.85",
+      "versionDate": "2026-12-27T04:04:20Z",
+      "versionDescription": "更新版本：1.0.85\n更新时间：2026-12-27 12:04\n文件大小：1.5 MB（较上版 +254 B）\n修复：应用卸载后回 SourceBox 不再残留「打开」，回前台自动重扫已安装状态",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.85.ipa",
+      "size": 1541359,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.84",
-              "buildVersion": "91",
-              "date": "2026-12-26T02:12:03Z",
-              "localizedDescription": "更新版本：1.0.84\n更新时间：2026-12-26 10:12\n文件大小：1.5 MB（较上版 +4.4 KB）\n优化：装不了的最新版（系统版本不够）不再报更新进角标，详情页提示系统要求；进前台和更新页强制重发角标",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.84.ipa",
-              "size": 1541105,
+              "version": "1.0.85",
+              "buildVersion": "92",
+              "date": "2026-12-27T04:04:20Z",
+              "localizedDescription": "更新版本：1.0.85\n更新时间：2026-12-27 12:04\n文件大小：1.5 MB（较上版 +254 B）\n修复：应用卸载后回 SourceBox 不再残留「打开」，回前台自动重扫已安装状态",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.85.ipa",
+              "size": 1541359,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
