@@ -1659,8 +1659,42 @@ final class SourceStore: ObservableObject {
                 let rest = parts.dropFirst(3).joined(separator: "/")
                 return "https://raw.githubusercontent.com/\(parts[0])/\(parts[1])/\(rest)"
             }
+            // 1.0.86: GitHub repository links are sources too.
+            // owner/repo, .../releases, .../releases/latest and
+            // .../releases/tag/<tag> all canonicalize to the repo
+            // URL; refresh then reads the releases API. Direct
+            // asset links (releases/download/...) stay untouched.
+            if let repo = Self.githubRepoRef(owner: parts.first, repo: parts.dropFirst().first) {
+                let rest = Array(parts.dropFirst(2))
+                if rest.isEmpty || rest == ["releases"] || rest == ["releases", "latest"]
+                    || (rest.count == 3 && rest[0] == "releases" && rest[1] == "tag") {
+                    return "https://github.com/\(repo.owner)/\(repo.name)"
+                }
+            }
         }
         return trimmed
+    }
+
+    /// owner/repo pair for a canonical GitHub repository source
+    /// URL, nil for anything else (ordinary .json sources).
+    nonisolated static func githubRepoRef(from urlString: String) -> GitHubRepoRef? {
+        guard let url = URL(string: urlString),
+              url.host?.lowercased() == "github.com" else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.count == 2 else { return nil }
+        return githubRepoRef(owner: parts[0], repo: parts[1])
+    }
+
+    private nonisolated static func githubRepoRef(owner: String?, repo: String?) -> GitHubRepoRef? {
+        guard var owner, var repo, !owner.isEmpty, !repo.isEmpty else { return nil }
+        if repo.hasSuffix(".git") { repo = String(repo.dropLast(4)) }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        guard owner.unicodeScalars.allSatisfy(allowed.contains),
+              repo.unicodeScalars.allSatisfy(allowed.contains),
+              !["settings", "marketplace", "explore", "topics", "orgs", "users"].contains(owner.lowercased())
+        else { return nil }
+        owner = owner.removingPercentEncoding ?? owner
+        return GitHubRepoRef(owner: owner, name: repo)
     }
 
     @discardableResult
@@ -2739,7 +2773,10 @@ final class SourceStore: ObservableObject {
         }
         do {
             let (data, etag, lastModified, notModified, directRoute) = try await withRefreshTimeout(record: record) {
-                try await self.fetchSourceData(url: url, record: record, manual: manual)
+                if let repo = Self.githubRepoRef(from: record.urlString) {
+                    return try await self.fetchGitHubSourceData(repo: repo, record: record)
+                }
+                return try await self.fetchSourceData(url: url, record: record, manual: manual)
             }
             if notModified {
                 if let i = records.firstIndex(where: { $0.id == id }) {
@@ -2980,6 +3017,111 @@ final class SourceStore: ObservableObject {
         config.urlCache = nil
         return URLSession(configuration: config)
     }()
+
+    /// 1.0.86: GitHub repository source. Reads the releases API
+    /// (ETag-conditional, so unchanged repos cost no rate budget;
+    /// the synthesized payload lands in the normal source cache)
+    /// and turns every release carrying an .ipa asset into catalog
+    /// entries, grouped by asset name across releases.
+    private func fetchGitHubSourceData(repo: GitHubRepoRef, record: SourceRecord) async throws -> (Data?, String?, String?, Bool, Bool) {
+        markRefreshProgress(record.id)
+        guard let apiURL = URL(string: "https://api.github.com/repos/\(repo.owner)/\(repo.name)/releases?per_page=30") else {
+            throw StoreError.badResponse
+        }
+        let response: GitHubClient.Response
+        do {
+            response = try await GitHubClient().get(apiURL, etag: payloads[record.id] != nil ? record.etag : nil)
+        } catch GitHubAPIError.rateLimited(let until) {
+            throw StoreError.githubRateLimited(until: until)
+        } catch GitHubAPIError.cancelled {
+            throw CancellationError()
+        } catch {
+            throw StoreError.fetchFailed(underlying: error, attempts: ["GitHub releases API 请求失败"])
+        }
+        markRefreshProgress(record.id)
+        if response.status == 304 {
+            return (nil, record.etag, record.lastModified, true, true)
+        }
+        if response.status == 404 {
+            throw StoreError.githubRepoNotFound(repo.fullName)
+        }
+        guard response.status == 200 else { throw StoreError.http(response.status) }
+        let releases = try JSONDecoder().decode([GitHubSourceRelease].self, from: response.data)
+        let data = try Self.synthesizeGitHubSource(repo: repo, releases: releases)
+        return (data, response.etag, nil, false, true)
+    }
+
+    private struct GitHubSourceRelease: Decodable {
+        struct Asset: Decodable {
+            var name: String
+            var size: Int64?
+            var downloadURL: String
+            private enum CodingKeys: String, CodingKey {
+                case name, size
+                case downloadURL = "browser_download_url"
+            }
+        }
+        var tagName: String
+        var draft: Bool?
+        var publishedAt: String?
+        var body: String?
+        var assets: [Asset]
+        private enum CodingKeys: String, CodingKey {
+            case draft, body, assets
+            case tagName = "tag_name"
+            case publishedAt = "published_at"
+        }
+    }
+
+    /// Builds AltSource-shaped JSON so the whole downstream pipeline
+    /// (parse, cache, catalog, updates) works unchanged.
+    private nonisolated static func synthesizeGitHubSource(repo: GitHubRepoRef, releases: [GitHubSourceRelease]) throws -> Data {
+        // Group IPA assets by file stem across releases: one app,
+        // one version per release that shipped it (newest first,
+        // matching the API order).
+        var order: [String] = []
+        var versionsByStem: [String: [[String: Any]]] = [:]
+        for release in releases where release.draft != true {
+            var version = release.tagName
+            if version.hasPrefix("v") || version.hasPrefix("V"),
+               version.dropFirst().first?.isNumber == true {
+                version = String(version.dropFirst())
+            }
+            for asset in release.assets where asset.name.lowercased().hasSuffix(".ipa") {
+                let stem = String(asset.name.dropLast(4))
+                if versionsByStem[stem] == nil { order.append(stem) }
+                var entry: [String: Any] = [
+                    "version": version,
+                    "downloadURL": asset.downloadURL,
+                ]
+                if let size = asset.size { entry["size"] = size }
+                if let date = release.publishedAt { entry["date"] = date }
+                if let body = release.body, !body.isEmpty {
+                    entry["localizedDescription"] = String(body.prefix(2000))
+                }
+                versionsByStem[stem, default: []].append(entry)
+            }
+        }
+        let avatar = "https://github.com/\(repo.owner).png"
+        let apps: [[String: Any]] = order.map { stem in
+            let slug = stem.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }
+            return [
+                "name": stem,
+                "bundleIdentifier": "sb.github.\(repo.owner.lowercased()).\(repo.name.lowercased()).\(String(slug))",
+                "developerName": repo.owner,
+                "iconURL": avatar,
+                "versions": versionsByStem[stem] ?? [],
+            ]
+        }
+        let source: [String: Any] = [
+            "name": repo.name,
+            "identifier": "sb.github.\(repo.owner.lowercased()).\(repo.name.lowercased())",
+            "subtitle": repo.fullName,
+            "iconURL": avatar,
+            "apps": apps,
+        ]
+        return try JSONSerialization.data(withJSONObject: source)
+    }
 
     /// One fetch with conditional validators + mirror fallback chain +
     /// retry with backoff. The body streams in with progress so multi-MB
@@ -3234,12 +3376,22 @@ final class SourceStore: ObservableObject {
         /// Every route failed; carries the last error plus the
         /// per-route attempt log for the detail view.
         case fetchFailed(underlying: Error, attempts: [String])
+        case githubRateLimited(until: Date?)
+        case githubRepoNotFound(String)
 
         var message: String {
             switch self {
             case .badResponse: return "源服务器无响应"
             case .http(let code): return "源服务器返回 \(code)"
             case .timeout: return "刷新超时，请稍后重试"
+            case .githubRateLimited(let until):
+                if let until {
+                    let time = until.formatted(date: .omitted, time: .shortened)
+                    return "GitHub 接口限流，\(time) 后再试（旧数据已保留）"
+                }
+                return "GitHub 接口限流，稍后再试（旧数据已保留）"
+            case .githubRepoNotFound(let repo):
+                return "GitHub 仓库不存在或没有发布：\(repo)"
             case .fetchFailed(let underlying, _):
                 if let storeError = underlying as? StoreError { return storeError.message }
                 if let urlError = underlying as? URLError { return "网络错误 \(urlError.code.rawValue)" }
