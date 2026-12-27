@@ -576,7 +576,7 @@ struct DownloadsView: View {
         let (text, color): (String, Color) = {
             // APK jobs settle as kept downloads, never as
             // installed apps (1.0.70).
-            if job.isAPK == true, job.dispatchState == .succeeded {
+            if (job.isAPK == true || job.downloadOnly == true), job.dispatchState == .succeeded {
                 return ("已下载", Color(red: 0.0, green: 0.45, blue: 0.95))
             }
             switch job.dispatchState {
@@ -646,6 +646,12 @@ final class DispatchCoordinator {
     private var dispatchChain: Task<Void, Never>?
 
     func dispatch(job: DownloadJob, store: SourceStore, downloads: DownloadEngine, forceReinstall: Bool = false) async {
+        // Every public dispatch is manual install intent
+        // (install tap / 发送安装 / 重新安装): pure-download
+        // jobs upgrade to a normal install here. Automatic
+        // completion never reaches this for downloadOnly
+        // jobs — finalize settles them without the callback.
+        downloads.clearDownloadOnly(job.id)
         runningRetries[job.id] = 0
         downloads.resetHandoffAttempts(job.id)
         let previous = dispatchChain
@@ -661,6 +667,13 @@ final class DispatchCoordinator {
         guard !inFlight.contains(job.id) else { return }
         inFlight.insert(job.id)
         defer { inFlight.remove(job.id) }
+        // Pure-download jobs never auto-dispatch (1.0.93);
+        // manual intent cleared the flag in dispatch().
+        if job.downloadOnly == true,
+           downloads.jobs.first(where: { $0.id == job.id })?.downloadOnly == true {
+            downloads.updateDispatch(job.id, state: .succeeded, message: "已下载，未自动安装，可分享保存")
+            return
+        }
         if job.selfUpdate {
             await dispatchSelfOnce(job: job, store: store, downloads: downloads)
             return

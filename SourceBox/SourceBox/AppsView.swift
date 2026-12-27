@@ -467,7 +467,7 @@ struct AppCardMenu: View {
             }
             if !entry.groupLocked, let latest = entry.bestEntry.latest, !latest.downloadURL.isEmpty {
                 Button {
-                    downloads.enqueue(app: entry.bestEntry, version: latest)
+                    downloads.enqueue(app: entry.bestEntry, version: latest, downloadOnly: true)
                 } label: {
                     Label("下载应用", systemImage: "arrow.down.circle")
                 }

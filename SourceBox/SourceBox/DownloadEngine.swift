@@ -84,6 +84,11 @@ struct DownloadJob: Codable, Identifiable, Sendable {
     /// signed S3). Segment requests go straight here; re-walked when
     /// a 403 suggests the signed URL expired. Optional for old jobs.
     var finalURLString: String?
+    /// True for pure-download jobs (1.0.93, card long-press
+    /// 「下载应用」): completion keeps the file on the downloads
+    /// page and never dispatches an install. Optional so jobs
+    /// saved by older builds still decode.
+    var downloadOnly: Bool?
 
     var url: URL? { URL(string: urlString) }
     var finalURL: URL? { finalURLString.flatMap { URL(string: $0) } }
@@ -617,8 +622,8 @@ final class DownloadEngine: NSObject, ObservableObject {
 
     // MARK: Queue API
 
-    func enqueue(app: CatalogApp, version: AltVersion) {
-        enqueue(app: app, version: version, batchID: nil)
+    func enqueue(app: CatalogApp, version: AltVersion, downloadOnly: Bool = false) {
+        enqueue(app: app, version: version, batchID: nil, downloadOnly: downloadOnly)
     }
 
     /// Batch install (1.0.54): queue every selected app in one go.
@@ -636,22 +641,41 @@ final class DownloadEngine: NSObject, ObservableObject {
             let target = entry.bestEntry
             guard let latest = target.latest, !target.locked else { continue }
             let before = jobs.count
-            enqueue(app: target, version: latest, batchID: batchID)
+            enqueue(app: target, version: latest, batchID: batchID, downloadOnly: false)
             if jobs.count > before { queued += 1 }
         }
         return queued
     }
 
-    private func enqueue(app: CatalogApp, version: AltVersion, batchID: UUID?) {
+    private func enqueue(app: CatalogApp, version: AltVersion, batchID: UUID?, downloadOnly: Bool) {
         // One record per app+version: an active job absorbs the tap, a
         // completed job re-dispatches instead of downloading again (this
         // used to stack duplicate rows: one 已安装, one 发送失败).
+        // Pure download (1.0.93) only flips the flag: an install tap
+        // on a pure-download job upgrades it to a normal install, a
+        // pure-download tap never cancels an install already moving
+        // and never re-downloads a finished file.
         let siblings = jobs.filter { $0.bundleIdentifier == app.app.bundleIdentifier && $0.version == version.version }
-        if siblings.contains(where: { $0.state == .downloading || $0.state == .queued || $0.state == .paused }) {
+        if let active = siblings.first(where: { $0.state == .downloading || $0.state == .queued || $0.state == .paused }) {
+            if !downloadOnly, active.downloadOnly == true {
+                update(active.id) { $0.downloadOnly = false }
+                saveJobs()
+            }
             return
         }
         if let done = siblings.first(where: { $0.state == .completed }) {
             removeSiblings(of: done)
+            if downloadOnly {
+                return
+            }
+            if done.downloadOnly == true {
+                update(done.id) { $0.downloadOnly = false }
+                saveJobs()
+                if let current = jobs.first(where: { $0.id == done.id }) {
+                    onJobCompleted?(current)
+                }
+                return
+            }
             if done.dispatchState == .succeeded {
                 return
             }
@@ -674,6 +698,7 @@ final class DownloadEngine: NSObject, ObservableObject {
                 $0.urlString = version.downloadURL
                 $0.totalBytes = version.size ?? $0.totalBytes
                 $0.iconURL = app.app.iconURL
+                $0.downloadOnly = downloadOnly
             }
             preparingJobIDs.insert(failed.id)
             saveJobs()
@@ -700,7 +725,8 @@ final class DownloadEngine: NSObject, ObservableObject {
             candidateIndex: nil,
             isLinkDownload: false,
             isSelfUpdate: app.app.bundleIdentifier == SelfUpdate.bundleID,
-            iconURL: app.app.iconURL
+            iconURL: app.app.iconURL,
+            downloadOnly: downloadOnly
         )
         jobs.insert(job, at: 0)
         preparingJobIDs.insert(job.id)
@@ -1171,6 +1197,14 @@ final class DownloadEngine: NSObject, ObservableObject {
     /// to app.apk first so sharing hands out the right
     /// extension. Also heals APK jobs older builds left
     /// waiting on a host install that can no longer happen.
+    /// Manual install intent (发送安装 / 重新安装 / install tap)
+    /// clears the pure-download flag so dispatch may proceed.
+    func clearDownloadOnly(_ jobID: UUID) {
+        guard jobs.first(where: { $0.id == jobID })?.downloadOnly == true else { return }
+        update(jobID) { $0.downloadOnly = false }
+        saveJobs()
+    }
+
     func markAPKDownloadOnly(_ jobID: UUID) {
         guard let job = jobs.first(where: { $0.id == jobID }) else { return }
         if job.isAPK != true {
@@ -2433,7 +2467,12 @@ final class DownloadEngine: NSObject, ObservableObject {
         applyIPAIdentity(jobID: jobID)
         saveJobs()
         if let done = jobs.first(where: { $0.id == jobID }), done.dispatchState != .succeeded {
-            onJobCompleted?(done)
+            if done.downloadOnly == true {
+                // Pure download (1.0.93): keep the file, no install.
+                updateDispatch(jobID, state: .succeeded, message: "已下载，未自动安装，可分享保存")
+            } else {
+                onJobCompleted?(done)
+            }
         }
         pumpQueue()
     }
