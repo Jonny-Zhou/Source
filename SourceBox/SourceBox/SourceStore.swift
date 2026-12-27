@@ -3063,11 +3063,12 @@ final class SourceStore: ObservableObject {
         }
         var tagName: String
         var draft: Bool?
+        var prerelease: Bool?
         var publishedAt: String?
         var body: String?
         var assets: [Asset]
         private enum CodingKeys: String, CodingKey {
-            case draft, body, assets
+            case draft, prerelease, body, assets
             case tagName = "tag_name"
             case publishedAt = "published_at"
         }
@@ -3142,38 +3143,73 @@ final class SourceStore: ObservableObject {
     private nonisolated static func synthesizeGitHubSource(repo: GitHubRepoRef, releases: [GitHubSourceRelease]) throws -> Data {
         // Group IPA assets by app name (version suffix stripped)
         // across releases: one app, one version per release that
-        // shipped it (newest first, matching the API order). The
-        // catalog lists the latest; older versions land in the
-        // detail page's 版本历史.
+        // shipped it. The catalog lists versions.first, so stable
+        // releases always come first (API order, newest first) and
+        // prerelease/nightly builds are appended after them into
+        // 版本历史 — a nightly never tops the latest stable, even
+        // when it is newer (Jonny 1.0.89; lara-f2's nightly asset
+        // "lara" is actually older than the stable "lara-f2").
+        // A prerelease asset whose name differs from the stable
+        // app's (lara vs lara-f2) merges into that app when one
+        // name is a separator-boundary prefix of the other; truly
+        // different apps in one repo keep separate entries.
         var order: [String] = []
         var displayName: [String: String] = [:]
         var versionsByApp: [String: [[String: Any]]] = [:]
-        for release in releases where release.draft != true {
+        func versionLabel(_ release: GitHubSourceRelease) -> String {
             var version = release.tagName
             if version.hasPrefix("v") || version.hasPrefix("V"),
                version.dropFirst().first?.isNumber == true {
                 version = String(version.dropFirst())
             }
-            for asset in release.assets where asset.name.lowercased().hasSuffix(".ipa") {
-                let stem = String(asset.name.dropLast(4))
-                let name = githubAppName(assetStem: stem)
-                let key = name.lowercased()
-                if versionsByApp[key] == nil {
-                    order.append(key)
-                    displayName[key] = name
-                }
-                var entry: [String: Any] = [
-                    "version": version,
-                    "downloadURL": asset.downloadURL,
-                ]
-                if let size = asset.size { entry["size"] = size }
-                if let date = release.publishedAt { entry["date"] = date }
-                if let body = release.body, !body.isEmpty {
-                    entry["localizedDescription"] = String(body.prefix(2000))
-                }
-                // Same version shipped twice (re-release): keep first.
-                if !(versionsByApp[key] ?? []).contains(where: { ($0["version"] as? String) == version }) {
-                    versionsByApp[key, default: []].append(entry)
+            guard release.prerelease == true else { return version }
+            let lower = version.lowercased()
+            if ["nightly", "pre", "beta", "alpha", "dev"].contains(where: { lower.contains($0) }) {
+                return version
+            }
+            return "\(version) nightly"
+        }
+        func mergeTarget(for key: String) -> String? {
+            if versionsByApp[key] != nil { return key }
+            let separators: Set<Character> = ["-", "_", " ", "."]
+            let candidates = order.filter { stable in
+                (stable.hasPrefix(key) && stable.count > key.count
+                    && separators.contains(stable[stable.index(stable.startIndex, offsetBy: key.count)]))
+                || (key.hasPrefix(stable) && key.count > stable.count
+                    && separators.contains(key[key.index(key.startIndex, offsetBy: stable.count)]))
+            }
+            // Closest name wins; ambiguity keeps them separate.
+            return candidates.min(by: { abs($0.count - key.count) < abs($1.count - key.count) })
+        }
+        // Stable pass first, prerelease pass second.
+        for prereleasePass in [false, true] {
+            for release in releases where release.draft != true
+                && (release.prerelease == true) == prereleasePass {
+                let version = versionLabel(release)
+                for asset in release.assets where asset.name.lowercased().hasSuffix(".ipa") {
+                    let stem = String(asset.name.dropLast(4))
+                    let name = githubAppName(assetStem: stem)
+                    var key = name.lowercased()
+                    if prereleasePass, let target = mergeTarget(for: key) {
+                        key = target
+                    }
+                    if versionsByApp[key] == nil {
+                        order.append(key)
+                        displayName[key] = name
+                    }
+                    var entry: [String: Any] = [
+                        "version": version,
+                        "downloadURL": asset.downloadURL,
+                    ]
+                    if let size = asset.size { entry["size"] = size }
+                    if let date = release.publishedAt { entry["date"] = date }
+                    if let body = release.body, !body.isEmpty {
+                        entry["localizedDescription"] = String(body.prefix(2000))
+                    }
+                    // Same version shipped twice (re-release): keep first.
+                    if !(versionsByApp[key] ?? []).contains(where: { ($0["version"] as? String) == version }) {
+                        versionsByApp[key, default: []].append(entry)
+                    }
                 }
             }
         }
