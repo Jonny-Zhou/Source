@@ -186,6 +186,14 @@ struct RootView: View {
             // when the count is unchanged (AltStore re-sets
             // unconditionally on page entry).
             store.syncBadge(force: true)
+            // 1.0.85: an app uninstalled on the container desktop
+            // while the box was backgrounded kept showing 打开 on
+            // return — foreground never rescanned installed state
+            // (only tab switches / pull / cold start did). Rescan
+            // + pending results here, same as a page switch; the
+            // 1.5s throttle inside keeps rapid foreground flips cheap.
+            store.refreshInstalled()
+            DispatchCoordinator.shared.checkPendingResults(store: store, downloads: downloads)
             // Force the active page visible again on the next runloop and
             // rebuild the glass dock: covers a crossfade left at opacity 0
             // and a glass container that didn't re-render after resume.
