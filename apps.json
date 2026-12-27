@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.93",
-          "buildVersion": "100",
-          "date": "2026-12-27T15:16:36Z",
-          "localizedDescription": "更新版本：1.0.93\n更新时间：2026-12-27 23:16\n文件大小：1.6 MB（较上版 +1.0 KB）\n修复：卡片长按「下载应用」改为纯下载，下载完不自动安装",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.93.ipa",
-          "size": 1632650,
+          "version": "1.0.94",
+          "buildVersion": "101",
+          "date": "2026-12-27T16:54:53Z",
+          "localizedDescription": "更新版本：1.0.94\n更新时间：2026-12-28 00:54\n文件大小：1.6 MB（较上版 +691 B）\n优化：GitHub 加速测速/更新按钮移到列表上方，开启或进入页面自动测速选最快（30 分钟冷却）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.94.ipa",
+          "size": 1633341,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.93",
-      "versionDate": "2026-12-27T15:16:36Z",
-      "versionDescription": "更新版本：1.0.93\n更新时间：2026-12-27 23:16\n文件大小：1.6 MB（较上版 +1.0 KB）\n修复：卡片长按「下载应用」改为纯下载，下载完不自动安装",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.93.ipa",
-      "size": 1632650,
+      "version": "1.0.94",
+      "versionDate": "2026-12-27T16:54:53Z",
+      "versionDescription": "更新版本：1.0.94\n更新时间：2026-12-28 00:54\n文件大小：1.6 MB（较上版 +691 B）\n优化：GitHub 加速测速/更新按钮移到列表上方，开启或进入页面自动测速选最快（30 分钟冷却）",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.94.ipa",
+      "size": 1633341,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.93",
-              "buildVersion": "100",
-              "date": "2026-12-27T15:16:36Z",
-              "localizedDescription": "更新版本：1.0.93\n更新时间：2026-12-27 23:16\n文件大小：1.6 MB（较上版 +1.0 KB）\n修复：卡片长按「下载应用」改为纯下载，下载完不自动安装",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.93.ipa",
-              "size": 1632650,
+              "version": "1.0.94",
+              "buildVersion": "101",
+              "date": "2026-12-27T16:54:53Z",
+              "localizedDescription": "更新版本：1.0.94\n更新时间：2026-12-28 00:54\n文件大小：1.6 MB（较上版 +691 B）\n优化：GitHub 加速测速/更新按钮移到列表上方，开启或进入页面自动测速选最快（30 分钟冷却）",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.94.ipa",
+              "size": 1633341,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
