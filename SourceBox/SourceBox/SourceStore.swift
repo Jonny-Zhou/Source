@@ -3028,9 +3028,15 @@ final class SourceStore: ObservableObject {
         guard let apiURL = URL(string: "https://api.github.com/repos/\(repo.owner)/\(repo.name)/releases?per_page=30") else {
             throw StoreError.badResponse
         }
+        // Synthesized-payload format version: bump when grouping
+        // rules change so a 304 cannot keep serving the old
+        // grouping from cache (1.0.90, nightly merge).
+        let synthVersion = 2
+        let synthKey = "sourcebox.githubSynthVersion.\(record.id.uuidString)"
+        let synthStale = UserDefaults.standard.integer(forKey: synthKey) < synthVersion
         let response: GitHubClient.Response
         do {
-            response = try await GitHubClient().get(apiURL, etag: payloads[record.id] != nil ? record.etag : nil)
+            response = try await GitHubClient().get(apiURL, etag: (!synthStale && payloads[record.id] != nil) ? record.etag : nil)
         } catch GitHubAPIError.rateLimited(let until) {
             throw StoreError.githubRateLimited(until: until)
         } catch GitHubAPIError.cancelled {
@@ -3048,6 +3054,7 @@ final class SourceStore: ObservableObject {
         guard response.status == 200 else { throw StoreError.http(response.status) }
         let releases = try JSONDecoder().decode([GitHubSourceRelease].self, from: response.data)
         let data = try Self.synthesizeGitHubSource(repo: repo, releases: releases)
+        UserDefaults.standard.set(synthVersion, forKey: synthKey)
         return (data, response.etag, nil, false, true)
     }
 
