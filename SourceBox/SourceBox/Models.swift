@@ -1494,7 +1494,12 @@ final class GitHubProxyManager: ObservableObject {
     static let shared = GitHubProxyManager()
 
     @Published var enabled: Bool {
-        didSet { UserDefaults.standard.set(enabled, forKey: Self.enabledKey) }
+        didSet {
+            UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
+            if enabled && !oldValue {
+                Task { await self.autoSpeedTestIfNeeded() }
+            }
+        }
     }
     @Published var selectedKey: String {
         didSet { UserDefaults.standard.set(selectedKey, forKey: Self.selectedKeyKey) }
@@ -1508,6 +1513,10 @@ final class GitHubProxyManager: ObservableObject {
     private static let selectedKeyKey = "sourcebox.githubProxyMirror.v1"
     private static let mirrorsKey = "sourcebox.githubProxyMirrors.v1"
     private static let mirrorsAtKey = "sourcebox.githubProxyMirrorsAt.v1"
+    private static let lastSpeedTestKey = "sourcebox.githubProxyLastSpeedTest.v1"
+    /// Auto speed-test cooldown: entering the page / switching on
+    /// re-picks the fastest mirror at most once per interval.
+    private static let autoSpeedTestCooldown: TimeInterval = 30 * 60
     private static let listURL = URL(string: "https://git.hiwiki.org/data/mirror-speeds.json")!
     /// Ranged probe target (a public release IPA); first bytes must
     /// carry the zip magic so an ad/error page never counts as fast.
@@ -1607,13 +1616,25 @@ final class GitHubProxyManager: ObservableObject {
         var mirrors: [GitHubMirror]
     }
 
+    /// Auto-pick the fastest mirror when acceleration is on,
+    /// at most once per cooldown (manual test resets the clock).
+    func autoSpeedTestIfNeeded() async {
+        guard enabled, !testing else { return }
+        let last = UserDefaults.standard.double(forKey: Self.lastSpeedTestKey)
+        if last > 0, Date().timeIntervalSince1970 - last < Self.autoSpeedTestCooldown { return }
+        await speedTest()
+    }
+
     /// Speed-test the selected mirror plus the board's fastest few:
     /// ranged 512KB probe, latency = first response, throughput =
     /// bytes/time, zip magic required.
     func speedTest() async {
         guard !testing else { return }
         testing = true
-        defer { testing = false }
+        defer {
+            testing = false
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastSpeedTestKey)
+        }
         await refreshMirrorList()
         var targets = Array(orderedMirrors.prefix(8))
         if !targets.contains(where: { $0.key == selectedKey }) {

@@ -1585,6 +1585,25 @@ struct GitHubProxySettingsSheet: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                Section {
+                    Button {
+                        Task { await proxy.speedTest() }
+                    } label: {
+                        HStack {
+                            Label(proxy.testing ? "测速中…" : "测速并选最快", systemImage: "gauge.with.dots.needle.67percent")
+                            if proxy.testing {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(proxy.testing)
+                    Button {
+                        Task { await proxy.refreshMirrorList(force: true) }
+                    } label: {
+                        Label("更新镜像列表", systemImage: "arrow.clockwise")
+                    }
+                }
                 Section("镜像") {
                     ForEach(proxy.mirrors) { mirror in
                         Button {
@@ -1607,25 +1626,6 @@ struct GitHubProxySettingsSheet: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Section {
-                    Button {
-                        Task { await proxy.speedTest() }
-                    } label: {
-                        HStack {
-                            Label(proxy.testing ? "测速中…" : "测速并选最快", systemImage: "gauge.with.dots.needle.67percent")
-                            if proxy.testing {
-                                Spacer()
-                                ProgressView()
-                            }
-                        }
-                    }
-                    .disabled(proxy.testing)
-                    Button {
-                        Task { await proxy.refreshMirrorList(force: true) }
-                    } label: {
-                        Label("更新镜像列表", systemImage: "arrow.clockwise")
-                    }
-                }
             }
             .wallpaperFormBackdrop()
             .navigationTitle("GitHub 加速")
@@ -1637,6 +1637,7 @@ struct GitHubProxySettingsSheet: View {
             }
             .task {
                 await proxy.refreshMirrorList()
+                await proxy.autoSpeedTestIfNeeded()
             }
         }
     }
