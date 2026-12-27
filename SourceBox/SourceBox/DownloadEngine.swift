@@ -814,7 +814,7 @@ final class DownloadEngine: NSObject, ObservableObject {
         guard let job = jobs.first(where: { $0.id == jobID }) else { return }
         update(jobID) { $0.state = .downloading }
         let destination = finalFileURL(job)
-        let copied = await Task.detached(priority: .userInitiated) { () -> Result<Int64, Error> in
+        var copied = await Task.detached(priority: .userInitiated) { () -> Result<Int64, Error> in
             let accessing = source.startAccessingSecurityScopedResource()
             defer { if accessing { source.stopAccessingSecurityScopedResource() } }
             do {
@@ -841,6 +841,10 @@ final class DownloadEngine: NSObject, ObservableObject {
                 return .failure(error)
             }
         }.value
+        if case .success = copied,
+           let unwrapped = IPAInspector.extractWrappedIPA(at: destination) {
+            copied = .success(unwrapped)
+        }
         switch copied {
         case .failure(let error):
             update(jobID) { $0.state = .failed; $0.errorMessage = "文件导入失败：\(error.localizedDescription)" }
@@ -2402,6 +2406,12 @@ final class DownloadEngine: NSObject, ObservableObject {
         if let size, size.int64Value != total {
             fail(jobID, message: "文件大小校验失败（\(size.int64Value)/\(total)）")
             return
+        }
+        // A .zip asset wrapping one IPA (GitHub Store, 1.0.91)
+        // unwraps to the real IPA before dispatch.
+        if let unwrapped = IPAInspector.extractWrappedIPA(at: final) {
+            total = unwrapped
+            log(jobID, "unwrapped zip asset -> IPA \(unwrapped) bytes")
         }
         if !runtime.penaltySeen, !runtime.domainKey.isEmpty {
             domainLearning.recordHint(runtime.domainKey, hint: runtime.maxSustainedCap)

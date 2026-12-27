@@ -3031,7 +3031,7 @@ final class SourceStore: ObservableObject {
         // Synthesized-payload format version: bump when grouping
         // rules change so a 304 cannot keep serving the old
         // grouping from cache (1.0.90, nightly merge).
-        let synthVersion = 2
+        let synthVersion = 3
         let synthKey = "sourcebox.githubSynthVersion.\(record.id.uuidString)"
         let synthStale = UserDefaults.standard.integer(forKey: synthKey) < synthVersion
         let response: GitHubClient.Response
@@ -3162,6 +3162,7 @@ final class SourceStore: ObservableObject {
         // different apps in one repo keep separate entries.
         var order: [String] = []
         var displayName: [String: String] = [:]
+        var namesByApp: [String: [String]] = [:]
         var versionsByApp: [String: [[String: Any]]] = [:]
         func versionLabel(_ release: GitHubSourceRelease) -> String {
             var version = release.tagName
@@ -3176,33 +3177,77 @@ final class SourceStore: ObservableObject {
             }
             return "\(version) nightly"
         }
-        func mergeTarget(for key: String) -> String? {
+        func mergeTarget(for key: String, prerelease: Bool) -> String? {
             if versionsByApp[key] != nil { return key }
             let separators: Set<Character> = ["-", "_", " ", "."]
+            func normalized(_ name: String) -> String {
+                name.filter { $0.isLetter || $0.isNumber }
+            }
+            let keyNorm = normalized(key)
             let candidates = order.filter { stable in
-                (stable.hasPrefix(key) && stable.count > key.count
+                // Prerelease prefix rule (lara -> lara-f2).
+                if prerelease,
+                   (stable.hasPrefix(key) && stable.count > key.count
                     && separators.contains(stable[stable.index(stable.startIndex, offsetBy: key.count)]))
-                || (key.hasPrefix(stable) && key.count > stable.count
-                    && separators.contains(key[key.index(key.startIndex, offsetBy: stable.count)]))
+                   || (key.hasPrefix(stable) && key.count > stable.count
+                    && separators.contains(key[key.index(key.startIndex, offsetBy: stable.count)])) {
+                    return true
+                }
+                // Renamed-asset rule (1.0.91): a later release may
+                // ship the same app under a shorter asset name
+                // ("FPSync-1.0.7-unsigned.zip" after
+                // "3uFPSync-iOS-1.0.6-unsigned.ipa"). The shorter
+                // normalized name sits inside the longer one but
+                // not as its prefix (a prefix is how distinct
+                // sibling apps differ, e.g. AltStore/Classic),
+                // and covers at least 40% of it.
+                let stableNorm = normalized(stable)
+                let (short, long) = keyNorm.count <= stableNorm.count
+                    ? (keyNorm, stableNorm) : (stableNorm, keyNorm)
+                return short.count >= 4
+                    && Double(short.count) >= Double(long.count) * 0.4
+                    && long.contains(short) && !long.hasPrefix(short)
             }
             // Closest name wins; ambiguity keeps them separate.
-            return candidates.min(by: { abs($0.count - key.count) < abs($1.count - key.count) })
+            guard candidates.count == 1 else {
+                return candidates.min(by: { abs($0.count - key.count) < abs($1.count - key.count) })
+            }
+            return candidates[0]
         }
         // Stable pass first, prerelease pass second.
         for prereleasePass in [false, true] {
             for release in releases where release.draft != true
                 && (release.prerelease == true) == prereleasePass {
                 let version = versionLabel(release)
-                for asset in release.assets where asset.name.lowercased().hasSuffix(".ipa") {
+                // .ipa assets first so a release shipping both
+                // prefers the bare IPA; .zip assets count too
+                // (1.0.91: FPSync 1.0.7 ships only
+                // "FPSync-1.0.7-unsigned.zip" wrapping the IPA,
+                // and the .ipa-only filter hid the release).
+                // Source/dSYM/symbol zips are not apps.
+                let appAssets = release.assets.filter { asset in
+                    let lower = asset.name.lowercased()
+                    if lower.hasSuffix(".ipa") { return true }
+                    guard lower.hasSuffix(".zip") else { return false }
+                    return !["source", "dsym", "symbol", "debug"]
+                        .contains(where: { lower.contains($0) })
+                }.sorted {
+                    $0.name.lowercased().hasSuffix(".ipa")
+                        && !$1.name.lowercased().hasSuffix(".ipa")
+                }
+                for asset in appAssets {
                     let stem = String(asset.name.dropLast(4))
                     let name = githubAppName(assetStem: stem)
                     var key = name.lowercased()
-                    if prereleasePass, let target = mergeTarget(for: key) {
+                    if let target = mergeTarget(for: key, prerelease: prereleasePass) {
                         key = target
                     }
                     if versionsByApp[key] == nil {
                         order.append(key)
                         displayName[key] = name
+                    }
+                    if !(namesByApp[key] ?? []).contains(name) {
+                        namesByApp[key, default: []].append(name)
                     }
                     var entry: [String: Any] = [
                         "version": version,
@@ -3222,7 +3267,12 @@ final class SourceStore: ObservableObject {
         }
         let avatar = "https://github.com/\(repo.owner).png"
         let apps: [[String: Any]] = order.map { key in
-            let name = displayName[key] ?? key
+            // Longest asset-derived name wins the display (and
+            // the synthetic bundle ID slug), so a renamed
+            // shorter asset ("FPSync") keeps the established
+            // identity ("3uFPSync-iOS").
+            let name = (namesByApp[key] ?? []).max(by: { $0.count < $1.count })
+                ?? displayName[key] ?? key
             let slug = name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }
             return [
                 "name": name,

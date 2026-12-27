@@ -273,6 +273,7 @@ enum IPAInspector {
         var infoPlist: ZipEntry?
         var icon: ZipEntry?
         var androidManifest: ZipEntry?
+        var ipaEntries: [ZipEntry] = []
     }
 
     private static func scanEntries(handle: FileHandle, fileSize: Int64) -> ScannedEntries? {
@@ -319,6 +320,14 @@ enum IPAInspector {
                     uncompressedSize: uncompressed,
                     localHeaderOffset: localOffset
                 )
+            }
+            if name.lowercased().hasSuffix(".ipa") {
+                scannedEntries.ipaEntries.append(ZipEntry(
+                    method: UInt16(method),
+                    compressedSize: compressed,
+                    uncompressedSize: uncompressed,
+                    localHeaderOffset: localOffset
+                ))
             }
             let parts = name.split(separator: "/")
             if parts.count == 3, parts[0] == "Payload", parts[1].hasSuffix(".app") {
@@ -379,6 +388,115 @@ enum IPAInspector {
             guard written == Int(entry.uncompressedSize) else { return nil }
             return output
         default:
+            return nil
+        }
+    }
+
+
+    /// A downloaded .zip wrapping exactly one .ipa (GitHub
+    /// releases sometimes ship only the zip, e.g. FPSync
+    /// 1.0.7) is unwrapped in place so dispatch/install see a
+    /// real IPA. A file that already is an IPA (Payload/*.app)
+    /// or wraps zero/several IPAs is left untouched.
+    /// Returns the unwrapped size, or nil when nothing changed.
+    static func extractWrappedIPA(at fileURL: URL) -> Int64? {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        defer { try? handle.close() }
+        guard let rawSize = try? handle.seekToEnd() else { return nil }
+        let fileSize = Int64(rawSize)
+        guard fileSize > 22,
+              let entries = scanEntries(handle: handle, fileSize: fileSize),
+              entries.infoPlist == nil,
+              entries.ipaEntries.count == 1 else { return nil }
+        let entry = entries.ipaEntries[0]
+        guard entry.uncompressedSize > 0,
+              let header = read(handle, at: entry.localHeaderOffset, count: 30),
+              u32(header, 0) == 0x0403_4b50,
+              let nameLen = u16(header, 26),
+              let extraLen = u16(header, 28) else { return nil }
+        let dataOffset = entry.localHeaderOffset + 30 + Int64(nameLen) + Int64(extraLen)
+        let temp = fileURL.appendingPathExtension("unwrap")
+        FileManager.default.createFile(atPath: temp.path, contents: nil)
+        guard let output = try? FileHandle(forWritingTo: temp) else { return nil }
+        var written: Int64 = 0
+        var ok = true
+        do {
+            try handle.seek(toOffset: UInt64(dataOffset))
+            var remaining = entry.compressedSize
+            if entry.method == 0 {
+                while remaining > 0 {
+                    let chunk = try handle.read(upToCount: Int(min(remaining, 1 << 20))) ?? Data()
+                    if chunk.isEmpty { ok = false; break }
+                    try output.write(contentsOf: chunk)
+                    written += Int64(chunk.count)
+                    remaining -= Int64(chunk.count)
+                }
+            } else if entry.method == 8 {
+                let streamPtr = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+                defer { streamPtr.deallocate() }
+                var stream = streamPtr.pointee
+                guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+                    try? output.close()
+                    try? FileManager.default.removeItem(at: temp)
+                    return nil
+                }
+                defer { compression_stream_destroy(&stream) }
+                var inBuffer = Data()
+                var outBuffer = [UInt8](repeating: 0, count: 1 << 20)
+                var finished = false
+                while !finished {
+                    if stream.src_size == 0, remaining > 0 {
+                        inBuffer = try handle.read(upToCount: Int(min(remaining, 1 << 20))) ?? Data()
+                        if inBuffer.isEmpty { ok = false; break }
+                        remaining -= Int64(inBuffer.count)
+                    }
+                    let status: compression_status = inBuffer.withUnsafeBytes { src in
+                        stream.src_ptr = src.baseAddress!.assumingMemoryBound(to: UInt8.self)
+                        stream.src_size = inBuffer.count
+                        return outBuffer.withUnsafeMutableBytes { dst in
+                            stream.dst_ptr = dst.baseAddress!.assumingMemoryBound(to: UInt8.self)
+                            stream.dst_size = dst.count
+                            let flags = remaining == 0 ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
+                            return compression_stream_process(&stream, flags)
+                        }
+                    }
+                    let produced = outBuffer.count - stream.dst_size
+                    if produced > 0 {
+                        try output.write(contentsOf: Data(outBuffer[..<produced]))
+                        written += Int64(produced)
+                    }
+                    // Bytes the decoder did not consume stay for
+                    // the next round; drop the consumed prefix.
+                    let consumed = inBuffer.count - stream.src_size
+                    if consumed > 0 { inBuffer = inBuffer.dropFirst(consumed) }
+                    switch status {
+                    case COMPRESSION_STATUS_OK:
+                        if remaining == 0, stream.src_size == 0, produced == 0 {
+                            ok = false; finished = true
+                        }
+                    case COMPRESSION_STATUS_END:
+                        finished = true
+                    default:
+                        ok = false; finished = true
+                    }
+                }
+            } else {
+                ok = false
+            }
+            try output.close()
+        } catch {
+            ok = false
+            try? output.close()
+        }
+        guard ok, written == entry.uncompressedSize else {
+            try? FileManager.default.removeItem(at: temp)
+            return nil
+        }
+        do {
+            _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: temp)
+            return written
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
             return nil
         }
     }
