@@ -188,6 +188,22 @@ struct UpdatesView: View {
                     // header it made the header row taller and
                     // pushed this page's title below the others'.
                     GitHubTokenRow()
+                    #if SOURCEBOX_ADDON
+                    if let pending = SelfUpdate.pendingRestartVersion {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.green)
+                            Text("盒子已更新到 \(pending)，重启 LiveContainer 后生效")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    #endif
                     if store.githubChecking {
                         HStack(spacing: 8) {
                             ProgressView()

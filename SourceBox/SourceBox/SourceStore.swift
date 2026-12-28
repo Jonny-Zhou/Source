@@ -1270,7 +1270,7 @@ final class SourceStore: ObservableObject {
                 // version, never the guest app's (1.0.102).
                 if source == SelfUpdate.bundleID {
                     return InstalledApp(bundleIdentifier: source, name: "SourceBox",
-                                        version: SourceBoxPaths.addOnVersion,
+                                        version: SelfUpdate.effectiveVersion,
                                         build: nil,
                                         folder: nil, origin: .liveContainer)
                 }
@@ -3771,7 +3771,7 @@ final class SourceStore: ObservableObject {
         // 1.0.101 while the plugin already was 1.0.101).
         if source == SelfUpdate.bundleID {
             return InstalledApp(bundleIdentifier: source, name: "SourceBox",
-                                version: SourceBoxPaths.addOnVersion,
+                                version: SelfUpdate.effectiveVersion,
                                 build: nil,
                                 folder: nil, origin: .liveContainer)
         }

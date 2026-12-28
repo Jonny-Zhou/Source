@@ -962,7 +962,8 @@ final class ContainerBridge {
             } else {
                 try fm.moveItem(at: staging, to: dest)
             }
-            return .completed(message: "插件已更新并签名完成：请杀掉 LiveContainer 后重新打开，新版即生效")
+            SelfUpdate.markPendingRestart(version: version ?? "")
+            return .completed(message: "盒子已更新到 \(version ?? "")，重启 LiveContainer 后生效")
         } catch {
             return .failed("插件更新失败：\(error.localizedDescription)")
         }

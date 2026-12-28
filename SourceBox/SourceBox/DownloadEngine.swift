@@ -123,6 +123,36 @@ enum SelfUpdate {
         #endif
     }
 
+    // MARK: Plugin pending restart (1.0.106)
+    // After the add-on dylib is replaced in UIAddOns the old
+    // image keeps running until LC restarts. Persist the
+    // staged version so the update page shows 已更新待重启
+    // instead of prompting the same update again (Jonny kept
+    // tapping 更新 on 1.0.105 with no completion prompt).
+    static let pendingRestartKey = "sourcebox.addon.pendingRestartVersion"
+    static let pendingRestartNotification = Notification.Name("SourceBoxAddonPendingRestart")
+
+    static var pendingRestartVersion: String? {
+        #if SOURCEBOX_ADDON
+        guard let v = UserDefaults.standard.string(forKey: pendingRestartKey),
+              VersionCompare.compare(v, currentVersion) == .orderedDescending else { return nil }
+        return v
+        #else
+        return nil
+        #endif
+    }
+
+    /// Version update classification should compare against:
+    /// a staged-but-not-yet-loaded plugin counts as installed.
+    static var effectiveVersion: String { pendingRestartVersion ?? currentVersion }
+
+    static func markPendingRestart(version: String) {
+        #if SOURCEBOX_ADDON
+        UserDefaults.standard.set(version, forKey: pendingRestartKey)
+        NotificationCenter.default.post(name: pendingRestartNotification, object: version)
+        #endif
+    }
+
     /// Whether the running build already is the job's target version.
     static func isCurrent(version: String, build: String?) -> Bool {
         guard VersionCompare.compare(version, currentVersion) == .orderedSame else { return false }

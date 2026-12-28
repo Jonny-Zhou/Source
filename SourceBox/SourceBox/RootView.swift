@@ -56,6 +56,9 @@ struct RootView: View {
     /// Dock 模板规则（Jonny 2026-12-24，照 WallGo 1.0.2）：
     /// 输入法弹起 Dock 隐藏、不被顶到键盘上方，收起恢复。
     @State private var keyboardVisible = false
+    /// Plugin self-update completion prompt (1.0.106): staged
+    /// dylib needs an LC restart to take effect.
+    @State private var pendingRestartVersion: String?
 
     /// "SourceBox_1.0.72 (2026-12-22)" — bundle version plus
     /// the CI-injected build date; falls back to the bundle
@@ -140,6 +143,19 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(
             for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.easeInOut(duration: 0.25)) { keyboardVisible = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(
+            for: SelfUpdate.pendingRestartNotification)) { note in
+            pendingRestartVersion = note.object as? String
+        }
+        .alert("盒子已更新", isPresented: Binding(
+            get: { pendingRestartVersion != nil },
+            set: { if !$0 { pendingRestartVersion = nil } }
+        )) {
+            Button("立即重启") { exit(0) }
+            Button("稍后重启", role: .cancel) { pendingRestartVersion = nil }
+        } message: {
+            Text("已更新到 \(pendingRestartVersion ?? "")，重启 LiveContainer 后生效。")
         }
         .onReceive(NotificationCenter.default.publisher(
             for: UIResponder.keyboardWillHideNotification)) { _ in
