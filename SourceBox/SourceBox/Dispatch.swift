@@ -221,14 +221,18 @@ final class ContainerBridge {
         // from an LC guest too, so manifest presence must never
         // outrank an LC host bundle (1.0.99 uninstall jumped
         // LC -> zContainer with a Zeus error).
-        if hostBundleID == "com.kdt.livecontainer"
-            || hostBundleID?.hasPrefix("com.kdt.livecontainer.") == true
-            || hostScheme?.hasPrefix("livecontainer") == true && isLiveProcess {
-            kind = .liveContainer
-        } else if hostBundleID == "app.reiko.zcontainer"
+        // 1.0.114: ZC BID first — ZC also registers the
+        // livecontainer scheme, so scheme+LiveProcess judged
+        // ZC guests as LC and uninstall wrongly pointed at
+        // the LC App page instead of Zeus true uninstall.
+        if hostBundleID == "app.reiko.zcontainer"
             || hostBundleID?.hasPrefix("app.reiko.zcontainer.") == true
             || (zeusManifestExists && hostBundleID == nil) {
             kind = .zContainer
+        } else if hostBundleID == "com.kdt.livecontainer"
+            || hostBundleID?.hasPrefix("com.kdt.livecontainer.") == true
+            || hostScheme?.hasPrefix("livecontainer") == true && isLiveProcess {
+            kind = .liveContainer
         } else if hostBundleID == Bundle.main.bundleIdentifier {
             kind = .standalone
         } else if hostHome != nil {
@@ -1129,6 +1133,21 @@ final class ContainerBridge {
     //
     // Every step lands in Downloads/install.log.
 
+    #if SOURCEBOX_ADDON
+    /// Prewarm LCAppList install receiver at tab creation so
+    /// install never needs an apps-tab switch (no flash).
+    func prewarmInstallReceiver() async {
+        let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type
+        func selectTab(_ tag: String) {
+            guard let helper, helper.responds(to: Selector(("selectTab:"))) else { return }
+            _ = helper.perform(Selector(("selectTab:")), with: tag)
+        }
+        selectTab("apps")
+        try? await Task.sleep(for: .milliseconds(150))
+        selectTab("sourcebox")
+    }
+    #endif
+
     private func dispatchViaLiveContainer(fileURL: URL, bundleID: String, version: String, downloadURL: String?, realBundleID: String?, willHandOff: (@MainActor (String?) -> Void)?) async -> DispatchOutcome {
         let host = hostInfo
         let log = InstallLog()
@@ -1199,27 +1218,29 @@ final class ContainerBridge {
         let setSuppress = dlsym(UnsafeMutableRawPointer(bitPattern: -2),
                                 "SourceBoxAddOnSetSuppressAppsTab")
             .map { unsafeBitCast($0, to: SuppressFn.self) }
-        setSuppress?(true)
         if !built {
-            // Receiver never built: build it with the briefest
-            // possible apps selection, post, and return in the
-            // same breath — no 700ms stay (1.0.112) any more.
+            // 1.0.114: our own prewarm selection must happen
+            // BEFORE arming the guard (1.0.113 armed first, so
+            // the guard swallowed our apps switch and the
+            // receiver stayed unbuilt). Receiver is prewarmed
+            // at tab creation, so this path should not run.
             selectTab("apps")
             try? await Task.sleep(for: .milliseconds(120))
+            selectTab("sourcebox")
         }
+        setSuppress?(true)
         NotificationCenter.default.post(
             name: Notification.Name("InstallAppNotification"),
             object: ["url": fileURL]
         )
         log.add("addon InstallAppNotification posted receiverBuilt=\(built) alreadyVisible=\(alreadyVisible) suppressAppsTab=true")
         log.write()
+        // 1.0.114 (Jonny: 安装还是会闪一下): no re-select
+        // ladder — nine sourcebox selections churned the tab
+        // state and read as a flash. Guard alone swallows
+        // the host apps switch; disarm after install settles.
         Task { @MainActor in
-            for delayMs in [0, 50, 100, 200, 350, 600, 1000, 1500, 2000] {
-                if delayMs > 0 {
-                    try? await Task.sleep(for: .milliseconds(delayMs == 50 ? 50 : delayMs / 2))
-                }
-                selectTab("sourcebox")
-            }
+            try? await Task.sleep(for: .seconds(2))
             setSuppress?(false)
         }
         return .handedToHost(container: .liveContainer, classicHostUI: false, stagedFileName: nil, realBundleID: realBundleID)

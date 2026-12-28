@@ -2385,7 +2385,7 @@ final class SourceStore: ObservableObject {
         // launch-time call (force: false) skips both forced
         // scans — init and the foreground handler already scan,
         // and forced rescans only competed with first paint.
-        if force { refreshInstalled(force: true) }
+        if force { reconcileInstalledNow() }
         let targets = records.filter { $0.enabled && !$0.isLocalFile }
         if force {
             // A manual round counts as the latest attempt, so a
@@ -2396,7 +2396,7 @@ final class SourceStore: ObservableObject {
         await refreshTargets(targets, force: force, manual: force)
         revalidateIcons(afterRefreshing: targets)
         if force {
-            refreshInstalled(force: true)
+            reconcileInstalledNow()
             lastFullCheckAt = Date()
         }
         syncBadge(allowLower: true)
@@ -3655,6 +3655,24 @@ final class SourceStore: ObservableObject {
     /// publish + rebuild churn around it read as a hang. Results
     /// publish only when the installed set actually changed, and
     /// unforced scans throttle to one per 1.5s.
+    /// Synchronous host reconciliation for pull-to-refresh
+    /// (Jonny: 下拉刷新也刷新 app 列表): scan + publish now,
+    /// no in-flight/throttle gate, so uninstalls sync at once.
+    func reconcileInstalledNow() {
+        let scan = ContainerBridge.shared.scanInstalledApps(records: dispatchRecords)
+        var apps = scan.apps
+        apps[Self.ownBundleID] = Self.ownInstalledApp(existing: apps[Self.ownBundleID])
+        for (sourceBID, realBID) in bidAliases where apps[sourceBID] == nil {
+            if let app = apps[realBID] { apps[sourceBID] = app }
+        }
+        if installed != apps { installed = apps }
+        if scan.hasAuthoritativeSource, !scan.contradictedRecordBIDs.isEmpty {
+            for bid in scan.contradictedRecordBIDs { dispatchRecords.removeValue(forKey: bid) }
+            saveDispatchRecords()
+        }
+        seedGitHubUpdatesFromCache()
+    }
+
     func refreshInstalled(force: Bool = false) {
         let now = Date()
         if !force, let last = lastInstalledScanAt, now.timeIntervalSince(last) < 1.5 { return }

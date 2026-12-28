@@ -100,40 +100,47 @@ struct RootView: View {
             // delivers the queued URL to a fresh LC process.
             // Scheme comes from the host bundle (livecontainer
             // / gnoix variants), never hard-coded alone.
-            var schemes: [String] = []
-            if let types = Bundle.main.infoDictionary?["CFBundleURLTypes"] as? [[String: Any]] {
-                for type in types {
-                    for scheme in type["CFBundleURLSchemes"] as? [String] ?? []
-                    where !schemes.contains(scheme) {
-                        schemes.append(scheme)
-                    }
-                }
-            }
-            if schemes.isEmpty { schemes = ["livecontainer"] }
+            // 1.0.114: livecontainer-relaunch host was invented
+            // and never relaunched. Use LC's own proven route
+            // (LCDesktop): LSApplicationWorkspace open own BID
+            // twice, kill in completion; scheme fallback.
             func terminate() {
                 log("restart alert: terminating pid=\(getpid())")
-                raise(SIGKILL)
-                kill(getpid(), SIGKILL)
-                _exit(0)
+                raise(SIGKILL); kill(getpid(), SIGKILL); _exit(0)
             }
-            func tryOpen(_ index: Int) {
-                guard index < schemes.count,
-                      let url = URL(string: "\(schemes[index])://livecontainer-relaunch") else {
-                    log("restart alert: no relaunch scheme accepted, terminating bare")
-                    terminate()
-                    return
+            let bid = Bundle.main.bundleIdentifier ?? ""
+            log("restart alert: immediate tapped bid=\(bid)")
+            var killed = false
+            func killOnce(_ why: String) {
+                guard !killed else { return }; killed = true
+                log("restart alert: kill why=\(why)"); terminate()
+            }
+            func urlRoute() {
+                guard let url = URL(string: "livecontainer://") else { killOnce("no-url"); return }
+                UIApplication.shared.open(url, options: [:]) { ok in
+                    log("restart alert: url open accepted=\(ok)"); killOnce("url")
                 }
-                log("restart alert: immediate tapped, opening \(url.absoluteString)")
-                UIApplication.shared.open(url, options: [:]) { accepted in
-                    log("restart alert: relaunch open accepted=\(accepted) scheme=\(schemes[index])")
-                    if accepted {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { terminate() }
-                    } else {
-                        tryOpen(index + 1)
+            }
+            if let wsClass = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
+               let cfgClass = NSClassFromString("_LSOpenConfiguration") as? NSObject.Type,
+               let ws = wsClass.perform(Selector(("defaultWorkspace")))?.takeUnretainedValue() as? NSObject,
+               ws.responds(to: Selector(("openApplicationWithBundleIdentifier:configuration:completionHandler:"))) {
+                let cfg = cfgClass.init()
+                let sel = Selector(("openApplicationWithBundleIdentifier:configuration:completionHandler:"))
+                typealias OpenFn = @convention(c) (AnyObject, Selector, NSString, AnyObject, @escaping (Bool, NSError?) -> Void) -> Void
+                let imp = ws.method(for: sel)
+                let fn = unsafeBitCast(imp, to: OpenFn.self)
+                for _ in 0..<2 {
+                    fn(ws, sel, bid as NSString, cfg) { ok, err in
+                        if ok { killOnce("workspace") }
+                        else { log("restart alert: workspace failed \(err?.localizedDescription ?? "?")"); urlRoute() }
                     }
                 }
+                log("restart alert: workspace opens issued")
+            } else {
+                log("restart alert: workspace unavailable, url route"); urlRoute()
             }
-            tryOpen(0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { killOnce("timeout") }
         })
         top.present(alert, animated: true)
     }

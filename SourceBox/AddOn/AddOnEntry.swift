@@ -57,6 +57,7 @@ struct SourceBoxAddOnRootView: View {
             // not paint 打开 from cache/records after LC restart.
             store.refreshInstalled(force: true)
             store.autoRefreshIfNeeded()
+            await ContainerBridge.shared.prewarmInstallReceiver()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { @MainActor in
