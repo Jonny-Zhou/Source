@@ -57,9 +57,49 @@ struct RootView: View {
     /// Dock 模板规则（Jonny 2026-12-24，照 WallGo 1.0.2）：
     /// 输入法弹起 Dock 隐藏、不被顶到键盘上方，收起恢复。
     @State private var keyboardVisible = false
-    /// Plugin self-update completion prompt (1.0.106): staged
-    /// dylib needs an LC restart to take effect.
-    @State private var pendingRestartVersion: String?
+    /// Plugin self-update completion prompt (1.0.112 UIKit):
+    /// staged dylib needs an LC restart to take effect.
+    private static func presentRestartAlert(version: String) {
+        let logURL = SourceBoxPaths.base.appending(path: "addon.log")
+        func log(_ message: String) {
+            let line = "\(Date()) \(message)\n"
+            if let handle = try? FileHandle(forWritingTo: logURL) {
+                defer { try? handle.close() }
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: Data(line.utf8))
+            } else {
+                try? line.write(to: logURL, atomically: true, encoding: .utf8)
+            }
+        }
+        var top: UIViewController?
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows where window.isKeyWindow {
+                top = window.rootViewController
+            }
+        }
+        while let presented = top?.presentedViewController { top = presented }
+        guard let top else {
+            log("restart alert: no top view controller")
+            return
+        }
+        log("restart alert presenting version=\(version) top=\(type(of: top))")
+        let alert = UIAlertController(
+            title: "SourceBox 更新完毕",
+            message: "SourceBox_\(version) 更新完毕，需重启LC生效",
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "稍后重启", style: .cancel) { _ in
+            log("restart alert: later tapped")
+        })
+        alert.addAction(UIAlertAction(title: "立即重启", style: .default) { _ in
+            log("restart alert: immediate tapped, terminating pid=\(getpid())")
+            // SIGKILL to self cannot be caught or hooked.
+            raise(SIGKILL)
+            kill(getpid(), SIGKILL)
+            _exit(0)
+        })
+        top.present(alert, animated: true)
+    }
 
     /// "SourceBox_1.0.72 (2026-12-22)" — bundle version plus
     /// the CI-injected build date; falls back to the bundle
@@ -147,29 +187,17 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(
             for: SelfUpdate.pendingRestartNotification)) { note in
-            // Slight delay so any in-flight sheet/alert from the
-            // update flow dismisses first; otherwise SwiftUI can
-            // swallow this alert (Jonny, 1.0.107).
-            let version = note.object as? String
+            // 1.0.112: SwiftUI .alert button action never fired
+            // in the LC host (Jonny 1.0.109/1.0.110: tapped
+            // 立即重启, LC kept running — kill code was fine,
+            // it simply never ran; the custom Binding reset
+            // swallowed the action). Present a UIKit alert from
+            // the top view controller instead; its action is
+            // bound directly and logs before terminating.
+            let version = note.object as? String ?? ""
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                pendingRestartVersion = version
+                Self.presentRestartAlert(version: version)
             }
-        }
-        .alert("SourceBox 更新完毕", isPresented: Binding(
-            get: { pendingRestartVersion != nil },
-            set: { if !$0 { pendingRestartVersion = nil } }
-        )) {
-            Button("稍后重启", role: .cancel) { pendingRestartVersion = nil }
-            Button("立即重启") {
-                // exit(0) was swallowed in the LC host (Jonny
-                // 1.0.106: tapped, LC kept running). SIGKILL
-                // cannot be caught or hooked; _exit is the
-                // fallback if kill somehow returns.
-                kill(getpid(), SIGKILL)
-                _exit(0)
-            }
-        } message: {
-            Text("SourceBox_\(pendingRestartVersion ?? "") 更新完毕，需重启LC生效")
         }
         .onReceive(NotificationCenter.default.publisher(
             for: UIResponder.keyboardWillHideNotification)) { _ in

@@ -1098,32 +1098,53 @@ final class ContainerBridge {
         // goes nowhere while the box settled it as sent
         // (1.0.99 removed the selectTab("apps") to stay on
         // the box tab; Jonny 1.0.109: installed app nowhere
-        // in LC, even after restart). So: select the App tab
-        // first to build the receiver, post, then come back
-        // to the box tab. Same-BID replace prompts present
-        // from the App list, so an already-visible copy stays
-        // on the App tab for the prompt.
+        // in LC, even after restart). 1.0.111 always bounced
+        // apps -> sourcebox, which Jonny called 鬼畜. 1.0.112:
+        // if the App list receiver already exists in the VC
+        // hierarchy (App tab visited once this launch, SwiftUI
+        // keeps it subscribed), post in place with no tab
+        // switch at all. Only when it was never built do we
+        // select the App tab once — and then STAY there so
+        // install progress / replace prompt is visible; no
+        // bounce back. Later installs find the receiver and
+        // never switch again.
         let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type
         func selectTab(_ tag: String) {
             guard let helper, helper.responds(to: Selector(("selectTab:"))) else { return }
             _ = helper.perform(Selector(("selectTab:")), with: tag)
         }
+        func receiverBuilt() -> Bool {
+            var stack: [UIViewController] = []
+            for scene in UIApplication.shared.connectedScenes {
+                guard let windowScene = scene as? UIWindowScene else { continue }
+                for window in windowScene.windows {
+                    if let root = window.rootViewController { stack.append(root) }
+                }
+            }
+            var seen = Set<ObjectIdentifier>()
+            var steps = 0
+            while let vc = stack.popLast(), steps < 500 {
+                steps += 1
+                guard seen.insert(ObjectIdentifier(vc)).inserted else { continue }
+                if String(describing: type(of: vc)).contains("LCAppList") { return true }
+                stack.append(contentsOf: vc.children)
+                if let presented = vc.presentedViewController { stack.append(presented) }
+            }
+            return false
+        }
         let alreadyVisible = (Self.addOnReflectedApps() ?? [])
             .contains { $0.bundleIdentifier == bundleID }
-        selectTab("apps")
-        try? await Task.sleep(for: .milliseconds(700))
+        let built = receiverBuilt()
+        if !built {
+            selectTab("apps")
+            try? await Task.sleep(for: .milliseconds(700))
+        }
         NotificationCenter.default.post(
             name: Notification.Name("InstallAppNotification"),
             object: ["url": fileURL]
         )
-        log.add("addon InstallAppNotification posted alreadyVisible=\(alreadyVisible)")
+        log.add("addon InstallAppNotification posted receiverBuilt=\(built) alreadyVisible=\(alreadyVisible)")
         log.write()
-        if !alreadyVisible {
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(1500))
-                selectTab("sourcebox")
-            }
-        }
         return .handedToHost(container: .liveContainer, classicHostUI: false, stagedFileName: nil, realBundleID: realBundleID)
         #endif
         guard host.kind == .liveContainer, let hostHome = host.hostHome else {

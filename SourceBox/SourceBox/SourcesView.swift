@@ -1586,45 +1586,59 @@ struct GitHubProxySettingsSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Section {
-                    Button {
-                        Task { await proxy.speedTest() }
-                    } label: {
-                        HStack {
-                            Label(proxy.testing ? "测速中…" : "测速并选最快", systemImage: "gauge.with.dots.needle.67percent")
-                            if proxy.testing {
-                                Spacer()
-                                ProgressView()
+                    // 1.0.112 (Jonny): 测速 / 更新镜像一左一右一行。
+                    HStack(spacing: 12) {
+                        Button {
+                            Task { await proxy.speedTest() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Label(proxy.testing ? "测速中…" : "测速并选最快", systemImage: "gauge.with.dots.needle.67percent")
+                                    .lineLimit(1)
+                                if proxy.testing { ProgressView() }
                             }
+                            .frame(maxWidth: .infinity)
                         }
-                    }
-                    .disabled(proxy.testing)
-                    Button {
-                        Task { await proxy.refreshMirrorList(force: true) }
-                    } label: {
-                        Label("更新镜像列表", systemImage: "arrow.clockwise")
+                        .disabled(proxy.testing)
+                        Button {
+                            Task { await proxy.refreshMirrorList(force: true) }
+                        } label: {
+                            Label("更新镜像列表", systemImage: "arrow.clockwise")
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity)
+                        }
                     }
                 }
                 Section("镜像") {
-                    ForEach(proxy.mirrors) { mirror in
-                        Button {
-                            proxy.selectedKey = mirror.key
-                            if !proxy.enabled { proxy.enabled = true }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: mirror.key == proxy.selectedKey ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(mirror.key == proxy.selectedKey ? Color.accentColor : Color.secondary)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(mirror.label)
-                                        .foregroundStyle(.primary)
-                                    Text(mirrorDetail(mirror))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                    // 1.0.112 (Jonny): 镜像列表一行两列。
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                        GridItem(.flexible(), spacing: 12)],
+                              spacing: 12) {
+                        ForEach(proxy.mirrors) { mirror in
+                            Button {
+                                proxy.selectedKey = mirror.key
+                                if !proxy.enabled { proxy.enabled = true }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: mirror.key == proxy.selectedKey ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(mirror.key == proxy.selectedKey ? Color.accentColor : Color.secondary)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(mirror.label)
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text(mirrorDetail(mirror))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
                                 }
-                                Spacer()
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 }
             }
             .wallpaperFormBackdrop()
