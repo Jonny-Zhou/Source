@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Darwin
 
 enum SourceBoxTab: Int, CaseIterable {
     case sources
@@ -159,7 +160,14 @@ struct RootView: View {
             set: { if !$0 { pendingRestartVersion = nil } }
         )) {
             Button("稍后重启", role: .cancel) { pendingRestartVersion = nil }
-            Button("立即重启") { exit(0) }
+            Button("立即重启") {
+                // exit(0) was swallowed in the LC host (Jonny
+                // 1.0.106: tapped, LC kept running). SIGKILL
+                // cannot be caught or hooked; _exit is the
+                // fallback if kill somehow returns.
+                kill(getpid(), SIGKILL)
+                _exit(0)
+            }
         } message: {
             Text("SourceBox_\(pendingRestartVersion ?? "") 更新完毕，需重启LC生效")
         }
