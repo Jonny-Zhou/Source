@@ -793,7 +793,7 @@ final class DispatchCoordinator {
             // excluded: it already exhausted foreground
             // retries and waits for a manual tap.
             if job.dispatchState == .failed, let message = job.dispatchMessage,
-               message.hasPrefix("无法打开") || message.hasPrefix("未能把更新交给") || message.hasPrefix("自更新需要在容器里完成") || message.hasPrefix("未检测到 LiveContainer"),
+               message.hasPrefix("无法打开") || message.hasPrefix("未能把更新交给") || message.hasPrefix("自更新未能交给") || message.hasPrefix("自更新需要在容器里完成") || message.hasPrefix("未检测到 LiveContainer"),
                !message.contains("点发送安装重试"),
                FileManager.default.fileExists(atPath: downloads.finalFileURL(job).path) {
                 return true
@@ -875,12 +875,23 @@ final class DispatchCoordinator {
                 : "已交给 LiveContainer 更新盒子：同名应用会弹确认，请点「替换」，更新完成后从 LiveContainer 重新打开盒子"
             downloads.updateDispatch(job.id, state: .waitingResult, message: message)
             startPolling(store: store, downloads: downloads)
+        case .openedDeepLink:
+            // Same channel as a normal install (1.0.103): when
+            // host detection misses, dispatchViaLiveContainer
+            // falls back to the loopback deep link and returns
+            // openedDeepLink. Normal installs wait on it; the
+            // self-update switch used to drop it into default
+            // and report 自更新未能交给 even though the host
+            // had the package (Jonny, 1.0.101→1.0.102).
+            downloads.updateDispatch(job.id, state: .waitingResult, message: "已交给 \(hostName) 更新盒子：同名应用会弹确认，请点「替换」，更新完成后从 \(hostName) 重新打开盒子")
+            startPolling(store: store, downloads: downloads)
+        case .shared, .completed:
+            downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
+            store.refreshInstalled(force: true)
         case .deferred(let message, let zeusRequestID, _):
             handleDeferred(job: job, message: message, zeusRequestID: zeusRequestID, downloads: downloads)
         case .failed(let message):
             downloads.updateDispatch(job.id, state: .failed, message: message)
-        default:
-            downloads.updateDispatch(job.id, state: .failed, message: "自更新未能交给 \(hostName)，请重试")
         }
     }
 
@@ -1011,11 +1022,37 @@ final class DispatchCoordinator {
         // was left 安装失败/等待 even though the running build
         // is the target (Jonny, 1.0.100). Current >= target
         // means updated — settle before any retry sees it.
+        var healedSelfUpdate = false
         for job in downloads.jobs where job.selfUpdate && job.state == .completed && job.dispatchState != .succeeded {
-            if SelfUpdate.isAtLeast(version: job.version, build: job.build) {
+            // Running build OR host scan at/above target: the
+            // host may have replaced the bundle under this
+            // still-running old process (manual install), and
+            // foreground/tab return must heal without relaunch.
+            let scanned = store.installed[SelfUpdate.bundleID]
+            let scanAtLeast = scanned.flatMap { app -> Bool? in
+                guard app.origin != .record, let v = app.version else { return nil }
+                return !VersionCompare.isNewer(version: job.version, build: job.build,
+                                               than: v, installedBuild: app.build)
+            } ?? false
+            if SelfUpdate.isAtLeast(version: job.version, build: job.build) || scanAtLeast {
                 runningRetries[job.id] = nil
                 downloads.updateDispatch(job.id, state: .succeeded, message: "盒子已更新到 \(SelfUpdate.currentVersion)")
+                store.recordDispatch(
+                    bundleID: SelfUpdate.bundleID,
+                    version: SelfUpdate.currentVersion,
+                    build: job.build,
+                    container: ContainerBridge.shared.hostDisplayName,
+                    succeeded: true
+                )
+                healedSelfUpdate = true
             }
+        }
+        if healedSelfUpdate {
+            // Refresh installed state so the update list drops
+            // the stale SourceBox row instead of showing the
+            // pre-update version until the next manual refresh
+            // (Jonny: 装上了就是不刷新, 1.0.102).
+            store.refreshInstalled(force: true)
         }
         // Every foreground return (and launch) also
         // retries hand-offs deferred in the background.
@@ -1151,8 +1188,9 @@ final class DispatchCoordinator {
                 checkPendingResults(store: store, downloads: downloads)
             }
             for job in downloads.jobs where job.dispatchState == .waitingResult {
-                if job.selfUpdate, SelfUpdate.isCurrent(version: job.version, build: job.build) {
-                    downloads.updateDispatch(job.id, state: .succeeded, message: "盒子已更新到 \(job.version)")
+                if job.selfUpdate, SelfUpdate.isAtLeast(version: job.version, build: job.build) {
+                    downloads.updateDispatch(job.id, state: .succeeded, message: "盒子已更新到 \(SelfUpdate.currentVersion)")
+                    store.refreshInstalled(force: true)
                 } else {
                     let hostName = job.zeusRequestID != nil ? "zContainer" : ContainerBridge.shared.hostDisplayName
                     if job.selfUpdate {

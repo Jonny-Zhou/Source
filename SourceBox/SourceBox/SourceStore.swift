@@ -637,11 +637,25 @@ final class SourceStore: ObservableObject {
     /// definition.
     private static func ownInstalledApp(existing: InstalledApp?) -> InstalledApp {
         let info = Bundle.main.infoDictionary
+        let bundleVersion = info?["CFBundleShortVersionString"] as? String
+        let bundleBuild = info?["CFBundleVersion"] as? String
+        // Host replaced the bundle under the still-running old
+        // process (manual install / self-update, Jonny
+        // 1.0.102): the scan sees the NEW version while
+        // Bundle.main still names the old one. Forcing the
+        // bundle version hid the update until relaunch —
+        // keep whichever is newer.
+        if let existing, existing.origin != .record,
+           let scanVersion = existing.version, let bundleVersion,
+           VersionCompare.isNewer(version: scanVersion, build: existing.build,
+                                  than: bundleVersion, installedBuild: bundleBuild) {
+            return existing
+        }
         return InstalledApp(
             bundleIdentifier: ownBundleID,
             name: existing?.name ?? "SourceBox",
-            version: info?["CFBundleShortVersionString"] as? String,
-            build: info?["CFBundleVersion"] as? String,
+            version: bundleVersion,
+            build: bundleBuild,
             folder: existing?.folder,
             origin: existing?.origin ?? .record,
             installedAt: existing?.installedAt

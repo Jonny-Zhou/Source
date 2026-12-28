@@ -163,6 +163,11 @@ struct RootView: View {
                 if Task.isCancelled { break }
                 if scenePhase == .active {
                     store.autoRefreshIfNeeded()
+                    // 1.0.103: periodic rescan + card heal while
+                    // foregrounded, so a host-side install shows
+                    // without relaunching the box.
+                    store.refreshInstalled(force: true)
+                    DispatchCoordinator.shared.checkPendingResults(store: store, downloads: downloads)
                 }
             }
         }
@@ -176,7 +181,7 @@ struct RootView: View {
                 if newTab == .updates { store.syncBadge(force: true) }
                 // Reconcile installed state + pending install results on page
                 // switches so 已安装 never waits for the next full refresh.
-                store.refreshInstalled()
+                store.refreshInstalled(force: true)
                 DispatchCoordinator.shared.checkPendingResults(store: store, downloads: downloads)
                 // Entering any page checks proactively (1.0.77:
                 // 软件源 entry used to skip this, so its list sat
@@ -204,7 +209,7 @@ struct RootView: View {
             // (only tab switches / pull / cold start did). Rescan
             // + pending results here, same as a page switch; the
             // 1.5s throttle inside keeps rapid foreground flips cheap.
-            store.refreshInstalled()
+            store.refreshInstalled(force: true)
             DispatchCoordinator.shared.checkPendingResults(store: store, downloads: downloads)
             // Force the active page visible again on the next runloop and
             // rebuild the glass dock: covers a crossfade left at opacity 0
