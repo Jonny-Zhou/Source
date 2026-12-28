@@ -925,6 +925,19 @@ final class DispatchCoordinator {
               let installedVersion = installed.version,
               VersionCompare.compare(job.version, installedVersion) == .orderedSame
         else { return false }
+        // 1.0.96: judge by the source-declared build too,
+        // same yardstick as the update check — a source
+        // build newer than installed is an update even
+        // when the IPA's own CFBundleVersion matches the
+        // installed one (lara-f2 1.0.40). Only same
+        // version + same build skips the reinstall.
+        let sourceBuild = store.catalog.flatMap { $0.groupMembers }
+            .first { $0.app.bundleIdentifier == job.bundleIdentifier }?
+            .bestDownloadableVersion?.buildVersion
+        if VersionCompare.isNewer(version: job.version, build: sourceBuild ?? job.build,
+                                  than: installedVersion, installedBuild: installed.build) {
+            return false
+        }
         if let build = job.build, let installedBuild = installed.build,
            let b = Int(build), let ib = Int(installedBuild) {
             return b == ib

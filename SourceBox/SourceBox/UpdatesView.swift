@@ -405,6 +405,29 @@ struct UpdatesView: View {
         .buttonStyle(.plain)
     }
 
+    /// 1.0.96: same version, newer build is a real update —
+    /// show both builds so the row doesn't read "1.0.40 →
+    /// 1.0.40". Different versions keep the plain display;
+    /// empty builds omit the parenthesis. The compact cell
+    /// drops the size when builds are shown (no truncation).
+    private func updateVersionText(_ entry: CatalogApp, compact: Bool = false) -> String {
+        let installed = store.installedApp(for: entry)
+        let best = entry.bestEntry
+        let downloadable = entry.bestDownloadableVersion
+        let oldVersion = installed?.version ?? "?"
+        let newVersion = downloadable?.version ?? best.latest?.version ?? "?"
+        let size = Format.bytes(downloadable?.size ?? best.latest?.size)
+        guard oldVersion == newVersion else {
+            return "\(oldVersion) → \(newVersion) · \(size)"
+        }
+        func withBuild(_ version: String, _ build: String?) -> String {
+            guard let build, !build.isEmpty else { return version }
+            return "\(version) (build \(build))"
+        }
+        let pair = "\(withBuild(oldVersion, installed?.build)) → \(withBuild(newVersion, downloadable?.buildVersion))"
+        return compact ? pair : "\(pair) · \(size)"
+    }
+
     private func updateRow(_ entry: CatalogApp) -> some View {
         let installed = store.installedApp(for: entry)
         let best = entry.bestEntry
@@ -415,7 +438,7 @@ struct UpdatesView: View {
                     Text(entry.app.name)
                         .font(.system(size: 16, weight: .semibold))
                         .lineLimit(1)
-                    Text("\(installed?.version ?? "?") → \(best.latest?.version ?? "?") · \(Format.bytes(best.latest?.size))")
+                    Text(updateVersionText(entry))
                         .font(.system(size: 13))
                         .wallpaperSecondaryText()
                         .lineLimit(1)
@@ -479,7 +502,7 @@ struct UpdatesView: View {
                     ignoreMenu(entry)
                 }
                 .frame(maxWidth: .infinity, minHeight: 19, alignment: .leading)
-                Text("\(installed?.version ?? "?") → \(best.latest?.version ?? "?") · \(Format.bytes(best.latest?.size))")
+                Text(updateVersionText(entry, compact: true))
                     .font(.system(size: 11))
                     .wallpaperSecondaryText()
                     .lineLimit(1)
