@@ -798,7 +798,7 @@ final class DispatchCoordinator {
             // excluded: it already exhausted foreground
             // retries and waits for a manual tap.
             if job.dispatchState == .failed, let message = job.dispatchMessage,
-               message.hasPrefix("无法打开") || message.hasPrefix("未能把更新交给"),
+               message.hasPrefix("无法打开") || message.hasPrefix("未能把更新交给") || message.hasPrefix("自更新需要在容器里完成") || message.hasPrefix("未检测到 LiveContainer"),
                !message.contains("点发送安装重试"),
                FileManager.default.fileExists(atPath: downloads.finalFileURL(job).path) {
                 return true
@@ -999,6 +999,18 @@ final class DispatchCoordinator {
                 downloads.markAPKDownloadOnly(job.id)
             }
         }
+        // Heal ≤1.0.98 jobs marked 安装失败 only because the
+        // scan could not confirm a successful hand-off: sent
+        // is not failed. Settle neutrally + record dispatched.
+        for job in downloads.jobs where job.state == .completed && job.dispatchState == .failed {
+            if let message = job.dispatchMessage, message.contains("未能确认完成") {
+                downloads.updateDispatch(job.id, state: .succeeded, message: "已发送安装")
+                store.recordDispatch(
+                    bundleID: store.realBID(forSourceBID: job.bundleIdentifier),
+                    version: job.version, build: job.build,
+                    container: ContainerBridge.shared.hostDisplayName, succeeded: true)
+            }
+        }
         // Every foreground return (and launch) also
         // retries hand-offs deferred in the background.
         retryDeferred(store: store, downloads: downloads)
@@ -1035,14 +1047,14 @@ final class DispatchCoordinator {
                 let waitingSince = job.dispatchStartedAt ?? job.finishedAt ?? job.createdAt
                 if !installedMatches(job: job, store: store),
                    !ContainerBridge.shared.canConfirmInstalls(),
-                   Date().timeIntervalSince(waitingSince) > 90 {
+                   Date().timeIntervalSince(waitingSince) > 12 {
                     // LC LiveProcess sandbox hides private apps:
                     // no scan can ever confirm here. End 安装中
                     // honestly as sent-but-unconfirmed and let
                     // the dispatch record carry 打开/更新 state
                     // (origin .record, never physical proof).
                     runningRetries[job.id] = nil
-                    downloads.updateDispatch(job.id, state: .succeeded, message: "已发送到 LiveContainer 安装，盒子无法自动确认，请在 LiveContainer 里确认")
+                    downloads.updateDispatch(job.id, state: .succeeded, message: "已发送安装")
                     store.recordDispatch(
                         bundleID: store.realBID(forSourceBID: job.bundleIdentifier),
                         version: job.version,
@@ -1051,9 +1063,17 @@ final class DispatchCoordinator {
                         succeeded: true
                     )
                 } else if !installedMatches(job: job, store: store),
-                   Date().timeIntervalSince(waitingSince) > 300 {
+                   Date().timeIntervalSince(waitingSince) > 15 {
+                    // Dispatch succeeded; physical confirmation
+                    // just has not landed. Settle optimistically
+                    // on the dispatch record (1.0.99) instead of
+                    // asking for a manual 确认已安装 tap.
                     runningRetries[job.id] = nil
-                    downloads.updateDispatch(job.id, state: .failed, message: "已发送到 LiveContainer 安装，未能确认完成，请在 LiveContainer 里确认；装好可忽略")
+                    downloads.updateDispatch(job.id, state: .succeeded, message: "已发送安装")
+                    store.recordDispatch(
+                        bundleID: store.realBID(forSourceBID: job.bundleIdentifier),
+                        version: job.version, build: job.build,
+                        container: "LiveContainer", succeeded: true)
                 } else if installedMatches(job: job, store: store) {
                     runningRetries[job.id] = nil
                     downloads.updateDispatch(job.id, state: .succeeded, message: "LiveContainer 已安装 \(job.version)")
@@ -1129,7 +1149,15 @@ final class DispatchCoordinator {
                     downloads.updateDispatch(job.id, state: .succeeded, message: "盒子已更新到 \(job.version)")
                 } else {
                     let hostName = job.zeusRequestID != nil ? "zContainer" : ContainerBridge.shared.hostDisplayName
-                    downloads.updateDispatch(job.id, state: .failed, message: job.selfUpdate ? "等待 \(hostName) 完成自更新超时，可点「交给宿主更新」重试" : "等待 \(hostName) 完成安装超时，可点发送安装重试")
+                    if job.selfUpdate {
+                        downloads.updateDispatch(job.id, state: .failed, message: "等待 \(hostName) 完成自更新超时，可点「交给宿主更新」重试")
+                    } else {
+                        downloads.updateDispatch(job.id, state: .succeeded, message: "已发送安装")
+                        store.recordDispatch(
+                            bundleID: store.realBID(forSourceBID: job.bundleIdentifier),
+                            version: job.version, build: job.build,
+                            container: hostName, succeeded: true)
+                    }
                 }
             }
         }

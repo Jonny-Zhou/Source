@@ -118,8 +118,16 @@ struct RootView: View {
             // The Dock itself keeps its 1.0.42 position (24pt
             // above the physical bottom edge); the version line
             // sits in that gap, 2pt under the Dock.
+            #if SOURCEBOX_ADDON
+            // Add-on form: LC host floating tab bar overlays the
+            // bottom; lift the internal Dock fully above it
+            // (host bar ~68pt + bottom safe area) so touches
+            // are not eaten by the host bar (Jonny 1.0.98).
+            .padding(.bottom, 104)
+            #else
             .padding(.bottom, 9)
             .ignoresSafeArea(.container, edges: .bottom)
+            #endif
             .ignoresSafeArea(.keyboard, edges: .bottom)
             .opacity(keyboardVisible ? 0 : 1)
             .allowsHitTesting(!keyboardVisible)

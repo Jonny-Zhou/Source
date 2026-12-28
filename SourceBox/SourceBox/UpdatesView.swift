@@ -148,6 +148,7 @@ struct UpdatesView: View {
     @AppStorage("sourcebox.layoutMode") private var layoutRaw: String = CatalogLayout.banner.rawValue
     // 1.0.72: 已是最新默认展开 (Jonny 2026-12-22), not collapsed.
     @State private var showUpToDate = true
+    @State private var showSettings = false
 
     private var layout: CatalogLayout { CatalogLayout(rawValue: layoutRaw) ?? .banner }
 
@@ -165,7 +166,22 @@ struct UpdatesView: View {
                     PageHeader(title: "更新", leading: {
                         GitHubUpdateToggle()
                     }) {
-                        LayoutToggleButton()
+                        HStack(spacing: 8) {
+                            LayoutToggleButton()
+                            Button {
+                                showSettings = true
+                            } label: {
+                                Image(systemName: "gearshape")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .frame(width: 42, height: 42)
+                                    .background(Color.primary.opacity(0.08), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("设置")
+                        }
+                    }
+                    .sheet(isPresented: $showSettings) {
+                        SourceBoxSettingsView()
                     }
                     // 1.0.56: Token row lives below the title now.
                     // Stacked under the GitHub capsule inside the
@@ -539,5 +555,44 @@ struct UpdatesView: View {
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .topLeading)
         .appCardStyle()
+    }
+}
+
+
+/// Settings sheet (1.0.99): install mode choice, shared logic
+/// guest + add-on, persisted per form.
+struct SourceBoxSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var silent = SourceBoxPaths.silentInstall
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("安装方式") {
+                    Picker("安装方式", selection: $silent) {
+                        Text("静默安装").tag(true)
+                        Text("默认安装").tag(false)
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    Text(silent
+                        ? "下载完成后自动发送到容器安装，状态自动落定。"
+                        : "下载完成后停在下载页，由你点「发送安装」再走容器安装确认。")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .onChange(of: silent) { value in
+                SourceBoxPaths.silentInstall = value
+            }
+        }
+        .presentationDetents([.medium])
     }
 }

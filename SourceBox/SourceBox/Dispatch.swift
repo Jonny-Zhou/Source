@@ -209,9 +209,15 @@ final class ContainerBridge {
         }()
 
         let kind: HostKind
-        if zeusManifestExists || hostBundleID == "app.reiko.zcontainer" {
+        // Signed hosts carry a team suffix on the bundle ID
+        // (com.kdt.livecontainer.<TEAMID>); exact match judged
+        // LC guests standalone and broke self-update (1.0.98).
+        if zeusManifestExists || hostBundleID == "app.reiko.zcontainer"
+            || hostBundleID?.hasPrefix("app.reiko.zcontainer.") == true {
             kind = .zContainer
-        } else if hostBundleID == "com.kdt.livecontainer" {
+        } else if hostBundleID == "com.kdt.livecontainer"
+            || hostBundleID?.hasPrefix("com.kdt.livecontainer.") == true
+            || hostScheme?.hasPrefix("livecontainer") == true && isLiveProcess {
             kind = .liveContainer
         } else if hostBundleID == Bundle.main.bundleIdentifier {
             kind = .standalone
@@ -906,7 +912,34 @@ final class ContainerBridge {
                 willHandOff: willHandOff
             )
         case .standalone:
-            return .failed("自更新需要在容器里完成：请在 LiveContainer 或 zContainer 里打开盒子后再更新（盒子不能在运行中替换自己）")
+            // Host detection can miss in odd guest setups; if a
+            // container answers its scheme, hand off through the
+            // same channel as a normal install instead of
+            // failing silently-looking (1.0.98 button no-op).
+            if let container = preferredContainer {
+                switch container {
+                case .liveContainer:
+                    return await dispatchViaLiveContainer(
+                        fileURL: fileURL,
+                        bundleID: SelfUpdate.bundleID,
+                        version: version ?? "",
+                        downloadURL: downloadURL,
+                        realBundleID: SelfUpdate.bundleID,
+                        willHandOff: willHandOff
+                    )
+                case .zContainer:
+                    if let outcome = await dispatchViaZeus(
+                        fileURL: fileURL,
+                        bundleID: SelfUpdate.bundleID,
+                        name: "盒子",
+                        installed: installed,
+                        selfUpdate: true,
+                        expectedVersion: version,
+                        expectedBuild: build
+                    ) { return outcome }
+                }
+            }
+            return .failed("未检测到 LiveContainer 或 zContainer，请先打开容器后再点交给宿主更新，或用分享发送安装包")
         }
         #endif
     }

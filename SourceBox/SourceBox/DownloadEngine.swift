@@ -2486,6 +2486,10 @@ final class DownloadEngine: NSObject, ObservableObject {
             if done.downloadOnly == true {
                 // Pure download (1.0.93): keep the file, no install.
                 updateDispatch(jobID, state: .succeeded, message: "已下载，未自动安装，可分享保存")
+            } else if !SourceBoxPaths.silentInstall {
+                // 默认安装 (1.0.99): stop at downloads page,
+                // user taps 发送安装/交给宿主更新 manually.
+                updateDispatch(jobID, state: .succeeded, message: "已下载，点发送安装开始安装")
             } else {
                 onJobCompleted?(done)
             }
