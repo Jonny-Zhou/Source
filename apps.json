@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.102",
-          "buildVersion": "109",
-          "date": "2026-12-28T12:09:19Z",
-          "localizedDescription": "更新版本：1.0.102\n更新时间：2026-12-28 20:09\n文件大小：1.7 MB（较上版 +3.6 KB）\n修复：卸载后点安装没反应，旧任务不再吞掉重装\n更新：插件长按可真卸载，同步注销宿主列表\n修复：插件更新页自条目以插件版本为准，不再误报更新\n更新：插件自更新一键下载签名替换，重启生效\n修复：客体残留记录降级提示并可一键清除，共享私有数据开启后自动对账",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.102.ipa",
-          "size": 1659311,
+          "version": "1.0.103",
+          "buildVersion": "110",
+          "date": "2026-12-28T12:47:49Z",
+          "localizedDescription": "更新版本：1.0.103\n更新时间：2026-12-28 20:47\n文件大小：1.7 MB（较上版 -89 B）\n修复：客体自更新统一普通安装通道，不再误报未能交给宿主\n修复：回前台、切页面、定时强制刷新已装状态并治愈自更新卡片，不用关了重进\n修复：宿主已替换新版时自条目认扫描版本，不再被运行中旧版覆盖",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.103.ipa",
+          "size": 1659222,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.102",
-      "versionDate": "2026-12-28T12:09:19Z",
-      "versionDescription": "更新版本：1.0.102\n更新时间：2026-12-28 20:09\n文件大小：1.7 MB（较上版 +3.6 KB）\n修复：卸载后点安装没反应，旧任务不再吞掉重装\n更新：插件长按可真卸载，同步注销宿主列表\n修复：插件更新页自条目以插件版本为准，不再误报更新\n更新：插件自更新一键下载签名替换，重启生效\n修复：客体残留记录降级提示并可一键清除，共享私有数据开启后自动对账",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.102.ipa",
-      "size": 1659311,
+      "version": "1.0.103",
+      "versionDate": "2026-12-28T12:47:49Z",
+      "versionDescription": "更新版本：1.0.103\n更新时间：2026-12-28 20:47\n文件大小：1.7 MB（较上版 -89 B）\n修复：客体自更新统一普通安装通道，不再误报未能交给宿主\n修复：回前台、切页面、定时强制刷新已装状态并治愈自更新卡片，不用关了重进\n修复：宿主已替换新版时自条目认扫描版本，不再被运行中旧版覆盖",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.103.ipa",
+      "size": 1659222,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.102",
-              "buildVersion": "109",
-              "date": "2026-12-28T12:09:19Z",
-              "localizedDescription": "更新版本：1.0.102\n更新时间：2026-12-28 20:09\n文件大小：1.7 MB（较上版 +3.6 KB）\n修复：卸载后点安装没反应，旧任务不再吞掉重装\n更新：插件长按可真卸载，同步注销宿主列表\n修复：插件更新页自条目以插件版本为准，不再误报更新\n更新：插件自更新一键下载签名替换，重启生效\n修复：客体残留记录降级提示并可一键清除，共享私有数据开启后自动对账",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.102.ipa",
-              "size": 1659311,
+              "version": "1.0.103",
+              "buildVersion": "110",
+              "date": "2026-12-28T12:47:49Z",
+              "localizedDescription": "更新版本：1.0.103\n更新时间：2026-12-28 20:47\n文件大小：1.7 MB（较上版 -89 B）\n修复：客体自更新统一普通安装通道，不再误报未能交给宿主\n修复：回前台、切页面、定时强制刷新已装状态并治愈自更新卡片，不用关了重进\n修复：宿主已替换新版时自条目认扫描版本，不再被运行中旧版覆盖",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.103.ipa",
+              "size": 1659222,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
