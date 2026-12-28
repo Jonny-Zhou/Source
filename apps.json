@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.111",
-          "buildVersion": "118",
-          "date": "2026-12-28T16:08:42Z",
-          "localizedDescription": "更新版本：1.0.111\n更新时间：2026-12-29 00:08\n文件大小：1.7 MB（较上版 -8 B）\n更新：修复插件版安装无去向：隐藏应用不再误判已装，安装先切 App 页确保宿主接收，未确认不再误报成功",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.111.ipa",
-          "size": 1662505,
+          "version": "1.0.112",
+          "buildVersion": "119",
+          "date": "2026-12-28T16:28:10Z",
+          "localizedDescription": "更新版本：1.0.112\n更新时间：2026-12-29 00:28\n文件大小：1.7 MB（较上版 +2.3 KB）\n更新：插件安装不再弹页鬼畜（接收方已建不切页，未建切 App 页停留）；立即重启改 UIKit 弹窗真退出 LC；GitHub 加速页测速与更新镜像一行左右、镜像列表两列",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.112.ipa",
+          "size": 1664840,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.111",
-      "versionDate": "2026-12-28T16:08:42Z",
-      "versionDescription": "更新版本：1.0.111\n更新时间：2026-12-29 00:08\n文件大小：1.7 MB（较上版 -8 B）\n更新：修复插件版安装无去向：隐藏应用不再误判已装，安装先切 App 页确保宿主接收，未确认不再误报成功",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.111.ipa",
-      "size": 1662505,
+      "version": "1.0.112",
+      "versionDate": "2026-12-28T16:28:10Z",
+      "versionDescription": "更新版本：1.0.112\n更新时间：2026-12-29 00:28\n文件大小：1.7 MB（较上版 +2.3 KB）\n更新：插件安装不再弹页鬼畜（接收方已建不切页，未建切 App 页停留）；立即重启改 UIKit 弹窗真退出 LC；GitHub 加速页测速与更新镜像一行左右、镜像列表两列",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.112.ipa",
+      "size": 1664840,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.111",
-              "buildVersion": "118",
-              "date": "2026-12-28T16:08:42Z",
-              "localizedDescription": "更新版本：1.0.111\n更新时间：2026-12-29 00:08\n文件大小：1.7 MB（较上版 -8 B）\n更新：修复插件版安装无去向：隐藏应用不再误判已装，安装先切 App 页确保宿主接收，未确认不再误报成功",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.111.ipa",
-              "size": 1662505,
+              "version": "1.0.112",
+              "buildVersion": "119",
+              "date": "2026-12-28T16:28:10Z",
+              "localizedDescription": "更新版本：1.0.112\n更新时间：2026-12-29 00:28\n文件大小：1.7 MB（较上版 +2.3 KB）\n更新：插件安装不再弹页鬼畜（接收方已建不切页，未建切 App 页停留）；立即重启改 UIKit 弹窗真退出 LC；GitHub 加速页测速与更新镜像一行左右、镜像列表两列",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.112.ipa",
+              "size": 1664840,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
