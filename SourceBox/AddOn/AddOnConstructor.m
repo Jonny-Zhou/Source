@@ -19,6 +19,7 @@
 // from the log alone.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 #include <stdio.h>
 
 extern UIViewController *SourceBoxAddOnMakeViewController(void);
@@ -54,6 +55,40 @@ static void SourceBoxAddOnLog(NSString *message) {
 }
 
 static BOOL SourceBoxAddOnRegistered = NO;
+
+// 1.0.113 (Jonny: 安装绝不跳 App 页): while a SourceBox
+// install is in flight, swallow the host's own
+// selectTab:@"apps" (LCAppListView's install receiver
+// switches tabs on InstallAppNotification). Every other
+// tag — including our own @"sourcebox" — passes through.
+// Swift side flips this via dlsym around the notification.
+static volatile BOOL SourceBoxAddOnSuppressAppsTab = NO;
+__attribute__((visibility("default")))
+void SourceBoxAddOnSetSuppressAppsTab(BOOL suppress) {
+    SourceBoxAddOnSuppressAppsTab = suppress;
+}
+
+static void SourceBoxAddOnInstallSelectTabGuard(Class helper) {
+    static BOOL installed = NO;
+    if (installed || !helper) return;
+    Method method = class_getClassMethod(helper, @selector(selectTab:));
+    if (!method) {
+        SourceBoxAddOnLog(@"selectTab guard: host has no selectTab:, skip");
+        return;
+    }
+    IMP original = method_getImplementation(method);
+    IMP replacement = imp_implementationWithBlock(^(id self, NSString *tag) {
+        if (SourceBoxAddOnSuppressAppsTab && [tag isEqualToString:@"apps"]) {
+            SourceBoxAddOnLog(@"selectTab guard: swallowed apps switch during install");
+            return;
+        }
+        ((void (*)(id, SEL, NSString *))original)(self, @selector(selectTab:), tag);
+    });
+    method_setImplementation(method, replacement);
+    installed = YES;
+    SourceBoxAddOnLog(@"selectTab guard installed");
+}
+
 
 static BOOL SourceBoxAddOnTryRegister(NSString *phase) {
     if (SourceBoxAddOnRegistered) return YES;
@@ -92,6 +127,7 @@ static BOOL SourceBoxAddOnTryRegister(NSString *phase) {
         return NO; // Caller retries; host UI framework may not be loaded yet.
     }
 
+    SourceBoxAddOnInstallSelectTabGuard(helper);
     [(Class)helper registerTabBarItem:^UIViewController * {
         SourceBoxAddOnLog(@"tab builder invoked");
         return SourceBoxAddOnMakeViewController();

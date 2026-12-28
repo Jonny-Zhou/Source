@@ -667,10 +667,10 @@ struct CatalogRow: View {
             switch outcome {
             case .removed:
                 showToast("已卸载")
-                store.refreshInstalled(force: true)
+                store.pruneUninstalled(app)
             case .removedNeedsRestart(let message):
                 showToast(message)
-                store.refreshInstalled(force: true)
+                store.pruneUninstalled(app)
             case .sentToHost:
                 showToast("已发送卸载请求")
                 store.refreshInstalled(force: true)
@@ -817,10 +817,10 @@ struct CatalogGridCell: View {
             switch outcome {
             case .removed:
                 showToast("已卸载")
-                store.refreshInstalled(force: true)
+                store.pruneUninstalled(app)
             case .removedNeedsRestart(let message):
                 showToast(message)
-                store.refreshInstalled(force: true)
+                store.pruneUninstalled(app)
             case .sentToHost:
                 showToast("已发送卸载请求")
                 store.refreshInstalled(force: true)

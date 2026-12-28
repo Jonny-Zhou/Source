@@ -52,13 +52,16 @@ struct SourceBoxAddOnRootView: View {
                 }
             }
             DispatchCoordinator.shared.checkPendingResults(store: store, downloads: downloads)
-            store.refreshInstalled()
+            // 1.0.113: startup reconciliation is authoritative
+            // and forced — an app uninstalled last session must
+            // not paint 打开 from cache/records after LC restart.
+            store.refreshInstalled(force: true)
             store.autoRefreshIfNeeded()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(150))
-                store.refreshInstalled()
+                store.refreshInstalled(force: true)
                 downloads.resumeAfterForeground()
                 DispatchCoordinator.shared.checkPendingResults(store: store, downloads: downloads)
                 store.autoRefreshIfNeeded()

@@ -3720,6 +3720,18 @@ final class SourceStore: ObservableObject {
     /// would show 打开 forever (Jonny, 1.0.100). Clearing the
     /// record returns the app to 安装; a later complete scan
     /// re-proves presence if it is actually still installed.
+    /// Uninstall landed (1.0.113, Jonny: 卸载不刷新): drop
+    /// the dispatch record and every installed entry for the
+    /// app immediately, then force-reconcile against the
+    /// host's visible list. Waiting for the next scan left
+    /// the card on 打开 (record bridge / stale model).
+    func pruneUninstalled(_ app: InstalledApp) {
+        dispatchRecords.removeValue(forKey: app.bundleIdentifier)
+        saveDispatchRecords()
+        installed = installed.filter { $0.value.bundleIdentifier != app.bundleIdentifier }
+        refreshInstalled(force: true)
+    }
+
     func clearInstalledRecord(for app: InstalledApp) {
         dispatchRecords.removeValue(forKey: app.bundleIdentifier)
         saveDispatchRecords()

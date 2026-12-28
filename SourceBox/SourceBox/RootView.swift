@@ -86,17 +86,54 @@ struct RootView: View {
         log("restart alert presenting version=\(version) top=\(type(of: top))")
         let alert = UIAlertController(
             title: "SourceBox 更新完毕",
-            message: "SourceBox_\(version) 更新完毕，需重启LC生效",
+            message: "SourceBox_\(version) 更新完毕，立即重启将自动重新打开 LiveContainer",
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "稍后重启", style: .cancel) { _ in
             log("restart alert: later tapped")
         })
         alert.addAction(UIAlertAction(title: "立即重启", style: .default) { _ in
-            log("restart alert: immediate tapped, terminating pid=\(getpid())")
-            // SIGKILL to self cannot be caught or hooked.
-            raise(SIGKILL)
-            kill(getpid(), SIGKILL)
-            _exit(0)
+            // 1.0.113 (Jonny: 退出后就没了，不会启动LC):
+            // killing alone never relaunches. Queue the host's
+            // own relaunch URL first (livecontainer-relaunch,
+            // the route LCSwitcher/LCStrengthen use), then
+            // terminate in the open completion — SpringBoard
+            // delivers the queued URL to a fresh LC process.
+            // Scheme comes from the host bundle (livecontainer
+            // / gnoix variants), never hard-coded alone.
+            var schemes: [String] = []
+            if let types = Bundle.main.infoDictionary?["CFBundleURLTypes"] as? [[String: Any]] {
+                for type in types {
+                    for scheme in type["CFBundleURLSchemes"] as? [String] ?? []
+                    where !schemes.contains(scheme) {
+                        schemes.append(scheme)
+                    }
+                }
+            }
+            if schemes.isEmpty { schemes = ["livecontainer"] }
+            func terminate() {
+                log("restart alert: terminating pid=\(getpid())")
+                raise(SIGKILL)
+                kill(getpid(), SIGKILL)
+                _exit(0)
+            }
+            func tryOpen(_ index: Int) {
+                guard index < schemes.count,
+                      let url = URL(string: "\(schemes[index])://livecontainer-relaunch") else {
+                    log("restart alert: no relaunch scheme accepted, terminating bare")
+                    terminate()
+                    return
+                }
+                log("restart alert: immediate tapped, opening \(url.absoluteString)")
+                UIApplication.shared.open(url, options: [:]) { accepted in
+                    log("restart alert: relaunch open accepted=\(accepted) scheme=\(schemes[index])")
+                    if accepted {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { terminate() }
+                    } else {
+                        tryOpen(index + 1)
+                    }
+                }
+            }
+            tryOpen(0)
         })
         top.present(alert, animated: true)
     }

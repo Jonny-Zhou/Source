@@ -301,8 +301,14 @@ final class ContainerBridge {
             for app in reflected { result[app.bundleIdentifier] = app }
             let now = Date()
             var contradicted: [String] = []
+            let tombstoned = Self.addOnUninstalledAt()
             for record in records.values where record.succeeded && result[record.bundleIdentifier] == nil {
-                if now.timeIntervalSince(record.finishedAt) <= 120 {
+                // Tombstoned = uninstalled after that record:
+                // never bridge it back, prune it now (1.0.113).
+                if let uninstalledAt = tombstoned[record.bundleIdentifier],
+                   record.finishedAt <= uninstalledAt.addingTimeInterval(2) {
+                    contradicted.append(record.bundleIdentifier)
+                } else if now.timeIntervalSince(record.finishedAt) <= 120 {
                     result[record.bundleIdentifier] = recordInstalledApp(record)
                 } else {
                     contradicted.append(record.bundleIdentifier)
@@ -722,6 +728,44 @@ final class ContainerBridge {
         return array
     }
 
+    /// Uninstall tombstones: bid -> uninstall time. Written
+    /// on EVERY plugin uninstall (1.0.113), not only when the
+    /// host list lags: the 120s dispatch-record bridge was
+    /// resurrecting just-uninstalled apps as 打开.
+    nonisolated static func addOnUninstalledAt() -> [String: Date] {
+        var result: [String: Date] = [:]
+        if let dict = UserDefaults.standard.dictionary(forKey: "sourcebox.addonUninstalledAt") {
+            for (bid, raw) in dict {
+                if let stamp = raw as? Double { result[bid] = Date(timeIntervalSince1970: stamp) }
+            }
+        }
+        // Legacy array form (pre-1.0.113): no timestamps, treat
+        // as uninstalled long ago so a newer install wins.
+        for bid in UserDefaults.standard.stringArray(forKey: "sourcebox.addonUninstalledBIDs") ?? []
+        where result[bid] == nil {
+            result[bid] = .distantPast
+        }
+        return result
+    }
+
+    nonisolated static func addOnMarkUninstalled(_ bid: String) {
+        var dict = UserDefaults.standard.dictionary(forKey: "sourcebox.addonUninstalledAt") ?? [:]
+        dict[bid] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(dict, forKey: "sourcebox.addonUninstalledAt")
+    }
+
+    nonisolated static func addOnClearUninstalled(_ bid: String) {
+        var dict = UserDefaults.standard.dictionary(forKey: "sourcebox.addonUninstalledAt") ?? [:]
+        if dict.removeValue(forKey: bid) != nil {
+            UserDefaults.standard.set(dict, forKey: "sourcebox.addonUninstalledAt")
+        }
+        var legacy = UserDefaults.standard.stringArray(forKey: "sourcebox.addonUninstalledBIDs") ?? []
+        if legacy.contains(bid) {
+            legacy.removeAll { $0 == bid }
+            UserDefaults.standard.set(legacy, forKey: "sourcebox.addonUninstalledBIDs")
+        }
+    }
+
     nonisolated private static func addOnReflectedApps() -> [InstalledApp]? {
         // Nil only when the helper does not answer at all; an
         // answered empty visible list is authoritative (else
@@ -747,15 +791,23 @@ final class ContainerBridge {
             return nil
         }
         var apps: [InstalledApp] = []
-        let tombstones = Set(UserDefaults.standard.stringArray(forKey: "sourcebox.addonUninstalledBIDs") ?? [])
+        let tombstones = Self.addOnUninstalledAt()
         for model in models {
             guard let bid = string(model, ["appInfo.bundleIdentifier", "bundleIdentifier", "appInfo.LCOrignalBundleIdentifier"]) else { continue }
-            // Uninstalled on disk but host list still stale
-            // (removeApp unavailable): hide until host restart
-            // drops the model, then the tombstone is inert.
-            if tombstones.contains(bid),
-               let path = string(model, ["appInfo.bundlePath", "bundlePath"]),
-               !FileManager.default.fileExists(atPath: path) { continue }
+            // 1.0.113 (Jonny: 卸载后重启LC盒子依旧显示打开):
+            // a tombstoned app stays hidden while the host
+            // model predates the uninstall — bundlePath may be
+            // relative, so existence alone never proved it.
+            // A genuinely newer installationDate (reinstalled
+            // on the App page) clears the tombstone and shows.
+            if let uninstalledAt = tombstones[bid] {
+                let installedAt = value(model, "appInfo.installationDate") as? Date
+                if let installedAt, installedAt.timeIntervalSince(uninstalledAt) > 2 {
+                    Self.addOnClearUninstalled(bid)
+                } else {
+                    continue
+                }
+            }
             apps.append(InstalledApp(
                 bundleIdentifier: bid,
                 name: string(model, ["appInfo.displayName", "displayName", "appInfo.bundleName", "name"]) ?? bid,
@@ -1107,7 +1159,8 @@ final class ContainerBridge {
         // select the App tab once — and then STAY there so
         // install progress / replace prompt is visible; no
         // bounce back. Later installs find the receiver and
-        // never switch again.
+        // never switch again. 1.0.113 supersedes the stay:
+        // Jonny wants no App-page jump at all, ever.
         let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type
         func selectTab(_ tag: String) {
             guard let helper, helper.responds(to: Selector(("selectTab:"))) else { return }
@@ -1135,16 +1188,40 @@ final class ContainerBridge {
         let alreadyVisible = (Self.addOnReflectedApps() ?? [])
             .contains { $0.bundleIdentifier == bundleID }
         let built = receiverBuilt()
+        // 1.0.113 (Jonny: 安装绝不跳 App 页，留在盒子界面):
+        // clear any uninstall tombstone, arm the selectTab
+        // guard (constructor swizzle swallows the host's
+        // apps switch), post, then guard-re-select SourceBox
+        // on a short ladder in case the host sets its tab
+        // state directly instead of via selectTab:.
+        Self.addOnClearUninstalled(bundleID)
+        typealias SuppressFn = @convention(c) (Bool) -> Void
+        let setSuppress = dlsym(UnsafeMutableRawPointer(bitPattern: -2),
+                                "SourceBoxAddOnSetSuppressAppsTab")
+            .map { unsafeBitCast($0, to: SuppressFn.self) }
+        setSuppress?(true)
         if !built {
+            // Receiver never built: build it with the briefest
+            // possible apps selection, post, and return in the
+            // same breath — no 700ms stay (1.0.112) any more.
             selectTab("apps")
-            try? await Task.sleep(for: .milliseconds(700))
+            try? await Task.sleep(for: .milliseconds(120))
         }
         NotificationCenter.default.post(
             name: Notification.Name("InstallAppNotification"),
             object: ["url": fileURL]
         )
-        log.add("addon InstallAppNotification posted receiverBuilt=\(built) alreadyVisible=\(alreadyVisible)")
+        log.add("addon InstallAppNotification posted receiverBuilt=\(built) alreadyVisible=\(alreadyVisible) suppressAppsTab=true")
         log.write()
+        Task { @MainActor in
+            for delayMs in [0, 50, 100, 200, 350, 600, 1000, 1500, 2000] {
+                if delayMs > 0 {
+                    try? await Task.sleep(for: .milliseconds(delayMs == 50 ? 50 : delayMs / 2))
+                }
+                selectTab("sourcebox")
+            }
+            setSuppress?(false)
+        }
         return .handedToHost(container: .liveContainer, classicHostUI: false, stagedFileName: nil, realBundleID: realBundleID)
         #endif
         guard host.kind == .liveContainer, let hostHome = host.hostHome else {
@@ -1813,11 +1890,11 @@ final class ContainerBridge {
         if fm.fileExists(atPath: bundle.path) {
             return .failed("卸载未完成，请在 LiveContainer 的 App 页长按应用卸载")
         }
-        if stillListed {
-            var tombstones = UserDefaults.standard.stringArray(forKey: "sourcebox.addonUninstalledBIDs") ?? []
-            if !tombstones.contains(app.bundleIdentifier) { tombstones.append(app.bundleIdentifier) }
-            UserDefaults.standard.set(tombstones, forKey: "sourcebox.addonUninstalledBIDs")
-        }
+        // Always tombstone (1.0.113): even when removeApp
+        // unregistered the model, the dispatch-record bridge
+        // resurrected the card as 打开 for 120s, across an LC
+        // restart inside that window.
+        Self.addOnMarkUninstalled(app.bundleIdentifier)
         // Data containers live beside Applications: <Documents>/Data/Application.
         // Shared (group) bundles keep data under the group doc path;
         // derive from the bundle path either way.
