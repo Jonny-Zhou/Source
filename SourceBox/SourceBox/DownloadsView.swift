@@ -1088,6 +1088,30 @@ final class DispatchCoordinator {
                 // forever (LC window-mode sandbox can hide the
                 // host's private Applications folder).
                 let waitingSince = job.dispatchStartedAt ?? job.finishedAt ?? job.createdAt
+                #if SOURCEBOX_ADDON
+                // Plugin form reads the host's visible app list
+                // directly, so physical confirmation is always
+                // possible — never settle optimistically. The
+                // 15s record settle below marked dropped
+                // InstallAppNotifications as installed and the
+                // record carried a false 打开 (Jonny 1.0.109).
+                // Unconfirmed after 120s is a failure the user
+                // can retry, with no dispatch record written.
+                if installedMatches(job: job, store: store) {
+                    runningRetries[job.id] = nil
+                    downloads.updateDispatch(job.id, state: .succeeded, message: "LiveContainer 已安装 \(job.version)")
+                    store.recordDispatch(
+                        bundleID: store.realBID(forSourceBID: job.bundleIdentifier),
+                        version: job.version, build: job.build,
+                        container: "LiveContainer", succeeded: true)
+                } else if Date().timeIntervalSince(waitingSince) > 120 {
+                    runningRetries[job.id] = nil
+                    downloads.updateDispatch(job.id, state: .failed, message: "LiveContainer 未确认安装：请到 App 页确认，或点发送安装重试")
+                } else {
+                    anyPending = true
+                }
+                continue
+                #endif
                 if !installedMatches(job: job, store: store),
                    !ContainerBridge.shared.canConfirmInstalls(),
                    Date().timeIntervalSince(waitingSince) > 12 {

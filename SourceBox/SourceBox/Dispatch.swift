@@ -292,7 +292,7 @@ final class ContainerBridge {
         #if SOURCEBOX_ADDON
         // Prefer the host's own app list when it answers; the
         // bundle scan below stays as the fallback/merge base.
-        if let reflected = Self.addOnReflectedApps(), !reflected.isEmpty {
+        if let reflected = Self.addOnReflectedApps() {
             // The host's live list is the sole authority here:
             // unioning the bundle scan resurrected apps already
             // uninstalled on the App page. Records the list
@@ -707,9 +707,26 @@ final class ContainerBridge {
         return models
     }
 
+    /// Visible apps only. Hidden apps must NOT count as
+    /// installed here (1.0.111, Jonny: WallGo showed 打开 in
+    /// the box but was nowhere on LC's App page, even after
+    /// restart — it was in hiddenApps, merged in since
+    /// 1.0.102). A hidden-only app reads as not installed, so
+    /// tapping 安装 re-dispatches and LC's replace prompt can
+    /// install it as a visible new app.
+    nonisolated private static func addOnVisibleHostModels() -> [AnyObject]? {
+        guard let cls = NSClassFromString("LCUITweakHelper") as? NSObject.Type,
+              cls.responds(to: Selector(("apps"))),
+              let value = cls.perform(Selector(("apps")))?.takeUnretainedValue(),
+              let array = value as? [AnyObject] else { return nil }
+        return array
+    }
+
     nonisolated private static func addOnReflectedApps() -> [InstalledApp]? {
-        let models = addOnHostModels()
-        guard !models.isEmpty else { return nil }
+        // Nil only when the helper does not answer at all; an
+        // answered empty visible list is authoritative (else
+        // the bundle-scan fallback resurrects hidden apps).
+        guard let models = addOnVisibleHostModels() else { return nil }
         // KVC on an unknown key raises an uncatchable
         // exception, so every hop is gated on responds(to:).
         func value(_ object: AnyObject, _ keyPath: String) -> Any? {
@@ -749,7 +766,7 @@ final class ContainerBridge {
                 installedAt: value(model, "appInfo.installationDate") as? Date
             ))
         }
-        return apps.isEmpty ? nil : apps
+        return apps
     }
     #endif
 
@@ -1074,19 +1091,39 @@ final class ContainerBridge {
         // Add-on form runs in the host process: hand the local
         // IPA to LC through its official InstallAppNotification
         // (same path the built-in Sources add-on uses).
-        // Stay on the SourceBox tab (Jonny 1.0.99): do not
-        // selectTab("apps"); LC installs in background and
-        // the box refreshes installed state itself.
+        // The receiver is LCAppListView's SwiftUI onReceive:
+        // if the App tab was never selected, that view was
+        // never built, nobody is subscribed, and the
+        // notification is silently dropped — the install
+        // goes nowhere while the box settled it as sent
+        // (1.0.99 removed the selectTab("apps") to stay on
+        // the box tab; Jonny 1.0.109: installed app nowhere
+        // in LC, even after restart). So: select the App tab
+        // first to build the receiver, post, then come back
+        // to the box tab. Same-BID replace prompts present
+        // from the App list, so an already-visible copy stays
+        // on the App tab for the prompt.
+        let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type
+        func selectTab(_ tag: String) {
+            guard let helper, helper.responds(to: Selector(("selectTab:"))) else { return }
+            _ = helper.perform(Selector(("selectTab:")), with: tag)
+        }
+        let alreadyVisible = (Self.addOnReflectedApps() ?? [])
+            .contains { $0.bundleIdentifier == bundleID }
+        selectTab("apps")
+        try? await Task.sleep(for: .milliseconds(700))
         NotificationCenter.default.post(
             name: Notification.Name("InstallAppNotification"),
             object: ["url": fileURL]
         )
-        if let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type,
-           helper.responds(to: Selector(("selectTab:"))) {
-            _ = helper.perform(Selector(("selectTab:")), with: "sourcebox")
-        }
-        log.add("addon InstallAppNotification posted")
+        log.add("addon InstallAppNotification posted alreadyVisible=\(alreadyVisible)")
         log.write()
+        if !alreadyVisible {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1500))
+                selectTab("sourcebox")
+            }
+        }
         return .handedToHost(container: .liveContainer, classicHostUI: false, stagedFileName: nil, realBundleID: realBundleID)
         #endif
         guard host.kind == .liveContainer, let hostHome = host.hostHome else {
