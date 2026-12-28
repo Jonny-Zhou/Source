@@ -1006,7 +1006,17 @@ final class DispatchCoordinator {
                 // throttled scan would delay the flip (and the
                 // badge clearing) by a whole poll cycle or more.
                 store.refreshInstalled(force: true)
-                if installedMatches(job: job, store: store) {
+                // Timeout backstop: a hand-off the scan still
+                // cannot confirm after 5 minutes ends as sent
+                // but unconfirmed instead of hanging in 安装中
+                // forever (LC window-mode sandbox can hide the
+                // host's private Applications folder).
+                let waitingSince = job.dispatchStartedAt ?? job.finishedAt ?? job.createdAt
+                if !installedMatches(job: job, store: store),
+                   Date().timeIntervalSince(waitingSince) > 300 {
+                    runningRetries[job.id] = nil
+                    downloads.updateDispatch(job.id, state: .failed, message: "已发送到 LiveContainer 安装，未能确认完成，请在 LiveContainer 里确认；装好可忽略")
+                } else if installedMatches(job: job, store: store) {
                     runningRetries[job.id] = nil
                     downloads.updateDispatch(job.id, state: .succeeded, message: "LiveContainer 已安装 \(job.version)")
                     store.recordDispatch(

@@ -504,9 +504,43 @@ final class ContainerBridge {
         return nil
     }
 
+    /// Every Applications folder a guest can reach: the host's
+    /// private Documents/Applications (walk-up) plus the shared
+    /// app-group locations LC keeps shared apps in
+    /// (LiveContainer/Applications, LiveContainer/Shared/Applications).
+    /// In LC's LiveProcess window mode the guest sandbox cannot
+    /// read the host's private folder at all, so the shared
+    /// locations are the only physical proof there — without
+    /// them an install that already finished never flipped out
+    /// of 安装中 (Jonny, 2026-12-28, WallGo in latest LC).
+    nonisolated private func guestApplicationBundles() -> [URL] {
+        let fm = FileManager.default
+        var folders: [URL] = []
+        if let (folder, _) = guestApplicationsFolder() { folders.append(folder) }
+        var groupIDs = ["group.com.kdt.livecontainer", "group.com.SideStore.SideStore", "group.com.altstore.AltStore"]
+        if let team = teamIdentifier() {
+            groupIDs += groupIDs.map { $0 + "." + team }
+        }
+        for groupID in groupIDs {
+            guard let root = fm.containerURL(forSecurityApplicationGroupIdentifier: groupID) else { continue }
+            for relative in ["LiveContainer/Applications", "LiveContainer/Shared/Applications", "Shared/Applications"] {
+                folders.append(root.appending(path: relative, directoryHint: .isDirectory))
+            }
+        }
+        var seen = Set<String>()
+        var bundles: [URL] = []
+        for folder in folders {
+            guard let entries = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { continue }
+            for entry in entries where entry.pathExtension == "app" {
+                if seen.insert(entry.lastPathComponent).inserted { bundles.append(entry) }
+            }
+        }
+        return bundles
+    }
+
     nonisolated private func guestScan() -> GuestScan? {
-        guard let (folder, bundles) = guestApplicationsFolder() else { return nil }
-        _ = folder
+        let bundles = guestApplicationBundles()
+        guard !bundles.isEmpty else { return nil }
         var apps: [InstalledApp] = []
         for bundle in bundles.prefix(500) {
             let plistURL = bundle.appending(path: "Info.plist", directoryHint: .notDirectory)
