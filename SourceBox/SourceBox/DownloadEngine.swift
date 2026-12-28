@@ -126,8 +126,15 @@ enum SelfUpdate {
     /// Whether the running build already is the job's target version.
     static func isCurrent(version: String, build: String?) -> Bool {
         guard VersionCompare.compare(version, currentVersion) == .orderedSame else { return false }
+        #if SOURCEBOX_ADDON
+        // Plugin self-update compares marketing version only:
+        // build drift (109 vs 110) caused a false update prompt
+        // at the same version (Jonny, 1.0.103).
+        return true
+        #else
         guard let build, let currentBuild else { return true }
         return build == currentBuild
+        #endif
     }
 
     /// Running build is at or past the job's target: the
@@ -138,9 +145,13 @@ enum SelfUpdate {
         switch VersionCompare.compare(currentVersion, version) {
         case .orderedDescending: return true
         case .orderedSame:
+            #if SOURCEBOX_ADDON
+            return true
+            #else
             guard let build, let currentBuild,
                   let target = Int(build), let current = Int(currentBuild) else { return true }
             return current >= target
+            #endif
         case .orderedAscending: return false
         }
     }

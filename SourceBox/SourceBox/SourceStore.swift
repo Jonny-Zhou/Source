@@ -1271,7 +1271,7 @@ final class SourceStore: ObservableObject {
                 if source == SelfUpdate.bundleID {
                     return InstalledApp(bundleIdentifier: source, name: "SourceBox",
                                         version: SourceBoxPaths.addOnVersion,
-                                        build: SourceBoxPaths.addOnBuild,
+                                        build: nil,
                                         folder: nil, origin: .liveContainer)
                 }
                 #endif
@@ -3772,7 +3772,7 @@ final class SourceStore: ObservableObject {
         if source == SelfUpdate.bundleID {
             return InstalledApp(bundleIdentifier: source, name: "SourceBox",
                                 version: SourceBoxPaths.addOnVersion,
-                                build: SourceBoxPaths.addOnBuild,
+                                build: nil,
                                 folder: nil, origin: .liveContainer)
         }
         #endif

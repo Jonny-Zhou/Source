@@ -730,8 +730,15 @@ final class ContainerBridge {
             return nil
         }
         var apps: [InstalledApp] = []
+        let tombstones = Set(UserDefaults.standard.stringArray(forKey: "sourcebox.addonUninstalledBIDs") ?? [])
         for model in models {
             guard let bid = string(model, ["appInfo.bundleIdentifier", "bundleIdentifier", "appInfo.LCOrignalBundleIdentifier"]) else { continue }
+            // Uninstalled on disk but host list still stale
+            // (removeApp unavailable): hide until host restart
+            // drops the model, then the tombstone is inert.
+            if tombstones.contains(bid),
+               let path = string(model, ["appInfo.bundlePath", "bundlePath"]),
+               !FileManager.default.fileExists(atPath: path) { continue }
             apps.append(InstalledApp(
                 bundleIdentifier: bid,
                 name: string(model, ["appInfo.displayName", "displayName", "appInfo.bundleName", "name"]) ?? bid,
@@ -1535,6 +1542,10 @@ final class ContainerBridge {
 
     enum UninstallOutcome: Equatable {
         case removed
+        /// Bundle+data deleted on disk, but the host's in-memory
+        /// list could not be unregistered (removeApp symbol
+        /// dead-stripped upstream); restart host to clear it.
+        case removedNeedsRestart(String)
         /// The host took the request but no result landed inside
         /// the poll window; the installed rescan settles it.
         case sentToHost
@@ -1690,14 +1701,32 @@ final class ContainerBridge {
               info["CFBundleIdentifier"] as? String == app.bundleIdentifier else {
             return .failed("找不到该应用的安装位置，无法卸载")
         }
-        // Resolve the unregister symbol first: no symbol, no delete.
+        // Resolve the unregister symbol. Upstream
+        // LCAppManagement.swift: removeApp is public static but
+        // NOT @objc and has no internal callers, so the linker
+        // dead-strips it from some host builds (Jonny 1.0.103:
+        // dlsym failed, fail-closed blocked uninstall entirely).
+        // Try every lookup path; if truly absent, fall back to
+        // deleting on disk + tombstone + restart prompt instead
+        // of refusing (bundle/data deletion is the uninstall;
+        // only the host's in-memory list lags until restart).
         typealias RemoveAppFn = @convention(swift) (AnyObject, AnyClass) -> Void
         let symbolName = "$s20LiveContainerSwiftUI15LCUITweakHelperC9removeAppyyAA10LCAppModelCFZ"
-        guard let helperClass = NSClassFromString("LCUITweakHelper"),
-              let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), symbolName) else {
-            return .failed("当前 LiveContainer 版本不支持盒子卸载，请在 App 页长按应用卸载")
+        let helperClass = NSClassFromString("LCUITweakHelper")
+        var symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), symbolName)
+            ?? dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_" + symbolName)
+        if symbol == nil {
+            // dlopen the host framework by path and retry.
+            let frameworks = Bundle.main.bundleURL.appending(path: "Frameworks", directoryHint: .isDirectory)
+            for name in ["LiveContainerSwiftUI.framework/LiveContainerSwiftUI",
+                         "LiveContainerShared.framework/LiveContainerShared"] {
+                if let handle = dlopen(frameworks.appending(path: name).path, RTLD_NOW) {
+                    symbol = dlsym(handle, symbolName)
+                    if symbol != nil { break }
+                }
+            }
         }
-        let removeApp = unsafeBitCast(symbol, to: RemoveAppFn.self)
+        let removeApp: RemoveAppFn? = symbol.map { unsafeBitCast($0, to: RemoveAppFn.self) }
         // Container folder names, read before the bundle goes.
         var containerNames: [String] = []
         let appInfoURL = bundle.appending(path: "LCAppInfo.plist", directoryHint: .notDirectory)
@@ -1717,11 +1746,17 @@ final class ContainerBridge {
         } catch {
             return .failed("卸载失败：\(error.localizedDescription)")
         }
-        removeApp(model, helperClass)
-        // Verify the host list really dropped it.
+        if let removeApp, let helperClass {
+            removeApp(model, helperClass)
+        }
         let stillListed = Self.addOnHostModels().contains { $0 === model }
-        if stillListed || fm.fileExists(atPath: bundle.path) {
+        if fm.fileExists(atPath: bundle.path) {
             return .failed("卸载未完成，请在 LiveContainer 的 App 页长按应用卸载")
+        }
+        if stillListed {
+            var tombstones = UserDefaults.standard.stringArray(forKey: "sourcebox.addonUninstalledBIDs") ?? []
+            if !tombstones.contains(app.bundleIdentifier) { tombstones.append(app.bundleIdentifier) }
+            UserDefaults.standard.set(tombstones, forKey: "sourcebox.addonUninstalledBIDs")
         }
         // Data containers live beside Applications: <Documents>/Data/Application.
         // Shared (group) bundles keep data under the group doc path;
@@ -1740,6 +1775,9 @@ final class ContainerBridge {
                              kSecClassCertificate, kSecClassKey, kSecClassIdentity] {
                 SecItemDelete([kSecClass as String: secClass, "alis": name] as CFDictionary)
             }
+        }
+        if stillListed {
+            return .removedNeedsRestart("已卸载，重启 LiveContainer 后列表同步（重启前请勿重装该应用）")
         }
         return .removed
     }
