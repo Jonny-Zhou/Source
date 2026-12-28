@@ -9,17 +9,23 @@ SourceBox 的 LiveContainer 插件形态，和客体 IPA 版共用同一份代�
 
 ## 安装
 
-1. 把 `SourceBox.dylib` 放进 LiveContainer 的 `Documents/Tweaks/UIAddOns/`
-   （「文件」App 里 LiveContainer 文件夹，或 LC 模块页导入）。
-2. 在 LC 模块页确认它已被签名（导入时自动签；手动拷入的先在模块页签一下）。
-3. LC 设置 → 插件管理：确认「启用插件」开着；关掉内置「源」插件
-   （SourceBox 顶替源 tab，不关会多一个源 tab）。
-4. 重启 LiveContainer，底部出现「源」tab 即 SourceBox。
+1. LC 模块页进 `UIAddOns` 文件夹，导入 `SourceBox.dylib`
+   （导入自动签名；同名旧文件先删再导入，导入不会覆盖）。
+   手动拷入「文件」App 的，要在模块页该文件夹里点签名。
+2. LC 设置 → 插件管理：确认「启用插件」开着，SourceBox 开着；
+   关掉内置「源」插件（SourceBox 顶替源 tab，不关会多一个源 tab）。
+3. 杀掉 LiveContainer 重开，底部出现「源」tab 即 SourceBox。
+   「向 LC 本体注入模块」开不开都不影响插件加载。
+
+tab 没出现时看 LC 容器 `Documents/SourceBox/addon.log`：
+constructor 是否到达、宿主身份判定、helper 类、注册结果都在里面。
+没有日志文件 = dylib 根本没被加载（查签名/启用状态/文件位置）。
 
 ## 更新
 
-第一版不自覆盖更新：有新版时插件内会提示，手动替换
-`Tweaks/UIAddOns/SourceBox.dylib` 后重启 LC。
+第一版不自覆盖更新：有新版时插件内会提示。手动更新时删旧
+`Tweaks/UIAddOns/SourceBox.dylib` 后在模块页重新导入新版
+（重新签名），再重启 LC。直接覆盖文件不重签会加载失败。
 
 ## 构建
 

@@ -15,7 +15,18 @@ import UIKit
 @MainActor
 @_cdecl("SourceBoxAddOnMakeViewController")
 func sourceBoxAddOnMakeViewController() -> UIViewController {
-    UIHostingController(rootView: SourceBoxAddOnRootView())
+    // Same diagnostic log the constructor writes
+    // (Documents/SourceBox/addon.log in the host container).
+    let logURL = SourceBoxPaths.base.appending(path: "addon.log")
+    let line = "\(Date()) tab view controller created\n"
+    if let handle = try? FileHandle(forWritingTo: logURL) {
+        handle.seekToEndOfFile()
+        handle.write(Data(line.utf8))
+        try? handle.close()
+    } else {
+        try? Data(line.utf8).write(to: logURL)
+    }
+    return UIHostingController(rootView: SourceBoxAddOnRootView())
 }
 
 /// Host shell mirroring SourceBoxApp's scene wiring: same
