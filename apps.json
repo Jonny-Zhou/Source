@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.99",
-          "buildVersion": "106",
-          "date": "2026-12-28T10:32:27Z",
-          "localizedDescription": "更新版本：1.0.99\n更新时间：2026-12-28 18:32\n文件大小：1.7 MB（较上版 +9.4 KB）\n修复：安装状态自动落定，不再手动确认；发送成功不再误报安装失败\n修复：盒子自更新交给宿主按钮无反应（宿主识别带签名后缀）\n新增：更新页设置，安装方式可选静默安装/默认安装；插件 tab 改名 SourceBox，内部 Dock 避开宿主栏",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.99.ipa",
-          "size": 1657584,
+          "version": "1.0.100",
+          "buildVersion": "107",
+          "date": "2026-12-28T11:11:27Z",
+          "localizedDescription": "更新版本：1.0.100\n更新时间：2026-12-28 19:11\n文件大小：1.7 MB（较上版 +122 B）\n修复：插件 Dock 贴宿主栏、安装不跳 App 页、卸载不再假报\n修复：LC 内宿主识别误判 zContainer；去掉确认已安装按钮\n新增：插件自更新下载新版 dylib 并提示替换重签",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.100.ipa",
+          "size": 1657706,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.99",
-      "versionDate": "2026-12-28T10:32:27Z",
-      "versionDescription": "更新版本：1.0.99\n更新时间：2026-12-28 18:32\n文件大小：1.7 MB（较上版 +9.4 KB）\n修复：安装状态自动落定，不再手动确认；发送成功不再误报安装失败\n修复：盒子自更新交给宿主按钮无反应（宿主识别带签名后缀）\n新增：更新页设置，安装方式可选静默安装/默认安装；插件 tab 改名 SourceBox，内部 Dock 避开宿主栏",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.99.ipa",
-      "size": 1657584,
+      "version": "1.0.100",
+      "versionDate": "2026-12-28T11:11:27Z",
+      "versionDescription": "更新版本：1.0.100\n更新时间：2026-12-28 19:11\n文件大小：1.7 MB（较上版 +122 B）\n修复：插件 Dock 贴宿主栏、安装不跳 App 页、卸载不再假报\n修复：LC 内宿主识别误判 zContainer；去掉确认已安装按钮\n新增：插件自更新下载新版 dylib 并提示替换重签",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.100.ipa",
+      "size": 1657706,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.99",
-              "buildVersion": "106",
-              "date": "2026-12-28T10:32:27Z",
-              "localizedDescription": "更新版本：1.0.99\n更新时间：2026-12-28 18:32\n文件大小：1.7 MB（较上版 +9.4 KB）\n修复：安装状态自动落定，不再手动确认；发送成功不再误报安装失败\n修复：盒子自更新交给宿主按钮无反应（宿主识别带签名后缀）\n新增：更新页设置，安装方式可选静默安装/默认安装；插件 tab 改名 SourceBox，内部 Dock 避开宿主栏",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.99.ipa",
-              "size": 1657584,
+              "version": "1.0.100",
+              "buildVersion": "107",
+              "date": "2026-12-28T11:11:27Z",
+              "localizedDescription": "更新版本：1.0.100\n更新时间：2026-12-28 19:11\n文件大小：1.7 MB（较上版 +122 B）\n修复：插件 Dock 贴宿主栏、安装不跳 App 页、卸载不再假报\n修复：LC 内宿主识别误判 zContainer；去掉确认已安装按钮\n新增：插件自更新下载新版 dylib 并提示替换重签",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.100.ipa",
+              "size": 1657706,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
