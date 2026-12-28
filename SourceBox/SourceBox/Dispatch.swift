@@ -326,7 +326,13 @@ final class ContainerBridge {
             }
         }
 
-        let hasAuthoritativeSource = guest != nil || zeus != nil
+        // A partial guest scan (LC LiveProcess: private
+        // Applications unreadable, only shared apps visible)
+        // proves presence but never absence — treating it as
+        // authoritative pruned every private app's record and
+        // showed 安装 instead of 打开/更新 (Jonny, 2026-12-28).
+        let hasAuthoritativeSource = (guest?.complete ?? false) || zeus != nil
+        let partialGuestScan = guest != nil && !(guest?.complete ?? true)
         let now = Date()
         // Version-lag bridge: the host manifest can still name
         // the previous version for a while after a confirmed
@@ -369,7 +375,10 @@ final class ContainerBridge {
                 } else {
                     contradicted.append(record.bundleIdentifier)
                 }
-            } else if age <= 24 * 3600 {
+            } else if partialGuestScan || age <= 24 * 3600 {
+                // Partial scan: the record is the only proof
+                // this private app is installed, so it stands
+                // until a complete scan contradicts it.
                 result[record.bundleIdentifier] = recordInstalledApp(record)
                 resurrected.append(record.bundleIdentifier)
             }
@@ -396,7 +405,7 @@ final class ContainerBridge {
     /// which source answered. Bounded: rotates past 256KB.
     nonisolated private func logScan(guest: GuestScan?, zeus: ZeusApps?, dropped: [String], resurrected: [String], contradicted: [String], total: Int) {
         let stamp = ISO8601DateFormatter().string(from: Date())
-        let guestText = guest.map { "guest=\($0.apps.count)/\($0.folderNames.count)bundles" } ?? "guest=nil"
+        let guestText = guest.map { "guest=\($0.apps.count)/\($0.folderNames.count)bundles complete=\($0.complete) [\($0.diagnostics)]" } ?? "guest=nil"
         let zeusText = zeus.map { "zeus=\($0.apps.count)+\($0.withheldBundleIdentifiers.count)withheld" } ?? "zeus=nil"
         var line = "\(stamp) \(guestText) \(zeusText) total=\(total)"
         if !dropped.isEmpty { line += " droppedManifestOnly=\(dropped.joined(separator: ","))" }
@@ -482,6 +491,15 @@ final class ContainerBridge {
         /// Every .app folder name in the Applications directory,
         /// parseable or not — the physical presence ground truth.
         var folderNames: Set<String>
+        /// True when the host's private Applications folder was
+        /// readable, so absence means uninstalled. False in LC
+        /// LiveProcess window mode: bookmarks cover only the
+        /// guest's own bundle/container/Tweaks, private apps
+        /// (the default install location) are invisible and
+        /// only shared-group apps scan.
+        var complete: Bool
+        /// Per-location readable/bundle counts for scan.log.
+        var diagnostics: String
     }
 
     /// When SourceBox runs as a guest, the host's Applications folder may be
@@ -512,43 +530,81 @@ final class ContainerBridge {
         return nil
     }
 
-    /// Every Applications folder a guest can reach: the host's
-    /// private Documents/Applications (walk-up) plus the shared
-    /// app-group locations LC keeps shared apps in
-    /// (LiveContainer/Applications, LiveContainer/Shared/Applications).
-    /// In LC's LiveProcess window mode the guest sandbox cannot
-    /// read the host's private folder at all, so the shared
-    /// locations are the only physical proof there — without
-    /// them an install that already finished never flipped out
-    /// of 安装中 (Jonny, 2026-12-28, WallGo in latest LC).
-    nonisolated private func guestApplicationBundles() -> [URL] {
+    /// Every Applications folder a guest can reach, with
+    /// per-location diagnostics. LC upstream facts (2026-12-28
+    /// source check): default installs land in the host's
+    /// private Documents/Applications/<BID>.app; shared apps
+    /// live in appGroup/LiveContainer/Applications. The guest
+    /// containerURL hook passes through ONLY the exact
+    /// appGroupID (group.com.SideStore.SideStore.<team> or
+    /// group.com.rileytestut.AltStore.<team>) and redirects
+    /// every other group to a simulated folder — 1.0.97's
+    /// group.com.kdt.livecontainer / bare SideStore / wrong
+    /// AltStore IDs all scanned empty simulated dirs. In
+    /// LiveProcess mode the private folder is bookmarked only
+    /// with LC's "share private data" setting on.
+    nonisolated private func guestApplicationBundles() -> (bundles: [URL], complete: Bool, diagnostics: String) {
         let fm = FileManager.default
-        var folders: [URL] = []
-        if let (folder, _) = guestApplicationsFolder() { folders.append(folder) }
-        var groupIDs = ["group.com.kdt.livecontainer", "group.com.SideStore.SideStore", "group.com.altstore.AltStore"]
-        if let team = teamIdentifier() {
-            groupIDs += groupIDs.map { $0 + "." + team }
+        var locations: [(label: String, folder: URL, isPrivate: Bool)] = []
+        var seenFolders = Set<String>()
+        func add(_ label: String, _ folder: URL, _ isPrivate: Bool) {
+            if seenFolders.insert(folder.path).inserted {
+                locations.append((label, folder, isPrivate))
+            }
         }
-        for groupID in groupIDs {
-            guard let root = fm.containerURL(forSecurityApplicationGroupIdentifier: groupID) else { continue }
-            for relative in ["LiveContainer/Applications", "LiveContainer/Shared/Applications", "Shared/Applications"] {
-                folders.append(root.appending(path: relative, directoryHint: .isDirectory))
+        if let lcHome = ProcessInfo.processInfo.environment["LC_HOME_PATH"], !lcHome.isEmpty {
+            add("private", URL(fileURLWithPath: lcHome)
+                .appending(path: "Documents/Applications", directoryHint: .isDirectory), true)
+        }
+        if let documents = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
+            var cursor: URL? = documents
+            for _ in 0..<6 {
+                guard let dir = cursor else { break }
+                add("walkup", dir.appending(path: "Applications", directoryHint: .isDirectory), true)
+                cursor = dir.deletingLastPathComponent()
+            }
+        }
+        if let team = teamIdentifier() {
+            for groupID in ["group.com.SideStore.SideStore.\(team)",
+                            "group.com.rileytestut.AltStore.\(team)"] {
+                guard let root = fm.containerURL(forSecurityApplicationGroupIdentifier: groupID) else { continue }
+                add("shared", root.appending(path: "LiveContainer/Applications", directoryHint: .isDirectory), false)
             }
         }
         var seen = Set<String>()
         var bundles: [URL] = []
-        for folder in folders {
-            guard let entries = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { continue }
-            for entry in entries where entry.pathExtension == "app" {
-                if seen.insert(entry.lastPathComponent).inserted { bundles.append(entry) }
+        var complete = false
+        var anyReadable = false
+        var diag: [String] = []
+        for location in locations {
+            guard let entries = try? fm.contentsOfDirectory(at: location.folder, includingPropertiesForKeys: nil) else {
+                diag.append("\(location.label)=unreadable")
+                continue
+            }
+            anyReadable = true
+            if location.isPrivate { complete = true }
+            let apps = entries.filter { $0.pathExtension == "app" }
+            diag.append("\(location.label)=\(apps.count)")
+            for entry in apps where seen.insert(entry.lastPathComponent).inserted {
+                bundles.append(entry)
             }
         }
-        return bundles
+        if !anyReadable { diag.append("none-readable") }
+        return (bundles, complete, diag.joined(separator: " "))
+    }
+
+    /// Whether a physical scan can confirm installs here
+    /// (private Applications readable). False in LC
+    /// LiveProcess without shared private data.
+    nonisolated func canConfirmInstalls() -> Bool {
+        guestApplicationBundles().complete
     }
 
     nonisolated private func guestScan() -> GuestScan? {
-        let bundles = guestApplicationBundles()
-        guard !bundles.isEmpty else { return nil }
+        let (bundles, complete, diagnostics) = guestApplicationBundles()
+        // Complete-but-empty is an authoritative answer;
+        // partial-and-empty proves nothing.
+        guard !bundles.isEmpty || complete else { return nil }
         var apps: [InstalledApp] = []
         for bundle in bundles.prefix(500) {
             let plistURL = bundle.appending(path: "Info.plist", directoryHint: .notDirectory)
@@ -591,7 +647,8 @@ final class ContainerBridge {
         }
         // The folder listing itself is the answer even when
         // some bundles didn't parse: presence is physical.
-        return GuestScan(apps: apps, folderNames: Set(bundles.map(\.lastPathComponent)))
+        return GuestScan(apps: apps, folderNames: Set(bundles.map(\.lastPathComponent)),
+                         complete: complete, diagnostics: diagnostics)
     }
 
     nonisolated func guestScannedApps() -> [InstalledApp]? {

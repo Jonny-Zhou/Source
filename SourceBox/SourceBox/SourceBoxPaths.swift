@@ -11,8 +11,8 @@ enum SourceBoxPaths {
     /// Plugin-form version. Kept in step with the guest app
     /// version on every release (功能同步); the guest reads its
     /// version from its bundle, the dylib has no bundle.
-    static let addOnVersion = "1.0.97"
-    static let addOnBuild = "104"
+    static let addOnVersion = "1.0.98"
+    static let addOnBuild = "105"
 
     static var isAddOn: Bool {
         #if SOURCEBOX_ADDON

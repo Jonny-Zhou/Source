@@ -405,6 +405,11 @@ struct DownloadsView: View {
     private func completedButtons(_ job: DownloadJob, stacked: Bool) -> some View {
         if stacked {
             VStack(spacing: 8) {
+                if job.dispatchState == .waitingResult {
+                    smallButton("确认已安装", flexible: true) {
+                        DispatchCoordinator.shared.confirmInstalled(job: job, store: store, downloads: downloads)
+                    }
+                }
                 smallButton(job.selfUpdate ? "交给宿主更新" : "发送安装", flexible: true) {
                     Task { await DispatchCoordinator.shared.dispatch(job: job, store: store, downloads: downloads) }
                 }
@@ -644,6 +649,22 @@ final class DispatchCoordinator {
     /// completion order. A failed hand-off marks its own job and
     /// the chain moves on — the queue never stalls on one app.
     private var dispatchChain: Task<Void, Never>?
+
+    /// Manual confirmation for hand-offs no scan can verify
+    /// (LC LiveProcess private sandbox): the user saw the app
+    /// in LiveContainer and says so.
+    func confirmInstalled(job: DownloadJob, store: SourceStore, downloads: DownloadEngine) {
+        runningRetries[job.id] = nil
+        downloads.updateDispatch(job.id, state: .succeeded, message: "\(ContainerBridge.shared.hostDisplayName) 已安装 \(job.version)")
+        store.recordDispatch(
+            bundleID: store.realBID(forSourceBID: job.bundleIdentifier),
+            version: job.version,
+            build: job.build,
+            container: ContainerBridge.shared.hostDisplayName,
+            succeeded: true
+        )
+        store.refreshInstalled(force: true)
+    }
 
     func dispatch(job: DownloadJob, store: SourceStore, downloads: DownloadEngine, forceReinstall: Bool = false) async {
         // Every public dispatch is manual install intent
@@ -1013,6 +1034,23 @@ final class DispatchCoordinator {
                 // host's private Applications folder).
                 let waitingSince = job.dispatchStartedAt ?? job.finishedAt ?? job.createdAt
                 if !installedMatches(job: job, store: store),
+                   !ContainerBridge.shared.canConfirmInstalls(),
+                   Date().timeIntervalSince(waitingSince) > 90 {
+                    // LC LiveProcess sandbox hides private apps:
+                    // no scan can ever confirm here. End 安装中
+                    // honestly as sent-but-unconfirmed and let
+                    // the dispatch record carry 打开/更新 state
+                    // (origin .record, never physical proof).
+                    runningRetries[job.id] = nil
+                    downloads.updateDispatch(job.id, state: .succeeded, message: "已发送到 LiveContainer 安装，盒子无法自动确认，请在 LiveContainer 里确认")
+                    store.recordDispatch(
+                        bundleID: store.realBID(forSourceBID: job.bundleIdentifier),
+                        version: job.version,
+                        build: job.build,
+                        container: "LiveContainer",
+                        succeeded: true
+                    )
+                } else if !installedMatches(job: job, store: store),
                    Date().timeIntervalSince(waitingSince) > 300 {
                     runningRetries[job.id] = nil
                     downloads.updateDispatch(job.id, state: .failed, message: "已发送到 LiveContainer 安装，未能确认完成，请在 LiveContainer 里确认；装好可忽略")
