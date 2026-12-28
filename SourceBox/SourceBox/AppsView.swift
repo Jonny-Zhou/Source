@@ -384,9 +384,13 @@ struct EntryActionButton: View {
                         reportOpenFailure(message)
                     }
                 }
+            } else if case .noIPA = store.installState(for: entry, downloads: downloads) {
+                // 1.0.95: nothing to install from the newest
+                // release; the card tap opens 版本历史 where
+                // older releases still download.
             } else {
                 let target = entry.bestEntry
-                if let latest = target.latest {
+                if let latest = target.latest, latest.isDownloadable {
                     downloads.enqueue(app: target, version: latest)
                 }
             }
@@ -969,7 +973,7 @@ struct AppDetailView: View {
                 .actionCapsule(foreground: Color(red: 0.0, green: 0.45, blue: 0.95), background: Color(red: 0.88, green: 0.93, blue: 1.0))
                 .buttonStyle(.plain)
             } else {
-                Text("需解锁")
+                Text(version.noIPA ? "无 IPA" : "需解锁")
                     .actionCapsule(foreground: .orange, background: Color.orange.opacity(0.14))
             }
         }

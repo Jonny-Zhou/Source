@@ -711,7 +711,7 @@ final class DownloadEngine: NSObject, ObservableObject {
             appName: app.app.name,
             version: version.version,
             build: version.buildVersion,
-            urlString: version.downloadURL,
+            urlString: GitHubProxyManager.stripMirrorPrefix(version.downloadURL),
             totalBytes: version.size ?? 0,
             state: .queued,
             errorMessage: nil,
@@ -760,7 +760,7 @@ final class DownloadEngine: NSObject, ObservableObject {
             appName: name,
             version: version ?? "未知版本",
             build: nil,
-            urlString: url.absoluteString,
+            urlString: GitHubProxyManager.stripMirrorPrefix(url.absoluteString),
             totalBytes: 0,
             state: .queued,
             errorMessage: nil,
@@ -3222,7 +3222,11 @@ final class DownloadEngine: NSObject, ObservableObject {
         }
         // Downloading/queued jobs keep their state: reattachBackgroundTasks
         // either reattaches live tasks or requeues them for auto-resume.
-        jobs = decoded.filter { keptIDs.contains($0.id) }
+        jobs = decoded.filter { keptIDs.contains($0.id) }.map { job in
+            var job = job
+            job.urlString = GitHubProxyManager.stripMirrorPrefix(job.urlString)
+            return job
+        }
         for job in jobs where job.state == .completed {
             progress[job.id] = 1
         }

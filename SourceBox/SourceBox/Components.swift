@@ -795,12 +795,14 @@ struct StatePillButton: View {
         // status ring, so it reads apart from the blue
         // 安装/更新 actions at a glance (Jonny 2026-12-21).
         if case .installed = state { return Color(red: 0.10, green: 0.52, blue: 0.30) }
+        if case .noIPA = state { return Color.orange }
         if state.isActionable { return Color(red: 0.0, green: 0.45, blue: 0.95) }
         return wallpaperActive ? Color.primary.opacity(0.85) : Color.secondary
     }
 
     private var background: Color {
         if case .installed = state { return Color(red: 0.87, green: 0.95, blue: 0.89) }
+        if case .noIPA = state { return Color.orange.opacity(0.14) }
         if state.isActionable { return Color(red: 0.88, green: 0.93, blue: 1.0) }
         return wallpaperActive ? Color.primary.opacity(0.20) : Color.gray.opacity(0.14)
     }
@@ -1193,7 +1195,7 @@ struct StatusRingView: View {
             fullArc(Color.green)
         case .installFailed, .downloadFailed:
             fullArc(Color.red)
-        case .locked:
+        case .locked, .noIPA:
             fullArc(Color.orange)
         case .queued:
             fullArc(Color.secondary.opacity(0.35))
@@ -1242,6 +1244,10 @@ struct StatusRingView: View {
             Image(systemName: "exclamationmark")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(Color.red)
+        case .noIPA:
+            Image(systemName: "exclamationmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Color.orange)
         case .locked:
             Image(systemName: "lock.fill")
                 .font(.system(size: 9, weight: .bold))

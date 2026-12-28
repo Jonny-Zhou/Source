@@ -103,12 +103,27 @@ extension GitHubCache {
     }
 }
 
-enum GitHubAPIError: Error {
+enum GitHubAPIError: Error, LocalizedError {
     case rateLimited(until: Date?)
     case unauthorized
     case http(Int)
+    /// 1.0.95: GitHub's own message for a non-rate-limit
+    /// 401/403, surfaced verbatim instead of misreported
+    /// as rate limiting (Obtainium issue #3211 lesson).
+    case message(String)
     case transport
     case cancelled
+
+    var errorDescription: String? {
+        switch self {
+        case .rateLimited: return "GitHub 请求受限"
+        case .unauthorized: return "GitHub Token 无效，请检查或清除"
+        case .http(let code): return "GitHub 请求失败（HTTP \(code)）"
+        case .message(let text): return text
+        case .transport: return "GitHub 网络请求失败"
+        case .cancelled: return "已取消"
+        }
+    }
 }
 
 /// Optional personal access token for api.github.com (Jonny
@@ -177,11 +192,16 @@ struct GitHubClient: Sendable {
     }
 
     func get(_ url: URL, etag: String? = nil) async throws -> Response {
+        try await get(url, etag: etag, useToken: true)
+    }
+
+    private func get(_ url: URL, etag: String?, useToken: Bool) async throws -> Response {
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         request.setValue("SourceBox", forHTTPHeaderField: "User-Agent")
-        if let token = GitHubTokenStore.load() {
+        let token = useToken ? GitHubTokenStore.load() : nil
+        if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
@@ -202,12 +222,27 @@ struct GitHubClient: Sendable {
         let reset = http.value(forHTTPHeaderField: "X-RateLimit-Reset")
             .flatMap(Double.init)
             .map { Date(timeIntervalSince1970: $0) }
+        // 1.0.95 (Obtainium): a bad/unauthorized token must
+        // not block public repos — 401, or 403 whose message
+        // names the token, retries once without it. A
+        // non-rate-limit 403 surfaces GitHub's message
+        // verbatim instead of reading as rate limiting.
+        let apiMessage = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
+        let tokenRejected = http.statusCode == 401
+            || (http.statusCode == 403 && (apiMessage?.lowercased().contains("access token") == true
+                || apiMessage?.lowercased().contains("bad credentials") == true))
+        if tokenRejected, token != nil {
+            return try await get(url, etag: etag, useToken: false)
+        }
         if http.statusCode == 401 {
             throw GitHubAPIError.unauthorized
         }
         if http.statusCode == 403 || http.statusCode == 429 {
             if remaining == 0 || http.value(forHTTPHeaderField: "Retry-After") != nil {
                 throw GitHubAPIError.rateLimited(until: reset)
+            }
+            if let apiMessage, !apiMessage.isEmpty {
+                throw GitHubAPIError.message(apiMessage)
             }
         }
         return Response(
@@ -520,7 +555,7 @@ enum RemoteIPAInspector {
         return info.bundleIdentifier == nil ? nil : info
     }
 
-    private static func contentLength(_ url: URL) async -> Int64? {
+    static func contentLength(_ url: URL) async -> Int64? {
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
         request.setValue("SourceBox", forHTTPHeaderField: "User-Agent")
@@ -581,6 +616,11 @@ extension SourceStore {
         if let data = StateFiles.load("github-updates.json", validate: validate),
            let decoded = try? JSONDecoder().decode(GitHubCache.self, from: data) {
             githubCache = decoded
+            for (key, cache) in githubCache.releases {
+                guard var found = cache.found else { continue }
+                found.downloadURL = GitHubProxyManager.stripMirrorPrefix(found.downloadURL)
+                githubCache.releases[key]?.found = found
+            }
         }
     }
 
@@ -1177,10 +1217,29 @@ extension SourceStore {
         return try await confirmedReleaseViaAPI(repo: repo, app: app, iconURL: iconURL, cacheKey: cacheKey)
     }
 
+    /// 1.0.95: atom carries no prerelease flag, so the tag
+    /// name is the signal (nightly/beta/rc… tokens). Update
+    /// checks follow the GitHub Store rule: stable first,
+    /// prerelease only when the repo has no stable release
+    /// at all — a nightly never triggers an update prompt
+    /// over a stable line.
+    static func isPrereleaseTag(_ tag: String) -> Bool {
+        let tokens = tag.lowercased()
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map(String.init)
+        let markers: Set<String> = ["nightly", "beta", "alpha", "preview",
+                                    "prerelease", "pre", "dev", "rc",
+                                    "snapshot", "canary"]
+        return tokens.contains(where: { markers.contains($0) })
+    }
+
     /// Web path: releases.atom (ETag-conditional) for tags, then
-    /// expanded_assets + remote IPA inspection per new tag. When
-    /// the atom's newest tag equals the cached confirmed tag, the
-    /// cached release stands without any asset fetch.
+    /// expanded_assets + remote IPA inspection per new tag.
+    /// 1.0.95 same-tag re-upload: the old tag-only short-circuit
+    /// never noticed a swapped asset under the same tag; now
+    /// the cached asset's live size (HEAD) and the atom
+    /// updated stamp must both still match, and inspection
+    /// cache keys carry the asset size.
     private func confirmedReleaseViaWeb(
         repo: GitHubRepoRef,
         app: InstalledApp,
@@ -1197,12 +1256,11 @@ extension SourceStore {
             return cachedFound.map(WebReleaseOutcome.found) ?? .unavailable
         }
         guard !atom.entries.isEmpty else { return .unavailable }
+        let stableEntries = atom.entries.filter { !Self.isPrereleaseTag($0.tag) }
+        let candidates = stableEntries.isEmpty ? atom.entries : stableEntries
         var listedAnyAssets = false
-        for entry in atom.entries.prefix(3) {
+        for entry in candidates.prefix(5) {
             if Task.isCancelled { return .unavailable }
-            if let cachedFound, cachedFound.tag == entry.tag {
-                return .found(cachedFound)
-            }
             guard let assetURLs = await web.fetchAssetURLs(repo: repo, tag: entry.tag) else {
                 return .unavailable
             }
@@ -1212,7 +1270,16 @@ extension SourceStore {
             if !ipaURLs.isEmpty { listedAnyAssets = true }
             for assetURL in ipaURLs.prefix(4) {
                 if Task.isCancelled { return .unavailable }
-                let inspectionKey = "web|\(assetURL.absoluteString)"
+                let liveSize = await RemoteIPAInspector.contentLength(assetURL)
+                // Same tag, same asset, same size, same atom
+                // stamp: the confirmed release stands.
+                if let cachedFound, cachedFound.tag == entry.tag,
+                   GitHubProxyManager.stripMirrorPrefix(cachedFound.downloadURL) == assetURL.absoluteString,
+                   let liveSize, cachedFound.size == liveSize,
+                   cachedFound.date == nil || entry.updated == nil || cachedFound.date == entry.updated {
+                    return .found(cachedFound)
+                }
+                let inspectionKey = "web|\(assetURL.absoluteString)|\(liveSize.map(String.init) ?? "?")"
                 let info: GitHubIPAInfo?
                 if let cached = githubCache.inspections[inspectionKey] {
                     info = cached
@@ -1226,7 +1293,7 @@ extension SourceStore {
                     repo: repo,
                     version: version,
                     build: info.build,
-                    downloadURL: assetURL.absoluteString,
+                    downloadURL: GitHubProxyManager.stripMirrorPrefix(assetURL.absoluteString),
                     size: info.size,
                     date: entry.updated,
                     notes: entry.notes,
@@ -1274,14 +1341,19 @@ extension SourceStore {
             return nil
         }
         var confirmed: GitHubFoundUpdate?
-        outer: for release in releases.prefix(5) where release.draft != true {
+        // 1.0.95: stable first; prerelease counts only when
+        // the repo has no stable release (GitHub Store rule).
+        let live = releases.filter { $0.draft != true }
+        let stable = live.filter { $0.prerelease != true }
+        let ordered = stable.isEmpty ? live : stable
+        outer: for release in ordered.prefix(5) {
             let ipaAssets = release.assets
                 .filter { $0.name.lowercased().hasSuffix(".ipa") }
                 .sorted { assetScore($0, app: app, repo: repo) > assetScore($1, app: app, repo: repo) }
             for asset in ipaAssets.prefix(4) {
                 if Task.isCancelled { throw GitHubAPIError.cancelled }
                 guard let assetURL = URL(string: asset.downloadURL) else { continue }
-                let inspectionKey = "\(asset.id)|\(asset.updatedAt ?? "")"
+                let inspectionKey = "\(asset.id)|\(asset.updatedAt ?? "")|\(asset.size.map(String.init) ?? "?")"
                 let info: GitHubIPAInfo?
                 if let cached = githubCache.inspections[inspectionKey] {
                     info = cached
@@ -1297,7 +1369,7 @@ extension SourceStore {
                     repo: repo,
                     version: version,
                     build: info.build,
-                    downloadURL: asset.downloadURL,
+                    downloadURL: GitHubProxyManager.stripMirrorPrefix(asset.downloadURL),
                     size: asset.size,
                     date: release.publishedAt,
                     notes: release.body.map { String($0.prefix(500)) },

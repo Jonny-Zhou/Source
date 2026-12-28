@@ -1451,7 +1451,7 @@ struct GitHubStoreView: View {
         let payload: [String: Any] = [
             "version": 1,
             "exportedAt": ISO8601DateFormatter().string(from: Date()),
-            "repositories": records.map { $0.urlString },
+            "repositories": records.map { GitHubProxyManager.stripMirrorPrefix($0.urlString) },
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else {
             message = "备份失败"

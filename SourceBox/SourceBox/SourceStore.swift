@@ -1622,13 +1622,24 @@ final class SourceStore: ObservableObject {
             }
         }
         guard let installedApp = members.compactMap({ installedApp(forSourceBID: $0.app.bundleIdentifier) }).first else {
-            return .notInstalled
+            // 1.0.95: newest release has no IPA — say so
+            // instead of offering an install with no file;
+            // 版本历史 still downloads older releases.
+            return entry.latestNoIPA ? .noIPA : .notInstalled
         }
         guard let installedVersion = installedApp.version, let best = entry.bestDownloadableVersion else {
-            return .installed
+            return entry.latestNoIPA ? .noIPA : .installed
         }
         if VersionCompare.isNewer(version: best.version, build: best.buildVersion, than: installedVersion, installedBuild: installedApp.build) {
             return .updateAvailable(installedVersion: installedVersion)
+        }
+        // Installed, no downloadable update, but a newer
+        // release exists without an IPA: surface 无 IPA
+        // rather than a plain 打开 that hides it. At the
+        // placeholder version itself (side-loaded) 打开 wins.
+        if entry.latestNoIPA, let latest = entry.bestEntry.latest,
+           VersionCompare.isNewer(version: latest.version, build: latest.buildVersion, than: installedVersion, installedBuild: installedApp.build) {
+            return .noIPA
         }
         return .installed
     }
@@ -1643,7 +1654,7 @@ final class SourceStore: ObservableObject {
     /// Normalizes pasted source links: unwraps altstore:// / sidestore://
     /// deep links and converts GitHub blob/raw page URLs to raw file URLs.
     nonisolated static func normalizedSourceURLString(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = GitHubProxyManager.stripMirrorPrefix(raw)
         guard let url = URL(string: trimmed) else { return trimmed }
         if let scheme = url.scheme?.lowercased(), scheme == "altstore" || scheme == "sidestore" {
             if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -3025,13 +3036,13 @@ final class SourceStore: ObservableObject {
     /// entries, grouped by asset name across releases.
     private func fetchGitHubSourceData(repo: GitHubRepoRef, record: SourceRecord) async throws -> (Data?, String?, String?, Bool, Bool) {
         markRefreshProgress(record.id)
-        guard let apiURL = URL(string: "https://api.github.com/repos/\(repo.owner)/\(repo.name)/releases?per_page=30") else {
+        guard let apiURL = URL(string: "https://api.github.com/repos/\(repo.owner)/\(repo.name)/releases?per_page=100") else {
             throw StoreError.badResponse
         }
         // Synthesized-payload format version: bump when grouping
         // rules change so a 304 cannot keep serving the old
         // grouping from cache (1.0.90, nightly merge).
-        let synthVersion = 3
+        let synthVersion = 4
         let synthKey = "sourcebox.githubSynthVersion.\(record.id.uuidString)"
         let synthStale = UserDefaults.standard.integer(forKey: synthKey) < synthVersion
         let response: GitHubClient.Response
@@ -3262,6 +3273,42 @@ final class SourceStore: ObservableObject {
                     if !(versionsByApp[key] ?? []).contains(where: { ($0["version"] as? String) == version }) {
                         versionsByApp[key, default: []].append(entry)
                     }
+                }
+            }
+        }
+        // 1.0.95: newest stable release with no IPA asset is
+        // shown as-is and marked 无 IPA — never silently fall
+        // back to the older release (Obtainium default; Jonny
+        // 2026-12-28). History below stays downloadable.
+        let appAssetFilter: (GitHubSourceRelease.Asset) -> Bool = { asset in
+            let lower = asset.name.lowercased()
+            if lower.hasSuffix(".ipa") { return true }
+            guard lower.hasSuffix(".zip") else { return false }
+            return !["source", "dsym", "symbol", "debug"]
+                .contains(where: { lower.contains($0) })
+        }
+        if let newestStable = releases.first(where: { $0.draft != true && $0.prerelease != true }),
+           !newestStable.assets.contains(where: appAssetFilter) {
+            let version = versionLabel(newestStable)
+            var placeholder: [String: Any] = [
+                "version": version,
+                "downloadURL": "",
+                "noIPA": true,
+            ]
+            if let date = newestStable.publishedAt { placeholder["date"] = date }
+            if let body = newestStable.body, !body.isEmpty {
+                placeholder["localizedDescription"] = String(body.prefix(2000))
+            }
+            if order.isEmpty {
+                let key = repo.name.lowercased()
+                order.append(key)
+                displayName[key] = repo.name
+                namesByApp[key] = [repo.name]
+                versionsByApp[key] = [placeholder]
+            } else {
+                for key in order
+                where !(versionsByApp[key] ?? []).contains(where: { ($0["version"] as? String) == version }) {
+                    versionsByApp[key]?.insert(placeholder, at: 0)
                 }
             }
         }

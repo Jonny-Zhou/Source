@@ -599,9 +599,14 @@ struct AltVersion: Codable, Sendable, Identifiable {
     var minOSVersion: String?
     /// UDID-store placeholder: download URL withheld until unlock.
     var locked: Bool = false
+    /// 1.0.95 GitHub Store: newest stable release shipped no
+    /// IPA asset. Shown as-is （无 IPA) instead of silently
+    /// falling back to the older release; history below it
+    /// stays downloadable. downloadURL is empty.
+    var noIPA: Bool = false
 
     var id: String { version + "|" + (buildVersion ?? "") + "|" + downloadURL }
-    var isDownloadable: Bool { !locked && !downloadURL.isEmpty }
+    var isDownloadable: Bool { !locked && !noIPA && !downloadURL.isEmpty }
 
     /// AltStore rule (1.0.84): a version whose minOSVersion is
     /// above the running system can never install here, so it
@@ -637,7 +642,8 @@ struct AltVersion: Codable, Sendable, Identifiable {
     }
 
     init(version: String, buildVersion: String?, date: String?, downloadURL: String,
-         size: Int64?, localizedDescription: String?, minOSVersion: String?, locked: Bool = false) {
+         size: Int64?, localizedDescription: String?, minOSVersion: String?, locked: Bool = false,
+         noIPA: Bool = false) {
         self.version = version
         self.buildVersion = buildVersion
         self.date = date
@@ -646,12 +652,13 @@ struct AltVersion: Codable, Sendable, Identifiable {
         self.localizedDescription = localizedDescription
         self.minOSVersion = minOSVersion
         self.locked = locked
+        self.noIPA = noIPA
     }
 
     private enum CodingKeys: String, CodingKey {
         case version, buildVersion, date, downloadURL, downloadUrl, size
         case localizedDescription, versionDescription, minOSVersion
-        case locked
+        case locked, noIPA
     }
 
     func encode(to encoder: Encoder) throws {
@@ -664,6 +671,7 @@ struct AltVersion: Codable, Sendable, Identifiable {
         try c.encodeIfPresent(localizedDescription, forKey: .localizedDescription)
         try c.encodeIfPresent(minOSVersion, forKey: .minOSVersion)
         try c.encode(locked, forKey: .locked)
+        try c.encode(noIPA, forKey: .noIPA)
     }
 
     init(from decoder: Decoder) throws {
@@ -673,7 +681,10 @@ struct AltVersion: Codable, Sendable, Identifiable {
             throw SkipEntry.unusable
         }
         version = versionValue
-        downloadURL = urlValue
+        // 1.0.95: persisted URLs are always official — strip
+        // any GitHub-acceleration mirror prefix an older cache
+        // may have stored; mirrors apply at request time only.
+        downloadURL = GitHubProxyManager.stripMirrorPrefix(urlValue)
         buildVersion = c.flexibleString(forKey: .buildVersion)
         date = normalizedDate(c.flexibleString(forKey: .date))
         size = c.flexibleInt64(forKey: .size)
@@ -683,6 +694,9 @@ struct AltVersion: Codable, Sendable, Identifiable {
         // Persisted-catalog round-trip (absent in real sources).
         if let stored = (try? c.decodeIfPresent(Bool.self, forKey: .locked)) ?? nil {
             locked = stored
+        }
+        if let stored = (try? c.decodeIfPresent(Bool.self, forKey: .noIPA)) ?? nil {
+            noIPA = stored
         }
     }
 }
@@ -1043,6 +1057,9 @@ struct CatalogApp: Identifiable, Sendable, Codable {
     var id: String { app.bundleIdentifier + "|" + sourceID.uuidString }
     var latest: AltVersion? { app.latest }
     var locked: Bool { app.locked || (app.latest?.locked ?? false) }
+    /// Newest listed version is a GitHub release with no IPA
+    /// asset (1.0.95): capsule reads 无 IPA, history downloads.
+    var latestNoIPA: Bool { bestEntry.latest?.noIPA == true }
 
     var groupMembers: [CatalogApp] { [self] + alternates }
     var groupLocked: Bool { groupMembers.allSatisfy { $0.locked } }
@@ -1293,6 +1310,8 @@ enum AppInstallState: Equatable {
     /// 安装/更新 silently. Tap resumes the failed job.
     case downloadFailed(message: String)
     case locked
+    /// Newest GitHub release shipped no IPA (1.0.95).
+    case noIPA
     /// APK entry not yet downloaded (1.0.70): the capsule
     /// offers 下载 only — no container installs APKs anymore.
     case downloadOnly
@@ -1313,6 +1332,7 @@ enum AppInstallState: Equatable {
         case .installFailed: return "安装失败"
         case .downloadFailed: return "失败 · 重试"
         case .locked: return "需解锁"
+        case .noIPA: return "无 IPA"
         case .downloadOnly: return "下载"
         case .downloadedFile: return "已下载"
         }
@@ -1577,9 +1597,35 @@ final class GitHubProxyManager: ObservableObject {
         return URL(string: base + rest)
     }
 
+    /// 1.0.95 (Obtainium rule): mirror prefixes apply at
+    /// request time only and must never persist. Strips a
+    /// known/embedded mirror prefix back to the official
+    /// GitHub URL; official URLs pass through untouched.
+    nonisolated static func stripMirrorPrefix(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        for marker in ["https://github.com/", "https://raw.githubusercontent.com/"] {
+            // Embedded official URL after a mirror prefix
+            // (search past any leading scheme so a doubled
+            // prefix still strips to the innermost official).
+            if let schemeEnd = trimmed.range(of: "://"),
+               let range = trimmed.range(of: marker, range: schemeEnd.upperBound..<trimmed.endIndex) {
+                return String(trimmed[range.lowerBound...])
+            }
+            // Scheme-less embedded form: <mirror>/github.com/...
+            let bare = String(marker.dropFirst("https://".count))
+            if let range = trimmed.range(of: "/" + bare),
+               !trimmed.hasPrefix("https://" + bare),
+               !trimmed.hasPrefix("http://" + bare) {
+                return "https://" + String(trimmed[trimmed.index(after: range.lowerBound)...])
+            }
+        }
+        return trimmed
+    }
+
     /// Candidate routes for a GitHub URL: mirrors in order, direct
     /// last. Switch off / private / non-GitHub -> direct only.
     func candidates(for url: URL, allowMirror: Bool = true) -> [URL] {
+        let url = URL(string: Self.stripMirrorPrefix(url.absoluteString)) ?? url
         let host = url.host?.lowercased() ?? ""
         guard enabled, allowMirror,
               host == "github.com" || host == "raw.githubusercontent.com"
