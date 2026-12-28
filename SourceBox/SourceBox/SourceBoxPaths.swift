@@ -11,13 +11,13 @@ enum SourceBoxPaths {
     /// Plugin-form version. Kept in step with the guest app
     /// version on every release (功能同步); the guest reads its
     /// version from its bundle, the dylib has no bundle.
-    static let addOnVersion = "1.0.99"
-    static let addOnBuild = "106"
+    static let addOnVersion = "1.0.100"
+    static let addOnBuild = "107"
 
-    /// Install mode (1.0.99, Jonny): silent = download then
+    /// Install mode (1.0.100, Jonny): silent = download then
     /// auto-send to host + auto-settle; standard （默认安装） =
     /// download only, user taps 发送安装 on the downloads page.
-    /// Default silent keeps pre-1.0.99 behaviour. Persisted per
+    /// Default silent keeps pre-1.0.100 behaviour. Persisted per
     /// form (guest defaults vs host defaults for the add-on).
     static var silentInstall: Bool {
         get { UserDefaults.standard.object(forKey: "sourcebox.installMode") as? String != "standard" }

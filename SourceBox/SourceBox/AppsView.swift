@@ -483,6 +483,7 @@ struct AppCardMenu: View {
                     Label("复制链接", systemImage: "doc.on.doc")
                 }
             }
+            #if !SOURCEBOX_ADDON
             if let installed = store.installedApp(for: entry) {
                 Button(role: .destructive) {
                     onUninstall(installed)
@@ -490,6 +491,7 @@ struct AppCardMenu: View {
                     Label("卸载应用", systemImage: "trash")
                 }
             }
+            #endif
         }
     }
 }

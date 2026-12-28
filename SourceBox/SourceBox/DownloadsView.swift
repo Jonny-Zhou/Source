@@ -405,11 +405,6 @@ struct DownloadsView: View {
     private func completedButtons(_ job: DownloadJob, stacked: Bool) -> some View {
         if stacked {
             VStack(spacing: 8) {
-                if job.dispatchState == .waitingResult {
-                    smallButton("确认已安装", flexible: true) {
-                        DispatchCoordinator.shared.confirmInstalled(job: job, store: store, downloads: downloads)
-                    }
-                }
                 smallButton(job.selfUpdate ? "交给宿主更新" : "发送安装", flexible: true) {
                     Task { await DispatchCoordinator.shared.dispatch(job: job, store: store, downloads: downloads) }
                 }

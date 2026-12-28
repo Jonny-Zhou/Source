@@ -212,13 +212,18 @@ final class ContainerBridge {
         // Signed hosts carry a team suffix on the bundle ID
         // (com.kdt.livecontainer.<TEAMID>); exact match judged
         // LC guests standalone and broke self-update (1.0.98).
-        if zeusManifestExists || hostBundleID == "app.reiko.zcontainer"
-            || hostBundleID?.hasPrefix("app.reiko.zcontainer.") == true {
-            kind = .zContainer
-        } else if hostBundleID == "com.kdt.livecontainer"
+        // Actual host first: the Zeus shared group is readable
+        // from an LC guest too, so manifest presence must never
+        // outrank an LC host bundle (1.0.99 uninstall jumped
+        // LC -> zContainer with a Zeus error).
+        if hostBundleID == "com.kdt.livecontainer"
             || hostBundleID?.hasPrefix("com.kdt.livecontainer.") == true
             || hostScheme?.hasPrefix("livecontainer") == true && isLiveProcess {
             kind = .liveContainer
+        } else if hostBundleID == "app.reiko.zcontainer"
+            || hostBundleID?.hasPrefix("app.reiko.zcontainer.") == true
+            || (zeusManifestExists && hostBundleID == nil) {
+            kind = .zContainer
         } else if hostBundleID == Bundle.main.bundleIdentifier {
             kind = .standalone
         } else if hostHome != nil {
@@ -880,10 +885,24 @@ final class ContainerBridge {
     /// is no host to hand off to.
     func dispatchSelfUpdate(fileURL: URL, version: String?, build: String?, downloadURL: String? = nil, installed: InstalledApp?, willHandOff: (@MainActor (String?) -> Void)? = nil) async -> DispatchOutcome {
         #if SOURCEBOX_ADDON
-        // The plugin cannot replace its own dylib yet (signing
-        // path unverified); never install the guest IPA as a
-        // stand-in. First version: remind only.
-        return .failed("SourceBox 插件版更新请手动替换 Tweaks/UIAddOns 里的 SourceBox.dylib 后重启 LiveContainer")
+        // Download the new dylib next to our data and tell the
+        // user exactly where it is; replacing UIAddOns still
+        // needs LC module-page re-sign, so no silent overwrite.
+        let url = URL(string: "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.dylib")!
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count > 1_000_000 else {
+                return .failed("插件更新下载失败：服务器返回异常，请重试")
+            }
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let dir = docs.appending(path: "SourceBox", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appending(path: "SourceBox-new.dylib")
+            try data.write(to: dest, options: [.atomic])
+            return .failed("新版插件已下载到 Documents/SourceBox/SourceBox-new.dylib：请在 LC 模块页 UIAddOns 删旧 SourceBox.dylib 后导入它（自动签名），再重启 LiveContainer")
+        } catch {
+            return .failed("插件更新下载失败：\(error.localizedDescription)")
+        }
         #else
         switch hostInfo.kind {
         case .zContainer:
@@ -990,15 +1009,17 @@ final class ContainerBridge {
         // Add-on form runs in the host process: hand the local
         // IPA to LC through its official InstallAppNotification
         // (same path the built-in Sources add-on uses).
-        if let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type,
-           helper.responds(to: Selector(("selectTab:"))) {
-            _ = helper.perform(Selector(("selectTab:")), with: "apps")
-        }
-        try? await Task.sleep(for: .milliseconds(500))
+        // Stay on the SourceBox tab (Jonny 1.0.99): do not
+        // selectTab("apps"); LC installs in background and
+        // the box refreshes installed state itself.
         NotificationCenter.default.post(
             name: Notification.Name("InstallAppNotification"),
             object: ["url": fileURL]
         )
+        if let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type,
+           helper.responds(to: Selector(("selectTab:"))) {
+            _ = helper.perform(Selector(("selectTab:")), with: "sourcebox")
+        }
         log.add("addon InstallAppNotification posted")
         log.write()
         return .handedToHost(container: .liveContainer, classicHostUI: false, stagedFileName: nil, realBundleID: realBundleID)
@@ -1558,6 +1579,12 @@ final class ContainerBridge {
     ///   own uninstall minus keychain cleanup, which needs
     ///   the host process.
     func uninstallInstalledApp(_ app: InstalledApp) async -> UninstallOutcome {
+        #if SOURCEBOX_ADDON
+        // Deleting files behind LC's back leaves its in-memory
+        // app list stale and breaks reinstall ("未能移除").
+        // No public LC uninstall API for add-ons: fail honestly.
+        return .failed("插件版请在 LiveContainer 的 App 页长按应用卸载")
+        #endif
         switch app.origin {
         case .zContainer:
             return await uninstallViaZeus(app)
@@ -1566,7 +1593,7 @@ final class ContainerBridge {
                 uninstallViaGuestFiles(app)
             }.value
         case .record:
-            if zeusGroupRoot() != nil { return await uninstallViaZeus(app) }
+            if hostInfo.kind == .zContainer, zeusGroupRoot() != nil { return await uninstallViaZeus(app) }
             return await Task.detached(priority: .utility) { [self] in
                 uninstallViaGuestFiles(app)
             }.value
@@ -1678,6 +1705,9 @@ final class ContainerBridge {
         let dataRoot = applications.deletingLastPathComponent()
             .appending(path: "Data", directoryHint: .isDirectory)
             .appending(path: "Application", directoryHint: .isDirectory)
+        guard !fm.fileExists(atPath: bundle.path) else {
+            return .failed("卸载未完成，应用仍在，请在容器里卸载")
+        }
         for name in containerNames {
             let isOneFolder = !name.isEmpty && name != "." && name != ".."
                 && !name.contains("/") && !name.contains("\0")

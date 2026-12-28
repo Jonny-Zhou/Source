@@ -123,7 +123,7 @@ struct RootView: View {
             // bottom; lift the internal Dock fully above it
             // (host bar ~68pt + bottom safe area) so touches
             // are not eaten by the host bar (Jonny 1.0.98).
-            .padding(.bottom, 104)
+            .padding(.bottom, 10)
             #else
             .padding(.bottom, 9)
             .ignoresSafeArea(.container, edges: .bottom)
