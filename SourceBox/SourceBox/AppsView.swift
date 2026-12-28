@@ -483,12 +483,53 @@ struct AppCardMenu: View {
                     Label("复制链接", systemImage: "doc.on.doc")
                 }
             }
-            #if !SOURCEBOX_ADDON
-            if let installed = store.installedApp(for: entry) {
-                Button(role: .destructive) {
-                    onUninstall(installed)
+            #if SOURCEBOX_ADDON
+            // No safe reflected uninstall: LCAppManagement only
+            // exposes apps/hiddenApps; the App page's removeApp
+            // is Swift-internal on SharedModel (not an ObjC
+            // selector), and deleting files behind LC broke
+            // reinstall (1.0.99). Jump to the App page instead.
+            if store.installedApp(for: entry) != nil {
+                Button {
+                    if let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type,
+                       helper.responds(to: Selector(("selectTab:"))) {
+                        _ = helper.perform(Selector(("selectTab:")), with: "apps")
+                    }
+                    onToast("请在 App 页长按应用卸载")
                 } label: {
-                    Label("卸载应用", systemImage: "trash")
+                    Label("卸载请去 App 页长按", systemImage: "trash")
+                }
+            }
+            #else
+            if let installed = store.installedApp(for: entry) {
+                // LC guest: the private Applications folder is
+                // unreachable in LiveProcess, so guest-file
+                // uninstall always failed with 找不到安装位置
+                // (Jonny, 1.0.100). Only zContainer (Zeus) gets a
+                // real uninstall entry; LC points at the host.
+                if ContainerBridge.shared.hostInfo.kind == .zContainer {
+                    Button(role: .destructive) {
+                        onUninstall(installed)
+                    } label: {
+                        Label("卸载应用", systemImage: "trash")
+                    }
+                } else {
+                    Button {
+                        onToast("请在 LiveContainer 的 App 页长按应用卸载")
+                    } label: {
+                        Label("卸载请去 LiveContainer App 页", systemImage: "trash")
+                    }
+                }
+                // Record-only installed state (partial scan can
+                // never prove absence) needs a manual correction
+                // path after uninstalling on the host desktop.
+                if installed.origin == .record {
+                    Button {
+                        store.clearInstalledRecord(for: installed)
+                        onToast("已清除已安装记录")
+                    } label: {
+                        Label("清除已安装记录", systemImage: "eraser")
+                    }
                 }
             }
             #endif

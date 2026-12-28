@@ -129,6 +129,21 @@ enum SelfUpdate {
         guard let build, let currentBuild else { return true }
         return build == currentBuild
     }
+
+    /// Running build is at or past the job's target: the
+    /// self-update already landed (possibly via a newer
+    /// build), so a stale failed/waiting card heals instead
+    /// of showing 安装失败 after a successful update.
+    static func isAtLeast(version: String, build: String?) -> Bool {
+        switch VersionCompare.compare(currentVersion, version) {
+        case .orderedDescending: return true
+        case .orderedSame:
+            guard let build, let currentBuild,
+                  let target = Int(build), let current = Int(currentBuild) else { return true }
+            return current >= target
+        case .orderedAscending: return false
+        }
+    }
 }
 
 struct SegmentState: Codable, Sendable {

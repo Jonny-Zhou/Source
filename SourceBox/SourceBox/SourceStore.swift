@@ -3690,6 +3690,19 @@ final class SourceStore: ObservableObject {
         }
     }
 
+    /// Manual correction for record-only installed state:
+    /// a partial scan (LC LiveProcess) can never prove an app
+    /// was uninstalled on the host, so its dispatch record
+    /// would show 打开 forever (Jonny, 1.0.100). Clearing the
+    /// record returns the app to 安装; a later complete scan
+    /// re-proves presence if it is actually still installed.
+    func clearInstalledRecord(for app: InstalledApp) {
+        dispatchRecords.removeValue(forKey: app.bundleIdentifier)
+        saveDispatchRecords()
+        installed = installed.filter { $0.value.bundleIdentifier != app.bundleIdentifier }
+        refreshInstalled(force: true)
+    }
+
     // MARK: Bundle-ID aliases (source placeholder IDs)
 
     /// Records that a catalog entry's source-declared ID

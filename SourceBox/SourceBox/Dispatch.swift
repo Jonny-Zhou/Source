@@ -288,10 +288,22 @@ final class ContainerBridge {
         // Prefer the host's own app list when it answers; the
         // bundle scan below stays as the fallback/merge base.
         if let reflected = Self.addOnReflectedApps(), !reflected.isEmpty {
+            // The host's live list is the sole authority here:
+            // unioning the bundle scan resurrected apps already
+            // uninstalled on the App page. Records the list
+            // contradicts (past the 120s bridge) are pruned.
             var result: [String: InstalledApp] = [:]
-            for app in guestScan()?.apps ?? [] { result[app.bundleIdentifier] = app }
             for app in reflected { result[app.bundleIdentifier] = app }
-            return InstalledScan(apps: result, hasAuthoritativeSource: true, contradictedRecordBIDs: [])
+            let now = Date()
+            var contradicted: [String] = []
+            for record in records.values where record.succeeded && result[record.bundleIdentifier] == nil {
+                if now.timeIntervalSince(record.finishedAt) <= 120 {
+                    result[record.bundleIdentifier] = recordInstalledApp(record)
+                } else {
+                    contradicted.append(record.bundleIdentifier)
+                }
+            }
+            return InstalledScan(apps: result, hasAuthoritativeSource: true, contradictedRecordBIDs: contradicted)
         }
         #endif
         let guest = guestScan()
@@ -1585,19 +1597,14 @@ final class ContainerBridge {
         // No public LC uninstall API for add-ons: fail honestly.
         return .failed("插件版请在 LiveContainer 的 App 页长按应用卸载")
         #endif
-        switch app.origin {
-        case .zContainer:
-            return await uninstallViaZeus(app)
-        case .liveContainer:
-            return await Task.detached(priority: .utility) { [self] in
-                uninstallViaGuestFiles(app)
-            }.value
-        case .record:
-            if hostInfo.kind == .zContainer, zeusGroupRoot() != nil { return await uninstallViaZeus(app) }
-            return await Task.detached(priority: .utility) { [self] in
-                uninstallViaGuestFiles(app)
-            }.value
+        // LC guest (1.0.101): private Applications is
+        // unreachable in LiveProcess; guest-file uninstall
+        // always errored 找不到安装位置. Fail with directions
+        // instead — the menu hides the entry on LC entirely.
+        guard hostInfo.kind == .zContainer else {
+            return .failed("请在 LiveContainer 的 App 页长按应用卸载")
         }
+        return await uninstallViaZeus(app)
     }
 
     private func uninstallViaZeus(_ app: InstalledApp) async -> UninstallOutcome {

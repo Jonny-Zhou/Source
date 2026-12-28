@@ -872,7 +872,7 @@ final class DispatchCoordinator {
         case .handedToHost(_, let classicHostUI, let stagedFileName, _):
             let message = classicHostUI
                 ? Self.classicHandOffMessage(stagedName: stagedFileName) + "，装好后从 LiveContainer 重新打开盒子"
-                : "已交给 LiveContainer 更新盒子：更新完成后从 LiveContainer 重新打开盒子"
+                : "已交给 LiveContainer 更新盒子：同名应用会弹确认，请点「替换」，更新完成后从 LiveContainer 重新打开盒子"
             downloads.updateDispatch(job.id, state: .waitingResult, message: message)
             startPolling(store: store, downloads: downloads)
         case .deferred(let message, let zeusRequestID, _):
@@ -1004,6 +1004,17 @@ final class DispatchCoordinator {
                     bundleID: store.realBID(forSourceBID: job.bundleIdentifier),
                     version: job.version, build: job.build,
                     container: ContainerBridge.shared.hostDisplayName, succeeded: true)
+            }
+        }
+        // Heal self-update cards the host already completed:
+        // LC's same-BID replace prompt is manual, and the job
+        // was left 安装失败/等待 even though the running build
+        // is the target (Jonny, 1.0.100). Current >= target
+        // means updated — settle before any retry sees it.
+        for job in downloads.jobs where job.selfUpdate && job.state == .completed && job.dispatchState != .succeeded {
+            if SelfUpdate.isAtLeast(version: job.version, build: job.build) {
+                runningRetries[job.id] = nil
+                downloads.updateDispatch(job.id, state: .succeeded, message: "盒子已更新到 \(SelfUpdate.currentVersion)")
             }
         }
         // Every foreground return (and launch) also

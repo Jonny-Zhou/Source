@@ -11,8 +11,8 @@ enum SourceBoxPaths {
     /// Plugin-form version. Kept in step with the guest app
     /// version on every release (功能同步); the guest reads its
     /// version from its bundle, the dylib has no bundle.
-    static let addOnVersion = "1.0.100"
-    static let addOnBuild = "107"
+    static let addOnVersion = "1.0.101"
+    static let addOnBuild = "108"
 
     /// Install mode (1.0.100, Jonny): silent = download then
     /// auto-send to host + auto-settle; standard （默认安装） =
