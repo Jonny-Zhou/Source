@@ -927,8 +927,9 @@ final class ContainerBridge {
         let url = URL(string: "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.dylib")!
         do {
             let (data, response) = try await URLSession.shared.data(from: url)
-            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count > 1_000_000 else {
-                return .failed("插件更新下载失败：服务器返回异常，请重试")
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            guard status == 200, data.count > 1_000_000 else {
+                return .failed("插件更新下载失败：服务器返回 \(status)，请重试")
             }
             let fm = FileManager.default
             let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]

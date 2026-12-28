@@ -189,6 +189,20 @@ struct UpdatesView: View {
                     // pushed this page's title below the others'.
                     GitHubTokenRow()
                     #if SOURCEBOX_ADDON
+                    if let note = downloads.pluginUpdateNote {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.red)
+                            Text(note)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
                     if let pending = SelfUpdate.pendingRestartVersion {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")

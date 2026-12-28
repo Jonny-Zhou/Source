@@ -457,6 +457,10 @@ final class DownloadEngine: NSObject, ObservableObject {
     /// (watchdog fallback, mirror rotation) so a stuck-looking
     /// 0% always explains itself.
     @Published private(set) var statusNotes: [UUID: String] = [:]
+    /// Plugin self-update status (1.0.108): the addon form never
+    /// creates a download job for itself — software form and
+    /// plugin form are separate (Jonny). Shown on Updates page.
+    @Published private(set) var pluginUpdateNote: String?
 
     var onJobCompleted: ((DownloadJob) -> Void)?
 
@@ -721,6 +725,26 @@ final class DownloadEngine: NSObject, ObservableObject {
     }
 
     private func enqueue(app: CatalogApp, version: AltVersion, batchID: UUID?, downloadOnly: Bool) {
+        #if SOURCEBOX_ADDON
+        // Plugin form self-update (1.0.108): never the software
+        // form's IPA download channel. Go straight to the dylib
+        // download/sign/replace path; no download-page job, no IPA.
+        if app.app.bundleIdentifier == SelfUpdate.bundleID, !downloadOnly {
+            pluginUpdateNote = "正在更新插件…"
+            Task { @MainActor in
+                let outcome = await ContainerBridge.shared.dispatchSelfUpdate(
+                    fileURL: URL(fileURLWithPath: "/dev/null"),
+                    version: version.version, build: version.buildVersion,
+                    installed: nil)
+                if case .failed(let message) = outcome {
+                    pluginUpdateNote = message
+                } else {
+                    pluginUpdateNote = nil
+                }
+            }
+            return
+        }
+        #endif
         // One record per app+version: an active job absorbs the tap, a
         // completed job re-dispatches instead of downloading again (this
         // used to stack duplicate rows: one 已安装, one 发送失败).
