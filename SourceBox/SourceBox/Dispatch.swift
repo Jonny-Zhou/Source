@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import Network
 import Security
@@ -39,6 +40,9 @@ enum DispatchOutcome: Sendable {
     /// alert), so the message names the picker step.
     case handedToHost(container: ContainerKind, classicHostUI: Bool, stagedFileName: String?, realBundleID: String?)
     case shared
+    /// Finished in-process (plugin self-update replaced +
+    /// signed the dylib); message is user-facing.
+    case completed(message: String)
     /// The hand-off could not reach the host right now —
     /// opening the host link failed, which is guaranteed
     /// when a background download completes while the box
@@ -58,7 +62,7 @@ enum DispatchOutcome: Sendable {
         case .openedDeepLink(_, let real): return real
         case .handedToHost(_, _, _, let real): return real
         case .deferred(_, _, let real): return real
-        case .shared, .failed: return nil
+        case .shared, .completed, .failed: return nil
         }
     }
 
@@ -72,6 +76,7 @@ enum DispatchOutcome: Sendable {
             }
             return "已发送到 \(c.displayName) 安装，等待确认"
         case .shared: return "已通过分享发送"
+        case .completed(let m): return m
         case .deferred(let m, _, _): return m
         case .failed(let m): return m
         }
@@ -683,12 +688,15 @@ final class ContainerBridge {
     }
 
     #if SOURCEBOX_ADDON
-    /// LCAppManagement.apps()/hiddenApps() via runtime
-    /// reflection — never linked against the host. Defensive
-    /// KVC: any shape mismatch returns nil and the bundle scan
+    /// LCUITweakHelper.apps()/hiddenApps() via runtime
+    /// reflection — never linked against the host. (The
+    /// extension lives in LCAppManagement.swift upstream, but
+    /// the class is LCUITweakHelper; 1.0.102 fixed the lookup
+    /// name, which silently never matched.) Defensive KVC:
+    /// any shape mismatch returns nil and the bundle scan
     /// carries on alone.
-    nonisolated private static func addOnReflectedApps() -> [InstalledApp]? {
-        guard let cls = NSClassFromString("LCAppManagement") as? NSObject.Type else { return nil }
+    nonisolated private static func addOnHostModels() -> [AnyObject] {
+        guard let cls = NSClassFromString("LCUITweakHelper") as? NSObject.Type else { return [] }
         var models: [AnyObject] = []
         for selectorName in ["apps", "hiddenApps"] {
             let selector = Selector((selectorName))
@@ -696,6 +704,11 @@ final class ContainerBridge {
                   let value = cls.perform(selector)?.takeUnretainedValue() else { continue }
             if let array = value as? [AnyObject] { models += array }
         }
+        return models
+    }
+
+    nonisolated private static func addOnReflectedApps() -> [InstalledApp]? {
+        let models = addOnHostModels()
         guard !models.isEmpty else { return nil }
         // KVC on an unknown key raises an uncatchable
         // exception, so every hop is gated on responds(to:).
@@ -897,23 +910,54 @@ final class ContainerBridge {
     /// is no host to hand off to.
     func dispatchSelfUpdate(fileURL: URL, version: String?, build: String?, downloadURL: String? = nil, installed: InstalledApp?, willHandOff: (@MainActor (String?) -> Void)? = nil) async -> DispatchOutcome {
         #if SOURCEBOX_ADDON
-        // Download the new dylib next to our data and tell the
-        // user exactly where it is; replacing UIAddOns still
-        // needs LC module-page re-sign, so no silent overwrite.
+        // One-tap plugin self-update (1.0.102): download the new
+        // dylib into Tweaks/UIAddOns staging, sign it in-process
+        // via LCUtils.signFilesWithURLs (the same signer the
+        // module page import uses), then atomically replace
+        // SourceBox.dylib. The loaded image keeps running; the
+        // new one takes effect on LC restart. Any failure keeps
+        // the old dylib untouched and says exactly where it broke.
         let url = URL(string: "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox.dylib")!
         do {
             let (data, response) = try await URLSession.shared.data(from: url)
             guard (response as? HTTPURLResponse)?.statusCode == 200, data.count > 1_000_000 else {
                 return .failed("插件更新下载失败：服务器返回异常，请重试")
             }
-            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            let dir = docs.appending(path: "SourceBox", directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let dest = dir.appending(path: "SourceBox-new.dylib")
-            try data.write(to: dest, options: [.atomic])
-            return .failed("新版插件已下载到 Documents/SourceBox/SourceBox-new.dylib：请在 LC 模块页 UIAddOns 删旧 SourceBox.dylib 后导入它（自动签名），再重启 LiveContainer")
+            let fm = FileManager.default
+            let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let addOns = docs
+                .appending(path: "Tweaks", directoryHint: .isDirectory)
+                .appending(path: "UIAddOns", directoryHint: .isDirectory)
+            try fm.createDirectory(at: addOns, withIntermediateDirectories: true)
+            let staging = addOns.appending(path: "SourceBox-new.dylib")
+            try data.write(to: staging, options: [.atomic])
+            // Sign the staging file with LC's own signer.
+            guard let utilsClass = NSClassFromString("LCUtils") as? NSObject.Type,
+                  utilsClass.responds(to: Selector(("signFilesWithURLs:completionHandler:"))) else {
+                return .failed("新版插件已下载到 Tweaks/UIAddOns/SourceBox-new.dylib，但当前 LiveContainer 无签名接口：请在模块页 UIAddOns 删旧 SourceBox.dylib 后导入它，再重启 LiveContainer")
+            }
+            let signed: (Bool, String?) = await withCheckedContinuation { continuation in
+                let block: @convention(block) (Bool, NSError?) -> Void = { success, error in
+                    continuation.resume(returning: (success, error?.localizedDescription))
+                }
+                _ = utilsClass.perform(
+                    Selector(("signFilesWithURLs:completionHandler:")),
+                    with: [staging] as NSArray,
+                    with: block
+                )
+            }
+            guard signed.0 else {
+                return .failed("插件签名失败：\(signed.1 ?? "未知错误")。新版已留在 Tweaks/UIAddOns/SourceBox-new.dylib，可在模块页手动导入")
+            }
+            let dest = addOns.appending(path: "SourceBox.dylib")
+            if fm.fileExists(atPath: dest.path) {
+                _ = try fm.replaceItemAt(dest, withItemAt: staging)
+            } else {
+                try fm.moveItem(at: staging, to: dest)
+            }
+            return .completed(message: "插件已更新并签名完成：请杀掉 LiveContainer 后重新打开，新版即生效")
         } catch {
-            return .failed("插件更新下载失败：\(error.localizedDescription)")
+            return .failed("插件更新失败：\(error.localizedDescription)")
         }
         #else
         switch hostInfo.kind {
@@ -1592,10 +1636,7 @@ final class ContainerBridge {
     ///   the host process.
     func uninstallInstalledApp(_ app: InstalledApp) async -> UninstallOutcome {
         #if SOURCEBOX_ADDON
-        // Deleting files behind LC's back leaves its in-memory
-        // app list stale and breaks reinstall ("未能移除").
-        // No public LC uninstall API for add-ons: fail honestly.
-        return .failed("插件版请在 LiveContainer 的 App 页长按应用卸载")
+        return uninstallViaHostModel(app)
         #endif
         // LC guest (1.0.101): private Applications is
         // unreachable in LiveProcess; guest-file uninstall
@@ -1606,6 +1647,103 @@ final class ContainerBridge {
         }
         return await uninstallViaZeus(app)
     }
+
+    #if SOURCEBOX_ADDON
+    /// Plugin true uninstall (1.0.102), replicating the host's
+    /// own App-page uninstall (LCAppActions.uninstall upstream):
+    /// delete the bundle at appInfo.bundlePath(), then unregister
+    /// the model via LCUITweakHelper.removeApp — the step whose
+    /// absence left LC's in-memory list stale and broke
+    /// reinstall in 1.0.99. removeApp is a Swift static (not
+    /// @objc), so it is resolved by mangled symbol with dlsym
+    /// and a missing symbol fails closed BEFORE anything is
+    /// deleted. Data containers + keychain go too, matching
+    /// the confirmation dialog's promise.
+    private func uninstallViaHostModel(_ app: InstalledApp) -> UninstallOutcome {
+        func kvcString(_ object: AnyObject, _ keyPath: String) -> String? {
+            var current: AnyObject = object
+            for key in keyPath.split(separator: ".").map(String.init) {
+                guard current.responds(to: Selector((key))),
+                      let next = current.value(forKey: key) as AnyObject? else { return nil }
+                current = next
+            }
+            return current as? String
+        }
+        let models = Self.addOnHostModels()
+        guard let model = models.first(where: {
+            kvcString($0, "appInfo.bundleIdentifier") == app.bundleIdentifier
+                || kvcString($0, "bundleIdentifier") == app.bundleIdentifier
+        }) else {
+            return .failed("未在 LiveContainer 应用列表中找到该应用，请下拉刷新后重试")
+        }
+        if (model.value(forKey: "isAppRunning") as? Bool) == true {
+            return .failed("该应用正在运行，请先关闭后再卸载")
+        }
+        guard let bundlePath = kvcString(model, "appInfo.bundlePath"), !bundlePath.isEmpty else {
+            return .failed("找不到该应用的安装位置，无法卸载")
+        }
+        // Fail-closed identity check before deleting anything.
+        let bundle = URL(fileURLWithPath: bundlePath)
+        let infoURL = bundle.appending(path: "Info.plist", directoryHint: .notDirectory)
+        guard let infoData = try? Data(contentsOf: infoURL),
+              let info = try? PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any],
+              info["CFBundleIdentifier"] as? String == app.bundleIdentifier else {
+            return .failed("找不到该应用的安装位置，无法卸载")
+        }
+        // Resolve the unregister symbol first: no symbol, no delete.
+        typealias RemoveAppFn = @convention(swift) (AnyObject, AnyClass) -> Void
+        let symbolName = "$s20LiveContainerSwiftUI15LCUITweakHelperC9removeAppyyAA10LCAppModelCFZ"
+        guard let helperClass = NSClassFromString("LCUITweakHelper"),
+              let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), symbolName) else {
+            return .failed("当前 LiveContainer 版本不支持盒子卸载，请在 App 页长按应用卸载")
+        }
+        let removeApp = unsafeBitCast(symbol, to: RemoveAppFn.self)
+        // Container folder names, read before the bundle goes.
+        var containerNames: [String] = []
+        let appInfoURL = bundle.appending(path: "LCAppInfo.plist", directoryHint: .notDirectory)
+        if let data = try? Data(contentsOf: appInfoURL),
+           let appInfo = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            if let containers = appInfo["LCContainers"] as? [[String: Any]] {
+                for container in containers where container["bookmarkData"] == nil {
+                    if let name = container["folderName"] as? String { containerNames.append(name) }
+                }
+            } else if let legacy = appInfo["LCDataUUID"] as? String {
+                containerNames.append(legacy)
+            }
+        }
+        let fm = FileManager.default
+        do {
+            try fm.removeItem(at: bundle)
+        } catch {
+            return .failed("卸载失败：\(error.localizedDescription)")
+        }
+        removeApp(model, helperClass)
+        // Verify the host list really dropped it.
+        let stillListed = Self.addOnHostModels().contains { $0 === model }
+        if stillListed || fm.fileExists(atPath: bundle.path) {
+            return .failed("卸载未完成，请在 LiveContainer 的 App 页长按应用卸载")
+        }
+        // Data containers live beside Applications: <Documents>/Data/Application.
+        // Shared (group) bundles keep data under the group doc path;
+        // derive from the bundle path either way.
+        let documents = bundle.deletingLastPathComponent().deletingLastPathComponent()
+        let dataRoot = documents
+            .appending(path: "Data", directoryHint: .isDirectory)
+            .appending(path: "Application", directoryHint: .isDirectory)
+        for name in containerNames {
+            let isOneFolder = !name.isEmpty && name != "." && name != ".."
+                && !name.contains("/") && !name.contains("\0")
+            guard isOneFolder else { continue }
+            try? fm.removeItem(at: dataRoot.appending(path: name, directoryHint: .isDirectory))
+            // LCUtils.removeAppKeychain replica.
+            for secClass in [kSecClassGenericPassword, kSecClassInternetPassword,
+                             kSecClassCertificate, kSecClassKey, kSecClassIdentity] {
+                SecItemDelete([kSecClass as String: secClass, "alis": name] as CFDictionary)
+            }
+        }
+        return .removed
+    }
+    #endif
 
     private func uninstallViaZeus(_ app: InstalledApp) async -> UninstallOutcome {
         guard let root = zeusGroupRoot() else {

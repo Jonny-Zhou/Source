@@ -1251,6 +1251,16 @@ final class SourceStore: ObservableObject {
             // correct for snapshots taken before expansion).
             guard let installedApp = entry.groupMembers.compactMap({ member -> InstalledApp? in
                 let source = member.app.bundleIdentifier
+                #if SOURCEBOX_ADDON
+                // Plugin self entry compares against the plugin
+                // version, never the guest app's (1.0.102).
+                if source == SelfUpdate.bundleID {
+                    return InstalledApp(bundleIdentifier: source, name: "SourceBox",
+                                        version: SourceBoxPaths.addOnVersion,
+                                        build: SourceBoxPaths.addOnBuild,
+                                        folder: nil, origin: .liveContainer)
+                }
+                #endif
                 return installed[bidAliases[source] ?? source] ?? installed[source]
             }).first,
                   let installedVersion = installedApp.version else { continue }
@@ -3703,6 +3713,18 @@ final class SourceStore: ObservableObject {
         refreshInstalled(force: true)
     }
 
+    /// One-tap residue cleanup (1.0.102): without the plugin
+    /// snapshot or a complete scan, record-only entries can
+    /// all be stale at once. Clearing every dispatch record
+    /// returns them to 安装； physically installed apps are
+    /// re-proved by the next scan.
+    func clearAllInstalledRecords() {
+        dispatchRecords.removeAll()
+        saveDispatchRecords()
+        installed = installed.filter { $0.value.origin != .record }
+        refreshInstalled(force: true)
+    }
+
     // MARK: Bundle-ID aliases (source placeholder IDs)
 
     /// Records that a catalog entry's source-declared ID
@@ -3728,7 +3750,19 @@ final class SourceStore: ObservableObject {
     /// Installed record for a catalog (source) ID, resolved
     /// through the alias map.
     func installedApp(forSourceBID source: String) -> InstalledApp? {
-        installed[realBID(forSourceBID: source)] ?? installed[source]
+        #if SOURCEBOX_ADDON
+        // Plugin form: SourceBox's own entry is the plugin,
+        // not the guest app that may also be installed at an
+        // older version (Jonny 1.0.101: 更新页提示 1.0.100→
+        // 1.0.101 while the plugin already was 1.0.101).
+        if source == SelfUpdate.bundleID {
+            return InstalledApp(bundleIdentifier: source, name: "SourceBox",
+                                version: SourceBoxPaths.addOnVersion,
+                                build: SourceBoxPaths.addOnBuild,
+                                folder: nil, origin: .liveContainer)
+        }
+        #endif
+        return installed[realBID(forSourceBID: source)] ?? installed[source]
     }
 
     private func saveBIDAliases() {

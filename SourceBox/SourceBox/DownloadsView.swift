@@ -755,7 +755,7 @@ final class DispatchCoordinator {
             // here instead of a false 已安装.
             downloads.updateDispatch(job.id, state: .waitingResult, message: outcome.message)
             startPolling(store: store, downloads: downloads)
-        case .shared:
+        case .shared, .completed:
             downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
         case .deferred(let message, let zeusRequestID, _):
             handleDeferred(job: job, message: message, zeusRequestID: zeusRequestID, downloads: downloads)
@@ -922,7 +922,7 @@ final class DispatchCoordinator {
             store.recordBIDAlias(source: job.bundleIdentifier, real: outcome.realBundleID)
             downloads.updateDispatch(job.id, state: .waitingResult, message: outcome.message)
             startPolling(store: store, downloads: downloads)
-        case .shared:
+        case .shared, .completed:
             downloads.updateDispatch(job.id, state: .succeeded, message: outcome.message)
         case .deferred(let message, let zeusRequestID, _):
             handleDeferred(job: job, message: message, zeusRequestID: zeusRequestID, downloads: downloads)

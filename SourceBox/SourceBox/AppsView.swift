@@ -123,6 +123,30 @@ struct AppsView: View {
                         .padding(.vertical, 8)
                         .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
+                    #if !SOURCEBOX_ADDON
+                    // Guest-only reconciliation hint (1.0.102):
+                    // record-only installed state means the host
+                    // private folder is unreadable (LC LiveProcess
+                    // without shared private data), so host-side
+                    // uninstalls cannot be proven here. Degrade
+                    // honestly + one-tap residue clear; the
+                    // plugin form never feeds the guest.
+                    if store.installed.values.contains(where: { $0.origin == .record }) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("部分已装状态来自安装记录，可能与 LiveContainer 不一致。在 LiveContainer 设置开启「与 LiveProcess 共享私有数据」后可自动对账。")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                            Button("清除全部残留记录") {
+                                store.clearAllInstalledRecords()
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .wallpaperSurface(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    #endif
                     searchField
                     filterChips
                     if filtered.isEmpty {
@@ -484,20 +508,16 @@ struct AppCardMenu: View {
                 }
             }
             #if SOURCEBOX_ADDON
-            // No safe reflected uninstall: LCAppManagement only
-            // exposes apps/hiddenApps; the App page's removeApp
-            // is Swift-internal on SharedModel (not an ObjC
-            // selector), and deleting files behind LC broke
-            // reinstall (1.0.99). Jump to the App page instead.
-            if store.installedApp(for: entry) != nil {
-                Button {
-                    if let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type,
-                       helper.responds(to: Selector(("selectTab:"))) {
-                        _ = helper.perform(Selector(("selectTab:")), with: "apps")
-                    }
-                    onToast("请在 App 页长按应用卸载")
+            // True uninstall (1.0.102): replicate the host's
+            // App-page uninstall in-process — delete bundle,
+            // then LCUITweakHelper.removeApp via dlsym so LC's
+            // in-memory list drops it too. Missing symbol
+            // fails closed with directions, nothing deleted.
+            if let installed = store.installedApp(for: entry) {
+                Button(role: .destructive) {
+                    onUninstall(installed)
                 } label: {
-                    Label("卸载请去 App 页长按", systemImage: "trash")
+                    Label("卸载应用", systemImage: "trash")
                 }
             }
             #else
@@ -529,6 +549,12 @@ struct AppCardMenu: View {
                         onToast("已清除已安装记录")
                     } label: {
                         Label("清除已安装记录", systemImage: "eraser")
+                    }
+                    Button {
+                        store.clearAllInstalledRecords()
+                        onToast("已清除全部残留记录")
+                    } label: {
+                        Label("清除全部残留记录", systemImage: "eraser.line.dashed")
                     }
                 }
             }

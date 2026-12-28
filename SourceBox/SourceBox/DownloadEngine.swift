@@ -707,11 +707,20 @@ final class DownloadEngine: NSObject, ObservableObject {
                 }
                 return
             }
-            if done.dispatchState == .succeeded {
+            // 1.0.102: a succeeded dispatch must not swallow a
+            // later install tap. The card only offers 安装 when
+            // the app is not installed (e.g. uninstalled on the
+            // host App page), so re-dispatch the kept IPA
+            // instead of silently returning (Jonny: 卸载后点
+            // 安装没反应）. If the kept file is gone, drop the
+            // stale job and fall through to a fresh download.
+            if FileManager.default.fileExists(atPath: finalFileURL(done).path) {
+                onJobCompleted?(done)
                 return
             }
-            onJobCompleted?(done)
-            return
+            try? FileManager.default.removeItem(at: jobDirectory(done.id))
+            jobs.removeAll { $0.id == done.id }
+            saveJobs()
         }
         // Failed sibling: reuse the job and its downloaded
         // segments (equivalent to resume) instead of deleting
