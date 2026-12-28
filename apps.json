@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.100",
-          "buildVersion": "107",
-          "date": "2026-12-28T11:11:27Z",
-          "localizedDescription": "更新版本：1.0.100\n更新时间：2026-12-28 19:11\n文件大小：1.7 MB（较上版 +122 B）\n修复：插件 Dock 贴宿主栏、安装不跳 App 页、卸载不再假报\n修复：LC 内宿主识别误判 zContainer；去掉确认已安装按钮\n新增：插件自更新下载新版 dylib 并提示替换重签",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.100.ipa",
-          "size": 1657706,
+          "version": "1.0.101",
+          "buildVersion": "108",
+          "date": "2026-12-28T11:36:44Z",
+          "localizedDescription": "更新版本：1.0.101\n更新时间：2026-12-28 19:36\n文件大小：1.7 MB（较上版 -2.0 KB）\n修复：LC 客体卸载入口改为去 App 页长按，不再报找不到安装位置\n修复：已卸载应用残留打开状态，长按可清除已安装记录，插件按宿主列表自动对账\n修复：自更新完成卡片自动治愈，替换弹窗文案说明",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.101.ipa",
+          "size": 1655753,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.100",
-      "versionDate": "2026-12-28T11:11:27Z",
-      "versionDescription": "更新版本：1.0.100\n更新时间：2026-12-28 19:11\n文件大小：1.7 MB（较上版 +122 B）\n修复：插件 Dock 贴宿主栏、安装不跳 App 页、卸载不再假报\n修复：LC 内宿主识别误判 zContainer；去掉确认已安装按钮\n新增：插件自更新下载新版 dylib 并提示替换重签",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.100.ipa",
-      "size": 1657706,
+      "version": "1.0.101",
+      "versionDate": "2026-12-28T11:36:44Z",
+      "versionDescription": "更新版本：1.0.101\n更新时间：2026-12-28 19:36\n文件大小：1.7 MB（较上版 -2.0 KB）\n修复：LC 客体卸载入口改为去 App 页长按，不再报找不到安装位置\n修复：已卸载应用残留打开状态，长按可清除已安装记录，插件按宿主列表自动对账\n修复：自更新完成卡片自动治愈，替换弹窗文案说明",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.101.ipa",
+      "size": 1655753,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.100",
-              "buildVersion": "107",
-              "date": "2026-12-28T11:11:27Z",
-              "localizedDescription": "更新版本：1.0.100\n更新时间：2026-12-28 19:11\n文件大小：1.7 MB（较上版 +122 B）\n修复：插件 Dock 贴宿主栏、安装不跳 App 页、卸载不再假报\n修复：LC 内宿主识别误判 zContainer；去掉确认已安装按钮\n新增：插件自更新下载新版 dylib 并提示替换重签",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.100.ipa",
-              "size": 1657706,
+              "version": "1.0.101",
+              "buildVersion": "108",
+              "date": "2026-12-28T11:36:44Z",
+              "localizedDescription": "更新版本：1.0.101\n更新时间：2026-12-28 19:36\n文件大小：1.7 MB（较上版 -2.0 KB）\n修复：LC 客体卸载入口改为去 App 页长按，不再报找不到安装位置\n修复：已卸载应用残留打开状态，长按可清除已安装记录，插件按宿主列表自动对账\n修复：自更新完成卡片自动治愈，替换弹窗文案说明",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.101.ipa",
+              "size": 1655753,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
