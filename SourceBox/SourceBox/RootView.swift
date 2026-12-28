@@ -61,6 +61,9 @@ struct RootView: View {
     /// the CI-injected build date; falls back to the bundle
     /// executable's modification date for local builds.
     private static var versionLine: String {
+        #if SOURCEBOX_ADDON
+        return "SourceBox_\(SourceBoxPaths.addOnVersion) (AddOn)"
+        #else
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? ""
         var date = info?["SourceBoxBuildDate"] as? String ?? ""
@@ -73,6 +76,7 @@ struct RootView: View {
             date = formatter.string(from: modified)
         }
         return date.isEmpty ? "SourceBox_\(version)" : "SourceBox_\(version) (\(date))"
+        #endif
     }
 
     var body: some View {
@@ -221,10 +225,7 @@ struct RootView: View {
     }
 
     private static func logDock(_ message: String, tab: String) {
-        guard let support = try? FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask,
-            appropriateFor: nil, create: false) else { return }
-        let dir = support.appending(path: "Downloads", directoryHint: .isDirectory)
+        let dir = SourceBoxPaths.downloads
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let file = dir.appending(path: "engine.log", directoryHint: .notDirectory)
         let line = "\(ISO8601DateFormatter().string(from: Date())) [dock] \(message) tab=\(tab)\n"

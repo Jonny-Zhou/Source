@@ -49,8 +49,7 @@ final class WallpaperStore: ObservableObject {
     @Published private(set) var videoURL: URL?
 
     private var directoryURL: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return base.appending(path: "SourceBoxState", directoryHint: .isDirectory)
+        return SourceBoxPaths.base.appending(path: "SourceBoxState", directoryHint: .isDirectory)
     }
 
     private var fileURL: URL { directoryURL.appending(path: "wallpaper.jpg") }

@@ -273,6 +273,16 @@ final class ContainerBridge {
     ///    when no live source answers at all. Older records
     ///    never resurrect an app.
     nonisolated func scanInstalledApps(records: [String: DispatchRecord]) -> InstalledScan {
+        #if SOURCEBOX_ADDON
+        // Prefer the host's own app list when it answers; the
+        // bundle scan below stays as the fallback/merge base.
+        if let reflected = Self.addOnReflectedApps(), !reflected.isEmpty {
+            var result: [String: InstalledApp] = [:]
+            for app in guestScan()?.apps ?? [] { result[app.bundleIdentifier] = app }
+            for app in reflected { result[app.bundleIdentifier] = app }
+            return InstalledScan(apps: result, hasAuthoritativeSource: true, contradictedRecordBIDs: [])
+        }
+        #endif
         let guest = guestScan()
         let zeus = zeusInstalledApps()
         var result: [String: InstalledApp] = [:]
@@ -394,8 +404,7 @@ final class ContainerBridge {
         if !contradicted.isEmpty { line += " prunedRecords=\(contradicted.joined(separator: ","))" }
         line += "\n"
         let fm = FileManager.default
-        guard let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
-        let dir = base.appending(path: "Downloads", directoryHint: .isDirectory)
+        let dir = SourceBoxPaths.downloads
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appending(path: "scan.log", directoryHint: .notDirectory)
         if let attrs = try? fm.attributesOfItem(atPath: url.path),
@@ -425,8 +434,7 @@ final class ContainerBridge {
             let stamp = ISO8601DateFormatter().string(from: Date())
             var text = "=== install \(stamp) ===\n" + lines.joined(separator: "\n") + "\n"
             let fm = FileManager.default
-            guard let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
-            let dir = base.appending(path: "Downloads", directoryHint: .isDirectory)
+            let dir = SourceBoxPaths.downloads
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             let url = dir.appending(path: "install.log", directoryHint: .notDirectory)
             if let existing = try? String(contentsOf: url, encoding: .utf8) {
@@ -594,6 +602,57 @@ final class ContainerBridge {
         guestScannedApps() != nil || zeusGroupRoot() != nil
     }
 
+    #if SOURCEBOX_ADDON
+    /// LCAppManagement.apps()/hiddenApps() via runtime
+    /// reflection — never linked against the host. Defensive
+    /// KVC: any shape mismatch returns nil and the bundle scan
+    /// carries on alone.
+    nonisolated private static func addOnReflectedApps() -> [InstalledApp]? {
+        guard let cls = NSClassFromString("LCAppManagement") as? NSObject.Type else { return nil }
+        var models: [AnyObject] = []
+        for selectorName in ["apps", "hiddenApps"] {
+            let selector = Selector((selectorName))
+            guard cls.responds(to: selector),
+                  let value = cls.perform(selector)?.takeUnretainedValue() else { continue }
+            if let array = value as? [AnyObject] { models += array }
+        }
+        guard !models.isEmpty else { return nil }
+        // KVC on an unknown key raises an uncatchable
+        // exception, so every hop is gated on responds(to:).
+        func value(_ object: AnyObject, _ keyPath: String) -> Any? {
+            var current: AnyObject = object
+            for key in keyPath.split(separator: ".").map(String.init) {
+                guard current.responds(to: Selector((key))),
+                      let next = current.value(forKey: key) as AnyObject? else { return nil }
+                current = next
+            }
+            return current
+        }
+        func string(_ object: AnyObject, _ keys: [String]) -> String? {
+            for key in keys {
+                if let value = value(object, key) as? String, !value.isEmpty {
+                    return value
+                }
+            }
+            return nil
+        }
+        var apps: [InstalledApp] = []
+        for model in models {
+            guard let bid = string(model, ["appInfo.bundleIdentifier", "bundleIdentifier", "appInfo.LCOrignalBundleIdentifier"]) else { continue }
+            apps.append(InstalledApp(
+                bundleIdentifier: bid,
+                name: string(model, ["appInfo.displayName", "displayName", "appInfo.bundleName", "name"]) ?? bid,
+                version: string(model, ["appInfo.version", "version"]),
+                build: string(model, ["appInfo.buildVersion", "buildVersion"]),
+                folder: string(model, ["appInfo.bundlePath", "bundlePath"]).map { URL(fileURLWithPath: $0).lastPathComponent },
+                origin: .liveContainer,
+                installedAt: value(model, "appInfo.installationDate") as? Date
+            ))
+        }
+        return apps.isEmpty ? nil : apps
+    }
+    #endif
+
     // MARK: Zeus group
 
     // Accessed only under zeusRootLock from the nonisolated scan path.
@@ -757,6 +816,12 @@ final class ContainerBridge {
     /// entry (the box reconciles on its next launch). Standalone there
     /// is no host to hand off to.
     func dispatchSelfUpdate(fileURL: URL, version: String?, build: String?, downloadURL: String? = nil, installed: InstalledApp?, willHandOff: (@MainActor (String?) -> Void)? = nil) async -> DispatchOutcome {
+        #if SOURCEBOX_ADDON
+        // The plugin cannot replace its own dylib yet (signing
+        // path unverified); never install the guest IPA as a
+        // stand-in. First version: remind only.
+        return .failed("SourceBox 插件版更新请手动替换 Tweaks/UIAddOns 里的 SourceBox.dylib 后重启 LiveContainer")
+        #else
         switch hostInfo.kind {
         case .zContainer:
             guard zeusGroupRoot() != nil else {
@@ -786,6 +851,7 @@ final class ContainerBridge {
         case .standalone:
             return .failed("自更新需要在容器里完成：请在 LiveContainer 或 zContainer 里打开盒子后再更新（盒子不能在运行中替换自己）")
         }
+        #endif
     }
 
     // MARK: LiveContainer hand-off
@@ -830,6 +896,23 @@ final class ContainerBridge {
             return .failed(problem)
         }
         log.add("verify ok")
+        #if SOURCEBOX_ADDON
+        // Add-on form runs in the host process: hand the local
+        // IPA to LC through its official InstallAppNotification
+        // (same path the built-in Sources add-on uses).
+        if let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type,
+           helper.responds(to: Selector(("selectTab:"))) {
+            _ = helper.perform(Selector(("selectTab:")), with: "apps")
+        }
+        try? await Task.sleep(for: .milliseconds(500))
+        NotificationCenter.default.post(
+            name: Notification.Name("InstallAppNotification"),
+            object: ["url": fileURL]
+        )
+        log.add("addon InstallAppNotification posted")
+        log.write()
+        return .handedToHost(container: .liveContainer, classicHostUI: false, stagedFileName: nil, realBundleID: realBundleID)
+        #endif
         guard host.kind == .liveContainer, let hostHome = host.hostHome else {
             // Standalone box: no host home; the loopback deep
             // link carries the install as before.
@@ -1359,10 +1442,7 @@ final class ContainerBridge {
     }
 
     private func logOpen(_ app: InstalledApp, result: String) {
-        guard let support = try? FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask,
-            appropriateFor: nil, create: false) else { return }
-        let dir = support.appending(path: "Downloads", directoryHint: .isDirectory)
+        let dir = SourceBoxPaths.downloads
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let file = dir.appending(path: "engine.log", directoryHint: .notDirectory)
         let line = "\(ISO8601DateFormatter().string(from: Date())) [open] \(app.bundleIdentifier) folder=\(app.folder ?? "-") \(result)\n"

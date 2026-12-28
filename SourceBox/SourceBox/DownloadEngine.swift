@@ -98,12 +98,29 @@ struct DownloadJob: Codable, Identifiable, Sendable {
 
 /// SourceBox's own identity, for self-update detection and reconciliation.
 enum SelfUpdate {
-    static var bundleID: String { Bundle.main.bundleIdentifier ?? "com.jonny.sourcebox" }
+    static var bundleID: String {
+        #if SOURCEBOX_ADDON
+        // Bundle.main is LiveContainer in add-on form; SourceBox
+        // identity must stay its own or LC itself would look like
+        // a self-update target.
+        return "com.jonny.sourcebox"
+        #else
+        return Bundle.main.bundleIdentifier ?? "com.jonny.sourcebox"
+        #endif
+    }
     static var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        #if SOURCEBOX_ADDON
+        return SourceBoxPaths.addOnVersion
+        #else
+        return Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        #endif
     }
     static var currentBuild: String? {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        #if SOURCEBOX_ADDON
+        return SourceBoxPaths.addOnBuild
+        #else
+        return Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        #endif
     }
 
     /// Whether the running build already is the job's target version.
@@ -551,8 +568,7 @@ final class DownloadEngine: NSObject, ObservableObject {
     // MARK: Paths
 
     private var downloadsRoot: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let root = base.appending(path: "Downloads", directoryHint: .isDirectory)
+        let root = SourceBoxPaths.downloads
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return root
     }

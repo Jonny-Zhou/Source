@@ -650,3 +650,38 @@ struct LinkDownloadSheet: View {
         }
     }
 }
+
+
+/// Shared link/text handling for deep links and the share
+/// extension queue (both SourceBox forms). Download links
+/// enqueue on the downloads page, source links are added as
+/// sources. Returns the landing tab, or nil when an error was
+/// surfaced instead.
+enum SharedLinkHandler {
+    @MainActor
+    static func handleSharedLink(_ raw: String, store: SourceStore, downloads: DownloadEngine) -> SourceBoxTab? {
+        switch LinkDownloadParser.parse(raw) {
+        case .success(let link):
+            Task { @MainActor in
+                var target = link
+                if link.isManifest {
+                    switch await LinkDownloadParser.resolveManifest(link.url) {
+                    case .success(let ipaURL):
+                        target = ParsedLink(url: ipaURL, isManifest: false, suggestedName: link.suggestedName, guessedVersion: link.guessedVersion)
+                    case .failure(let error):
+                        store.globalError = error.userMessage
+                        return
+                    }
+                }
+                downloads.enqueueLink(url: target.url, name: target.suggestedName, version: target.guessedVersion)
+            }
+            return .downloads
+        case .failure(.looksLikeSource(let sourceURL)):
+            store.addSource(urlString: sourceURL.absoluteString)
+            return .sources
+        case .failure(let error):
+            store.globalError = error.userMessage
+            return nil
+        }
+    }
+}

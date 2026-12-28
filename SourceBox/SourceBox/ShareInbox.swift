@@ -53,7 +53,7 @@ enum ShareInbox {
             }
         }
         for item in queue where item.type != "file" {
-            if let tab = SourceBoxApp.handleSharedLink(item.value, store: store, downloads: downloads),
+            if let tab = SharedLinkHandler.handleSharedLink(item.value, store: store, downloads: downloads),
                landing == nil {
                 landing = tab
             }

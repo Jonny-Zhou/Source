@@ -181,8 +181,7 @@ enum SourceLinkExtractor {
 /// (last-good) copy, so a crash mid-write can never corrupt state.
 enum StateFiles {
     static var root: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let root = base.appending(path: "SourceBoxState", directoryHint: .isDirectory)
+        let root = SourceBoxPaths.base.appending(path: "SourceBoxState", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return root
     }
@@ -841,10 +840,7 @@ final class SourceStore: ObservableObject {
         guard firstPaintReady, !updateCheckInFlight else { return }
         let listCount = visibleUpdates.filter { $0.junkReason == nil }.count
         guard listCount != badgeUpdateCount || displayBadgeCount != listCount else { return }
-        guard let support = try? FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask,
-            appropriateFor: nil, create: false) else { return }
-        let dir = support.appending(path: "Downloads", directoryHint: .isDirectory)
+        let dir = SourceBoxPaths.downloads
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let file = dir.appending(path: "engine.log", directoryHint: .notDirectory)
         let line = "\(ISO8601DateFormatter().string(from: Date())) [badge-assert] badge=\(badgeUpdateCount) display=\(displayBadgeCount) list=\(listCount)\n"
@@ -3810,8 +3806,7 @@ final class SourceStore: ObservableObject {
     // MARK: Persistence
 
     private var cacheRoot: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let root = base.appending(path: "SourceCache", directoryHint: .isDirectory)
+        let root = SourceBoxPaths.base.appending(path: "SourceCache", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return root
     }
