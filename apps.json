@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.113",
-          "buildVersion": "120",
-          "date": "2026-12-28T16:52:43Z",
-          "localizedDescription": "更新版本：1.0.113\n更新时间：2026-12-29 00:52\n文件大小：1.7 MB（较上版 +3.5 KB）\n修复：插件自更新立即重启自动重新打开 LiveContainer（relaunch 拉起）；插件安装绝不跳 App 页、留在盒子界面（抑制宿主切页）；插件卸载立即刷新、重启后不再显示打开（剪记录防复活）",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.113.ipa",
-          "size": 1668365,
+          "version": "1.0.114",
+          "buildVersion": "121",
+          "date": "2026-12-28T17:13:34Z",
+          "localizedDescription": "更新版本：1.0.114\n更新时间：2026-12-29 01:13\n文件大小：1.7 MB（较上版 +595 B）\n修复：插件安装不再闪一下（接收方预热、去掉切页阶梯）；自更新重启走宿主拉起自动重开 LiveContainer；下拉刷新同时对账宿主 app 列表、卸载立即同步；软件版在 zContainer 里真卸载（宿主识别修正）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.114.ipa",
+          "size": 1668960,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.113",
-              "buildVersion": "120",
-              "date": "2026-12-28T16:52:43Z",
-              "localizedDescription": "更新版本：1.0.113\n更新时间：2026-12-29 00:52\n文件大小：1.7 MB（较上版 +3.5 KB）\n修复：插件自更新立即重启自动重新打开 LiveContainer（relaunch 拉起）；插件安装绝不跳 App 页、留在盒子界面（抑制宿主切页）；插件卸载立即刷新、重启后不再显示打开（剪记录防复活）",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.113.ipa",
-              "size": 1668365,
+              "version": "1.0.114",
+              "buildVersion": "121",
+              "date": "2026-12-28T17:13:34Z",
+              "localizedDescription": "更新版本：1.0.114\n更新时间：2026-12-29 01:13\n文件大小：1.7 MB（较上版 +595 B）\n修复：插件安装不再闪一下（接收方预热、去掉切页阶梯）；自更新重启走宿主拉起自动重开 LiveContainer；下拉刷新同时对账宿主 app 列表、卸载立即同步；软件版在 zContainer 里真卸载（宿主识别修正）",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.114.ipa",
+              "size": 1668960,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
