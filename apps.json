@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.108",
-          "buildVersion": "115",
-          "date": "2026-12-28T15:33:38Z",
-          "localizedDescription": "更新版本：1.0.108\n更新时间：2026-12-28 23:33\n文件大小：1.7 MB（较上版 +476 B）\n修复：插件自更新下载失败（插件文件未落发布分支）\n更新：插件版自更新与软件版彻底分离，不再下载 IPA，直达插件文件",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.108.ipa",
-          "size": 1662621,
+          "version": "1.0.109",
+          "buildVersion": "116",
+          "date": "2026-12-28T15:42:51Z",
+          "localizedDescription": "更新版本：1.0.109\n更新时间：2026-12-28 23:42\n文件大小：1.7 MB（较上版 -112 B）\n修复：插件自更新弹窗点立即重启不退出 LiveContainer（改强制退出）",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.109.ipa",
+          "size": 1662509,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.108",
-      "versionDate": "2026-12-28T15:33:38Z",
-      "versionDescription": "更新版本：1.0.108\n更新时间：2026-12-28 23:33\n文件大小：1.7 MB（较上版 +476 B）\n修复：插件自更新下载失败（插件文件未落发布分支）\n更新：插件版自更新与软件版彻底分离，不再下载 IPA，直达插件文件",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.108.ipa",
-      "size": 1662621,
+      "version": "1.0.109",
+      "versionDate": "2026-12-28T15:42:51Z",
+      "versionDescription": "更新版本：1.0.109\n更新时间：2026-12-28 23:42\n文件大小：1.7 MB（较上版 -112 B）\n修复：插件自更新弹窗点立即重启不退出 LiveContainer（改强制退出）",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.109.ipa",
+      "size": 1662509,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.108",
-              "buildVersion": "115",
-              "date": "2026-12-28T15:33:38Z",
-              "localizedDescription": "更新版本：1.0.108\n更新时间：2026-12-28 23:33\n文件大小：1.7 MB（较上版 +476 B）\n修复：插件自更新下载失败（插件文件未落发布分支）\n更新：插件版自更新与软件版彻底分离，不再下载 IPA，直达插件文件",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.108.ipa",
-              "size": 1662621,
+              "version": "1.0.109",
+              "buildVersion": "116",
+              "date": "2026-12-28T15:42:51Z",
+              "localizedDescription": "更新版本：1.0.109\n更新时间：2026-12-28 23:42\n文件大小：1.7 MB（较上版 -112 B）\n修复：插件自更新弹窗点立即重启不退出 LiveContainer（改强制退出）",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.109.ipa",
+              "size": 1662509,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
