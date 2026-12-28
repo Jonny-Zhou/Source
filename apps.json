@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.95",
-          "buildVersion": "102",
-          "date": "2026-12-28T06:05:43Z",
-          "localizedDescription": "更新版本：1.0.95\n更新时间：2026-12-28 14:05\n文件大小：1.6 MB（较上版 +8.8 KB）\n优化：GitHub 最新版无 IPA 时照常显示并标记，不再退回旧版\n优化：更新检查以稳定版为准，预发布版不再误报更新\n修复：GitHub Token 失效时自动改用公开方式继续检查\n修复：同版本重新上传新包能识别为更新\n优化：加速镜像地址不存入缓存与备份，始终保留官方地址",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.95.ipa",
-          "size": 1642142,
+          "version": "1.0.96",
+          "buildVersion": "103",
+          "date": "2026-12-28T07:07:25Z",
+          "localizedDescription": "更新版本：1.0.96\n更新时间：2026-12-28 15:07\n文件大小：1.6 MB（较上版 +2.1 KB）\n修复：同版本号但 build 更新时，更新列表显示 build 号，不再像同版误报\n修复：同版本新 build 在下载页可正常重装更新，不再被拦",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.96.ipa",
+          "size": 1644254,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.95",
-      "versionDate": "2026-12-28T06:05:43Z",
-      "versionDescription": "更新版本：1.0.95\n更新时间：2026-12-28 14:05\n文件大小：1.6 MB（较上版 +8.8 KB）\n优化：GitHub 最新版无 IPA 时照常显示并标记，不再退回旧版\n优化：更新检查以稳定版为准，预发布版不再误报更新\n修复：GitHub Token 失效时自动改用公开方式继续检查\n修复：同版本重新上传新包能识别为更新\n优化：加速镜像地址不存入缓存与备份，始终保留官方地址",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.95.ipa",
-      "size": 1642142,
+      "version": "1.0.96",
+      "versionDate": "2026-12-28T07:07:25Z",
+      "versionDescription": "更新版本：1.0.96\n更新时间：2026-12-28 15:07\n文件大小：1.6 MB（较上版 +2.1 KB）\n修复：同版本号但 build 更新时，更新列表显示 build 号，不再像同版误报\n修复：同版本新 build 在下载页可正常重装更新，不再被拦",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.96.ipa",
+      "size": 1644254,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.95",
-              "buildVersion": "102",
-              "date": "2026-12-28T06:05:43Z",
-              "localizedDescription": "更新版本：1.0.95\n更新时间：2026-12-28 14:05\n文件大小：1.6 MB（较上版 +8.8 KB）\n优化：GitHub 最新版无 IPA 时照常显示并标记，不再退回旧版\n优化：更新检查以稳定版为准，预发布版不再误报更新\n修复：GitHub Token 失效时自动改用公开方式继续检查\n修复：同版本重新上传新包能识别为更新\n优化：加速镜像地址不存入缓存与备份，始终保留官方地址",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.95.ipa",
-              "size": 1642142,
+              "version": "1.0.96",
+              "buildVersion": "103",
+              "date": "2026-12-28T07:07:25Z",
+              "localizedDescription": "更新版本：1.0.96\n更新时间：2026-12-28 15:07\n文件大小：1.6 MB（较上版 +2.1 KB）\n修复：同版本号但 build 更新时，更新列表显示 build 号，不再像同版误报\n修复：同版本新 build 在下载页可正常重装更新，不再被拦",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.96.ipa",
+              "size": 1644254,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
