@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.106",
-          "buildVersion": "113",
-          "date": "2026-12-28T14:42:42Z",
-          "localizedDescription": "更新版本：1.0.106\n更新时间：2026-12-28 22:42\n文件大小：1.7 MB（较上版 +2.3 KB）\n更新：插件自更新完成弹出提示，可立即重启或稍后重启\n优化：稍后重启时更新页显示已更新待重启，不再重复提示更新",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.106.ipa",
-          "size": 1661494,
+          "version": "1.0.107",
+          "buildVersion": "114",
+          "date": "2026-12-28T15:01:06Z",
+          "localizedDescription": "更新版本：1.0.107\n更新时间：2026-12-28 23:01\n文件大小：1.7 MB（较上版 +651 B）\n修复：删掉插件有新版请手动替换的误导提示\n更新：自更新完成后弹窗注明更新完毕需重启LC生效，可稍后重启或立即重启",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.107.ipa",
+          "size": 1662145,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.106",
-      "versionDate": "2026-12-28T14:42:42Z",
-      "versionDescription": "更新版本：1.0.106\n更新时间：2026-12-28 22:42\n文件大小：1.7 MB（较上版 +2.3 KB）\n更新：插件自更新完成弹出提示，可立即重启或稍后重启\n优化：稍后重启时更新页显示已更新待重启，不再重复提示更新",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.106.ipa",
-      "size": 1661494,
+      "version": "1.0.107",
+      "versionDate": "2026-12-28T15:01:06Z",
+      "versionDescription": "更新版本：1.0.107\n更新时间：2026-12-28 23:01\n文件大小：1.7 MB（较上版 +651 B）\n修复：删掉插件有新版请手动替换的误导提示\n更新：自更新完成后弹窗注明更新完毕需重启LC生效，可稍后重启或立即重启",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.107.ipa",
+      "size": 1662145,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.106",
-              "buildVersion": "113",
-              "date": "2026-12-28T14:42:42Z",
-              "localizedDescription": "更新版本：1.0.106\n更新时间：2026-12-28 22:42\n文件大小：1.7 MB（较上版 +2.3 KB）\n更新：插件自更新完成弹出提示，可立即重启或稍后重启\n优化：稍后重启时更新页显示已更新待重启，不再重复提示更新",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.106.ipa",
-              "size": 1661494,
+              "version": "1.0.107",
+              "buildVersion": "114",
+              "date": "2026-12-28T15:01:06Z",
+              "localizedDescription": "更新版本：1.0.107\n更新时间：2026-12-28 23:01\n文件大小：1.7 MB（较上版 +651 B）\n修复：删掉插件有新版请手动替换的误导提示\n更新：自更新完成后弹窗注明更新完毕需重启LC生效，可稍后重启或立即重启",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.107.ipa",
+              "size": 1662145,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
