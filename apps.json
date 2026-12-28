@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.97",
-          "buildVersion": "104",
-          "date": "2026-12-28T09:16:07Z",
-          "localizedDescription": "更新版本：1.0.97\n更新时间：2026-12-28 17:16\n文件大小：1.6 MB（较上版 +1.1 KB）\n修复：LiveContainer 里安装完成后不再一直显示安装中（补扫共享组应用目录）\n优化：安装确认超时自动结束并提示手动确认，不再无限挂",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.97.ipa",
-          "size": 1645398,
+          "version": "1.0.98",
+          "buildVersion": "105",
+          "date": "2026-12-28T10:03:09Z",
+          "localizedDescription": "更新版本：1.0.98\n更新时间：2026-12-28 18:03\n文件大小：1.6 MB（较上版 +2.8 KB）\n修复：LiveContainer 窗口模式已装应用显示打开/更新（部分扫描不再误判未安装）\n优化：无法自动确认安装时 90 秒结束安装中并说明，可手动确认已安装",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.98.ipa",
+          "size": 1648223,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.97",
-      "versionDate": "2026-12-28T09:16:07Z",
-      "versionDescription": "更新版本：1.0.97\n更新时间：2026-12-28 17:16\n文件大小：1.6 MB（较上版 +1.1 KB）\n修复：LiveContainer 里安装完成后不再一直显示安装中（补扫共享组应用目录）\n优化：安装确认超时自动结束并提示手动确认，不再无限挂",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.97.ipa",
-      "size": 1645398,
+      "version": "1.0.98",
+      "versionDate": "2026-12-28T10:03:09Z",
+      "versionDescription": "更新版本：1.0.98\n更新时间：2026-12-28 18:03\n文件大小：1.6 MB（较上版 +2.8 KB）\n修复：LiveContainer 窗口模式已装应用显示打开/更新（部分扫描不再误判未安装）\n优化：无法自动确认安装时 90 秒结束安装中并说明，可手动确认已安装",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.98.ipa",
+      "size": 1648223,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.97",
-              "buildVersion": "104",
-              "date": "2026-12-28T09:16:07Z",
-              "localizedDescription": "更新版本：1.0.97\n更新时间：2026-12-28 17:16\n文件大小：1.6 MB（较上版 +1.1 KB）\n修复：LiveContainer 里安装完成后不再一直显示安装中（补扫共享组应用目录）\n优化：安装确认超时自动结束并提示手动确认，不再无限挂",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.97.ipa",
-              "size": 1645398,
+              "version": "1.0.98",
+              "buildVersion": "105",
+              "date": "2026-12-28T10:03:09Z",
+              "localizedDescription": "更新版本：1.0.98\n更新时间：2026-12-28 18:03\n文件大小：1.6 MB（较上版 +2.8 KB）\n修复：LiveContainer 窗口模式已装应用显示打开/更新（部分扫描不再误判未安装）\n优化：无法自动确认安装时 90 秒结束安装中并说明，可手动确认已安装",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.98.ipa",
+              "size": 1648223,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
