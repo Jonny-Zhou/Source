@@ -62,7 +62,7 @@ struct RootView: View {
     /// executable's modification date for local builds.
     private static var versionLine: String {
         #if SOURCEBOX_ADDON
-        return "SourceBox_\(SourceBoxPaths.addOnVersion) (AddOn)"
+        return "SourceBox_\(SourceBoxPaths.addOnVersion) (\(SourceBoxPaths.addOnBuildDate))"
         #else
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? ""
