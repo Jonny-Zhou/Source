@@ -146,16 +146,22 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(
             for: SelfUpdate.pendingRestartNotification)) { note in
-            pendingRestartVersion = note.object as? String
+            // Slight delay so any in-flight sheet/alert from the
+            // update flow dismisses first; otherwise SwiftUI can
+            // swallow this alert (Jonny, 1.0.107).
+            let version = note.object as? String
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                pendingRestartVersion = version
+            }
         }
-        .alert("盒子已更新", isPresented: Binding(
+        .alert("SourceBox 更新完毕", isPresented: Binding(
             get: { pendingRestartVersion != nil },
             set: { if !$0 { pendingRestartVersion = nil } }
         )) {
-            Button("立即重启") { exit(0) }
             Button("稍后重启", role: .cancel) { pendingRestartVersion = nil }
+            Button("立即重启") { exit(0) }
         } message: {
-            Text("已更新到 \(pendingRestartVersion ?? "")，重启 LiveContainer 后生效。")
+            Text("SourceBox_\(pendingRestartVersion ?? "") 更新完毕，需重启LC生效")
         }
         .onReceive(NotificationCenter.default.publisher(
             for: UIResponder.keyboardWillHideNotification)) { _ in

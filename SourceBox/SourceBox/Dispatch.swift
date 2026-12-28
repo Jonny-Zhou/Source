@@ -963,7 +963,7 @@ final class ContainerBridge {
                 try fm.moveItem(at: staging, to: dest)
             }
             SelfUpdate.markPendingRestart(version: version ?? "")
-            return .completed(message: "盒子已更新到 \(version ?? "")，重启 LiveContainer 后生效")
+            return .completed(message: "SourceBox_\(version ?? "") 更新完毕，需重启LC生效")
         } catch {
             return .failed("插件更新失败：\(error.localizedDescription)")
         }

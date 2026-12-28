@@ -194,7 +194,7 @@ struct UpdatesView: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.green)
-                            Text("盒子已更新到 \(pending)，重启 LiveContainer 后生效")
+                            Text("SourceBox_\(pending) 更新完毕，需重启LC生效")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                             Spacer()

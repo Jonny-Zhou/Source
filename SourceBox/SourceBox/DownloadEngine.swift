@@ -148,6 +148,7 @@ enum SelfUpdate {
 
     static func markPendingRestart(version: String) {
         #if SOURCEBOX_ADDON
+        guard !version.isEmpty else { return }
         UserDefaults.standard.set(version, forKey: pendingRestartKey)
         NotificationCenter.default.post(name: pendingRestartNotification, object: version)
         #endif
