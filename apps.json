@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.98",
-          "buildVersion": "105",
-          "date": "2026-12-28T10:03:09Z",
-          "localizedDescription": "更新版本：1.0.98\n更新时间：2026-12-28 18:03\n文件大小：1.6 MB（较上版 +2.8 KB）\n修复：LiveContainer 窗口模式已装应用显示打开/更新（部分扫描不再误判未安装）\n优化：无法自动确认安装时 90 秒结束安装中并说明，可手动确认已安装",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.98.ipa",
-          "size": 1648223,
+          "version": "1.0.99",
+          "buildVersion": "106",
+          "date": "2026-12-28T10:32:27Z",
+          "localizedDescription": "更新版本：1.0.99\n更新时间：2026-12-28 18:32\n文件大小：1.7 MB（较上版 +9.4 KB）\n修复：安装状态自动落定，不再手动确认；发送成功不再误报安装失败\n修复：盒子自更新交给宿主按钮无反应（宿主识别带签名后缀）\n新增：更新页设置，安装方式可选静默安装/默认安装；插件 tab 改名 SourceBox，内部 Dock 避开宿主栏",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.99.ipa",
+          "size": 1657584,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.98",
-      "versionDate": "2026-12-28T10:03:09Z",
-      "versionDescription": "更新版本：1.0.98\n更新时间：2026-12-28 18:03\n文件大小：1.6 MB（较上版 +2.8 KB）\n修复：LiveContainer 窗口模式已装应用显示打开/更新（部分扫描不再误判未安装）\n优化：无法自动确认安装时 90 秒结束安装中并说明，可手动确认已安装",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.98.ipa",
-      "size": 1648223,
+      "version": "1.0.99",
+      "versionDate": "2026-12-28T10:32:27Z",
+      "versionDescription": "更新版本：1.0.99\n更新时间：2026-12-28 18:32\n文件大小：1.7 MB（较上版 +9.4 KB）\n修复：安装状态自动落定，不再手动确认；发送成功不再误报安装失败\n修复：盒子自更新交给宿主按钮无反应（宿主识别带签名后缀）\n新增：更新页设置，安装方式可选静默安装/默认安装；插件 tab 改名 SourceBox，内部 Dock 避开宿主栏",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.99.ipa",
+      "size": 1657584,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.98",
-              "buildVersion": "105",
-              "date": "2026-12-28T10:03:09Z",
-              "localizedDescription": "更新版本：1.0.98\n更新时间：2026-12-28 18:03\n文件大小：1.6 MB（较上版 +2.8 KB）\n修复：LiveContainer 窗口模式已装应用显示打开/更新（部分扫描不再误判未安装）\n优化：无法自动确认安装时 90 秒结束安装中并说明，可手动确认已安装",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.98.ipa",
-              "size": 1648223,
+              "version": "1.0.99",
+              "buildVersion": "106",
+              "date": "2026-12-28T10:32:27Z",
+              "localizedDescription": "更新版本：1.0.99\n更新时间：2026-12-28 18:32\n文件大小：1.7 MB（较上版 +9.4 KB）\n修复：安装状态自动落定，不再手动确认；发送成功不再误报安装失败\n修复：盒子自更新交给宿主按钮无反应（宿主识别带签名后缀）\n新增：更新页设置，安装方式可选静默安装/默认安装；插件 tab 改名 SourceBox，内部 Dock 避开宿主栏",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.99.ipa",
+              "size": 1657584,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
