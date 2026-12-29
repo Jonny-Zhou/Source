@@ -15,12 +15,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0.116",
-          "buildVersion": "123",
-          "date": "2026-12-29T10:25:51Z",
-          "localizedDescription": "更新版本：1.0.116\n更新时间：2026-12-29 18:25\n文件大小：1.7 MB（较上版 +2.9 KB）\n修复：同名新版不再复用旧包缓存（如 lara-f2.ipa），已下载包与目标版本不一致时重新下载\n修复：安装前校验包内版本，下载到旧包直接拦截报错、不再静默安装旧版；下载地址变化时旧分片失效重下",
-          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.116.ipa",
-          "size": 1674335,
+          "version": "1.0.117",
+          "buildVersion": "124",
+          "date": "2026-12-29T10:54:53Z",
+          "localizedDescription": "更新版本：1.0.117\n更新时间：2026-12-29 18:54\n文件大小：1.7 MB（较上版 +5.8 KB）\n修复：更新检测与安装同口径，比稳定版新的预发布版（如 lara-f2 2.0.4-terminus）进版本历史顶部、点更新真装新包\n修复：安装/全部更新按显示的目标版本下载，不再复用旧版本已完成任务；下载决策日志记录目标/任务/包内版本",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.117.ipa",
+          "size": 1680139,
           "minOSVersion": "16.0",
           "appPermissions": {
             "entitlements": [
@@ -35,11 +35,11 @@
       ],
       "name": "SourceBox",
       "subtitle": "容器软件源管理",
-      "version": "1.0.116",
-      "versionDate": "2026-12-29T10:25:51Z",
-      "versionDescription": "更新版本：1.0.116\n更新时间：2026-12-29 18:25\n文件大小：1.7 MB（较上版 +2.9 KB）\n修复：同名新版不再复用旧包缓存（如 lara-f2.ipa），已下载包与目标版本不一致时重新下载\n修复：安装前校验包内版本，下载到旧包直接拦截报错、不再静默安装旧版；下载地址变化时旧分片失效重下",
-      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.116.ipa",
-      "size": 1674335,
+      "version": "1.0.117",
+      "versionDate": "2026-12-29T10:54:53Z",
+      "versionDescription": "更新版本：1.0.117\n更新时间：2026-12-29 18:54\n文件大小：1.7 MB（较上版 +5.8 KB）\n修复：更新检测与安装同口径，比稳定版新的预发布版（如 lara-f2 2.0.4-terminus）进版本历史顶部、点更新真装新包\n修复：安装/全部更新按显示的目标版本下载，不再复用旧版本已完成任务；下载决策日志记录目标/任务/包内版本",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.117.ipa",
+      "size": 1680139,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
       "appPermissions": {
         "entitlements": [
@@ -55,12 +55,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "1.0.116",
-              "buildVersion": "123",
-              "date": "2026-12-29T10:25:51Z",
-              "localizedDescription": "更新版本：1.0.116\n更新时间：2026-12-29 18:25\n文件大小：1.7 MB（较上版 +2.9 KB）\n修复：同名新版不再复用旧包缓存（如 lara-f2.ipa），已下载包与目标版本不一致时重新下载\n修复：安装前校验包内版本，下载到旧包直接拦截报错、不再静默安装旧版；下载地址变化时旧分片失效重下",
-              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.116.ipa",
-              "size": 1674335,
+              "version": "1.0.117",
+              "buildVersion": "124",
+              "date": "2026-12-29T10:54:53Z",
+              "localizedDescription": "更新版本：1.0.117\n更新时间：2026-12-29 18:54\n文件大小：1.7 MB（较上版 +5.8 KB）\n修复：更新检测与安装同口径，比稳定版新的预发布版（如 lara-f2 2.0.4-terminus）进版本历史顶部、点更新真装新包\n修复：安装/全部更新按显示的目标版本下载，不再复用旧版本已完成任务；下载决策日志记录目标/任务/包内版本",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.117.ipa",
+              "size": 1680139,
               "minOSVersion": "16.0",
               "appPermissions": {
                 "entitlements": [
