@@ -83,18 +83,49 @@ enum DispatchOutcome: Sendable {
     }
 }
 
+/// Which form this build is (Jonny 2026-12-29: 插件版是插件版，
+/// 软件版是软件版 — the two forms are independent and never borrow
+/// each other's channels: plugin self-update only via the dylib
+/// channel, software self-update only via IPA/host hand-off).
+enum SourceBoxForm: String, Sendable {
+    case plugin
+    case software
+
+    static var current: SourceBoxForm {
+        #if SOURCEBOX_ADDON
+        return .plugin
+        #else
+        return .software
+        #endif
+    }
+}
+
 /// Which container hosts this box process. Detected from the host
-/// bundle (argv[0] walks to the host .app), the Zeus manifest, and
-/// guest markers — never from canOpenURL alone, which cannot tell
-/// the running host from another installed container.
-enum HostKind: Sendable {
+/// bundle ID only (argv[0] walks to the host .app) — never from
+/// canOpenURL, scheme registration, the Zeus manifest or guest
+/// markers, all of which the *other* container can also satisfy
+/// (Jonny 2026-12-29: 软件版在 LC 里别调用 ZC 的，在 ZC 里别调用
+/// LC 的；判定不明确就 fail-closed，不要乱试另一容器通道).
+enum HostKind: String, Sendable {
     case zContainer
     case liveContainer
     case standalone
+
+    var logName: String {
+        switch self {
+        case .zContainer: return "zcontainer"
+        case .liveContainer: return "livecontainer"
+        case .standalone: return "standalone"
+        }
+    }
 }
 
 struct HostInfo: Sendable {
     var kind: HostKind
+    /// False when the host bundle ID could not be read and the
+    /// container is genuinely unknown: every container channel
+    /// then fails closed instead of guessing the other container.
+    var containerKnown: Bool = true
     /// The host's URL scheme (livecontainer/livecontainer2/… or zcontainer).
     var scheme: String
     /// Host home directory when running as a guest (LC_HOME_PATH).
@@ -111,6 +142,15 @@ struct HostInfo: Sendable {
         case .liveContainer: return "LiveContainer"
         case .standalone: return "容器"
         }
+    }
+
+    /// One identity line for addon.log / install.log / scan.log:
+    /// form + container + host bundle, so any device log names
+    /// exactly which form in which container produced it.
+    var identityLine: String {
+        "form=\(SourceBoxForm.current.rawValue) container=\(kind.logName)"
+            + (containerKnown ? "" : "(unknown)")
+            + " hostBID=\(hostBundleID ?? "?")"
     }
 }
 
@@ -140,6 +180,32 @@ final class ContainerBridge {
         return info
     }
 
+    /// Nonisolated container identity for the installed scan
+    /// (same bundle-ID-only rule as detectHost; unknown reads
+    /// as standalone+unknown so Zeus is never touched).
+    nonisolated static func detectedContainer() -> (kind: HostKind, known: Bool) {
+        let argv0 = ProcessInfo.processInfo.arguments.first ?? ""
+        guard let appRange = argv0.range(of: ".app/") else { return (.standalone, false) }
+        let bundlePath = String(argv0[..<appRange.upperBound].dropLast())
+        let plistURL = URL(fileURLWithPath: bundlePath)
+            .appending(path: "Info.plist", directoryHint: .notDirectory)
+        guard let data = try? Data(contentsOf: plistURL),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let bid = plist["CFBundleIdentifier"] as? String else {
+            return (.standalone, false)
+        }
+        if bid == "app.reiko.zcontainer" || bid.hasPrefix("app.reiko.zcontainer.") {
+            return (.zContainer, true)
+        }
+        if bid == "com.kdt.livecontainer" || bid.hasPrefix("com.kdt.livecontainer.") {
+            return (.liveContainer, true)
+        }
+        if bid == "com.jonny.sourcebox" || bid.hasPrefix("com.jonny.sourcebox.") {
+            return (.standalone, true)
+        }
+        return (.standalone, false)
+    }
+
     /// Name of the actual host for user-facing copy. On LC this is
     /// always LiveContainer — dispatch copy must never name
     /// zContainer there (Jonny, 2026-12-19).
@@ -151,8 +217,15 @@ final class ContainerBridge {
         }
     }
 
+    /// The only container this process may call. Inside a
+    /// container it is always that container — never the other
+    /// one (Jonny 2026-12-29). Standalone (known own bundle)
+    /// hands off externally to whichever container is installed.
+    /// Unknown container: nil, every channel fails closed.
     var preferredContainer: ContainerKind? {
-        switch hostInfo.kind {
+        let host = hostInfo
+        guard host.containerKnown else { return nil }
+        switch host.kind {
         case .zContainer: return .zContainer
         case .liveContainer: return .liveContainer
         case .standalone:
@@ -205,40 +278,35 @@ final class ContainerBridge {
             }
         }
 
-        let zeusManifestExists: Bool = {
-            guard let root = zeusGroupRoot() else { return false }
-            let manifest = root
-                .appending(path: "zContainer", directoryHint: .isDirectory)
-                .appending(path: "Apps.json", directoryHint: .notDirectory)
-            return fm.fileExists(atPath: manifest.path)
-        }()
-
         let kind: HostKind
-        // Signed hosts carry a team suffix on the bundle ID
-        // (com.kdt.livecontainer.<TEAMID>); exact match judged
-        // LC guests standalone and broke self-update (1.0.98).
-        // Actual host first: the Zeus shared group is readable
-        // from an LC guest too, so manifest presence must never
-        // outrank an LC host bundle (1.0.99 uninstall jumped
-        // LC -> zContainer with a Zeus error).
-        // 1.0.114: ZC BID first — ZC also registers the
-        // livecontainer scheme, so scheme+LiveProcess judged
-        // ZC guests as LC and uninstall wrongly pointed at
-        // the LC App page instead of Zeus true uninstall.
+        let containerKnown: Bool
+        // 1.0.115 (Jonny: 插件版/软件版分开，软件版识别当前容器，
+        // 在 LC 里别调用 ZC 的、在 ZC 里别调用 LC 的): the host
+        // bundle ID is the ONLY identity evidence. Signed hosts
+        // carry a team suffix (com.kdt.livecontainer.<TEAMID>),
+        // so prefix-match; ZC first because ZC also registers
+        // the livecontainer scheme (1.0.114). The old fallbacks
+        // are deleted: Zeus-manifest presence is readable from
+        // an LC guest (would call ZC channels inside LC),
+        // scheme+LiveProcess matches ZC guests (would call LC
+        // channels inside ZC), and hostHome exists in both.
+        // Unreadable/foreign bundle ID = unknown container,
+        // fail-closed everywhere instead of guessing.
         if hostBundleID == "app.reiko.zcontainer"
-            || hostBundleID?.hasPrefix("app.reiko.zcontainer.") == true
-            || (zeusManifestExists && hostBundleID == nil) {
+            || hostBundleID?.hasPrefix("app.reiko.zcontainer.") == true {
             kind = .zContainer
+            containerKnown = true
         } else if hostBundleID == "com.kdt.livecontainer"
-            || hostBundleID?.hasPrefix("com.kdt.livecontainer.") == true
-            || hostScheme?.hasPrefix("livecontainer") == true && isLiveProcess {
+            || hostBundleID?.hasPrefix("com.kdt.livecontainer.") == true {
             kind = .liveContainer
-        } else if hostBundleID == Bundle.main.bundleIdentifier {
+            containerKnown = true
+        } else if hostBundleID == "com.jonny.sourcebox"
+            || hostBundleID?.hasPrefix("com.jonny.sourcebox.") == true {
             kind = .standalone
-        } else if hostHome != nil {
-            kind = .liveContainer
+            containerKnown = true
         } else {
             kind = .standalone
+            containerKnown = false
         }
 
         let scheme: String
@@ -253,6 +321,7 @@ final class ContainerBridge {
 
         return HostInfo(
             kind: kind,
+            containerKnown: containerKnown,
             scheme: scheme,
             hostHome: kind == .standalone ? nil : hostHome,
             isLiveProcess: isLiveProcess,
@@ -321,8 +390,15 @@ final class ContainerBridge {
             return InstalledScan(apps: result, hasAuthoritativeSource: true, contradictedRecordBIDs: contradicted)
         }
         #endif
-        let guest = guestScan()
-        let zeus = zeusInstalledApps()
+        // 1.0.115 form/container separation: inside LC the Zeus
+        // (ZC) manifest is never read, inside ZC only ZC's own
+        // guest folder + Zeus manifest answer. Standalone-known
+        // may read Zeus as an external inventory; unknown reads
+        // neither container's channel.
+        let identity = Self.detectedContainer()
+        let guest = guestScan(origin: identity.kind == .zContainer ? .zContainer : .liveContainer)
+        let zeus = (identity.known && identity.kind != .liveContainer)
+            ? zeusInstalledApps() : nil
         var result: [String: InstalledApp] = [:]
         var droppedManifestOnly: [String] = []
 
@@ -445,7 +521,8 @@ final class ContainerBridge {
         let stamp = ISO8601DateFormatter().string(from: Date())
         let guestText = guest.map { "guest=\($0.apps.count)/\($0.folderNames.count)bundles complete=\($0.complete) [\($0.diagnostics)]" } ?? "guest=nil"
         let zeusText = zeus.map { "zeus=\($0.apps.count)+\($0.withheldBundleIdentifiers.count)withheld" } ?? "zeus=nil"
-        var line = "\(stamp) \(guestText) \(zeusText) total=\(total)"
+        let identity = Self.detectedContainer()
+        var line = "\(stamp) form=\(SourceBoxForm.current.rawValue) container=\(identity.kind.logName)\(identity.known ? "" : "(unknown)") \(guestText) \(zeusText) total=\(total)"
         if !dropped.isEmpty { line += " droppedManifestOnly=\(dropped.joined(separator: ","))" }
         if !resurrected.isEmpty { line += " recordBridge=\(resurrected.joined(separator: ","))" }
         if !contradicted.isEmpty { line += " prunedRecords=\(contradicted.joined(separator: ","))" }
@@ -638,7 +715,7 @@ final class ContainerBridge {
         guestApplicationBundles().complete
     }
 
-    nonisolated private func guestScan() -> GuestScan? {
+    nonisolated private func guestScan(origin: InstalledApp.Origin = .liveContainer) -> GuestScan? {
         let (bundles, complete, diagnostics) = guestApplicationBundles()
         // Complete-but-empty is an authoritative answer;
         // partial-and-empty proves nothing.
@@ -679,7 +756,7 @@ final class ContainerBridge {
                 version: plist["CFBundleShortVersionString"] as? String,
                 build: plist["CFBundleVersion"] as? String,
                 folder: bundle.lastPathComponent,
-                origin: .liveContainer,
+                origin: origin,
                 installedAt: installedAt
             ))
         }
@@ -694,7 +771,10 @@ final class ContainerBridge {
     }
 
     var isRunningAsGuest: Bool {
-        guestScannedApps() != nil || zeusGroupRoot() != nil
+        // Identity, not channel reachability: the Zeus group is
+        // readable from an LC guest and must not make an LC
+        // guest count as a ZC guest (1.0.115).
+        hostInfo.kind != .standalone
     }
 
     #if SOURCEBOX_ADDON
@@ -1134,24 +1214,243 @@ final class ContainerBridge {
     // Every step lands in Downloads/install.log.
 
     #if SOURCEBOX_ADDON
-    /// Prewarm LCAppList install receiver at tab creation so
-    /// install never needs an apps-tab switch (no flash).
-    func prewarmInstallReceiver() async {
-        let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type
-        func selectTab(_ tag: String) {
-            guard let helper, helper.responds(to: Selector(("selectTab:"))) else { return }
-            _ = helper.perform(Selector(("selectTab:")), with: tag)
+    // MARK: Plugin host-model access (1.0.115)
+    //
+    // Upstream facts (LiveContainer main, read 2026-12-29):
+    // - InstallAppNotification is received by LCTabView, which
+    //   sets sharedModel.appRequest then sharedModel.selectedTab
+    //   = "apps" DIRECTLY (never LCUITweakHelper.selectTab:), so
+    //   the old selectTab swizzle guard could not intercept the
+    //   jump and the old prewarm bounce (apps -> sourcebox on
+    //   every tab appearance) made the SourceBox tab need 2-3
+    //   taps. Both are deleted.
+    // - SharedModel.selectedTab didSet posts
+    //   LCUITabSelectionDidChange synchronously during the
+    //   assignment, before SwiftUI re-renders the TabView. An
+    //   observer armed only for the install post can therefore
+    //   set the selection back to "sourcebox" in the same
+    //   synchronous stack — the App page never renders (no
+    //   flash, not a jump-and-return).
+    // - LCAppListViewController consumes appRequest in update()
+    //   and viewDidAppear via handleAppRequest(); we also call
+    //   it directly after posting so consumption does not wait
+    //   for an App-page appearance.
+    // - Uninstall: LCUITweakHelper.removeApp is a Swift static
+    //   with no internal callers and is dead-stripped in the
+    //   host build Jonny runs (dlsym misses, list lags until
+    //   restart). The host's own uninstall mutates
+    //   SharedModel.apps/hiddenApps directly; we do the same
+    //   via DataManager.shared.model accessors resolved by
+    //   scanning the host framework's symbol table (mangled
+    //   names found by substring, never guessed whole).
+
+    private var tabGuardObserver: NSObjectProtocol?
+    private var tabGuardArmed = false
+
+    static func addonLog(_ line: String) {
+        let url = SourceBoxPaths.base.appending(path: "addon.log", directoryHint: .notDirectory)
+        let text = "\(Date()) \(line)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(text.utf8))
+            try? handle.close()
+        } else {
+            try? Data(text.utf8).write(to: url, options: [.atomic])
         }
-        selectTab("apps")
-        try? await Task.sleep(for: .milliseconds(150))
-        selectTab("sourcebox")
+    }
+
+    /// Arm the synchronous tab-selection guard for one install
+    /// post. Returns false only if the host helper is missing,
+    /// in which case the caller must not post (fail-closed:
+    /// an unguarded post jumps to the App page and stays).
+    func armInstallTabGuard() -> Bool {
+        guard let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type,
+              helper.responds(to: Selector(("selectTab:"))) else { return false }
+        if tabGuardObserver == nil {
+            tabGuardObserver = NotificationCenter.default.addObserver(
+                forName: Notification.Name("LCUITabSelectionDidChangeNotification"),
+                object: nil, queue: nil
+            ) { [weak self] notification in
+                guard let self, self.tabGuardArmed,
+                      (notification.object as? String) == "apps" else { return }
+                // Synchronous bounce inside selectedTab's didSet,
+                // before SwiftUI commits the TabView selection.
+                _ = helper.perform(Selector(("selectTab:")), with: "sourcebox")
+                Self.addonLog("install tab guard: bounced apps -> sourcebox synchronously")
+            }
+        }
+        tabGuardArmed = true
+        return true
+    }
+
+    func disarmInstallTabGuard(after seconds: Double = 2) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            self.tabGuardArmed = false
+        }
+    }
+
+    private nonisolated(unsafe) static var hostSymbolNames: [String]?
+    private static let hostSymbolLock = NSLock()
+
+    /// Exported Swift symbol names of the host framework,
+    /// parsed from its Mach-O symbol table (bounded, fail-nil).
+    nonisolated static func hostSymbols() -> [String]? {
+        hostSymbolLock.lock()
+        defer { hostSymbolLock.unlock() }
+        if let hostSymbolNames { return hostSymbolNames }
+        let path = Bundle.main.bundleURL
+            .appending(path: "Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI")
+        guard let data = try? Data(contentsOf: path), data.count > 64 else { return nil }
+        func u32be(_ offset: Int) -> UInt32? {
+            guard offset >= 0, offset + 4 <= data.count else { return nil }
+            return data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self).bigEndian }
+        }
+        func u32le(_ offset: Int) -> UInt32? {
+            guard offset >= 0, offset + 4 <= data.count else { return nil }
+            return data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self).littleEndian }
+        }
+        var slice = 0
+        if u32be(0) == 0xCAFEBABE {
+            // Fat binary: find the arm64 slice.
+            guard let count = u32be(4), count < 16 else { return nil }
+            var found: Int?
+            for i in 0..<Int(count) {
+                let entry = 8 + i * 20
+                if u32be(entry) == 0x0100000C, let offset = u32be(entry + 8) {
+                    found = Int(offset)
+                    break
+                }
+            }
+            guard let found else { return nil }
+            slice = found
+        }
+        guard u32le(slice) == 0xFEEDFACF, let ncmds = u32le(slice + 16), ncmds < 256 else { return nil }
+        var command = slice + 32
+        var symtab: (symoff: Int, nsyms: Int, stroff: Int, strsize: Int)?
+        for _ in 0..<Int(ncmds) {
+            guard let cmd = u32le(command), let cmdsize = u32le(command + 4),
+                  cmdsize >= 8, command + Int(cmdsize) <= data.count else { return nil }
+            if cmd == 0x2 { // LC_SYMTAB
+                guard let symoff = u32le(command + 8), let nsyms = u32le(command + 12),
+                      let stroff = u32le(command + 16), let strsize = u32le(command + 20) else { return nil }
+                symtab = (slice + Int(symoff), Int(nsyms), slice + Int(stroff), Int(strsize))
+            }
+            command += Int(cmdsize)
+        }
+        guard let symtab, symtab.nsyms < 200_000,
+              symtab.symoff + symtab.nsyms * 16 <= data.count,
+              symtab.stroff + symtab.strsize <= data.count else { return nil }
+        var names: [String] = []
+        for i in 0..<symtab.nsyms {
+            let entry = symtab.symoff + i * 16
+            guard let strx = u32le(entry), strx > 0, Int(strx) < symtab.strsize else { continue }
+            let start = symtab.stroff + Int(strx)
+            let limit = min(symtab.stroff + symtab.strsize, start + 512)
+            var end = start
+            while end < limit, data[end] != 0 { end += 1 }
+            guard end > start,
+                  let name = String(bytes: data[start..<end], encoding: .utf8),
+                  name.hasPrefix("_$s20LiveContainerSwiftUI") else { continue }
+            names.append(String(name.dropFirst()))
+        }
+        hostSymbolNames = names
+        return names
+    }
+
+    /// Resolve a host Swift symbol by mangled-name substring +
+    /// exact suffix (getter "vg", setter "vs", function "yyF"…).
+    nonisolated static func hostFunction(containing needle: String, suffix: String) -> UnsafeMutableRawPointer? {
+        guard let names = hostSymbols(),
+              let name = names.first(where: { $0.contains(needle) && $0.hasSuffix(suffix) })
+        else { return nil }
+        return dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)
+    }
+
+    /// DataManager.shared.model (the host SharedModel instance).
+    nonisolated static func hostSharedModel() -> AnyObject? {
+        typealias SharedFn = @convention(swift) () -> AnyObject
+        typealias ModelFn = @convention(swift) (AnyObject) -> AnyObject
+        guard let sharedSym = hostFunction(containing: "11DataManagerC6shared", suffix: "vgZ"),
+              let modelSym = hostFunction(containing: "11DataManagerC5model", suffix: "vg")
+        else { return nil }
+        let shared = unsafeBitCast(sharedSym, to: SharedFn.self)()
+        return unsafeBitCast(modelSym, to: ModelFn.self)(shared)
+    }
+
+    /// Remove a model from SharedModel.apps/hiddenApps exactly
+    /// like the host's own uninstall, then refreshAppIndexes
+    /// (posts LCUIAppListDidChange). False when any accessor is
+    /// missing — caller keeps the restart-prompt fallback.
+    nonisolated static func hostRemoveFromAppLists(_ model: AnyObject) -> Bool {
+        guard let shared = hostSharedModel() else { return false }
+        typealias GetFn = @convention(swift) (AnyObject) -> [AnyObject]
+        typealias SetFn = @convention(swift) ([AnyObject], AnyObject) -> Void
+        var ok = true
+        for property in ["4apps", "10hiddenApps"] {
+            guard let getSym = hostFunction(containing: "11SharedModelC\(property)", suffix: "vg"),
+                  let setSym = hostFunction(containing: "11SharedModelC\(property)", suffix: "vs")
+            else { ok = false; continue }
+            let current = unsafeBitCast(getSym, to: GetFn.self)(shared)
+            let filtered = current.filter { $0 !== model }
+            if filtered.count != current.count {
+                unsafeBitCast(setSym, to: SetFn.self)(filtered, shared)
+            }
+        }
+        if let refreshSym = hostFunction(containing: "11SharedModelC17refreshAppIndexes", suffix: "yyF") {
+            typealias RefreshFn = @convention(swift) (AnyObject) -> Void
+            unsafeBitCast(refreshSym, to: RefreshFn.self)(shared)
+        }
+        return ok
+    }
+
+    /// Call LCAppListViewController.handleAppRequest() directly
+    /// so a posted install request is consumed without waiting
+    /// for the App page to appear. Returns a log fragment.
+    func hostConsumeAppRequest() -> String {
+        var stack: [UIViewController] = []
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                if let root = window.rootViewController { stack.append(root) }
+            }
+        }
+        var seen = Set<ObjectIdentifier>()
+        var target: UIViewController?
+        var steps = 0
+        while let vc = stack.popLast(), steps < 500 {
+            steps += 1
+            guard seen.insert(ObjectIdentifier(vc)).inserted else { continue }
+            if String(describing: type(of: vc)) == "LCAppListViewController" {
+                target = vc
+                break
+            }
+            stack.append(contentsOf: vc.children)
+            if let presented = vc.presentedViewController { stack.append(presented) }
+        }
+        guard let target else { return "appListVC=missing" }
+        let inWindow = target.navigationController?.viewIfLoaded?.window != nil
+            || target.viewIfLoaded?.window != nil
+        guard let sym = Self.hostFunction(
+            containing: "23LCAppListViewControllerC16handleAppRequest", suffix: "yyF")
+        else { return "appListVC=found inWindow=\(inWindow) handleSymbol=missing" }
+        typealias HandleFn = @convention(swift) (AnyObject) -> Void
+        unsafeBitCast(sym, to: HandleFn.self)(target)
+        return "appListVC=found inWindow=\(inWindow) handleAppRequest=called"
     }
     #endif
 
     private func dispatchViaLiveContainer(fileURL: URL, bundleID: String, version: String, downloadURL: String?, realBundleID: String?, willHandOff: (@MainActor (String?) -> Void)?) async -> DispatchOutcome {
         let host = hostInfo
         let log = InstallLog()
-        log.add("LC hand-off bid=\(bundleID) version=\(version) mode=\(host.isLiveProcess ? "liveprocess" : "classic") hostBID=\(host.hostBundleID ?? "?") scheme=\(host.scheme) hostHome=\(host.hostHome?.path ?? "nil")")
+        log.add("LC hand-off \(host.identityLine) bid=\(bundleID) version=\(version) mode=\(host.isLiveProcess ? "liveprocess" : "classic") scheme=\(host.scheme) hostHome=\(host.hostHome?.path ?? "nil")")
+        // LC channels only inside LC (or standalone external
+        // hand-off); inside ZC never call LC (1.0.115).
+        guard host.containerKnown, host.kind != .zContainer else {
+            log.add("blocked: LC channel called from \(host.identityLine)")
+            log.write()
+            return .failed("当前容器未识别或与安装通道不一致，已停止安装")
+        }
         if let problem = verifyIPAForDispatch(fileURL: fileURL, expectedBundleID: bundleID) {
             log.add("verify failed: \(problem)")
             log.write()
@@ -1159,90 +1458,35 @@ final class ContainerBridge {
         }
         log.add("verify ok")
         #if SOURCEBOX_ADDON
-        // Add-on form runs in the host process: hand the local
-        // IPA to LC through its official InstallAppNotification
-        // (same path the built-in Sources add-on uses).
-        // The receiver is LCAppListView's SwiftUI onReceive:
-        // if the App tab was never selected, that view was
-        // never built, nobody is subscribed, and the
-        // notification is silently dropped — the install
-        // goes nowhere while the box settled it as sent
-        // (1.0.99 removed the selectTab("apps") to stay on
-        // the box tab; Jonny 1.0.109: installed app nowhere
-        // in LC, even after restart). 1.0.111 always bounced
-        // apps -> sourcebox, which Jonny called 鬼畜. 1.0.112:
-        // if the App list receiver already exists in the VC
-        // hierarchy (App tab visited once this launch, SwiftUI
-        // keeps it subscribed), post in place with no tab
-        // switch at all. Only when it was never built do we
-        // select the App tab once — and then STAY there so
-        // install progress / replace prompt is visible; no
-        // bounce back. Later installs find the receiver and
-        // never switch again. 1.0.113 supersedes the stay:
-        // Jonny wants no App-page jump at all, ever.
-        let helper = NSClassFromString("LCUITweakHelper") as? NSObject.Type
-        func selectTab(_ tag: String) {
-            guard let helper, helper.responds(to: Selector(("selectTab:"))) else { return }
-            _ = helper.perform(Selector(("selectTab:")), with: tag)
-        }
-        func receiverBuilt() -> Bool {
-            var stack: [UIViewController] = []
-            for scene in UIApplication.shared.connectedScenes {
-                guard let windowScene = scene as? UIWindowScene else { continue }
-                for window in windowScene.windows {
-                    if let root = window.rootViewController { stack.append(root) }
-                }
-            }
-            var seen = Set<ObjectIdentifier>()
-            var steps = 0
-            while let vc = stack.popLast(), steps < 500 {
-                steps += 1
-                guard seen.insert(ObjectIdentifier(vc)).inserted else { continue }
-                if String(describing: type(of: vc)).contains("LCAppList") { return true }
-                stack.append(contentsOf: vc.children)
-                if let presented = vc.presentedViewController { stack.append(presented) }
-            }
-            return false
-        }
+        // Plugin form (1.0.115): post InstallAppNotification
+        // with the synchronous tab guard armed. LCTabView sets
+        // appRequest + selectedTab="apps" directly; the guard
+        // observer bounces the selection back to "sourcebox"
+        // inside selectedTab's didSet, before SwiftUI renders
+        // the App page — install stays on the SourceBox tab
+        // with no flash and no stay on the App page. Then
+        // handleAppRequest() is called directly so the request
+        // is consumed without an App-page appearance. No
+        // prewarm bounce, no selectTab swizzle (both deleted:
+        // prewarm caused the 2-3 tap tab entry, the swizzle
+        // never intercepted the direct assignment).
         let alreadyVisible = (Self.addOnReflectedApps() ?? [])
             .contains { $0.bundleIdentifier == bundleID }
-        let built = receiverBuilt()
-        // 1.0.113 (Jonny: 安装绝不跳 App 页，留在盒子界面):
-        // clear any uninstall tombstone, arm the selectTab
-        // guard (constructor swizzle swallows the host's
-        // apps switch), post, then guard-re-select SourceBox
-        // on a short ladder in case the host sets its tab
-        // state directly instead of via selectTab:.
         Self.addOnClearUninstalled(bundleID)
-        typealias SuppressFn = @convention(c) (Bool) -> Void
-        let setSuppress = dlsym(UnsafeMutableRawPointer(bitPattern: -2),
-                                "SourceBoxAddOnSetSuppressAppsTab")
-            .map { unsafeBitCast($0, to: SuppressFn.self) }
-        if !built {
-            // 1.0.114: our own prewarm selection must happen
-            // BEFORE arming the guard (1.0.113 armed first, so
-            // the guard swallowed our apps switch and the
-            // receiver stayed unbuilt). Receiver is prewarmed
-            // at tab creation, so this path should not run.
-            selectTab("apps")
-            try? await Task.sleep(for: .milliseconds(120))
-            selectTab("sourcebox")
+        guard armInstallTabGuard() else {
+            log.add("addon install blocked: tab guard unavailable (host helper missing)")
+            log.write()
+            return .failed("当前 LiveContainer 缺少标签接口，已停止安装")
         }
-        setSuppress?(true)
         NotificationCenter.default.post(
             name: Notification.Name("InstallAppNotification"),
             object: ["url": fileURL]
         )
-        log.add("addon InstallAppNotification posted receiverBuilt=\(built) alreadyVisible=\(alreadyVisible) suppressAppsTab=true")
+        let consume = hostConsumeAppRequest()
+        disarmInstallTabGuard()
+        log.add("addon InstallAppNotification posted alreadyVisible=\(alreadyVisible) tabGuard=armed \(consume)")
         log.write()
-        // 1.0.114 (Jonny: 安装还是会闪一下): no re-select
-        // ladder — nine sourcebox selections churned the tab
-        // state and read as a flash. Guard alone swallows
-        // the host apps switch; disarm after install settles.
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2))
-            setSuppress?(false)
-        }
+        Self.addonLog("install posted bid=\(bundleID) \(host.identityLine) \(consume)")
         return .handedToHost(container: .liveContainer, classicHostUI: false, stagedFileName: nil, realBundleID: realBundleID)
         #endif
         guard host.kind == .liveContainer, let hostHome = host.hostHome else {
@@ -1468,7 +1712,12 @@ final class ContainerBridge {
     }
 
     private func dispatchViaZeus(fileURL: URL, bundleID: String, name: String, installed: InstalledApp?, selfUpdate: Bool = false, expectedVersion: String? = nil, expectedBuild: String? = nil, realBundleID: String? = nil) async -> DispatchOutcome? {
-        guard let root = zeusGroupRoot() else { return nil }
+        // Zeus is ZC's channel only: never from the plugin form,
+        // never from inside LC, never when the container is
+        // unknown (1.0.115, Jonny: 在 LC 里别调用 ZC 的).
+        guard SourceBoxForm.current == .software,
+              hostInfo.containerKnown, hostInfo.kind != .liveContainer,
+              let root = zeusGroupRoot() else { return nil }
         let fm = FileManager.default
         let requestID = UUID()
         let requestsRoot = root
@@ -1735,17 +1984,35 @@ final class ContainerBridge {
         // 2026-12-24, 秀人岛). Send bundle-id + source and let
         // the host resolve it (Face ID host-side).
         let folder = app.folder.flatMap { $0.isEmpty ? nil : $0 }
+        // 1.0.115: the launch link only ever targets the
+        // container this process is in — in LC never
+        // zcontainer://, in ZC never livecontainer:// —
+        // whatever origin the scan record carries. Standalone
+        // known hands off to the record's container externally;
+        // unknown container fails closed.
+        let host = hostInfo
+        guard host.containerKnown else {
+            return .failed("当前容器未识别，已停止打开")
+        }
         let scheme: String
         let hostName: String
-        switch app.origin {
+        switch host.kind {
         case .zContainer:
             scheme = ContainerKind.zContainer.scheme; hostName = "zContainer"
         case .liveContainer:
-            scheme = hostInfo.kind == .liveContainer ? hostInfo.scheme : ContainerKind.liveContainer.scheme
-            hostName = "LiveContainer"
-        case .record:
-            let kind = preferredContainer ?? .zContainer
-            scheme = kind.scheme; hostName = kind.displayName
+            scheme = host.scheme; hostName = "LiveContainer"
+        case .standalone:
+            switch app.origin {
+            case .zContainer:
+                scheme = ContainerKind.zContainer.scheme; hostName = "zContainer"
+            case .liveContainer:
+                scheme = ContainerKind.liveContainer.scheme; hostName = "LiveContainer"
+            case .record:
+                guard let kind = preferredContainer else {
+                    return .failed("未检测到 zContainer 或 LiveContainer")
+                }
+                scheme = kind.scheme; hostName = kind.displayName
+            }
         }
         var components = URLComponents()
         components.scheme = scheme
@@ -1807,14 +2074,22 @@ final class ContainerBridge {
         #if SOURCEBOX_ADDON
         return uninstallViaHostModel(app)
         #endif
-        // LC guest (1.0.101): private Applications is
-        // unreachable in LiveProcess; guest-file uninstall
-        // always errored 找不到安装位置. Fail with directions
-        // instead — the menu hides the entry on LC entirely.
-        guard hostInfo.kind == .zContainer else {
+        // Software form (1.0.115): uninstall only via the
+        // current container's channel — ZC guest via Zeus true
+        // uninstall, LC guest never via Zeus (private
+        // Applications is unreachable in LiveProcess; the menu
+        // hides the entry on LC), standalone/unknown fail
+        // closed instead of trying either container.
+        switch hostInfo.kind {
+        case .zContainer:
+            return await uninstallViaZeus(app)
+        case .liveContainer:
             return .failed("请在 LiveContainer 的 App 页长按应用卸载")
+        case .standalone:
+            return .failed(hostInfo.containerKnown
+                ? "独立运行的 SourceBox 不能卸载容器内的应用"
+                : "当前容器未识别，已停止卸载")
         }
-        return await uninstallViaZeus(app)
     }
 
     #if SOURCEBOX_ADDON
@@ -1907,7 +2182,18 @@ final class ContainerBridge {
         if let removeApp, let helperClass {
             removeApp(model, helperClass)
         }
-        let stillListed = Self.addOnHostModels().contains { $0 === model }
+        var stillListed = Self.addOnHostModels().contains { $0 === model }
+        if stillListed {
+            // 1.0.115: removeApp is dead-stripped in Jonny's
+            // host build, so mutate SharedModel.apps/hiddenApps
+            // directly (the host's own uninstall does exactly
+            // this) and verify — no LC restart needed.
+            let mutated = Self.hostRemoveFromAppLists(model)
+            stillListed = Self.addOnHostModels().contains { $0 === model }
+            Self.addonLog("uninstall bid=\(app.bundleIdentifier) removeAppSymbol=\(removeApp != nil) directMutation=\(mutated) stillListed=\(stillListed)")
+        } else {
+            Self.addonLog("uninstall bid=\(app.bundleIdentifier) removeAppSymbol=true stillListed=false")
+        }
         if fm.fileExists(atPath: bundle.path) {
             return .failed("卸载未完成，请在 LiveContainer 的 App 页长按应用卸载")
         }
@@ -1942,7 +2228,9 @@ final class ContainerBridge {
     #endif
 
     private func uninstallViaZeus(_ app: InstalledApp) async -> UninstallOutcome {
-        guard let root = zeusGroupRoot() else {
+        // Zeus uninstall is ZC-guest only (1.0.115).
+        guard SourceBoxForm.current == .software, hostInfo.kind == .zContainer,
+              let root = zeusGroupRoot() else {
             return .failed("未找到 zContainer，请确认 zContainer 可打开后重试")
         }
         let fm = FileManager.default
@@ -2059,6 +2347,18 @@ final class ContainerBridge {
     }
 
     private func dispatchViaLocalServer(fileURL: URL, container: ContainerKind, realBundleID: String?) async -> DispatchOutcome {
+        // Cross-container guard (1.0.115): the install link may
+        // only target the container this process is in (or, when
+        // standalone-known, an external container). Inside LC
+        // never zcontainer://, inside ZC never livecontainer://.
+        let host = hostInfo
+        let allowed = host.containerKnown && (
+            host.kind == .standalone
+            || (host.kind == .zContainer && container == .zContainer)
+            || (host.kind == .liveContainer && container == .liveContainer))
+        guard allowed else {
+            return .failed("当前容器未识别或与安装通道不一致，已停止安装")
+        }
         // The deep link cannot open from the background;
         // defer without starting the server (the foreground
         // retry starts it then).

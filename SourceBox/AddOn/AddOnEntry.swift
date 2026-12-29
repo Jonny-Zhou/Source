@@ -57,7 +57,13 @@ struct SourceBoxAddOnRootView: View {
             // not paint 打开 from cache/records after LC restart.
             store.refreshInstalled(force: true)
             store.autoRefreshIfNeeded()
-            await ContainerBridge.shared.prewarmInstallReceiver()
+            // 1.0.115: no prewarm tab bounce — it ran on every
+            // tab appearance (apps -> sourcebox) and made the
+            // SourceBox tab need 2-3 taps with tab-bar ghosting.
+            // The install receiver (LCTabView) is always alive;
+            // install arms a synchronous tab guard instead.
+            ContainerBridge.addonLog(
+                "tab appeared \(ContainerBridge.shared.hostInfo.identityLine)")
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { @MainActor in
