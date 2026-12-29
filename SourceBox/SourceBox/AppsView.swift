@@ -413,9 +413,12 @@ struct EntryActionButton: View {
                 // release; the card tap opens 版本历史 where
                 // older releases still download.
             } else {
-                let target = entry.bestEntry
-                if let latest = target.latest, latest.isDownloadable {
-                    downloads.enqueue(app: target, version: latest)
+                // 1.0.117: enqueue the displayed update target,
+                // not bestEntry.latest (versions.first = newest
+                // stable; a newer prerelease displayed as the
+                // update was never downloaded).
+                if let target = entry.bestDownloadableTarget {
+                    downloads.enqueue(app: target.member, version: target.version)
                 }
             }
         }, cancelAction: activeJob.map { job in { downloads.cancel(job) } })
@@ -493,14 +496,14 @@ struct AppCardMenu: View {
                     Label("打开应用", systemImage: "arrow.up.forward.app")
                 }
             }
-            if !entry.groupLocked, let latest = entry.bestEntry.latest, !latest.downloadURL.isEmpty {
+            if !entry.groupLocked, let target = entry.bestDownloadableTarget, !target.version.downloadURL.isEmpty {
                 Button {
-                    downloads.enqueue(app: entry.bestEntry, version: latest, downloadOnly: true)
+                    downloads.enqueue(app: target.member, version: target.version, downloadOnly: true)
                 } label: {
                     Label("下载应用", systemImage: "arrow.down.circle")
                 }
             }
-            if let url = entry.bestEntry.latest?.downloadURL, !url.isEmpty {
+            if let url = entry.bestDownloadableTarget?.version.downloadURL, !url.isEmpty {
                 Button {
                     onCopy(url)
                 } label: {

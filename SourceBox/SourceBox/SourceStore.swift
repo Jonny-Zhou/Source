@@ -3062,7 +3062,7 @@ final class SourceStore: ObservableObject {
         // Synthesized-payload format version: bump when grouping
         // rules change so a 304 cannot keep serving the old
         // grouping from cache (1.0.90, nightly merge).
-        let synthVersion = 4
+        let synthVersion = 5
         let synthKey = "sourcebox.githubSynthVersion.\(record.id.uuidString)"
         let synthStale = UserDefaults.standard.integer(forKey: synthKey) < synthVersion
         let response: GitHubClient.Response
@@ -3195,6 +3195,7 @@ final class SourceStore: ObservableObject {
         var displayName: [String: String] = [:]
         var namesByApp: [String: [String]] = [:]
         var versionsByApp: [String: [[String: Any]]] = [:]
+        var prereleaseVersionsByApp: [String: Set<String>] = [:]
         func versionLabel(_ release: GitHubSourceRelease) -> String {
             var version = release.tagName
             if version.hasPrefix("v") || version.hasPrefix("V"),
@@ -3292,6 +3293,9 @@ final class SourceStore: ObservableObject {
                     // Same version shipped twice (re-release): keep first.
                     if !(versionsByApp[key] ?? []).contains(where: { ($0["version"] as? String) == version }) {
                         versionsByApp[key, default: []].append(entry)
+                        if prereleasePass {
+                            prereleaseVersionsByApp[key, default: []].insert(version)
+                        }
                     }
                 }
             }
@@ -3331,6 +3335,32 @@ final class SourceStore: ObservableObject {
                     versionsByApp[key]?.insert(placeholder, at: 0)
                 }
             }
+        }
+        // 1.0.117: a prerelease NEWER than the newest stable is
+        // the real update (lara-f2 2.0.4-terminus prerelease over
+        // stable 2.0.3-terminus): it must top 版本历史 and be
+        // what install/update enqueues, not hide below the whole
+        // stable block while update detection (max version)
+        // already reports it. Older prereleases keep the
+        // stable-first history order (1.0.89/1.0.90).
+        for key in order {
+            guard var versions = versionsByApp[key],
+                  let prereleases = prereleaseVersionsByApp[key], !prereleases.isEmpty,
+                  let newestStable = versions.first(where: {
+                      !prereleases.contains(($0["version"] as? String) ?? "")
+                          && !(($0["downloadURL"] as? String) ?? "").isEmpty
+                  })?["version"] as? String else { continue }
+            let newer = versions.filter {
+                guard let v = $0["version"] as? String, prereleases.contains(v) else { return false }
+                return VersionCompare.compare(v, newestStable) == .orderedDescending
+            }.sorted {
+                VersionCompare.compare(($0["version"] as? String) ?? "",
+                                       ($1["version"] as? String) ?? "") == .orderedDescending
+            }
+            guard !newer.isEmpty else { continue }
+            let newerLabels = Set(newer.compactMap { $0["version"] as? String })
+            versions.removeAll { newerLabels.contains(($0["version"] as? String) ?? "") }
+            versionsByApp[key] = newer + versions
         }
         let avatar = "https://github.com/\(repo.owner).png"
         let apps: [[String: Any]] = order.map { key in

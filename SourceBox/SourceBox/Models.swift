@@ -1094,9 +1094,23 @@ struct CatalogApp: Identifiable, Sendable, Codable {
     /// each member's latest, so a too-new latest falls back to
     /// the newest supported one instead of a dead update.
     var bestDownloadableVersion: AltVersion? {
-        groupMembers.flatMap { $0.app.versions }
-            .filter { $0.isDownloadable && $0.isSupportedByCurrentOS }
-            .max { VersionCompare.compare($0.version, $1.version) == .orderedAscending }
+        bestDownloadableTarget?.version
+    }
+
+    /// The member + version an install/update tap must enqueue
+    /// (1.0.117): exactly the version the update list displays
+    /// and detects (bestDownloadableVersion). bestEntry.latest
+    /// is versions.first, which for a GitHub-repo source is the
+    /// newest STABLE release — prereleases append after it, so
+    /// lara-f2 showed 2.0.3 -> 2.0.4-terminus (prerelease) yet
+    /// the tap enqueued 2.0.3-terminus and re-dispatched the
+    /// completed old job (Jonny 2026-12-29, 1.0.116 still
+    /// failing). Display target and download target are one.
+    var bestDownloadableTarget: (member: CatalogApp, version: AltVersion)? {
+        groupMembers
+            .flatMap { member in member.app.versions.map { (member: member, version: $0) } }
+            .filter { $0.version.isDownloadable && $0.version.isSupportedByCurrentOS }
+            .max { VersionCompare.compare($0.version.version, $1.version.version) == .orderedAscending }
     }
 
     /// Newest listed version this system cannot install, for

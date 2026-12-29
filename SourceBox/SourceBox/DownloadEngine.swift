@@ -742,10 +742,11 @@ final class DownloadEngine: NSObject, ObservableObject {
         let batchID = UUID()
         var queued = 0
         for entry in entries {
-            let target = entry.bestEntry
-            guard let latest = target.latest, !target.locked else { continue }
+            // 1.0.117: batch update enqueues the displayed
+            // target version, same as the single tap.
+            guard let target = entry.bestDownloadableTarget, !target.member.locked else { continue }
             let before = jobs.count
-            enqueue(app: target, version: latest, batchID: batchID, downloadOnly: false)
+            enqueue(app: target.member, version: target.version, batchID: batchID, downloadOnly: false)
             if jobs.count > before { queued += 1 }
         }
         return queued
@@ -779,6 +780,19 @@ final class DownloadEngine: NSObject, ObservableObject {
         // on a pure-download job upgrades it to a normal install, a
         // pure-download tap never cancels an install already moving
         // and never re-downloads a finished file.
+        // 1.0.117 decision log: target vs existing tasks vs the
+        // package on disk, so a wrong-version reuse is visible
+        // in engine.log instead of guessed at.
+        let sameApp = jobs.filter { $0.bundleIdentifier == app.app.bundleIdentifier }
+        for existing in sameApp {
+            let packaged = existing.state == .completed
+                ? (IPAInspector.inspect(finalFileURL(existing))?.version ?? "unreadable")
+                : "-"
+            log(existing.id, "enqueue decision targetVersion=\(version.version) taskVersion=\(existing.version) packageVersion=\(packaged) state=\(existing.state.rawValue) reuse=\(existing.version == version.version)")
+        }
+        if sameApp.isEmpty {
+            log(nil, "enqueue decision targetVersion=\(version.version) taskVersion=none packageVersion=- reuse=false")
+        }
         let siblings = jobs.filter { $0.bundleIdentifier == app.app.bundleIdentifier && $0.version == version.version }
         if let active = siblings.first(where: { $0.state == .downloading || $0.state == .queued || $0.state == .paused }) {
             if !downloadOnly, active.downloadOnly == true {
