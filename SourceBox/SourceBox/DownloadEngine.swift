@@ -697,6 +697,33 @@ final class DownloadEngine: NSObject, ObservableObject {
         jobDirectory(jobID).appending(path: "segments.json", directoryHint: .notDirectory)
     }
 
+    // MARK: Package version guard (1.0.116)
+
+    /// Numeric core of a version string ("2.0.4-terminus" ->
+    /// "2.0.4"); nil when the string carries no digits.
+    static func numericVersionCore(_ raw: String) -> String? {
+        guard let range = raw.range(of: #"[0-9]+(?:\.[0-9]+)*"#,
+                                     options: .regularExpression) else { return nil }
+        return String(raw[range])
+    }
+
+    /// True when the IPA on disk really is the target version.
+    /// Same-name assets (lara-f2.ipa every release) can land as
+    /// the previous version through a stale mirror/cache; a
+    /// completed job keyed by bundle+version then re-dispatched
+    /// that old package forever (Jonny 2026-12-29: lara 2.0.4
+    /// detected, update kept installing 2.0.3). Unreadable
+    /// packages (APK, link identity unknown) pass — only a
+    /// positively different package version fails.
+    func packageMatchesTarget(_ job: DownloadJob, targetVersion: String) -> Bool {
+        guard job.isAPK != true,
+              let target = Self.numericVersionCore(targetVersion),
+              let info = IPAInspector.inspect(finalFileURL(job)),
+              let packaged = info.version.flatMap(Self.numericVersionCore)
+        else { return true }
+        return packaged == target
+    }
+
     // MARK: Queue API
 
     func enqueue(app: CatalogApp, version: AltVersion, downloadOnly: Bool = false) {
@@ -760,6 +787,20 @@ final class DownloadEngine: NSObject, ObservableObject {
             }
             return
         }
+        // 1.0.116: a completed sibling whose package is not the
+        // target version (stale same-name asset) must never be
+        // re-dispatched — drop it and download fresh. URL is
+        // part of the identity too: same version string served
+        // from a changed URL re-downloads instead of reusing.
+        if let stale = siblings.first(where: { $0.state == .completed }),
+           FileManager.default.fileExists(atPath: finalFileURL(stale).path),
+           GitHubProxyManager.stripMirrorPrefix(stale.urlString)
+               != GitHubProxyManager.stripMirrorPrefix(version.downloadURL)
+               || !packageMatchesTarget(stale, targetVersion: version.version) {
+            try? FileManager.default.removeItem(at: jobDirectory(stale.id))
+            jobs.removeAll { $0.id == stale.id }
+            saveJobs()
+        }
         if let done = siblings.first(where: { $0.state == .completed }) {
             removeSiblings(of: done)
             if downloadOnly {
@@ -797,6 +838,15 @@ final class DownloadEngine: NSObject, ObservableObject {
             for stale in siblings where stale.state == .failed && stale.id != failed.id {
                 try? FileManager.default.removeItem(at: jobDirectory(stale.id))
                 jobs.removeAll { $0.id == stale.id }
+            }
+            // 1.0.116: a changed URL invalidates downloaded
+            // segments — same-name new releases must not splice
+            // old bytes into the new package.
+            if GitHubProxyManager.stripMirrorPrefix(failed.urlString)
+                != GitHubProxyManager.stripMirrorPrefix(version.downloadURL) {
+                wipePartFile(jobID: failed.id)
+                try? FileManager.default.removeItem(at: segmentsFile(failed.id))
+                update(failed.id) { $0.etag = nil; $0.lastModified = nil; $0.finalURLString = nil }
             }
             update(failed.id) {
                 $0.state = .queued
@@ -2552,6 +2602,23 @@ final class DownloadEngine: NSObject, ObservableObject {
         if let unwrapped = IPAInspector.extractWrappedIPA(at: final) {
             total = unwrapped
             log(jobID, "unwrapped zip asset -> IPA \(unwrapped) bytes")
+        }
+        // 1.0.116: never install a package that is not the
+        // target version (stale same-name asset from a mirror
+        // cache). Fail loudly and wipe segments so the retry
+        // downloads from zero instead of reusing old bytes.
+        if job.isLinkDownload != true, !packageMatchesTarget(job, targetVersion: job.version) {
+            let packaged = IPAInspector.inspect(final)?.version ?? "未知"
+            log(jobID, "package version mismatch target=\(job.version) packaged=\(packaged)")
+            stopRuntime(runtime, persist: false)
+            runtimes[jobID] = nil
+            activeJobIDs.remove(jobID)
+            try? FileManager.default.removeItem(at: final)
+            try? FileManager.default.removeItem(at: segmentsFile(jobID))
+            update(jobID) { $0.etag = nil; $0.lastModified = nil; $0.finalURLString = nil }
+            fail(jobID, message: "下载到的包是 \(packaged)，不是目标版本 \(job.version)，已拦截未安装，请重试")
+            pumpQueue()
+            return
         }
         if !runtime.penaltySeen, !runtime.domainKey.isEmpty {
             domainLearning.recordHint(runtime.domainKey, hint: runtime.maxSustainedCap)
