@@ -564,6 +564,68 @@
           "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
         }
       }
+    },
+    {
+      "bundleIdentifier": "com.example.jinsb",
+      "developerName": "34306",
+      "localizedDescription": "iOS 27.0–27.2.1 插件注入工具（34306/jinsb，Jonny fork 汉化源码）。必须自签/企业签独立安装并保持 arm64e，不能装进 LC/ZC 容器。内置 NetHUD、2nd、MilkyWay、Atria、Dock5、DuoMirror、Cylinder，支持 JS 插件源。注：当前下载为上游 2.0 原版 IPA（fork 汉化版尚无构建产物）。",
+      "tintColor": "#FF2D55",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "2.0",
+          "buildVersion": "1",
+          "date": "2026-12-31T05:23:00Z",
+          "localizedDescription": "更新版本：2.0\n更新时间：2026-12-31\n文件大小：3.6 MB\n\n- 上游 2.0 原版 IPA；Jonny fork 已汉化源码，汉化构建待出\n- 必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
+          "downloadURL": "https://github.com/34306/jinsb/releases/download/2.0/jinsb.ipa",
+          "size": 3742502,
+          "minOSVersion": "27.0",
+          "maxOSVersion": "27.2.1",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
+            }
+          }
+        }
+      ],
+      "name": "jinsb",
+      "subtitle": "iOS 27 插件注入",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
+        }
+      },
+      "version": "2.0",
+      "versionDate": "2026-12-31T05:23:00Z",
+      "versionDescription": "更新版本：2.0\n更新时间：2026-12-31\n文件大小：3.6 MB\n\n- 上游 2.0 原版 IPA；Jonny fork 已汉化源码，汉化构建待出\n- 必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
+      "downloadURL": "https://github.com/34306/jinsb/releases/download/2.0/jinsb.ipa",
+      "size": 3742502,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/jinsb/main/jinsb/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "2.0",
+              "buildVersion": "1",
+              "date": "2026-12-31T05:23:00Z",
+              "localizedDescription": "更新版本：2.0\n更新时间：2026-12-31\n文件大小：3.6 MB\n\n- 上游 2.0 原版 IPA；Jonny fork 已汉化源码，汉化构建待出\n- 必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
+              "downloadURL": "https://github.com/34306/jinsb/releases/download/2.0/jinsb.ipa",
+              "size": 3742502,
+              "minOSVersion": "27.0",
+              "maxOSVersion": "27.2.1",
+              "appPermissions": {
+                "entitlements": [],
+                "privacy": {
+                  "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
+                }
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "news": []
