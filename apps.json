@@ -575,7 +575,7 @@
         {
           "version": "2.0.1",
           "buildVersion": "2",
-          "date": "2026-12-31",
+          "date": "2026-12-31T06:15:00Z",
           "localizedDescription": "2.0.1：源说明在线翻译（必应/有道兜底），版本号提升以便源提示更新。必须自签独立安装保持 arm64e，勿装容器内。",
           "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0.1/jinsb.ipa",
           "size": 2528495,
@@ -598,7 +598,7 @@
         }
       },
       "version": "2.0.1",
-      "versionDate": "2026-12-31",
+      "versionDate": "2026-12-31T06:15:00Z",
       "versionDescription": "2.0.1：源说明在线翻译（必应/有道兜底），版本号提升以便源提示更新。必须自签独立安装保持 arm64e，勿装容器内。",
       "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0.1/jinsb.ipa",
       "size": 2528495,
@@ -623,7 +623,11 @@
                 }
               }
             }
-          ]
+          ],
+          "version": "2.0.1",
+          "buildVersion": "2",
+          "size": 2528495,
+          "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0.1/jinsb.ipa"
         }
       ],
       "buildVersion": "2"
