@@ -576,7 +576,7 @@
           "version": "2.0.1",
           "buildVersion": "2",
           "date": "2026-12-31T06:15:00Z",
-          "localizedDescription": "2.0.1：源说明在线翻译（必应/有道兜底），版本号提升以便源提示更新。必须自签独立安装保持 arm64e，勿装容器内。",
+          "localizedDescription": "更新版本：2.0.1\n更新时间：2026-12-31\n文件大小：2.4 MB\n\n- 源说明在线翻译（必应/有道兜底，带缓存）\n- Jonny fork 汉化版（云编译 arm64e）\n- 必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
           "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0.1/jinsb.ipa",
           "size": 2528495,
           "minOSVersion": "27.0",
@@ -599,7 +599,7 @@
       },
       "version": "2.0.1",
       "versionDate": "2026-12-31T06:15:00Z",
-      "versionDescription": "2.0.1：源说明在线翻译（必应/有道兜底），版本号提升以便源提示更新。必须自签独立安装保持 arm64e，勿装容器内。",
+      "versionDescription": "更新版本：2.0.1\n更新时间：2026-12-31\n文件大小：2.4 MB\n\n- 源说明在线翻译（必应/有道兜底，带缓存）\n- Jonny fork 汉化版（云编译 arm64e）\n- 必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
       "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0.1/jinsb.ipa",
       "size": 2528495,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/jinsb/main/jinsb/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
@@ -608,12 +608,12 @@
           "track": "stable",
           "releases": [
             {
-              "version": "2.0",
-              "buildVersion": "1",
-              "date": "2026-12-31T05:41:04Z",
-              "localizedDescription": "更新版本：2.0\n更新时间：2026-12-31\n文件大小：2.4 MB\n\n- Jonny fork 汉化版（云编译 arm64e）\n- 必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
-              "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0/jinsb.ipa",
-              "size": 2528493,
+              "version": "2.0.1",
+              "buildVersion": "2",
+              "date": "2026-12-31T06:15:00Z",
+              "localizedDescription": "更新版本：2.0.1\n更新时间：2026-12-31\n文件大小：2.4 MB\n\n- 源说明在线翻译（必应/有道兜底，带缓存）\n- Jonny fork 汉化版（云编译 arm64e）\n- 必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
+              "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0.1/jinsb.ipa",
+              "size": 2528495,
               "minOSVersion": "27.0",
               "maxOSVersion": "27.2.1",
               "appPermissions": {
@@ -623,11 +623,7 @@
                 }
               }
             }
-          ],
-          "version": "2.0.1",
-          "buildVersion": "2",
-          "size": 2528495,
-          "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0.1/jinsb.ipa"
+          ]
         }
       ],
       "buildVersion": "2"
