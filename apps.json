@@ -1,633 +1,633 @@
 {
- "name": "Jonny's Apps",
- "identifier": "com.jonny.apps.source",
- "website": "https://github.com/Jonny-Zhou/Source",
- "subtitle": "Jonny 的自有 App 源",
- "description": "Jonny 自有 App 的构建源：GitHub Actions 自动构建发布。",
- "tintColor": "#7A5CFF",
- "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
- "apps": [
-  {
-   "bundleIdentifier": "com.jonny.sourcebox",
-   "developerName": "Jonny",
-   "localizedDescription": "给 LiveContainer / zContainer 用的软件管理：软件源、更新检查、分段下载，下载完成直接派发到容器安装，不碰签名。",
-   "tintColor": "#0E7C86",
-   "category": "utilities",
-   "versions": [
+  "name": "Jonny's Apps",
+  "identifier": "com.jonny.apps.source",
+  "website": "https://github.com/Jonny-Zhou/Source",
+  "subtitle": "Jonny 的自有 App 源",
+  "description": "Jonny 自有 App 的构建源：GitHub Actions 自动构建发布。",
+  "tintColor": "#7A5CFF",
+  "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/main/icons/jonny-source-v3.png",
+  "apps": [
     {
-     "version": "1.0.117",
-     "buildVersion": "124",
-     "date": "2026-12-29T10:54:53Z",
-     "localizedDescription": "更新版本：1.0.117\n更新时间：2026-12-29 18:54\n文件大小：1.7 MB（较上版 +5.8 KB）\n修复：更新检测与安装同口径，比稳定版新的预发布版（如 lara-f2 2.0.4-terminus）进版本历史顶部、点更新真装新包\n修复：安装/全部更新按显示的目标版本下载，不再复用旧版本已完成任务；下载决策日志记录目标/任务/包内版本",
-     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.117.ipa",
-     "size": 1680139,
-     "minOSVersion": "16.0",
-     "appPermissions": {
-      "entitlements": [
-       "com.apple.security.application-groups"
+      "bundleIdentifier": "com.jonny.sourcebox",
+      "developerName": "Jonny",
+      "localizedDescription": "给 LiveContainer / zContainer 用的软件管理：软件源、更新检查、分段下载，下载完成直接派发到容器安装，不碰签名。",
+      "tintColor": "#0E7C86",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.117",
+          "buildVersion": "124",
+          "date": "2026-12-29T10:54:53Z",
+          "localizedDescription": "更新版本：1.0.117\n更新时间：2026-12-29 18:54\n文件大小：1.7 MB（较上版 +5.8 KB）\n修复：更新检测与安装同口径，比稳定版新的预发布版（如 lara-f2 2.0.4-terminus）进版本历史顶部、点更新真装新包\n修复：安装/全部更新按显示的目标版本下载，不再复用旧版本已完成任务；下载决策日志记录目标/任务/包内版本",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.117.ipa",
+          "size": 1680139,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        }
       ],
-      "privacy": {
-       "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
-       "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
-      }
-     }
-    }
-   ],
-   "name": "SourceBox",
-   "subtitle": "容器软件源管理",
-   "version": "1.0.117",
-   "versionDate": "2026-12-29T10:54:53Z",
-   "versionDescription": "更新版本：1.0.117\n更新时间：2026-12-29 18:54\n文件大小：1.7 MB（较上版 +5.8 KB）\n修复：更新检测与安装同口径，比稳定版新的预发布版（如 lara-f2 2.0.4-terminus）进版本历史顶部、点更新真装新包\n修复：安装/全部更新按显示的目标版本下载，不再复用旧版本已完成任务；下载决策日志记录目标/任务/包内版本",
-   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.117.ipa",
-   "size": 1680139,
-   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
-   "appPermissions": {
-    "entitlements": [
-     "com.apple.security.application-groups"
-    ],
-    "privacy": {
-     "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
-     "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
-    }
-   },
-   "releaseChannels": [
-    {
-     "track": "stable",
-     "releases": [
-      {
-       "version": "1.0.117",
-       "buildVersion": "124",
-       "date": "2026-12-29T10:54:53Z",
-       "localizedDescription": "更新版本：1.0.117\n更新时间：2026-12-29 18:54\n文件大小：1.7 MB（较上版 +5.8 KB）\n修复：更新检测与安装同口径，比稳定版新的预发布版（如 lara-f2 2.0.4-terminus）进版本历史顶部、点更新真装新包\n修复：安装/全部更新按显示的目标版本下载，不再复用旧版本已完成任务；下载决策日志记录目标/任务/包内版本",
-       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.117.ipa",
-       "size": 1680139,
-       "minOSVersion": "16.0",
-       "appPermissions": {
+      "name": "SourceBox",
+      "subtitle": "容器软件源管理",
+      "version": "1.0.117",
+      "versionDate": "2026-12-29T10:54:53Z",
+      "versionDescription": "更新版本：1.0.117\n更新时间：2026-12-29 18:54\n文件大小：1.7 MB（较上版 +5.8 KB）\n修复：更新检测与安装同口径，比稳定版新的预发布版（如 lara-f2 2.0.4-terminus）进版本历史顶部、点更新真装新包\n修复：安装/全部更新按显示的目标版本下载，不再复用旧版本已完成任务；下载决策日志记录目标/任务/包内版本",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.117.ipa",
+      "size": 1680139,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/sourcebox-icon-v2.png",
+      "appPermissions": {
         "entitlements": [
-         "com.apple.security.application-groups"
+          "com.apple.security.application-groups"
         ],
         "privacy": {
-         "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
-         "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+          "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+          "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
         }
-       }
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "bundleIdentifier": "com.jonny.fluxgo",
-   "developerName": "Jonny",
-   "localizedDescription": "专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接并解析出真实下载地址。粘贴链接或从分享菜单接收链接也可下载。",
-   "tintColor": "#0A84FF",
-   "category": "utilities",
-   "versions": [
+      },
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "1.0.117",
+              "buildVersion": "124",
+              "date": "2026-12-29T10:54:53Z",
+              "localizedDescription": "更新版本：1.0.117\n更新时间：2026-12-29 18:54\n文件大小：1.7 MB（较上版 +5.8 KB）\n修复：更新检测与安装同口径，比稳定版新的预发布版（如 lara-f2 2.0.4-terminus）进版本历史顶部、点更新真装新包\n修复：安装/全部更新按显示的目标版本下载，不再复用旧版本已完成任务；下载决策日志记录目标/任务/包内版本",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/SourceBox-1.0.117.ipa",
+              "size": 1680139,
+              "minOSVersion": "16.0",
+              "appPermissions": {
+                "entitlements": [
+                  "com.apple.security.application-groups"
+                ],
+                "privacy": {
+                  "NSCameraUsageDescription": "扫描软件源二维码时需要使用相机",
+                  "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
-     "version": "1.4.33",
-     "buildVersion": "41",
-     "date": "2026-12-21T14:09:43Z",
-     "localizedDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:03\n文件大小：1.4 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo-1.4.33.ipa",
-     "size": 1393314,
-     "minOSVersion": "16.0",
-     "appPermissions": {
-      "entitlements": [
-       "com.apple.security.application-groups"
+      "bundleIdentifier": "com.jonny.fluxgo",
+      "developerName": "Jonny",
+      "localizedDescription": "专注下载的工具：多连接加速、分块断点续传、后台下载；下载与文件在同一页管理，视频和图片可保存到相册。内置浏览器可拦截安装链接并解析出真实下载地址。粘贴链接或从分享菜单接收链接也可下载。",
+      "tintColor": "#0A84FF",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.4.33",
+          "buildVersion": "41",
+          "date": "2026-12-21T14:09:43Z",
+          "localizedDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:03\n文件大小：1.4 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo-1.4.33.ipa",
+          "size": 1393314,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {
+              "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
+              "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+            }
+          }
+        }
       ],
-      "privacy": {
-       "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
-       "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
-      }
-     }
-    }
-   ],
-   "name": "FluxGo",
-   "subtitle": "极速下载工具",
-   "appPermissions": {
-    "entitlements": [
-     "com.apple.security.application-groups"
-    ],
-    "privacy": {
-     "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
-     "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
-    }
-   },
-   "version": "1.4.33",
-   "versionDate": "2026-12-21T14:09:43Z",
-   "versionDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:03\n文件大小：1.4 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo-1.4.33.ipa",
-   "size": 1393314,
-   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png",
-   "releaseChannels": [
-    {
-     "track": "stable",
-     "releases": [
-      {
-       "version": "1.4.33",
-       "buildVersion": "41",
-       "date": "2026-12-21T14:09:43Z",
-       "localizedDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:03\n文件大小：1.4 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
-       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo-1.4.33.ipa",
-       "size": 1393314,
-       "minOSVersion": "16.0",
-       "appPermissions": {
+      "name": "FluxGo",
+      "subtitle": "极速下载工具",
+      "appPermissions": {
         "entitlements": [
-         "com.apple.security.application-groups"
+          "com.apple.security.application-groups"
         ],
         "privacy": {
-         "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
-         "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+          "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
+          "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
         }
-       }
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "bundleIdentifier": "com.jonny.erasego",
-   "developerName": "Jonny",
-   "localizedDescription": "本地图片消除工具：画笔、智能点选、套索、线条、印章与快速修复，自动识别人物、物体与文字候选，保护主体开关防误伤。AI 模型内置本机运行，照片零上传；导出支持 JPG/PNG/HEIC/TIFF 与质量、尺寸选项，另存副本、修改原图、复制与分享，EXIF 与原图一致。",
-   "tintColor": "#00BFA5",
-   "category": "photo-video",
-   "versions": [
+      },
+      "version": "1.4.33",
+      "versionDate": "2026-12-21T14:09:43Z",
+      "versionDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:03\n文件大小：1.4 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo-1.4.33.ipa",
+      "size": 1393314,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/fluxgo-icon-v1.png",
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "1.4.33",
+              "buildVersion": "41",
+              "date": "2026-12-21T14:09:43Z",
+              "localizedDescription": "更新版本：1.4.33\n更新时间：2026-12-21 22:03\n文件大小：1.4 MB（较上版 -0.0 MB）\n\n更新\n- 移除 APK 安装处理：zContainer 已拆除安卓兼容层，盒子不再把 APK 派发到容器安装\n- 源内 APK 条目按钮改为「下载」，下载完成显示「已下载」，文件留在下载页可分享保存\n- APK 链接同样只下载保存；本地 APK 文件不再导入（文件选择、分享、打开方式只收 IPA）\n- 批量安装不再包含 APK 条目\n\n优化\n- 旧版遗留的 APK 任务自动转为已下载状态，不再等待容器安装",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/FluxGo-1.4.33.ipa",
+              "size": 1393314,
+              "minOSVersion": "16.0",
+              "appPermissions": {
+                "entitlements": [
+                  "com.apple.security.application-groups"
+                ],
+                "privacy": {
+                  "NSPhotoLibraryAddUsageDescription": "将下载的视频和图片保存到相册",
+                  "NSLocalNetworkUsageDescription": "把下载好的软件发送给本机容器安装时需要本地网络"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
-     "version": "1.0.7",
-     "buildVersion": "8",
-     "date": "2026-12-23T10:43:49Z",
-     "localizedDescription": "更新版本：1.0.7\n更新时间：2026-12-23 18:43\n文件大小：12.5 MB（较上版 -5.0 MB）\n优化：AI 模型改用半精度存储与推理，权重与上版逐值一致、消除效果不变，安装包明显减小；图标只保留必需尺寸",
-     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo-1.0.7.ipa",
-     "size": 12544538,
-     "minOSVersion": "16.0",
-     "appPermissions": {
-      "entitlements": [],
-      "privacy": {
-       "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
-       "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
-      }
-     }
-    }
-   ],
-   "name": "EraseGo",
-   "subtitle": "本地图片消除",
-   "appPermissions": {
-    "entitlements": [],
-    "privacy": {
-     "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
-     "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
-    }
-   },
-   "version": "1.0.7",
-   "versionDate": "2026-12-23T10:43:49Z",
-   "versionDescription": "更新版本：1.0.7\n更新时间：2026-12-23 18:43\n文件大小：12.5 MB（较上版 -5.0 MB）\n优化：AI 模型改用半精度存储与推理，权重与上版逐值一致、消除效果不变，安装包明显减小；图标只保留必需尺寸",
-   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo-1.0.7.ipa",
-   "size": 12544538,
-   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png",
-   "releaseChannels": [
-    {
-     "track": "stable",
-     "releases": [
-      {
-       "version": "1.0.7",
-       "buildVersion": "8",
-       "date": "2026-12-23T10:43:49Z",
-       "localizedDescription": "更新版本：1.0.7\n更新时间：2026-12-23 18:43\n文件大小：12.5 MB（较上版 -5.0 MB）\n优化：AI 模型改用半精度存储与推理，权重与上版逐值一致、消除效果不变，安装包明显减小；图标只保留必需尺寸",
-       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo-1.0.7.ipa",
-       "size": 12544538,
-       "minOSVersion": "16.0",
-       "appPermissions": {
+      "bundleIdentifier": "com.jonny.erasego",
+      "developerName": "Jonny",
+      "localizedDescription": "本地图片消除工具：画笔、智能点选、套索、线条、印章与快速修复，自动识别人物、物体与文字候选，保护主体开关防误伤。AI 模型内置本机运行，照片零上传；导出支持 JPG/PNG/HEIC/TIFF 与质量、尺寸选项，另存副本、修改原图、复制与分享，EXIF 与原图一致。",
+      "tintColor": "#00BFA5",
+      "category": "photo-video",
+      "versions": [
+        {
+          "version": "1.0.7",
+          "buildVersion": "8",
+          "date": "2026-12-23T10:43:49Z",
+          "localizedDescription": "更新版本：1.0.7\n更新时间：2026-12-23 18:43\n文件大小：12.5 MB（较上版 -5.0 MB）\n优化：AI 模型改用半精度存储与推理，权重与上版逐值一致、消除效果不变，安装包明显减小；图标只保留必需尺寸",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo-1.0.7.ipa",
+          "size": 12544538,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
+              "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
+            }
+          }
+        }
+      ],
+      "name": "EraseGo",
+      "subtitle": "本地图片消除",
+      "appPermissions": {
         "entitlements": [],
         "privacy": {
-         "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
-         "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
+          "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
+          "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
         }
-       }
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "bundleIdentifier": "com.jonny.widget",
-   "developerName": "Jonny",
-   "localizedDescription": "zContainer 签名小组件：在 ZC 内桌面查看已签名应用的剩余天数，续签回到应用内完成。",
-   "tintColor": "#0A84FF",
-   "category": "utilities",
-   "versions": [
+      },
+      "version": "1.0.7",
+      "versionDate": "2026-12-23T10:43:49Z",
+      "versionDescription": "更新版本：1.0.7\n更新时间：2026-12-23 18:43\n文件大小：12.5 MB（较上版 -5.0 MB）\n优化：AI 模型改用半精度存储与推理，权重与上版逐值一致、消除效果不变，安装包明显减小；图标只保留必需尺寸",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo-1.0.7.ipa",
+      "size": 12544538,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/erasego-icon-v2.png",
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "1.0.7",
+              "buildVersion": "8",
+              "date": "2026-12-23T10:43:49Z",
+              "localizedDescription": "更新版本：1.0.7\n更新时间：2026-12-23 18:43\n文件大小：12.5 MB（较上版 -5.0 MB）\n优化：AI 模型改用半精度存储与推理，权重与上版逐值一致、消除效果不变，安装包明显减小；图标只保留必需尺寸",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/EraseGo-1.0.7.ipa",
+              "size": 12544538,
+              "minOSVersion": "16.0",
+              "appPermissions": {
+                "entitlements": [],
+                "privacy": {
+                  "NSPhotoLibraryUsageDescription": "读取照片进行本地消除处理，照片不会上传",
+                  "NSPhotoLibraryAddUsageDescription": "将消除后的照片保存到相册"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
-     "version": "1.0.8",
-     "buildVersion": "9",
-     "date": "2026-12-23T10:39:18Z",
-     "localizedDescription": "更新版本：1.0.8\n更新时间：2026-12-23 18:39\n文件大小：0.2 MB（较上版 -15.5 KB）\n优化：图标最小化，只留必需尺寸，删除未引用的大尺寸图标",
-     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget-1.0.8.ipa",
-     "size": 238595,
-     "minOSVersion": "16.0",
-     "appPermissions": {
-      "entitlements": [
-       "com.apple.security.application-groups"
+      "bundleIdentifier": "com.jonny.widget",
+      "developerName": "Jonny",
+      "localizedDescription": "zContainer 签名小组件：在 ZC 内桌面查看已签名应用的剩余天数，续签回到应用内完成。",
+      "tintColor": "#0A84FF",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.8",
+          "buildVersion": "9",
+          "date": "2026-12-23T10:39:18Z",
+          "localizedDescription": "更新版本：1.0.8\n更新时间：2026-12-23 18:39\n文件大小：0.2 MB（较上版 -15.5 KB）\n优化：图标最小化，只留必需尺寸，删除未引用的大尺寸图标",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget-1.0.8.ipa",
+          "size": 238595,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.security.application-groups"
+            ],
+            "privacy": {}
+          }
+        }
       ],
-      "privacy": {}
-     }
-    }
-   ],
-   "name": "Widget",
-   "subtitle": "签名小组件",
-   "appPermissions": {
-    "entitlements": [
-     "com.apple.security.application-groups"
-    ],
-    "privacy": {}
-   },
-   "version": "1.0.8",
-   "versionDate": "2026-12-23T10:39:18Z",
-   "versionDescription": "更新版本：1.0.8\n更新时间：2026-12-23 18:39\n文件大小：0.2 MB（较上版 -15.5 KB）\n优化：图标最小化，只留必需尺寸，删除未引用的大尺寸图标",
-   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget-1.0.8.ipa",
-   "size": 238595,
-   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png",
-   "releaseChannels": [
-    {
-     "track": "stable",
-     "releases": [
-      {
-       "version": "1.0.8",
-       "buildVersion": "9",
-       "date": "2026-12-23T10:39:18Z",
-       "localizedDescription": "更新版本：1.0.8\n更新时间：2026-12-23 18:39\n文件大小：0.2 MB（较上版 -15.5 KB）\n优化：图标最小化，只留必需尺寸，删除未引用的大尺寸图标",
-       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget-1.0.8.ipa",
-       "size": 238595,
-       "minOSVersion": "16.0",
-       "appPermissions": {
+      "name": "Widget",
+      "subtitle": "签名小组件",
+      "appPermissions": {
         "entitlements": [
-         "com.apple.security.application-groups"
+          "com.apple.security.application-groups"
         ],
         "privacy": {}
-       }
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "bundleIdentifier": "com.jonny.glasslab",
-   "developerName": "Jonny",
-   "localizedDescription": "液态玻璃仿制测试软件：壁纸背景（图片/视频）上摆放可拖拽拉伸的玻璃小模块，模块内可加图标与文字；调试面板全部玻璃参数可调，参数可导出。",
-   "tintColor": "#0A84FF",
-   "category": "utilities",
-   "versions": [
+      },
+      "version": "1.0.8",
+      "versionDate": "2026-12-23T10:39:18Z",
+      "versionDescription": "更新版本：1.0.8\n更新时间：2026-12-23 18:39\n文件大小：0.2 MB（较上版 -15.5 KB）\n优化：图标最小化，只留必需尺寸，删除未引用的大尺寸图标",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget-1.0.8.ipa",
+      "size": 238595,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/widget-icon-v3.png",
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "1.0.8",
+              "buildVersion": "9",
+              "date": "2026-12-23T10:39:18Z",
+              "localizedDescription": "更新版本：1.0.8\n更新时间：2026-12-23 18:39\n文件大小：0.2 MB（较上版 -15.5 KB）\n优化：图标最小化，只留必需尺寸，删除未引用的大尺寸图标",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/Widget-1.0.8.ipa",
+              "size": 238595,
+              "minOSVersion": "16.0",
+              "appPermissions": {
+                "entitlements": [
+                  "com.apple.security.application-groups"
+                ],
+                "privacy": {}
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
-     "version": "1.0.12",
-     "buildVersion": "13",
-     "date": "2026-12-22T05:07:59Z",
-     "localizedDescription": "更新版本：1.0.12\n更新时间：2026-12-22 13:01\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：版本号更新，内容不变。",
-     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab-1.0.12.ipa",
-     "size": 5983505,
-     "minOSVersion": "16.0",
-     "appPermissions": {
-      "entitlements": [],
-      "privacy": {}
-     }
-    }
-   ],
-   "name": "GlassLab",
-   "subtitle": "玻璃实验室",
-   "appPermissions": {
-    "entitlements": [],
-    "privacy": {}
-   },
-   "version": "1.0.12",
-   "versionDate": "2026-12-22T05:07:59Z",
-   "versionDescription": "更新版本：1.0.12\n更新时间：2026-12-22 13:01\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：版本号更新，内容不变。",
-   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab-1.0.12.ipa",
-   "size": 5983505,
-   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/glasslab-icon.png",
-   "releaseChannels": [
-    {
-     "track": "stable",
-     "releases": [
-      {
-       "version": "1.0.12",
-       "buildVersion": "13",
-       "date": "2026-12-22T05:07:59Z",
-       "localizedDescription": "更新版本：1.0.12\n更新时间：2026-12-22 13:01\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：版本号更新，内容不变。",
-       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab-1.0.12.ipa",
-       "size": 5983505,
-       "minOSVersion": "16.0",
-       "appPermissions": {
+      "bundleIdentifier": "com.jonny.glasslab",
+      "developerName": "Jonny",
+      "localizedDescription": "液态玻璃仿制测试软件：壁纸背景（图片/视频）上摆放可拖拽拉伸的玻璃小模块，模块内可加图标与文字；调试面板全部玻璃参数可调，参数可导出。",
+      "tintColor": "#0A84FF",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.12",
+          "buildVersion": "13",
+          "date": "2026-12-22T05:07:59Z",
+          "localizedDescription": "更新版本：1.0.12\n更新时间：2026-12-22 13:01\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：版本号更新，内容不变。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab-1.0.12.ipa",
+          "size": 5983505,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {}
+          }
+        }
+      ],
+      "name": "GlassLab",
+      "subtitle": "玻璃实验室",
+      "appPermissions": {
         "entitlements": [],
         "privacy": {}
-       }
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "name": "WallGo",
-   "bundleIdentifier": "com.jonny.wallgo",
-   "developerName": "Jonny",
-   "subtitle": "壁纸走起",
-   "localizedDescription": "Wallhaven 壁纸浏览与下载：热门/最新/随机、分类与标签搜索、竖屏/横屏筛选、本地收藏，下载原图存入「WallGo」专属相册。图片来自 Wallhaven 公开 API，版权归各图片原作者。",
-   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/wallgo-icon.png",
-   "appPermissions": {
-    "entitlements": [],
-    "privacy": {
-     "NSPhotoLibraryUsageDescription": "把下载的壁纸保存到「WallGo」专属相册，需要访问照片以创建和管理该相册",
-     "NSPhotoLibraryAddUsageDescription": "把下载的壁纸保存到「WallGo」专属相册"
-    }
-   },
-   "versions": [
+      },
+      "version": "1.0.12",
+      "versionDate": "2026-12-22T05:07:59Z",
+      "versionDescription": "更新版本：1.0.12\n更新时间：2026-12-22 13:01\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：版本号更新，内容不变。",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab-1.0.12.ipa",
+      "size": 5983505,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/glasslab-icon.png",
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "1.0.12",
+              "buildVersion": "13",
+              "date": "2026-12-22T05:07:59Z",
+              "localizedDescription": "更新版本：1.0.12\n更新时间：2026-12-22 13:01\n文件大小：5.7 MB（较上版 +0.0 MB）\n更新：版本号更新，内容不变。",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/GlassLab-1.0.12.ipa",
+              "size": 5983505,
+              "minOSVersion": "16.0",
+              "appPermissions": {
+                "entitlements": [],
+                "privacy": {}
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
-     "version": "1.0.17",
-     "buildVersion": "18",
-     "date": "2026-12-24T10:42:31+08:00",
-     "localizedDescription": "更新版本：1.0.17\n更新时间：2026-12-24 10:42\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n更新：Dock 颜色照盒子，当前页深色胶囊、白图标白字，非当前页淡色。",
-     "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.17.ipa",
-     "size": 553617,
-     "minOSVersion": "16.0",
-     "appPermissions": {
-      "entitlements": [],
-      "privacy": {
-       "NSPhotoLibraryUsageDescription": "把下载的壁纸保存到「WallGo」专属相册，需要访问照片以创建和管理该相册",
-       "NSPhotoLibraryAddUsageDescription": "把下载的壁纸保存到「WallGo」专属相册"
-      }
-     }
-    }
-   ],
-   "releaseChannels": [
-    {
-     "track": "stable",
-     "releases": [
-      {
-       "version": "1.0.17",
-       "buildVersion": "18",
-       "date": "2026-12-24T10:42:31+08:00",
-       "localizedDescription": "更新版本：1.0.17\n更新时间：2026-12-24 10:42\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n更新：Dock 颜色照盒子，当前页深色胶囊、白图标白字，非当前页淡色。",
-       "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.17.ipa",
-       "size": 553617,
-       "minOSVersion": "16.0",
-       "appPermissions": {
+      "name": "WallGo",
+      "bundleIdentifier": "com.jonny.wallgo",
+      "developerName": "Jonny",
+      "subtitle": "壁纸走起",
+      "localizedDescription": "Wallhaven 壁纸浏览与下载：热门/最新/随机、分类与标签搜索、竖屏/横屏筛选、本地收藏，下载原图存入「WallGo」专属相册。图片来自 Wallhaven 公开 API，版权归各图片原作者。",
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/wallgo-icon.png",
+      "appPermissions": {
         "entitlements": [],
         "privacy": {
-         "NSPhotoLibraryUsageDescription": "把下载的壁纸保存到「WallGo」专属相册，需要访问照片以创建和管理该相册",
-         "NSPhotoLibraryAddUsageDescription": "把下载的壁纸保存到「WallGo」专属相册"
+          "NSPhotoLibraryUsageDescription": "把下载的壁纸保存到「WallGo」专属相册，需要访问照片以创建和管理该相册",
+          "NSPhotoLibraryAddUsageDescription": "把下载的壁纸保存到「WallGo」专属相册"
         }
-       }
-      }
-     ]
-    }
-   ],
-   "version": "1.0.17",
-   "versionDate": "2026-12-24T10:42:31+08:00",
-   "versionDescription": "更新版本：1.0.17\n更新时间：2026-12-24 10:42\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n更新：Dock 颜色照盒子，当前页深色胶囊、白图标白字，非当前页淡色。",
-   "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.17.ipa",
-   "size": 553617
-  },
-  {
-   "beta": false,
-   "name": "zContainer（Jonny）",
-   "bundleIdentifier": "app.reiko.zcontainer",
-   "developerName": "Jonny",
-   "subtitle": "桌面式容器应用",
-   "version": "2.0.0.140",
-   "versionDate": "2026-12-28T19:05:43+08:00",
-   "versionDescription": "更新版本：2.0.0.140\n更新时间：2026-12-28 19:05\n文件大小：10.3 MB（较上版 -0.0 MB）\n\n修复：导入登录保留 Anisette 身份标识、只重新建立 adiPb，解决导入后门户与续签报 session expired (1100)。",
-   "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/latest/zContainer.ipa",
-   "localizedDescription": "zContainer（Jonny 定制版）：桌面式容器应用，桌面主屏、文件夹、多任务窗口，容器内运行其他应用，内置汉化与 JIT。",
-   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
-   "tintColor": "#CE55A2",
-   "category": "utilities",
-   "size": 10288188,
-   "versions": [
-    {
-     "version": "2.0.0.140",
-     "date": "2026-12-28T19:05:43+08:00",
-     "localizedDescription": "更新版本：2.0.0.140\n更新时间：2026-12-28 19:05\n文件大小：10.3 MB（较上版 -0.0 MB）\n\n修复：导入登录保留 Anisette 身份标识、只重新建立 adiPb，解决导入后门户与续签报 session expired (1100)。",
-     "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/latest/zContainer.ipa",
-     "size": 10288188,
-     "minOSVersion": "17.0",
-     "appPermissions": {
-      "entitlements": [
-       "com.apple.developer.healthkit",
-       "com.apple.developer.healthkit.access",
-       "com.apple.developer.healthkit.background-delivery",
-       "com.apple.developer.kernel.extended-virtual-addressing",
-       "com.apple.developer.kernel.increased-memory-limit",
-       "com.apple.security.application-groups",
-       "get-task-allow",
-       "keychain-access-groups"
+      },
+      "versions": [
+        {
+          "version": "1.0.17",
+          "buildVersion": "18",
+          "date": "2026-12-24T10:42:31+08:00",
+          "localizedDescription": "更新版本：1.0.17\n更新时间：2026-12-24 10:42\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n更新：Dock 颜色照盒子，当前页深色胶囊、白图标白字，非当前页淡色。",
+          "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.17.ipa",
+          "size": 553617,
+          "minOSVersion": "16.0",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSPhotoLibraryUsageDescription": "把下载的壁纸保存到「WallGo」专属相册，需要访问照片以创建和管理该相册",
+              "NSPhotoLibraryAddUsageDescription": "把下载的壁纸保存到「WallGo」专属相册"
+            }
+          }
+        }
       ],
-      "privacy": {
-       "NFCReaderUsageDescription": "The guest app is requesting for this permission.",
-       "NSAlarmKitUsageDescription": "The guest app is requesting for this permission.",
-       "NSAppleMusicUsageDescription": "The guest app is requesting for this permission.",
-       "NSBluetoothAlwaysUsageDescription": "The guest app is requesting for this permission.",
-       "NSBluetoothPeripheralUsageDescription": "The guest app is requesting for this permission.",
-       "NSCalendarsFullAccessUsageDescription": "The guest app is requesting for this permission.",
-       "NSCalendarsWriteOnlyAccessUsageDescription": "The guest app is requesting for this permission.",
-       "NSCameraUsageDescription": "The guest app is requesting for this permission.",
-       "NSContactsUsageDescription": "The guest app is requesting for this permission.",
-       "NSFaceIDUsageDescription": "The guest app is requesting for this permission.",
-       "NSFallDetectionUsageDescription": "The guest app is requesting for this permission.",
-       "NSGKFriendListUsageDescription": "The guest app is requesting for this permission.",
-       "NSHealthClinicalHealthRecordsShareUsageDescription": "The guest app is requesting for this permission.",
-       "NSHealthShareUsageDescription": "The guest app is requesting for this permission.",
-       "NSHealthUpdateUsageDescription": "The guest app is requesting for this permission.",
-       "NSHomeKitUsageDescription": "The guest app is requesting for this permission.",
-       "NSIdentityUsageDescription": "The guest app is requesting for this permission.",
-       "NSLocalNetworkUsageDescription": "客体应用正在请求本地网络权限，用于发现配对与设备服务。",
-       "NSLocationAlwaysAndWhenInUseUsageDescription": "The guest app is requesting for this permission.",
-       "NSLocationTemporaryUsageDescriptionDictionary": "The guest app is requesting for this permission.",
-       "NSLocationUsageDescription": "The guest app is requesting for this permission.",
-       "NSLocationWhenInUseUsageDescription": "The guest app is requesting for this permission.",
-       "NSMicrophoneUsageDescription": "The guest app is requesting for this permission.",
-       "NSMotionUsageDescription": "The guest app is requesting for this permission.",
-       "NSNearbyInteractionAllowOnceUsageDescription": "The guest app is requesting for this permission.",
-       "NSNearbyInteractionUsageDescription": "The guest app is requesting for this permission.",
-       "NSPhotoLibraryAddUsageDescription": "The guest app is requesting for this permission.",
-       "NSPhotoLibraryUsageDescription": "The guest app is requesting for this permission.",
-       "NSRemindersFullAccessUsageDescription": "The guest app is requesting for this permission.",
-       "NSSensorKitUsageDescription": "The guest app is requesting for this permission.",
-       "NSSiriUsageDescription": "The guest app is requesting for this permission.",
-       "NSSpeechRecognitionUsageDescription": "The guest app is requesting for this permission.",
-       "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
-      }
-     }
-    }
-   ],
-   "releaseChannels": [
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "1.0.17",
+              "buildVersion": "18",
+              "date": "2026-12-24T10:42:31+08:00",
+              "localizedDescription": "更新版本：1.0.17\n更新时间：2026-12-24 10:42\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n更新：Dock 颜色照盒子，当前页深色胶囊、白图标白字，非当前页淡色。",
+              "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.17.ipa",
+              "size": 553617,
+              "minOSVersion": "16.0",
+              "appPermissions": {
+                "entitlements": [],
+                "privacy": {
+                  "NSPhotoLibraryUsageDescription": "把下载的壁纸保存到「WallGo」专属相册，需要访问照片以创建和管理该相册",
+                  "NSPhotoLibraryAddUsageDescription": "把下载的壁纸保存到「WallGo」专属相册"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "version": "1.0.17",
+      "versionDate": "2026-12-24T10:42:31+08:00",
+      "versionDescription": "更新版本：1.0.17\n更新时间：2026-12-24 10:42\n文件大小：0.5 MB（较上版 +0.0 MB）\n\n更新：Dock 颜色照盒子，当前页深色胶囊、白图标白字，非当前页淡色。",
+      "downloadURL": "https://raw.githubusercontent.com/Jonny-Zhou/Source/release/WallGo-1.0.17.ipa",
+      "size": 553617
+    },
     {
-     "track": "stable",
-     "releases": [
-      {
-       "version": "2.0.0.140",
-       "date": "2026-12-28T19:05:43+08:00",
-       "localizedDescription": "更新版本：2.0.0.140\n更新时间：2026-12-28 19:05\n文件大小：10.3 MB（较上版 -0.0 MB）\n\n修复：导入登录保留 Anisette 身份标识、只重新建立 adiPb，解决导入后门户与续签报 session expired (1100)。",
-       "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/latest/zContainer.ipa",
-       "size": 10288188,
-       "minOSVersion": "17.0",
-       "appPermissions": {
+      "beta": false,
+      "name": "zContainer（Jonny）",
+      "bundleIdentifier": "app.reiko.zcontainer",
+      "developerName": "Jonny",
+      "subtitle": "桌面式容器应用",
+      "version": "2.0.0.140",
+      "versionDate": "2026-12-28T19:05:43+08:00",
+      "versionDescription": "更新版本：2.0.0.140\n更新时间：2026-12-28 19:05\n文件大小：10.3 MB（较上版 -0.0 MB）\n\n修复：导入登录保留 Anisette 身份标识、只重新建立 adiPb，解决导入后门户与续签报 session expired (1100)。",
+      "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/latest/zContainer.ipa",
+      "localizedDescription": "zContainer（Jonny 定制版）：桌面式容器应用，桌面主屏、文件夹、多任务窗口，容器内运行其他应用，内置汉化与 JIT。",
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/zContainer/zcontainer/Resources/Assets.xcassets/ZCAppIcon.appiconset/AppIcon1024.png",
+      "tintColor": "#CE55A2",
+      "category": "utilities",
+      "size": 10288188,
+      "versions": [
+        {
+          "version": "2.0.0.140",
+          "date": "2026-12-28T19:05:43+08:00",
+          "localizedDescription": "更新版本：2.0.0.140\n更新时间：2026-12-28 19:05\n文件大小：10.3 MB（较上版 -0.0 MB）\n\n修复：导入登录保留 Anisette 身份标识、只重新建立 adiPb，解决导入后门户与续签报 session expired (1100)。",
+          "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/latest/zContainer.ipa",
+          "size": 10288188,
+          "minOSVersion": "17.0",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.developer.healthkit",
+              "com.apple.developer.healthkit.access",
+              "com.apple.developer.healthkit.background-delivery",
+              "com.apple.developer.kernel.extended-virtual-addressing",
+              "com.apple.developer.kernel.increased-memory-limit",
+              "com.apple.security.application-groups",
+              "get-task-allow",
+              "keychain-access-groups"
+            ],
+            "privacy": {
+              "NFCReaderUsageDescription": "The guest app is requesting for this permission.",
+              "NSAlarmKitUsageDescription": "The guest app is requesting for this permission.",
+              "NSAppleMusicUsageDescription": "The guest app is requesting for this permission.",
+              "NSBluetoothAlwaysUsageDescription": "The guest app is requesting for this permission.",
+              "NSBluetoothPeripheralUsageDescription": "The guest app is requesting for this permission.",
+              "NSCalendarsFullAccessUsageDescription": "The guest app is requesting for this permission.",
+              "NSCalendarsWriteOnlyAccessUsageDescription": "The guest app is requesting for this permission.",
+              "NSCameraUsageDescription": "The guest app is requesting for this permission.",
+              "NSContactsUsageDescription": "The guest app is requesting for this permission.",
+              "NSFaceIDUsageDescription": "The guest app is requesting for this permission.",
+              "NSFallDetectionUsageDescription": "The guest app is requesting for this permission.",
+              "NSGKFriendListUsageDescription": "The guest app is requesting for this permission.",
+              "NSHealthClinicalHealthRecordsShareUsageDescription": "The guest app is requesting for this permission.",
+              "NSHealthShareUsageDescription": "The guest app is requesting for this permission.",
+              "NSHealthUpdateUsageDescription": "The guest app is requesting for this permission.",
+              "NSHomeKitUsageDescription": "The guest app is requesting for this permission.",
+              "NSIdentityUsageDescription": "The guest app is requesting for this permission.",
+              "NSLocalNetworkUsageDescription": "客体应用正在请求本地网络权限，用于发现配对与设备服务。",
+              "NSLocationAlwaysAndWhenInUseUsageDescription": "The guest app is requesting for this permission.",
+              "NSLocationTemporaryUsageDescriptionDictionary": "The guest app is requesting for this permission.",
+              "NSLocationUsageDescription": "The guest app is requesting for this permission.",
+              "NSLocationWhenInUseUsageDescription": "The guest app is requesting for this permission.",
+              "NSMicrophoneUsageDescription": "The guest app is requesting for this permission.",
+              "NSMotionUsageDescription": "The guest app is requesting for this permission.",
+              "NSNearbyInteractionAllowOnceUsageDescription": "The guest app is requesting for this permission.",
+              "NSNearbyInteractionUsageDescription": "The guest app is requesting for this permission.",
+              "NSPhotoLibraryAddUsageDescription": "The guest app is requesting for this permission.",
+              "NSPhotoLibraryUsageDescription": "The guest app is requesting for this permission.",
+              "NSRemindersFullAccessUsageDescription": "The guest app is requesting for this permission.",
+              "NSSensorKitUsageDescription": "The guest app is requesting for this permission.",
+              "NSSiriUsageDescription": "The guest app is requesting for this permission.",
+              "NSSpeechRecognitionUsageDescription": "The guest app is requesting for this permission.",
+              "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
+            }
+          }
+        }
+      ],
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "2.0.0.140",
+              "date": "2026-12-28T19:05:43+08:00",
+              "localizedDescription": "更新版本：2.0.0.140\n更新时间：2026-12-28 19:05\n文件大小：10.3 MB（较上版 -0.0 MB）\n\n修复：导入登录保留 Anisette 身份标识、只重新建立 adiPb，解决导入后门户与续签报 session expired (1100)。",
+              "downloadURL": "https://github.com/Jonny-Zhou/zContainer/releases/download/latest/zContainer.ipa",
+              "size": 10288188,
+              "minOSVersion": "17.0",
+              "appPermissions": {
+                "entitlements": [
+                  "com.apple.developer.healthkit",
+                  "com.apple.developer.healthkit.access",
+                  "com.apple.developer.healthkit.background-delivery",
+                  "com.apple.developer.kernel.extended-virtual-addressing",
+                  "com.apple.developer.kernel.increased-memory-limit",
+                  "com.apple.security.application-groups",
+                  "get-task-allow",
+                  "keychain-access-groups"
+                ],
+                "privacy": {
+                  "NFCReaderUsageDescription": "The guest app is requesting for this permission.",
+                  "NSAlarmKitUsageDescription": "The guest app is requesting for this permission.",
+                  "NSAppleMusicUsageDescription": "The guest app is requesting for this permission.",
+                  "NSBluetoothAlwaysUsageDescription": "The guest app is requesting for this permission.",
+                  "NSBluetoothPeripheralUsageDescription": "The guest app is requesting for this permission.",
+                  "NSCalendarsFullAccessUsageDescription": "The guest app is requesting for this permission.",
+                  "NSCalendarsWriteOnlyAccessUsageDescription": "The guest app is requesting for this permission.",
+                  "NSCameraUsageDescription": "The guest app is requesting for this permission.",
+                  "NSContactsUsageDescription": "The guest app is requesting for this permission.",
+                  "NSFaceIDUsageDescription": "The guest app is requesting for this permission.",
+                  "NSFallDetectionUsageDescription": "The guest app is requesting for this permission.",
+                  "NSGKFriendListUsageDescription": "The guest app is requesting for this permission.",
+                  "NSHealthClinicalHealthRecordsShareUsageDescription": "The guest app is requesting for this permission.",
+                  "NSHealthShareUsageDescription": "The guest app is requesting for this permission.",
+                  "NSHealthUpdateUsageDescription": "The guest app is requesting for this permission.",
+                  "NSHomeKitUsageDescription": "The guest app is requesting for this permission.",
+                  "NSIdentityUsageDescription": "The guest app is requesting for this permission.",
+                  "NSLocalNetworkUsageDescription": "客体应用正在请求本地网络权限，用于发现配对与设备服务。",
+                  "NSLocationAlwaysAndWhenInUseUsageDescription": "The guest app is requesting for this permission.",
+                  "NSLocationTemporaryUsageDescriptionDictionary": "The guest app is requesting for this permission.",
+                  "NSLocationUsageDescription": "The guest app is requesting for this permission.",
+                  "NSLocationWhenInUseUsageDescription": "The guest app is requesting for this permission.",
+                  "NSMicrophoneUsageDescription": "The guest app is requesting for this permission.",
+                  "NSMotionUsageDescription": "The guest app is requesting for this permission.",
+                  "NSNearbyInteractionAllowOnceUsageDescription": "The guest app is requesting for this permission.",
+                  "NSNearbyInteractionUsageDescription": "The guest app is requesting for this permission.",
+                  "NSPhotoLibraryAddUsageDescription": "The guest app is requesting for this permission.",
+                  "NSPhotoLibraryUsageDescription": "The guest app is requesting for this permission.",
+                  "NSRemindersFullAccessUsageDescription": "The guest app is requesting for this permission.",
+                  "NSSensorKitUsageDescription": "The guest app is requesting for this permission.",
+                  "NSSiriUsageDescription": "The guest app is requesting for this permission.",
+                  "NSSpeechRecognitionUsageDescription": "The guest app is requesting for this permission.",
+                  "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "appPermissions": {
         "entitlements": [
-         "com.apple.developer.healthkit",
-         "com.apple.developer.healthkit.access",
-         "com.apple.developer.healthkit.background-delivery",
-         "com.apple.developer.kernel.extended-virtual-addressing",
-         "com.apple.developer.kernel.increased-memory-limit",
-         "com.apple.security.application-groups",
-         "get-task-allow",
-         "keychain-access-groups"
+          "com.apple.developer.healthkit",
+          "com.apple.developer.healthkit.access",
+          "com.apple.developer.healthkit.background-delivery",
+          "com.apple.developer.kernel.extended-virtual-addressing",
+          "com.apple.developer.kernel.increased-memory-limit",
+          "com.apple.security.application-groups",
+          "get-task-allow",
+          "keychain-access-groups"
         ],
         "privacy": {
-         "NFCReaderUsageDescription": "The guest app is requesting for this permission.",
-         "NSAlarmKitUsageDescription": "The guest app is requesting for this permission.",
-         "NSAppleMusicUsageDescription": "The guest app is requesting for this permission.",
-         "NSBluetoothAlwaysUsageDescription": "The guest app is requesting for this permission.",
-         "NSBluetoothPeripheralUsageDescription": "The guest app is requesting for this permission.",
-         "NSCalendarsFullAccessUsageDescription": "The guest app is requesting for this permission.",
-         "NSCalendarsWriteOnlyAccessUsageDescription": "The guest app is requesting for this permission.",
-         "NSCameraUsageDescription": "The guest app is requesting for this permission.",
-         "NSContactsUsageDescription": "The guest app is requesting for this permission.",
-         "NSFaceIDUsageDescription": "The guest app is requesting for this permission.",
-         "NSFallDetectionUsageDescription": "The guest app is requesting for this permission.",
-         "NSGKFriendListUsageDescription": "The guest app is requesting for this permission.",
-         "NSHealthClinicalHealthRecordsShareUsageDescription": "The guest app is requesting for this permission.",
-         "NSHealthShareUsageDescription": "The guest app is requesting for this permission.",
-         "NSHealthUpdateUsageDescription": "The guest app is requesting for this permission.",
-         "NSHomeKitUsageDescription": "The guest app is requesting for this permission.",
-         "NSIdentityUsageDescription": "The guest app is requesting for this permission.",
-         "NSLocalNetworkUsageDescription": "客体应用正在请求本地网络权限，用于发现配对与设备服务。",
-         "NSLocationAlwaysAndWhenInUseUsageDescription": "The guest app is requesting for this permission.",
-         "NSLocationTemporaryUsageDescriptionDictionary": "The guest app is requesting for this permission.",
-         "NSLocationUsageDescription": "The guest app is requesting for this permission.",
-         "NSLocationWhenInUseUsageDescription": "The guest app is requesting for this permission.",
-         "NSMicrophoneUsageDescription": "The guest app is requesting for this permission.",
-         "NSMotionUsageDescription": "The guest app is requesting for this permission.",
-         "NSNearbyInteractionAllowOnceUsageDescription": "The guest app is requesting for this permission.",
-         "NSNearbyInteractionUsageDescription": "The guest app is requesting for this permission.",
-         "NSPhotoLibraryAddUsageDescription": "The guest app is requesting for this permission.",
-         "NSPhotoLibraryUsageDescription": "The guest app is requesting for this permission.",
-         "NSRemindersFullAccessUsageDescription": "The guest app is requesting for this permission.",
-         "NSSensorKitUsageDescription": "The guest app is requesting for this permission.",
-         "NSSiriUsageDescription": "The guest app is requesting for this permission.",
-         "NSSpeechRecognitionUsageDescription": "The guest app is requesting for this permission.",
-         "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
+          "NFCReaderUsageDescription": "The guest app is requesting for this permission.",
+          "NSAlarmKitUsageDescription": "The guest app is requesting for this permission.",
+          "NSAppleMusicUsageDescription": "The guest app is requesting for this permission.",
+          "NSBluetoothAlwaysUsageDescription": "The guest app is requesting for this permission.",
+          "NSBluetoothPeripheralUsageDescription": "The guest app is requesting for this permission.",
+          "NSCalendarsFullAccessUsageDescription": "The guest app is requesting for this permission.",
+          "NSCalendarsWriteOnlyAccessUsageDescription": "The guest app is requesting for this permission.",
+          "NSCameraUsageDescription": "The guest app is requesting for this permission.",
+          "NSContactsUsageDescription": "The guest app is requesting for this permission.",
+          "NSFaceIDUsageDescription": "The guest app is requesting for this permission.",
+          "NSFallDetectionUsageDescription": "The guest app is requesting for this permission.",
+          "NSGKFriendListUsageDescription": "The guest app is requesting for this permission.",
+          "NSHealthClinicalHealthRecordsShareUsageDescription": "The guest app is requesting for this permission.",
+          "NSHealthShareUsageDescription": "The guest app is requesting for this permission.",
+          "NSHealthUpdateUsageDescription": "The guest app is requesting for this permission.",
+          "NSHomeKitUsageDescription": "The guest app is requesting for this permission.",
+          "NSIdentityUsageDescription": "The guest app is requesting for this permission.",
+          "NSLocalNetworkUsageDescription": "客体应用正在请求本地网络权限，用于发现配对与设备服务。",
+          "NSLocationAlwaysAndWhenInUseUsageDescription": "The guest app is requesting for this permission.",
+          "NSLocationTemporaryUsageDescriptionDictionary": "The guest app is requesting for this permission.",
+          "NSLocationUsageDescription": "The guest app is requesting for this permission.",
+          "NSLocationWhenInUseUsageDescription": "The guest app is requesting for this permission.",
+          "NSMicrophoneUsageDescription": "The guest app is requesting for this permission.",
+          "NSMotionUsageDescription": "The guest app is requesting for this permission.",
+          "NSNearbyInteractionAllowOnceUsageDescription": "The guest app is requesting for this permission.",
+          "NSNearbyInteractionUsageDescription": "The guest app is requesting for this permission.",
+          "NSPhotoLibraryAddUsageDescription": "The guest app is requesting for this permission.",
+          "NSPhotoLibraryUsageDescription": "The guest app is requesting for this permission.",
+          "NSRemindersFullAccessUsageDescription": "The guest app is requesting for this permission.",
+          "NSSensorKitUsageDescription": "The guest app is requesting for this permission.",
+          "NSSiriUsageDescription": "The guest app is requesting for this permission.",
+          "NSSpeechRecognitionUsageDescription": "The guest app is requesting for this permission.",
+          "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
         }
-       }
       }
-     ]
-    }
-   ],
-   "appPermissions": {
-    "entitlements": [
-     "com.apple.developer.healthkit",
-     "com.apple.developer.healthkit.access",
-     "com.apple.developer.healthkit.background-delivery",
-     "com.apple.developer.kernel.extended-virtual-addressing",
-     "com.apple.developer.kernel.increased-memory-limit",
-     "com.apple.security.application-groups",
-     "get-task-allow",
-     "keychain-access-groups"
-    ],
-    "privacy": {
-     "NFCReaderUsageDescription": "The guest app is requesting for this permission.",
-     "NSAlarmKitUsageDescription": "The guest app is requesting for this permission.",
-     "NSAppleMusicUsageDescription": "The guest app is requesting for this permission.",
-     "NSBluetoothAlwaysUsageDescription": "The guest app is requesting for this permission.",
-     "NSBluetoothPeripheralUsageDescription": "The guest app is requesting for this permission.",
-     "NSCalendarsFullAccessUsageDescription": "The guest app is requesting for this permission.",
-     "NSCalendarsWriteOnlyAccessUsageDescription": "The guest app is requesting for this permission.",
-     "NSCameraUsageDescription": "The guest app is requesting for this permission.",
-     "NSContactsUsageDescription": "The guest app is requesting for this permission.",
-     "NSFaceIDUsageDescription": "The guest app is requesting for this permission.",
-     "NSFallDetectionUsageDescription": "The guest app is requesting for this permission.",
-     "NSGKFriendListUsageDescription": "The guest app is requesting for this permission.",
-     "NSHealthClinicalHealthRecordsShareUsageDescription": "The guest app is requesting for this permission.",
-     "NSHealthShareUsageDescription": "The guest app is requesting for this permission.",
-     "NSHealthUpdateUsageDescription": "The guest app is requesting for this permission.",
-     "NSHomeKitUsageDescription": "The guest app is requesting for this permission.",
-     "NSIdentityUsageDescription": "The guest app is requesting for this permission.",
-     "NSLocalNetworkUsageDescription": "客体应用正在请求本地网络权限，用于发现配对与设备服务。",
-     "NSLocationAlwaysAndWhenInUseUsageDescription": "The guest app is requesting for this permission.",
-     "NSLocationTemporaryUsageDescriptionDictionary": "The guest app is requesting for this permission.",
-     "NSLocationUsageDescription": "The guest app is requesting for this permission.",
-     "NSLocationWhenInUseUsageDescription": "The guest app is requesting for this permission.",
-     "NSMicrophoneUsageDescription": "The guest app is requesting for this permission.",
-     "NSMotionUsageDescription": "The guest app is requesting for this permission.",
-     "NSNearbyInteractionAllowOnceUsageDescription": "The guest app is requesting for this permission.",
-     "NSNearbyInteractionUsageDescription": "The guest app is requesting for this permission.",
-     "NSPhotoLibraryAddUsageDescription": "The guest app is requesting for this permission.",
-     "NSPhotoLibraryUsageDescription": "The guest app is requesting for this permission.",
-     "NSRemindersFullAccessUsageDescription": "The guest app is requesting for this permission.",
-     "NSSensorKitUsageDescription": "The guest app is requesting for this permission.",
-     "NSSiriUsageDescription": "The guest app is requesting for this permission.",
-     "NSSpeechRecognitionUsageDescription": "The guest app is requesting for this permission.",
-     "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
-    }
-   }
-  },
-  {
-   "bundleIdentifier": "com.example.jinsb",
-   "developerName": "34306",
-   "localizedDescription": "iOS 27.0–27.2.1 插件注入工具（34306/jinsb，Jonny fork 汉化版）。必须自签/企业签独立安装并保持 arm64e，不能装进 LC/ZC 容器。内置 NetHUD、2nd、MilkyWay、Atria、Dock5、DuoMirror、Cylinder，支持 JS 插件源。",
-   "tintColor": "#FF2D55",
-   "category": "utilities",
-   "versions": [
+    },
     {
-     "version": "2.1.0",
-     "buildVersion": "4",
-     "date": "2026-12-31T06:46:05Z",
-     "localizedDescription": "更新版本：2.1.0\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 保活：静音音频+心跳+限次自动重注入（luckokl）\n- 2nd 引号字面文本+实时预览（hoanmaster321）\n- 内置源新增禁用资源库/双击锁屏/拖拽系数/隐藏灵动岛/隐藏今日视图等插件\n- 120Hz 高刷新率+帧率显示（默认关，SorenNing）\n- 源说明在线翻译修复+汉化版，必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
-     "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.0/jinsb.ipa",
-     "size": 2617677,
-     "minOSVersion": "27.0",
-     "maxOSVersion": "27.2.1",
-     "appPermissions": {
-      "entitlements": [],
-      "privacy": {
-       "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
-      }
-     }
-    }
-   ],
-   "name": "jinsb",
-   "subtitle": "iOS 27 插件注入",
-   "appPermissions": {
-    "entitlements": [],
-    "privacy": {
-     "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
-    }
-   },
-   "version": "2.1.0",
-   "versionDate": "2026-12-31T06:46:05Z",
-   "versionDescription": "更新版本：2.1.0\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 保活：静音音频+心跳+限次自动重注入（luckokl）\n- 2nd 引号字面文本+实时预览（hoanmaster321）\n- 内置源新增禁用资源库/双击锁屏/拖拽系数/隐藏灵动岛/隐藏今日视图等插件\n- 120Hz 高刷新率+帧率显示（默认关，SorenNing）\n- 源说明在线翻译修复+汉化版，必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
-   "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.0/jinsb.ipa",
-   "size": 2617677,
-   "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/jinsb/main/jinsb/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
-   "releaseChannels": [
-    {
-     "track": "stable",
-     "releases": [
-      {
-       "version": "2.1.0",
-       "buildVersion": "4",
-       "date": "2026-12-31T06:46:05Z",
-       "localizedDescription": "更新版本：2.1.0\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 保活：静音音频+心跳+限次自动重注入（luckokl）\n- 2nd 引号字面文本+实时预览（hoanmaster321）\n- 内置源新增禁用资源库/双击锁屏/拖拽系数/隐藏灵动岛/隐藏今日视图等插件\n- 120Hz 高刷新率+帧率显示（默认关，SorenNing）\n- 源说明在线翻译修复+汉化版，必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
-       "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.0/jinsb.ipa",
-       "size": 2617677,
-       "minOSVersion": "27.0",
-       "maxOSVersion": "27.2.1",
-       "appPermissions": {
+      "bundleIdentifier": "com.example.jinsb",
+      "developerName": "34306",
+      "localizedDescription": "iOS 27.0–27.2.1 插件注入工具（34306/jinsb，Jonny fork 汉化版）。必须自签/企业签独立安装并保持 arm64e，不能装进 LC/ZC 容器。内置 NetHUD、2nd、MilkyWay、Atria、Dock5、DuoMirror、Cylinder，支持 JS 插件源。",
+      "tintColor": "#FF2D55",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "2.1.1",
+          "buildVersion": "5",
+          "date": "2026-12-31T06:55:20Z",
+          "localizedDescription": "更新版本：2.1.1\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 修复源说明在线翻译：微软免费令牌接口已失效，改走必应网页版翻译（国内可达）\n- 保活/2nd预览/新增JS插件/120Hz+帧率显示（2.1.0）\n- 汉化版，必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
+          "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.1/jinsb.ipa",
+          "size": 2619652,
+          "minOSVersion": "27.0",
+          "maxOSVersion": "27.2.1",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
+            }
+          }
+        }
+      ],
+      "name": "jinsb",
+      "subtitle": "iOS 27 插件注入",
+      "appPermissions": {
         "entitlements": [],
         "privacy": {
-         "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
+          "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
         }
-       }
-      }
-     ]
+      },
+      "version": "2.1.1",
+      "versionDate": "2026-12-31T06:55:20Z",
+      "versionDescription": "更新版本：2.1.1\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 修复源说明在线翻译：微软免费令牌接口已失效，改走必应网页版翻译（国内可达）\n- 保活/2nd预览/新增JS插件/120Hz+帧率显示（2.1.0）\n- 汉化版，必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
+      "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.1/jinsb.ipa",
+      "size": 2619652,
+      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/jinsb/main/jinsb/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "2.1.1",
+              "buildVersion": "5",
+              "date": "2026-12-31T06:55:20Z",
+              "localizedDescription": "更新版本：2.1.1\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 修复源说明在线翻译：微软免费令牌接口已失效，改走必应网页版翻译（国内可达）\n- 保活/2nd预览/新增JS插件/120Hz+帧率显示（2.1.0）\n- 汉化版，必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
+              "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.1/jinsb.ipa",
+              "size": 2619652,
+              "minOSVersion": "27.0",
+              "maxOSVersion": "27.2.1",
+              "appPermissions": {
+                "entitlements": [],
+                "privacy": {
+                  "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "buildVersion": "5"
     }
-   ],
-   "buildVersion": "4"
-  }
- ],
- "news": []
+  ],
+  "news": []
 }
