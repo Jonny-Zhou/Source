@@ -573,11 +573,11 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "2.1.2",
-          "buildVersion": "6",
+          "version": "2.0.6",
+          "buildVersion": "7",
           "date": "2026-12-31T08:01:51Z",
           "localizedDescription": "更新版本：2.1.2\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 插件名不再翻译，保持原文（说明/分类/设置项仍在线翻译）\n- Cylinder 改名 Cylinder（圆柱特效）\n- 汉化版，必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
-          "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.2/jinsb.ipa",
+          "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0.6/jinsb.ipa",
           "size": 2619334,
           "minOSVersion": "27.0",
           "maxOSVersion": "27.2.1",
@@ -597,10 +597,10 @@
           "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
         }
       },
-      "version": "2.1.2",
+      "version": "2.0.6",
       "versionDate": "2026-12-31T08:01:51Z",
-      "versionDescription": "更新版本：2.1.2\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 插件名不再翻译，保持原文（说明/分类/设置项仍在线翻译）\n- Cylinder 改名 Cylinder（圆柱特效）\n- 汉化版，必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
-      "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.2/jinsb.ipa",
+      "versionDescription": "更新版本：2.0.6\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 插件名不再翻译，保持原文（说明/分类/设置项仍在线翻译）\n- Cylinder 改名 Cylinder（圆柱特效）\n- 汉化版，必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
+      "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0.6/jinsb.ipa",
       "size": 2619334,
       "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/jinsb/main/jinsb/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
       "releaseChannels": [
@@ -608,11 +608,11 @@
           "track": "stable",
           "releases": [
             {
-              "version": "2.1.2",
-              "buildVersion": "6",
+              "version": "2.0.6",
+              "buildVersion": "7",
               "date": "2026-12-31T08:01:51Z",
               "localizedDescription": "更新版本：2.1.2\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 插件名不再翻译，保持原文（说明/分类/设置项仍在线翻译）\n- Cylinder 改名 Cylinder（圆柱特效）\n- 汉化版，必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
-              "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.2/jinsb.ipa",
+              "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.0.6/jinsb.ipa",
               "size": 2619334,
               "minOSVersion": "27.0",
               "maxOSVersion": "27.2.1",
@@ -626,7 +626,7 @@
           ]
         }
       ],
-      "buildVersion": "6"
+      "buildVersion": "7"
     }
   ],
   "news": []
