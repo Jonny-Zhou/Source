@@ -564,69 +564,6 @@
           "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
         }
       }
-    },
-    {
-      "bundleIdentifier": "com.example.jinsb",
-      "developerName": "34306",
-      "localizedDescription": "iOS 27.0–27.2.1 插件注入工具（34306/jinsb，Jonny fork 汉化版）。必须自签/企业签独立安装并保持 arm64e，不能装进 LC/ZC 容器。内置 NetHUD、2nd、MilkyWay、Atria、Dock5、DuoMirror、Cylinder，支持 JS 插件源。",
-      "tintColor": "#FF2D55",
-      "category": "utilities",
-      "versions": [
-        {
-          "version": "2.1.2",
-          "buildVersion": "8",
-          "date": "2026-12-31T11:24:07Z",
-          "localizedDescription": "更新版本：2.1.2\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 同步上游 2.1.1：27.0.1 注入防卡死/重启、省电防杀、系统数据清理\n- 新增 ClipLog / RealActionButton / Themes，Atria/NetHUD 修复\n- 汉化+源说明在线翻译+移植插件保留，插件名保持原文\n- 必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
-          "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.2/jinsb.ipa",
-          "size": 2662014,
-          "minOSVersion": "27.0",
-          "maxOSVersion": "27.2.1",
-          "appPermissions": {
-            "entitlements": [],
-            "privacy": {
-              "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
-            }
-          }
-        }
-      ],
-      "name": "jinsb",
-      "subtitle": "iOS 27 插件注入",
-      "appPermissions": {
-        "entitlements": [],
-        "privacy": {
-          "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
-        }
-      },
-      "version": "2.1.2",
-      "versionDate": "2026-12-31T11:24:07Z",
-      "versionDescription": "更新版本：2.1.2\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 同步上游 2.1.1：27.0.1 注入防卡死/重启、省电防杀、系统数据清理\n- 新增 ClipLog / RealActionButton / Themes，Atria/NetHUD 修复\n- 汉化+源说明在线翻译+移植插件保留，插件名保持原文\n- 必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
-      "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.2/jinsb.ipa",
-      "size": 2662014,
-      "iconURL": "https://raw.githubusercontent.com/Jonny-Zhou/jinsb/main/jinsb/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
-      "releaseChannels": [
-        {
-          "track": "stable",
-          "releases": [
-            {
-              "version": "2.1.2",
-              "buildVersion": "8",
-              "date": "2026-12-31T11:24:07Z",
-              "localizedDescription": "更新版本：2.1.2\n更新时间：2026-12-31\n文件大小：2.5 MB\n\n- 同步上游 2.1.1：27.0.1 注入防卡死/重启、省电防杀、系统数据清理\n- 新增 ClipLog / RealActionButton / Themes，Atria/NetHUD 修复\n- 汉化+源说明在线翻译+移植插件保留，插件名保持原文\n- 必须自签独立安装（arm64e），勿装容器内\n- 仅 iOS 27.0–27.2.1",
-              "downloadURL": "https://github.com/Jonny-Zhou/jinsb/releases/download/2.1.2/jinsb.ipa",
-              "size": 2662014,
-              "minOSVersion": "27.0",
-              "maxOSVersion": "27.2.1",
-              "appPermissions": {
-                "entitlements": [],
-                "privacy": {
-                  "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
-                }
-              }
-            }
-          ]
-        }
-      ],
-      "buildVersion": "8"
     }
   ],
   "news": []
