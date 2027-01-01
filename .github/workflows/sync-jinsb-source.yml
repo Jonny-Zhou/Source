@@ -1,0 +1,45 @@
+name: 同步 jinsb 上游发布
+
+# jinsb 不是 fork：源条目直接指向上游 34306/jinsb 的最新 Release IPA。
+# 每小时整点检查一次，有新版自动更新 release 分支 apps.json，无变化不提交。
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-jinsb-source
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main (sync script)
+        uses: actions/checkout@v4
+
+      - name: Checkout release (apps.json)
+        uses: actions/checkout@v4
+        with:
+          ref: release
+          path: release-branch
+
+      - name: Sync jinsb entry from upstream latest release
+        run: python3 .github/scripts/sync_jinsb_source.py release-branch/apps.json
+
+      - name: Commit if changed
+        working-directory: release-branch
+        run: |
+          if git diff --quiet -- apps.json; then
+            echo "jinsb entry already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps.json
+          git commit -m "同步 jinsb 上游发布到源"
+          git push origin release
