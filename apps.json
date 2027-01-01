@@ -564,6 +564,66 @@
           "NSUserTrackingUsageDescription": "The guest app is requesting for this permission."
         }
       }
+    },
+    {
+      "bundleIdentifier": "com.example.jinsb",
+      "developerName": "34306",
+      "localizedDescription": "iOS 27.0–27.2.1 插件注入工具（34306/jinsb 原生版）。必须自签/企业签独立安装并保持 arm64e，不能装进 LC/ZC 容器。支持内置插件与 JS 插件源。",
+      "tintColor": "#FF2D55",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "2.6.0",
+          "date": "2027-01-01T09:00:08Z",
+          "localizedDescription": "更新版本：2.6.0\n更新时间：2027-01-01\n文件大小：3.9 MB\n上游原生版（34306/jinsb），必须自签独立安装（arm64e），勿装容器内。\n仅 iOS 27.0–27.2.1。\n\n- Large sources work: a source list may now be up to 64 MB (8 MB before, sources with several hundred tweaks failed with \"the file is too large\").\n- Search: all sources, one source, and the installed tweaks. It looks at name, author, section and description.\n- Long lists load their icons in the background and read installed tweaks less often.\n- A source whose `repo.json` has a mistake now says what is wrong and where.\n\nTested on iPhone Duo, iOS 27.1: a source with 450 tweaks (160 KB and 23 MB lists), installing from it, the three searches, injection.\nNot tested: other devices.",
+          "downloadURL": "https://github.com/34306/jinsb/releases/download/2.6.0/jinsb.ipa",
+          "size": 4102203,
+          "minOSVersion": "27.0",
+          "maxOSVersion": "27.2.1",
+          "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+              "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
+            }
+          }
+        }
+      ],
+      "name": "jinsb",
+      "subtitle": "iOS 27 插件注入",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
+        }
+      },
+      "version": "2.6.0",
+      "versionDate": "2027-01-01T09:00:08Z",
+      "versionDescription": "更新版本：2.6.0\n更新时间：2027-01-01\n文件大小：3.9 MB\n上游原生版（34306/jinsb），必须自签独立安装（arm64e），勿装容器内。\n仅 iOS 27.0–27.2.1。\n\n- Large sources work: a source list may now be up to 64 MB (8 MB before, sources with several hundred tweaks failed with \"the file is too large\").\n- Search: all sources, one source, and the installed tweaks. It looks at name, author, section and description.\n- Long lists load their icons in the background and read installed tweaks less often.\n- A source whose `repo.json` has a mistake now says what is wrong and where.\n\nTested on iPhone Duo, iOS 27.1: a source with 450 tweaks (160 KB and 23 MB lists), installing from it, the three searches, injection.\nNot tested: other devices.",
+      "downloadURL": "https://github.com/34306/jinsb/releases/download/2.6.0/jinsb.ipa",
+      "size": 4102203,
+      "iconURL": "https://raw.githubusercontent.com/34306/jinsb/main/jinsb/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+      "releaseChannels": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "2.6.0",
+              "date": "2027-01-01T09:00:08Z",
+              "localizedDescription": "更新版本：2.6.0\n更新时间：2027-01-01\n文件大小：3.9 MB\n上游原生版（34306/jinsb），必须自签独立安装（arm64e），勿装容器内。\n仅 iOS 27.0–27.2.1。\n\n- Large sources work: a source list may now be up to 64 MB (8 MB before, sources with several hundred tweaks failed with \"the file is too large\").\n- Search: all sources, one source, and the installed tweaks. It looks at name, author, section and description.\n- Long lists load their icons in the background and read installed tweaks less often.\n- A source whose `repo.json` has a mistake now says what is wrong and where.\n\nTested on iPhone Duo, iOS 27.1: a source with 450 tweaks (160 KB and 23 MB lists), installing from it, the three searches, injection.\nNot tested: other devices.",
+              "downloadURL": "https://github.com/34306/jinsb/releases/download/2.6.0/jinsb.ipa",
+              "size": 4102203,
+              "minOSVersion": "27.0",
+              "maxOSVersion": "27.2.1",
+              "appPermissions": {
+                "entitlements": [],
+                "privacy": {
+                  "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
+                }
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "news": []
