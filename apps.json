@@ -573,11 +573,11 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "2.6.0",
-          "date": "2027-01-01T09:00:08Z",
-          "localizedDescription": "更新版本：2.6.0\n更新时间：2027-01-01\n文件大小：3.9 MB\n上游原生版（34306/jinsb），必须自签独立安装（arm64e），勿装容器内。\n仅 iOS 27.0–27.2.1。\n\n- Large sources work: a source list may now be up to 64 MB (8 MB before, sources with several hundred tweaks failed with \"the file is too large\").\n- Search: all sources, one source, and the installed tweaks. It looks at name, author, section and description.\n- Long lists load their icons in the background and read installed tweaks less often.\n- A source whose `repo.json` has a mistake now says what is wrong and where.\n\nTested on iPhone Duo, iOS 27.1: a source with 450 tweaks (160 KB and 23 MB lists), installing from it, the three searches, injection.\nNot tested: other devices.",
-          "downloadURL": "https://github.com/34306/jinsb/releases/download/2.6.0/jinsb.ipa",
-          "size": 4102203,
+          "version": "2.7.0",
+          "date": "2027-01-02T10:24:28Z",
+          "localizedDescription": "更新版本：2.7.0\n更新时间：2027-01-02\n文件大小：5.8 MB\n上游原生版（34306/jinsb），必须自签独立安装（arm64e），勿装容器内。\n仅 iOS 27.0–27.2.1。\n\n- Keyboard: tweaks for the keyboard no longer end its process after some seconds (#167). They run in jinsb again, so jinsb has to stay open for them.\n- SpringBoard no longer crashes when ClipLog is switched off after its list was open (#145). The kernel panic in that report is not fixed: its cause is not known yet.\n- ClipLog: \"Always allow\" also answers the question of the app you paste into (#119).\n- Updating a tweak that is switched off leaves it off (#166).\n- Apps that come with iOS are refused before anything is done to them (#162).\n- A start in the background gives up in time and tries again (#163).\n- Respring asks SpringBoard to end when tweaks run (#134).\n- `setPref()` also works for scripts that stay without jinsb (#139). Scripts over 192 KB can stay, too (#146).\n- Up to 10 apps at once, and a closed app can be entered again (#132).\n- Build 24A8428 (iPhone 18 line, preinstalled 27.0) uses the kernelcache of 24A437. jinsb compares the kernel version first and stops if it is another one (#127, #164).\n- Developers: tweaks for a source can be written in Logos, see `source_template`.\n\nTested on iPhone Duo, iOS 27.1: injection, a keyboard tweak for two minutes and after closing jinsb, ClipLog switched off with its list open, updating a tweak that is off, Messages refused, respring, setPref, a large script, a Logos tweak.\nNot tested: other devices, build 24A8428, respring on iPad, ClipLog's paste question and the background start on a phone.",
+          "downloadURL": "https://github.com/34306/jinsb/releases/download/2.7.0/jinsb.ipa",
+          "size": 6046494,
           "minOSVersion": "27.0",
           "maxOSVersion": "27.2.1",
           "appPermissions": {
@@ -596,22 +596,22 @@
           "NSLocalNetworkUsageDescription": "Reads a source of tweaks from a computer on your network."
         }
       },
-      "version": "2.6.0",
-      "versionDate": "2027-01-01T09:00:08Z",
-      "versionDescription": "更新版本：2.6.0\n更新时间：2027-01-01\n文件大小：3.9 MB\n上游原生版（34306/jinsb），必须自签独立安装（arm64e），勿装容器内。\n仅 iOS 27.0–27.2.1。\n\n- Large sources work: a source list may now be up to 64 MB (8 MB before, sources with several hundred tweaks failed with \"the file is too large\").\n- Search: all sources, one source, and the installed tweaks. It looks at name, author, section and description.\n- Long lists load their icons in the background and read installed tweaks less often.\n- A source whose `repo.json` has a mistake now says what is wrong and where.\n\nTested on iPhone Duo, iOS 27.1: a source with 450 tweaks (160 KB and 23 MB lists), installing from it, the three searches, injection.\nNot tested: other devices.",
-      "downloadURL": "https://github.com/34306/jinsb/releases/download/2.6.0/jinsb.ipa",
-      "size": 4102203,
+      "version": "2.7.0",
+      "versionDate": "2027-01-02T10:24:28Z",
+      "versionDescription": "更新版本：2.7.0\n更新时间：2027-01-02\n文件大小：5.8 MB\n上游原生版（34306/jinsb），必须自签独立安装（arm64e），勿装容器内。\n仅 iOS 27.0–27.2.1。\n\n- Keyboard: tweaks for the keyboard no longer end its process after some seconds (#167). They run in jinsb again, so jinsb has to stay open for them.\n- SpringBoard no longer crashes when ClipLog is switched off after its list was open (#145). The kernel panic in that report is not fixed: its cause is not known yet.\n- ClipLog: \"Always allow\" also answers the question of the app you paste into (#119).\n- Updating a tweak that is switched off leaves it off (#166).\n- Apps that come with iOS are refused before anything is done to them (#162).\n- A start in the background gives up in time and tries again (#163).\n- Respring asks SpringBoard to end when tweaks run (#134).\n- `setPref()` also works for scripts that stay without jinsb (#139). Scripts over 192 KB can stay, too (#146).\n- Up to 10 apps at once, and a closed app can be entered again (#132).\n- Build 24A8428 (iPhone 18 line, preinstalled 27.0) uses the kernelcache of 24A437. jinsb compares the kernel version first and stops if it is another one (#127, #164).\n- Developers: tweaks for a source can be written in Logos, see `source_template`.\n\nTested on iPhone Duo, iOS 27.1: injection, a keyboard tweak for two minutes and after closing jinsb, ClipLog switched off with its list open, updating a tweak that is off, Messages refused, respring, setPref, a large script, a Logos tweak.\nNot tested: other devices, build 24A8428, respring on iPad, ClipLog's paste question and the background start on a phone.",
+      "downloadURL": "https://github.com/34306/jinsb/releases/download/2.7.0/jinsb.ipa",
+      "size": 6046494,
       "iconURL": "https://raw.githubusercontent.com/34306/jinsb/main/jinsb/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
       "releaseChannels": [
         {
           "track": "stable",
           "releases": [
             {
-              "version": "2.6.0",
-              "date": "2027-01-01T09:00:08Z",
-              "localizedDescription": "更新版本：2.6.0\n更新时间：2027-01-01\n文件大小：3.9 MB\n上游原生版（34306/jinsb），必须自签独立安装（arm64e），勿装容器内。\n仅 iOS 27.0–27.2.1。\n\n- Large sources work: a source list may now be up to 64 MB (8 MB before, sources with several hundred tweaks failed with \"the file is too large\").\n- Search: all sources, one source, and the installed tweaks. It looks at name, author, section and description.\n- Long lists load their icons in the background and read installed tweaks less often.\n- A source whose `repo.json` has a mistake now says what is wrong and where.\n\nTested on iPhone Duo, iOS 27.1: a source with 450 tweaks (160 KB and 23 MB lists), installing from it, the three searches, injection.\nNot tested: other devices.",
-              "downloadURL": "https://github.com/34306/jinsb/releases/download/2.6.0/jinsb.ipa",
-              "size": 4102203,
+              "version": "2.7.0",
+              "date": "2027-01-02T10:24:28Z",
+              "localizedDescription": "更新版本：2.7.0\n更新时间：2027-01-02\n文件大小：5.8 MB\n上游原生版（34306/jinsb），必须自签独立安装（arm64e），勿装容器内。\n仅 iOS 27.0–27.2.1。\n\n- Keyboard: tweaks for the keyboard no longer end its process after some seconds (#167). They run in jinsb again, so jinsb has to stay open for them.\n- SpringBoard no longer crashes when ClipLog is switched off after its list was open (#145). The kernel panic in that report is not fixed: its cause is not known yet.\n- ClipLog: \"Always allow\" also answers the question of the app you paste into (#119).\n- Updating a tweak that is switched off leaves it off (#166).\n- Apps that come with iOS are refused before anything is done to them (#162).\n- A start in the background gives up in time and tries again (#163).\n- Respring asks SpringBoard to end when tweaks run (#134).\n- `setPref()` also works for scripts that stay without jinsb (#139). Scripts over 192 KB can stay, too (#146).\n- Up to 10 apps at once, and a closed app can be entered again (#132).\n- Build 24A8428 (iPhone 18 line, preinstalled 27.0) uses the kernelcache of 24A437. jinsb compares the kernel version first and stops if it is another one (#127, #164).\n- Developers: tweaks for a source can be written in Logos, see `source_template`.\n\nTested on iPhone Duo, iOS 27.1: injection, a keyboard tweak for two minutes and after closing jinsb, ClipLog switched off with its list open, updating a tweak that is off, Messages refused, respring, setPref, a large script, a Logos tweak.\nNot tested: other devices, build 24A8428, respring on iPad, ClipLog's paste question and the background start on a phone.",
+              "downloadURL": "https://github.com/34306/jinsb/releases/download/2.7.0/jinsb.ipa",
+              "size": 6046494,
               "minOSVersion": "27.0",
               "maxOSVersion": "27.2.1",
               "appPermissions": {
